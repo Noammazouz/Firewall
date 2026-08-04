@@ -1,0 +1,33 @@
+{
+  "name": "firewall-noammazouz",
+  "version": "1.0.0",
+  "description": "Firewall service with hexagonal architecture",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "nodemon --exec ts-node FireWall/src/index.ts",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz/issues"
+  },
+  "homepage": "https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz#readme",
+  "dependencies": {
+    "express": "^5.2.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.1.2",
+    "nodemon": "^3.1.14",
+    "ts-node": "^10.9.2",
+    "typescript": "^7.0.2"
+  }
+}
