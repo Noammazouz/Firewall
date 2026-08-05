@@ -1,61 +1,270 @@
-# FireWall (firewall-Noammazouz)
+# FireWall API (firewall-Noammazouz)
 
-Node.js service scaffolded with **TypeScript**, **npm**, and **Express**, organized with **hexagonal architecture** under `FireWall/src/`.
+RESTful API for managing firewall rules (IPs, domains, ports) with blacklist/whitelist support. Built with **TypeScript**, **Node.js**, and **Express**, following **hexagonal architecture** principles.
 
 Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz)
 
+## Features
+
+- ✅ Add/remove firewall rules (IPs, domains, ports)
+- ✅ Blacklist/whitelist mode support
+- ✅ Activate/deactivate rules without deletion
+- ✅ In-memory storage (resets on restart)
+- ✅ Input validation (IPv4, domains, ports)
+- ✅ Standardized JSON error responses
+- ✅ Request logging
+- ✅ Hexagonal architecture
+
 ## Stack
 
-- TypeScript
-- npm
-- Node.js
-- Express
+- **TypeScript** - Type safety
+- **Node.js** - Runtime
+- **Express** - Web framework
+- **Zod** - Schema validation
+- **npm** - Package manager
 
-## Project structure
+## Project Structure
 
 ```text
-FireWall/
-  src/
-    domain/                 # business core (entities, value objects, services)
-    application/
-      ports/
-        in/                 # driving ports (use-case interfaces)
-        out/                # driven ports (repos, external services)
-      use-cases/            # application use cases
-    adapters/
-      in/http/              # Express (driving adapters)
-      out/persistence/      # infrastructure (driven adapters)
-    shared/
-    index.ts                # composition root
+FireWall/src/
+  domain/                     # Core business logic (no dependencies)
+    entities/                 # FirewallRule
+    value-objects/            # IPv4Address, Domain, Port (validation)
+    enums/                    # RuleType, RuleMode
+    errors/                   # ValidationError, NotFoundError
+  
+  application/                # Use cases & ports
+    ports/
+      in/                     # Driving ports (use-case interfaces)
+      out/                    # Driven ports (repository interface)
+    use-cases/                # Business logic implementations
+  
+  adapters/
+    in/http/                  # HTTP layer
+      controllers/            # Request handlers
+      middleware/             # Logging, error handling
+      routes/                 # Route definitions
+      validation/             # Zod schemas
+    out/persistence/          # Data storage
+      InMemoryRuleRepository  # In-memory implementation
+  
+  index.ts                    # Composition root (dependency injection)
 ```
 
-Request flow example (`GET /health`):
+### Request Flow
+```
+HTTP Request 
+  → Middleware (logger)
+  → Controller
+  → Use Case (business logic)
+  → Repository (data access)
+  → Response
+  → Middleware (error handler)
+```
 
-`HTTP` → controller → `HealthCheckPort` → `CheckHealthUseCase` → JSON response
+## Getting Started
 
-## Getting started
-
+### Installation
 ```bash
 npm install
-npm run dev
 ```
 
-Then open `http://localhost:3000/health`.
+### Development
+```bash
+npm run dev
+```
+Server starts on `http://localhost:3000`
+
+### Build
+```bash
+npm run build
+npm start
+```
 
 | Script | Description |
 |--------|-------------|
-| `npm run dev` | Run with nodemon + ts-node |
+| `npm run dev` | Development mode with hot reload |
 | `npm run build` | Compile TypeScript to `dist/` |
-| `npm start` | Run compiled app from `dist/` |
+| `npm start` | Run compiled production build |
+
+## API Endpoints
+
+### Base URL
+```
+http://localhost:3000/api/firewall
+```
+
+### 1. Add IP Rules
+**POST** `/ips`
+
+Add IPv4 addresses to blacklist or whitelist.
+
+**Request:**
+```json
+{
+  "values": ["1.1.1.1", "2.2.2.2"],
+  "mode": "blacklist"
+}
+```
+
+**Response (201):**
+```json
+{
+  "type": "ip",
+  "mode": "blacklist",
+  "values": [
+    { "id": 1, "value": "1.1.1.1", "active": true },
+    { "id": 2, "value": "2.2.2.2", "active": true }
+  ],
+  "status": "success"
+}
+```
+
+### 2. Add Domain Rules
+**POST** `/domains`
+
+Add domain names (no protocol/path/port).
+
+**Request:**
+```json
+{
+  "values": ["example.com", "malware.net"],
+  "mode": "blacklist"
+}
+```
+
+### 3. Add Port Rules
+**POST** `/ports`
+
+Add ports (1-65535).
+
+**Request:**
+```json
+{
+  "values": [22, 443],
+  "mode": "blacklist"
+}
+```
+
+### 4. Get Rules
+**GET** `/rules?type={ip|domain|port}`
+
+Get all rules, optionally filtered by type.
+
+**Response (200):**
+```json
+{
+  "ips": {
+    "blacklist": [...],
+    "whitelist": [...]
+  },
+  "domains": {
+    "blacklist": [...],
+    "whitelist": [...]
+  },
+  "ports": {
+    "blacklist": [...],
+    "whitelist": [...]
+  }
+}
+```
+
+### 5. Remove Rules
+**DELETE** `/rules`
+
+Remove rules by ID.
+
+**Request:**
+```json
+{
+  "ids": [1, 4, 6]
+}
+```
+
+### 6. Update Rule Status
+**PATCH** `/rules/status`
+
+Activate or deactivate rules.
+
+**Request:**
+```json
+{
+  "ids": [3, 5],
+  "active": false
+}
+```
+
+## Validation & Error Handling
+
+### Validation Rules
+- **mode**: Must be `"blacklist"` or `"whitelist"`
+- **values**: Non-empty array
+- **IPs**: Valid IPv4 format (e.g., `192.168.1.1`)
+- **Domains**: No protocol, path, or port (e.g., `example.com`)
+- **Ports**: Integer between 1 and 65535
+- **ids**: Non-empty array of integers
+- **active**: Boolean (`true` or `false`)
+
+### HTTP Status Codes
+| Code | Description |
+|------|-------------|
+| 200 | Request processed successfully |
+| 201 | Resources created successfully |
+| 400 | Validation failure or malformed input |
+| 404 | Resource or rule ID not found |
+| 500 | Internal server error |
+
+### Error Response Format
+```json
+{
+  "status": "error",
+  "code": "INVALID_PORT",
+  "message": "Invalid port: 70000. Ports must be integers between 1 and 65535."
+}
+```
+
+## Testing
+
+See `API_EXAMPLES.md` for complete curl examples.
+
+Quick test:
+```bash
+# Health check
+curl http://localhost:3000/health
+
+# Add IPs
+curl -X POST http://localhost:3000/api/firewall/ips \
+  -H "Content-Type: application/json" \
+  -d '{"values": ["1.1.1.1"], "mode": "blacklist"}'
+
+# Get all rules
+curl http://localhost:3000/api/firewall/rules
+```
+
+## Architecture Principles
+
+### Hexagonal Architecture (Ports & Adapters)
+- **Domain layer** is framework-agnostic (no Express imports)
+- **Application layer** defines interfaces (ports)
+- **Adapters** implement interfaces (HTTP, persistence)
+- **Dependency injection** at startup (index.ts)
+
+### SOLID Principles
+- Single Responsibility: Each class has one job
+- Dependency Inversion: Depend on interfaces, not implementations
+- Type safety: Full TypeScript coverage
 
 ## GitHub Flow
 
-1. Keep `main` as the production-ready branch.
-2. Create a feature branch for work (e.g. `feature/dev`).
-3. Commit and push the branch.
-4. Open a pull request into `main`.
-5. Merge after review, then delete the feature branch.
+1. Keep `main` production-ready
+2. Create feature branch: `git checkout -b feature/add-logging`
+3. Commit and push: `git push -u origin feature/add-logging`
+4. Open pull request into `main`
+5. Merge after review
+6. Delete feature branch
 
 ## Notes
 
-- A log of the initial AI setup conversation is in `AI convestion.txt`.
+- Rules are stored in-memory (reset on server restart)
+- Request logging to console for all HTTP requests
+- AI setup conversation: `AI convestion.txt`

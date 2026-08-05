@@ -1,0 +1,48 @@
+import { GetRulesPort } from '../ports/in/GetRulesPort';
+import { RuleRepositoryPort } from '../ports/out/RuleRepositoryPort';
+import { RuleType } from '../../domain/enums/RuleType';
+import { RuleMode } from '../../domain/enums/RuleMode';
+import { FirewallRule } from '../../domain/entities/FirewallRule';
+
+export class GetRulesUseCase implements GetRulesPort {
+  constructor(private readonly repository: RuleRepositoryPort) {}
+
+  async execute(type?: RuleType): Promise<Record<string, any>> {
+    let rules: FirewallRule[];
+
+    if (type) {
+      rules = await this.repository.findByType(type);
+      return this.formatRulesByType(rules, type);
+    }
+
+    rules = await this.repository.findAll();
+    return this.formatAllRules(rules);
+  }
+
+  private formatRulesByType(rules: FirewallRule[], type: RuleType): Record<string, any> {
+    const grouped = this.groupByMode(rules);
+    return { [type]: grouped };
+  }
+
+  private formatAllRules(rules: FirewallRule[]): Record<string, any> {
+    const ips = rules.filter(r => r.type === RuleType.IP);
+    const domains = rules.filter(r => r.type === RuleType.DOMAIN);
+    const ports = rules.filter(r => r.type === RuleType.PORT);
+
+    return {
+      ips: this.groupByMode(ips),
+      domains: this.groupByMode(domains),
+      ports: this.groupByMode(ports)
+    };
+  }
+
+  private groupByMode(rules: FirewallRule[]): Record<string, FirewallRule[]> {
+    const blacklist = rules.filter(r => r.mode === RuleMode.BLACKLIST);
+    const whitelist = rules.filter(r => r.mode === RuleMode.WHITELIST);
+
+    return {
+      blacklist,
+      whitelist
+    };
+  }
+}
