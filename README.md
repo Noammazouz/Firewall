@@ -34,16 +34,20 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 
 ```text
 /
-  README.md                   # Project overview (keep at root)
+  README.md                   # Project overview
   CHANGELOG.md                # Version history
-  docs/                       # Guides and learning docs
+  docs/                       # Guides and documentation
     QUICK_START.md
     TESTING.md
     API_EXAMPLES.md
     BUILD_PROCESS.md
     IMPLEMENTATION_SUMMARY.md
     AI convestion.txt
-  FireWall/src/
+  src/                        # Application source code
+    main/                     # Entry point & configuration
+      index.ts                # Composition root (dependency injection)
+      env.ts                  # Environment config with Zod validation
+      Logger.ts               # Winston logger singleton
     domain/                   # Core business logic (no dependencies)
       entities/               # FirewallRule
       value-objects/          # IPv4Address, Domain, Port (validation)
@@ -61,11 +65,11 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
         routes/               # Route definitions
         validation/           # Zod schemas
       out/
-        persistence/          # Data storage
-          InMemoryRuleRepository
-        logging/              # Structured logging
-          logger.ts
-    index.ts                  # Composition root (dependency injection)
+        persistence/          # Data storage (InMemoryRuleRepository)
+  tests/                      # Test suites
+    unit/                     # Domain & application tests
+    integration/              # API integration tests
+    fixtures/                 # Test helpers & data
 ```
 
 ### Request Flow
@@ -81,21 +85,38 @@ HTTP Request
 
 ## Getting Started
 
+### Prerequisites
+- Node.js (v16+)
+- npm
+
 ### Installation
 ```bash
+git clone <repo-url>
+cd firewall-Noammazouz
 npm install
+```
+
+### Environment Configuration
+Create a `.env` file (optional - defaults provided):
+```bash
+ENV=dev                                          # dev | production
+PORT=3000                                        # 1-65535
+DATABASE_URI_DEV=mongodb://localhost:27017/firewall-dev
+DATABASE_URI_PROD=mongodb://localhost:27017/firewall-prod
 ```
 
 ### Development
 ```bash
-npm run dev
+npm run dev  # Starts server with hot reload (nodemon)
+# Logs to console with debug level
 ```
 Server starts on `http://localhost:3000`
 
-### Build
+### Production Build
 ```bash
-npm run build
-npm start
+npm run build   # Compiles TypeScript to dist/
+npm start       # Runs compiled JS from dist/
+# Logs to logs/error.log and logs/combined.log with info level
 ```
 
 | Script | Description |

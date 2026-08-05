@@ -1,12 +1,12 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
-  roots: ['<rootDir>/FireWall'],
-  testMatch: ['**/__tests__/**/*.test.ts'],
+  roots: ['<rootDir>/tests', '<rootDir>/src'],
+  testMatch: ['**/tests/**/*.test.ts'],
   collectCoverageFrom: [
-    'FireWall/src/**/*.ts',
-    '!FireWall/src/**/*.d.ts',
-    '!FireWall/src/index.ts',
+    'src/**/*.ts',
+    '!src/**/*.d.ts',
+    '!src/main/index.ts',
   ],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],

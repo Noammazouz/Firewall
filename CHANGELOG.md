@@ -2,6 +2,52 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.0] - 2026-08-05
+
+### Major Refactor - Project 2 Implementation
+
+#### Changed (BREAKING)
+- **Project Structure**: Complete restructure to match hexagonal architecture spec
+  - Removed `FireWall/` wrapper directory
+  - Moved `FireWall/src/` → `src/`
+  - Created `src/main/` for entry point and configuration
+  - Organized tests: `tests/unit/`, `tests/integration/`, `tests/fixtures/`
+  - Updated all import paths and configuration files
+
+#### Added
+- **Environment Configuration** (`src/main/env.ts`)
+  - Zod validation for environment variables (ENV, PORT, DATABASE_URI)
+  - Separate dev/prod database URI support
+  - Config object with validated values and derivatives
+  - Application halts on validation failure with clear errors
+  - CONSTANTS and RULE_CONSTANTS exports
+  
+- **Logger Singleton** (`src/main/Logger.ts`)
+  - Singleton pattern ensures single logger instance
+  - Environment-specific behavior:
+    - Dev: Console output, debug level, colorized
+    - Prod: File output (logs/error.log, logs/combined.log), info level, JSON
+  - Overrides console.log/warn/error/info/debug globally
+  - Winston-based structured logging with timestamps
+  - Automatic log directory creation
+  
+- **Test Organization**
+  - Separated unit tests (domain, application) from integration tests (API)
+  - Created fixtures/ folder for test helpers
+  - All 115 tests passing with new structure
+
+#### Updated
+- `src/main/index.ts`: Now uses config and Logger singleton
+- All middleware updated to use Logger singleton
+- `tsconfig.json`: Updated rootDir and include paths
+- `package.json`: Updated dev script and entry point
+- `jest.config.js`: Updated for new test structure
+- `README.md`: Reflects new structure and env config
+
+#### Removed
+- Old `FireWall/` wrapper directory
+- `src/adapters/out/logging/logger.ts` (replaced by Singleton)
+
 ## [1.1.1] - 2026-08-05
 
 ### Changed

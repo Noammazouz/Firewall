@@ -3,7 +3,7 @@
     "target": "ES2022",
     "module": "commonjs",
     "lib": ["ES2022"],
-    "rootDir": "./FireWall",
+    "rootDir": "./src",
     "outDir": "./dist",
     "strict": true,
     "esModuleInterop": true,
@@ -14,6 +14,6 @@
     "sourceMap": true,
     "types": ["node", "jest"]
   },
-  "include": ["FireWall/src/**/*", "FireWall/__tests__/**/*"],
+  "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
 }

@@ -473,3 +473,41 @@ Without `.prettierignore`, Prettier may rewrite generated/dependency files.
 
 End of AI Conversation Log (Session 11)
 Last Updated: 2026-08-05
+
+------------------------------------------------------------
+
+USER:
+do task 2-4
+
+ASSISTANT:
+Implemented Project 2 Tasks 2-4:
+
+Task 2 - Project Structure Refactor:
+- Restructured project to match PDF specification
+- Moved FireWall/src/* to src/ (domain, application, adapters)
+- Created src/main/ for entry point and configuration
+- Organized tests into tests/unit/, tests/integration/, tests/fixtures/
+- Removed FireWall/ wrapper folder
+- Updated all configuration files and import paths
+- All 115 tests passing after restructure
+
+Task 3 - Environment Configuration (env.ts):
+- Created src/main/env.ts with Zod validation
+- Validates ENV (dev|production), PORT (1-65535), DATABASE_URI
+- Exports config object with validated values
+- Server halts with clear error messages if validation fails
+- Added CONSTANTS and RULE_CONSTANTS
+- Supports separate dev/prod database URIs
+
+Task 4 - Logger Singleton (Logger.ts):
+- Implemented src/main/Logger.ts as Singleton pattern
+- Dev: Console output with 'debug' level, colorized
+- Prod: File output with 'info' level, JSON format
+- Overrides console.log/warn/error to use Winston
+- Structured logging with timestamps and metadata
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 12)
+Last Updated: 2026-08-05
+

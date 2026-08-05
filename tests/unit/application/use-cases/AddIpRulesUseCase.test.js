@@ -1,0 +1,82 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const AddIpRulesUseCase_1 = require("../../../src/application/use-cases/AddIpRulesUseCase");
+const InMemoryRuleRepository_1 = require("../../../src/adapters/out/persistence/InMemoryRuleRepository");
+const RuleMode_1 = require("../../../src/domain/enums/RuleMode");
+const RuleType_1 = require("../../../src/domain/enums/RuleType");
+const ValidationError_1 = require("../../../src/domain/errors/ValidationError");
+describe('AddIpRulesUseCase', () => {
+    let repository;
+    let useCase;
+    beforeEach(() => {
+        repository = new InMemoryRuleRepository_1.InMemoryRuleRepository();
+        useCase = new AddIpRulesUseCase_1.AddIpRulesUseCase(repository);
+    });
+    it('should add valid IP addresses to blacklist', async () => {
+        const values = ['1.1.1.1', '8.8.8.8'];
+        const result = await useCase.execute(values, RuleMode_1.RuleMode.BLACKLIST);
+        expect(result).toHaveLength(2);
+        expect(result[0]).toMatchObject({
+            type: RuleType_1.RuleType.IP,
+            mode: RuleMode_1.RuleMode.BLACKLIST,
+            value: '1.1.1.1',
+            active: true,
+        });
+        expect(result[0].id).toBeDefined();
+    });
+    it('should add valid IP addresses to whitelist', async () => {
+        const values = ['192.168.1.1'];
+        const result = await useCase.execute(values, RuleMode_1.RuleMode.WHITELIST);
+        expect(result).toHaveLength(1);
+        expect(result[0]).toMatchObject({
+            type: RuleType_1.RuleType.IP,
+            mode: RuleMode_1.RuleMode.WHITELIST,
+            value: '192.168.1.1',
+            active: true,
+        });
+    });
+    it('should generate unique IDs for each rule', async () => {
+        const result = await useCase.execute(['1.1.1.1', '8.8.8.8'], RuleMode_1.RuleMode.BLACKLIST);
+        expect(result[0].id).not.toBe(result[1].id);
+        expect(result[0].id).toBe(1);
+        expect(result[1].id).toBe(2);
+    });
+    it('should reject invalid IP address', async () => {
+        await expect(useCase.execute(['999.999.999.999'], RuleMode_1.RuleMode.BLACKLIST)).rejects.toThrow(ValidationError_1.ValidationError);
+    });
+    it('should reject empty IP string', async () => {
+        await expect(useCase.execute([''], RuleMode_1.RuleMode.BLACKLIST)).rejects.toThrow(ValidationError_1.ValidationError);
+    });
+    it('should store rules in repository', async () => {
+        await useCase.execute(['1.1.1.1'], RuleMode_1.RuleMode.BLACKLIST);
+        const allRules = await repository.findAll();
+        expect(allRules).toHaveLength(1);
+        expect(allRules[0].value).toBe('1.1.1.1');
+    });
+    describe('Duplicate prevention', () => {
+        it('should not add duplicate IPs with same mode', async () => {
+            await useCase.execute(['1.1.1.1'], RuleMode_1.RuleMode.BLACKLIST);
+            const result = await useCase.execute(['1.1.1.1'], RuleMode_1.RuleMode.BLACKLIST);
+            expect(result).toHaveLength(0);
+            const allRules = await repository.findAll();
+            expect(allRules).toHaveLength(1);
+        });
+        it('should allow same IP in different modes', async () => {
+            await useCase.execute(['1.1.1.1'], RuleMode_1.RuleMode.BLACKLIST);
+            const result = await useCase.execute(['1.1.1.1'], RuleMode_1.RuleMode.WHITELIST);
+            expect(result).toHaveLength(1);
+            expect(result[0].mode).toBe(RuleMode_1.RuleMode.WHITELIST);
+            const allRules = await repository.findAll();
+            expect(allRules).toHaveLength(2);
+        });
+        it('should skip duplicates in batch', async () => {
+            await useCase.execute(['1.1.1.1', '8.8.8.8'], RuleMode_1.RuleMode.BLACKLIST);
+            const result = await useCase.execute(['1.1.1.1', '9.9.9.9'], RuleMode_1.RuleMode.BLACKLIST);
+            expect(result).toHaveLength(1);
+            expect(result[0].value).toBe('9.9.9.9');
+            const allRules = await repository.findAll();
+            expect(allRules).toHaveLength(3);
+        });
+    });
+});
+//# sourceMappingURL=AddIpRulesUseCase.test.js.map

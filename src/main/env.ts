@@ -1,0 +1,75 @@
+import { z } from 'zod';
+
+// Environment schema with Zod validation
+const envSchema = z.object({
+  ENV: z.enum(['dev', 'production']).default('dev'),
+  PORT: z
+    .string()
+    .transform(val => parseInt(val, 10))
+    .refine(val => val >= 1 && val <= 65535, {
+      message: 'PORT must be between 1 and 65535',
+    }),
+  DATABASE_URI_DEV: z.string().url().optional().default('mongodb://localhost:27017/firewall-dev'),
+  DATABASE_URI_PROD: z.string().url().optional().default('mongodb://localhost:27017/firewall-prod'),
+});
+
+// Parse and validate environment variables
+function loadConfig(): {
+  ENV: 'dev' | 'production';
+  PORT: number;
+  DATABASE_URI: string;
+  IS_PRODUCTION: boolean;
+  IS_DEVELOPMENT: boolean;
+} {
+  try {
+    const parsed = envSchema.parse({
+      ENV: process.env.ENV,
+      PORT: process.env.PORT || '3000',
+      DATABASE_URI_DEV: process.env.DATABASE_URI_DEV,
+      DATABASE_URI_PROD: process.env.DATABASE_URI_PROD,
+    });
+
+    // Select database URI based on environment
+    const DATABASE_URI =
+      parsed.ENV === 'production' ? parsed.DATABASE_URI_PROD : parsed.DATABASE_URI_DEV;
+
+    return {
+      ENV: parsed.ENV,
+      PORT: parsed.PORT,
+      DATABASE_URI: DATABASE_URI!,
+      IS_PRODUCTION: parsed.ENV === 'production',
+      IS_DEVELOPMENT: parsed.ENV === 'dev',
+    };
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      console.error('❌ Environment variable validation failed:');
+      error.issues.forEach((err: z.ZodIssue) => {
+        console.error(`  - ${err.path.join('.')}: ${err.message}`);
+      });
+      console.error('\n💡 Please set the required environment variables and try again.');
+      process.exit(1);
+    }
+    throw error;
+  }
+}
+
+// Export validated config
+export const config = loadConfig();
+
+// Constants used across the application
+export const CONSTANTS = {
+  APP_NAME: 'Firewall API',
+  API_PREFIX: '/api/firewall',
+  HEALTH_ENDPOINT: '/health',
+  LOG_DIR: 'logs',
+  MAX_REQUEST_SIZE: '10mb',
+  ALLOWED_ORIGINS: ['http://localhost:3000', 'http://localhost:3001'],
+} as const;
+
+// Rule-related constants
+export const RULE_CONSTANTS = {
+  MIN_PORT: 1,
+  MAX_PORT: 65535,
+  SUPPORTED_RULE_TYPES: ['ip', 'domain', 'port'] as const,
+  SUPPORTED_MODES: ['blacklist', 'whitelist'] as const,
+} as const;
