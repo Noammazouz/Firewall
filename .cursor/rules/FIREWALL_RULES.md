@@ -10,6 +10,54 @@
 
 This maintains project history and helps team members understand the evolution of the codebase.
 
+## Major Change Explanations (Required)
+
+After every major change (new feature, endpoint, architecture decision, dependency, or refactor), the agent MUST explain in the chat:
+
+1. **What we did** — Concrete files/behavior changed (be specific about which files, classes, functions)
+2. **Why we did it** — Requirement from spec, bug fix, design improvement, or best practice
+3. **Is it best practice?** — Yes/No/Partial, with a short reason and any known gaps or trade-offs
+
+Also append a summary entry to `AI convestion.txt` for that session.
+
+### Examples of Major Changes
+- Adding a new API endpoint
+- Changing architecture or folder structure
+- Adding a new dependency
+- Refactoring core logic
+- Modifying validation rules
+- Changing error handling approach
+
+### What to Include in Explanation
+```markdown
+**What:** Created AddIpRulesUseCase, IpController, and POST /api/firewall/ips endpoint
+**Why:** Task 3 requirement for IP blacklist/whitelist management
+**Best Practice:** Yes - follows hexagonal architecture, domain validation in value objects, 
+                    Zod validation at HTTP boundary. Known gap: no duplicate detection yet.
+```
+
+## Criteria Self-Check (Required)
+
+Before claiming a task/feature is done, the agent MUST self-check against the relevant criteria (e.g., Task 3 from project PDF, user requirements) and report:
+
+| Criteria | Status | Notes |
+|----------|--------|-------|
+| Example: In-memory storage | ✅ Met | InMemoryRuleRepository uses Map |
+| Example: Unique IDs | ✅ Met | Auto-increment in getNextId() |
+| Example: 404 for missing IDs | ⚠️ Partial | Returns 200 with empty array instead |
+
+**Rules:**
+- ✅ Met = Fully implemented and tested
+- ⚠️ Partial = Working but has known gaps or limitations
+- ❌ Missing = Not implemented yet
+
+**Process:**
+1. Do not say "done" or "complete" unless every required criterion is ✅ Met or explicitly marked ⚠️ Partial with a follow-up plan
+2. Always verify against the spec/PDF, actual code, and tests (not memory alone)
+3. If anything is ❌ Missing or ⚠️ Partial, list the next fix before moving to another task
+4. Run tests to verify claims: `npm test`
+5. Check actual behavior, not just implementation (test manually if needed)
+
 ## Architecture Standards
 
 ### Hexagonal Architecture Principles
