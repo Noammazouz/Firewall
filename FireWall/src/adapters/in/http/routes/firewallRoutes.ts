@@ -15,7 +15,7 @@ export function createFirewallRoutes(
   router.post('/ips', (req, res, next) => ipController.addIps(req, res, next));
   router.post('/domains', (req, res, next) => domainController.addDomains(req, res, next));
   router.post('/ports', (req, res, next) => portController.addPorts(req, res, next));
-  
+
   router.delete('/rules', (req, res, next) => rulesController.deleteRules(req, res, next));
   router.get('/rules', (req, res, next) => rulesController.getRules(req, res, next));
   router.patch('/rules/status', (req, res, next) => rulesController.updateStatus(req, res, next));

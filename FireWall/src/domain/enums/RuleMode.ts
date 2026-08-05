@@ -1,4 +1,4 @@
 export enum RuleMode {
   BLACKLIST = 'blacklist',
-  WHITELIST = 'whitelist'
+  WHITELIST = 'whitelist',
 }

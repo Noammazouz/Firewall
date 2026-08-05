@@ -5,6 +5,7 @@ import { UpdateRuleStatusPort } from '../../../../application/ports/in/UpdateRul
 import { RuleType } from '../../../../domain/enums/RuleType';
 import { deleteRulesSchema, updateStatusSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
+import { NotFoundError } from '../../../../domain/errors/NotFoundError';
 
 export class RulesController {
   constructor(
@@ -16,7 +17,7 @@ export class RulesController {
   async deleteRules(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = deleteRulesSchema.safeParse(req.body);
-      
+
       if (!parsed.success) {
         throw new ValidationError(
           parsed.error.issues[0]?.message || 'Invalid request payload',
@@ -27,9 +28,16 @@ export class RulesController {
       const { ids } = parsed.data;
       const removed = await this.removeRules.execute(ids);
 
+      if (removed.length === 0) {
+        throw new NotFoundError(
+          `No rules found with the provided IDs: ${ids.join(', ')}`,
+          'RULES_NOT_FOUND'
+        );
+      }
+
       res.status(200).json({
         removed,
-        status: 'success'
+        status: 'success',
       });
     } catch (error) {
       next(error);
@@ -62,7 +70,7 @@ export class RulesController {
   async updateStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = updateStatusSchema.safeParse(req.body);
-      
+
       if (!parsed.success) {
         throw new ValidationError(
           parsed.error.issues[0]?.message || 'Invalid request payload',
@@ -73,9 +81,16 @@ export class RulesController {
       const { ids, active } = parsed.data;
       const updated = await this.updateRuleStatus.execute(ids, active);
 
+      if (updated.length === 0) {
+        throw new NotFoundError(
+          `No rules found with the provided IDs: ${ids.join(', ')}`,
+          'RULES_NOT_FOUND'
+        );
+      }
+
       res.status(200).json({
         updated,
-        status: 'success'
+        status: 'success',
       });
     } catch (error) {
       next(error);

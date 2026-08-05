@@ -19,7 +19,7 @@ describe('RemoveRulesUseCase', () => {
       type: RuleType.IP,
       mode: RuleMode.BLACKLIST,
       value: '1.1.1.1',
-      active: true
+      active: true,
     };
     await repository.save(rule);
 
@@ -27,7 +27,7 @@ describe('RemoveRulesUseCase', () => {
 
     expect(removed).toHaveLength(1);
     expect(removed[0].id).toBe(1);
-    
+
     const allRules = await repository.findAll();
     expect(allRules).toHaveLength(0);
   });
@@ -36,7 +36,13 @@ describe('RemoveRulesUseCase', () => {
     await repository.saveMany([
       { id: 1, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true },
       { id: 2, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '8.8.8.8', active: true },
-      { id: 3, type: RuleType.DOMAIN, mode: RuleMode.BLACKLIST, value: 'malware.com', active: true }
+      {
+        id: 3,
+        type: RuleType.DOMAIN,
+        mode: RuleMode.BLACKLIST,
+        value: 'malware.com',
+        active: true,
+      },
     ]);
 
     const removed = await useCase.execute([1, 3]);
@@ -44,7 +50,7 @@ describe('RemoveRulesUseCase', () => {
     expect(removed).toHaveLength(2);
     expect(removed.map(r => r.id)).toContain(1);
     expect(removed.map(r => r.id)).toContain(3);
-    
+
     const allRules = await repository.findAll();
     expect(allRules).toHaveLength(1);
     expect(allRules[0].id).toBe(2);
@@ -61,7 +67,7 @@ describe('RemoveRulesUseCase', () => {
       type: RuleType.IP,
       mode: RuleMode.BLACKLIST,
       value: '1.1.1.1',
-      active: true
+      active: true,
     });
 
     const removed = await useCase.execute([1, 999]);

@@ -14,12 +14,18 @@ export class AddIpRulesUseCase implements AddRulesPort {
     for (const value of values) {
       new IPv4Address(value);
 
+      // Check for duplicate
+      const existing = await this.repository.findDuplicate(RuleType.IP, mode, value);
+      if (existing) {
+        continue; // Skip duplicate
+      }
+
       const rule: FirewallRule = {
         id: this.repository.getNextId(),
         type: RuleType.IP,
         mode,
         value,
-        active: true
+        active: true,
       };
 
       rules.push(rule);

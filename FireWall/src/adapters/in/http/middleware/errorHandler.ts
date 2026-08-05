@@ -1,35 +1,33 @@
 import { Request, Response, NextFunction } from 'express';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { NotFoundError } from '../../../../domain/errors/NotFoundError';
+import logger from '../../../out/logging/logger';
 
-export function errorHandler(
-  err: Error,
-  req: Request,
-  res: Response,
-  next: NextFunction
-): void {
+export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof ValidationError) {
+    logger.warn('Validation error', { code: err.code, message: err.message });
     res.status(400).json({
       status: 'error',
       code: err.code,
-      message: err.message
+      message: err.message,
     });
     return;
   }
 
   if (err instanceof NotFoundError) {
+    logger.warn('Not found error', { code: err.code, message: err.message });
     res.status(404).json({
       status: 'error',
       code: err.code,
-      message: err.message
+      message: err.message,
     });
     return;
   }
 
-  console.error('Unexpected error:', err);
+  logger.error('Unexpected error', { error: err.message, stack: err.stack });
   res.status(500).json({
     status: 'error',
     code: 'INTERNAL_SERVER_ERROR',
-    message: 'An unexpected error occurred'
+    message: 'An unexpected error occurred',
   });
 }

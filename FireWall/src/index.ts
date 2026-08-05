@@ -11,6 +11,7 @@ import { IpController } from './adapters/in/http/controllers/IpController';
 import { DomainController } from './adapters/in/http/controllers/DomainController';
 import { PortController } from './adapters/in/http/controllers/PortController';
 import { RulesController } from './adapters/in/http/controllers/RulesController';
+import logger from './adapters/out/logging/logger';
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3000;
 
@@ -38,5 +39,5 @@ const firewallRoutes = createFirewallRoutes(
 const app = createServer(firewallRoutes);
 
 app.listen(PORT, () => {
-  console.log(`Firewall API listening on port ${PORT}`);
+  logger.info(`Firewall API listening on port ${PORT}`, { port: PORT });
 });

@@ -1,6 +1,7 @@
 import { RuleRepositoryPort } from '../../../application/ports/out/RuleRepositoryPort';
 import { FirewallRule } from '../../../domain/entities/FirewallRule';
 import { RuleType } from '../../../domain/enums/RuleType';
+import { RuleMode } from '../../../domain/enums/RuleMode';
 
 export class InMemoryRuleRepository implements RuleRepositoryPort {
   private rules: Map<number, FirewallRule> = new Map();
@@ -28,6 +29,24 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
 
   async findByType(type: RuleType): Promise<FirewallRule[]> {
     return Array.from(this.rules.values()).filter(rule => rule.type === type);
+  }
+
+  async findDuplicate(
+    type: RuleType,
+    mode: RuleMode,
+    value: string | number
+  ): Promise<FirewallRule | null> {
+    const normalizedValue = typeof value === 'string' ? value.toLowerCase() : value;
+
+    for (const rule of this.rules.values()) {
+      const ruleValue = typeof rule.value === 'string' ? rule.value.toLowerCase() : rule.value;
+
+      if (rule.type === type && rule.mode === mode && ruleValue === normalizedValue) {
+        return rule;
+      }
+    }
+
+    return null;
   }
 
   async deleteById(id: number): Promise<FirewallRule | null> {

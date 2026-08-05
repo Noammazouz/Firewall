@@ -9,11 +9,15 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Add/remove firewall rules (IPs, domains, ports)
 - ✅ Blacklist/whitelist mode support
 - ✅ Activate/deactivate rules without deletion
+- ✅ Duplicate rule prevention (same type + mode + value)
+- ✅ Proper 404 responses for missing resources
 - ✅ In-memory storage (resets on restart)
 - ✅ Input validation (IPv4, domains, ports)
 - ✅ Standardized JSON error responses
-- ✅ Request logging
-- ✅ Hexagonal architecture
+- ✅ Structured logging with Winston
+- ✅ ESLint + Prettier for code quality
+- ✅ Comprehensive test suite (115 tests)
+- ✅ Hexagonal architecture (Ports & Adapters)
 
 ## Stack
 
@@ -21,6 +25,9 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - **Node.js** - Runtime
 - **Express** - Web framework
 - **Zod** - Schema validation
+- **Winston** - Structured logging
+- **Jest** - Testing framework
+- **ESLint + Prettier** - Code quality
 - **npm** - Package manager
 
 ## Project Structure
@@ -45,8 +52,11 @@ FireWall/src/
       middleware/             # Logging, error handling
       routes/                 # Route definitions
       validation/             # Zod schemas
-    out/persistence/          # Data storage
-      InMemoryRuleRepository  # In-memory implementation
+    out/
+      persistence/            # Data storage
+        InMemoryRuleRepository  # In-memory implementation
+      logging/                # Structured logging
+        logger.ts             # Winston configuration
   
   index.ts                    # Composition root (dependency injection)
 ```
@@ -86,9 +96,13 @@ npm start
 | `npm run dev` | Development mode with hot reload |
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm start` | Run compiled production build |
-| `npm test` | Run all tests (66 tests) |
+| `npm test` | Run all tests (115 tests) |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run test:coverage` | Run tests with coverage report |
+| `npm run lint` | Check code quality with ESLint |
+| `npm run lint:fix` | Auto-fix lint issues |
+| `npm run format` | Format code with Prettier |
+| `npm run format:check` | Check code formatting |
 
 ## API Endpoints
 
@@ -203,10 +217,11 @@ Activate or deactivate rules.
 - **mode**: Must be `"blacklist"` or `"whitelist"`
 - **values**: Non-empty array
 - **IPs**: Valid IPv4 format (e.g., `192.168.1.1`)
-- **Domains**: No protocol, path, or port (e.g., `example.com`)
+- **Domains**: Must have extension, no protocol/path/port (e.g., `example.com`)
 - **Ports**: Integer between 1 and 65535
 - **ids**: Non-empty array of integers
 - **active**: Boolean (`true` or `false`)
+- **Duplicates**: Prevented (same type + mode + value)
 
 ### HTTP Status Codes
 | Code | Description |
@@ -228,10 +243,10 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **66 comprehensive tests** covering all layers:
+✅ **115 comprehensive tests** covering all layers:
 - **Domain layer**: 18 tests (value objects validation)
-- **Application layer**: 13 tests (use cases)
-- **E2E API tests**: 35 tests (full request/response cycle)
+- **Application layer**: 60 tests (use cases including duplicates)
+- **E2E API tests**: 37 tests (full request/response cycle with 404 behavior)
 
 ```bash
 npm test                 # Run all tests
@@ -239,7 +254,13 @@ npm run test:watch       # Watch mode
 npm run test:coverage    # Coverage report
 ```
 
-All tests pass and follow hexagonal architecture principles. See `TESTING.md` for complete testing guide.
+All tests pass and follow hexagonal architecture principles. Includes tests for:
+- ✅ Duplicate rule prevention
+- ✅ 404 responses for missing resources
+- ✅ Domain validation requiring extensions
+- ✅ Comprehensive use-case coverage (IPs, domains, ports, get, update, delete)
+
+See `TESTING.md` for complete testing guide.
 
 ### Manual API Testing
 

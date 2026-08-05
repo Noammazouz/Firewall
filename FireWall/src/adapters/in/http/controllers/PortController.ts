@@ -10,7 +10,7 @@ export class PortController {
   async addPorts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = addPortSchema.safeParse(req.body);
-      
+
       if (!parsed.success) {
         throw new ValidationError(
           parsed.error.issues[0]?.message || 'Invalid request payload',
@@ -25,7 +25,7 @@ export class PortController {
         type: 'port',
         mode,
         values: rules,
-        status: 'success'
+        status: 'success',
       });
     } catch (error) {
       next(error);

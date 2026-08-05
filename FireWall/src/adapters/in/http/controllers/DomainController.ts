@@ -10,7 +10,7 @@ export class DomainController {
   async addDomains(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = addDomainSchema.safeParse(req.body);
-      
+
       if (!parsed.success) {
         throw new ValidationError(
           parsed.error.issues[0]?.message || 'Invalid request payload',
@@ -25,7 +25,7 @@ export class DomainController {
         type: 'domain',
         mode,
         values: rules,
-        status: 'success'
+        status: 'success',
       });
     } catch (error) {
       next(error);

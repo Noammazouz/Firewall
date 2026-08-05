@@ -14,12 +14,18 @@ export class AddPortRulesUseCase implements AddRulesPort {
     for (const value of values) {
       new Port(value);
 
+      // Check for duplicate
+      const existing = await this.repository.findDuplicate(RuleType.PORT, mode, value);
+      if (existing) {
+        continue; // Skip duplicate
+      }
+
       const rule: FirewallRule = {
         id: this.repository.getNextId(),
         type: RuleType.PORT,
         mode,
         value,
-        active: true
+        active: true,
       };
 
       rules.push(rule);

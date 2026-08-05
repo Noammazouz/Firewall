@@ -12,14 +12,21 @@ export class AddDomainRulesUseCase implements AddRulesPort {
     const rules: FirewallRule[] = [];
 
     for (const value of values) {
-      new Domain(value);
+      const domain = new Domain(value);
+      const normalizedValue = domain.toString();
+
+      // Check for duplicate
+      const existing = await this.repository.findDuplicate(RuleType.DOMAIN, mode, normalizedValue);
+      if (existing) {
+        continue; // Skip duplicate
+      }
 
       const rule: FirewallRule = {
         id: this.repository.getNextId(),
         type: RuleType.DOMAIN,
         mode,
-        value,
-        active: true
+        value: normalizedValue,
+        active: true,
       };
 
       rules.push(rule);

@@ -17,11 +17,7 @@ export class Port {
   }
 
   static isValid(port: number): boolean {
-    return (
-      Number.isInteger(port) &&
-      port >= Port.MIN_PORT &&
-      port <= Port.MAX_PORT
-    );
+    return Number.isInteger(port) && port >= Port.MIN_PORT && port <= Port.MAX_PORT;
   }
 
   toNumber(): number {

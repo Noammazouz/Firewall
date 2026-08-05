@@ -22,7 +22,7 @@ describe('AddIpRulesUseCase', () => {
       type: RuleType.IP,
       mode: RuleMode.BLACKLIST,
       value: '1.1.1.1',
-      active: true
+      active: true,
     });
     expect(result[0].id).toBeDefined();
   });
@@ -36,35 +36,64 @@ describe('AddIpRulesUseCase', () => {
       type: RuleType.IP,
       mode: RuleMode.WHITELIST,
       value: '192.168.1.1',
-      active: true
+      active: true,
     });
   });
 
   it('should generate unique IDs for each rule', async () => {
     const result = await useCase.execute(['1.1.1.1', '8.8.8.8'], RuleMode.BLACKLIST);
-    
+
     expect(result[0].id).not.toBe(result[1].id);
     expect(result[0].id).toBe(1);
     expect(result[1].id).toBe(2);
   });
 
   it('should reject invalid IP address', async () => {
-    await expect(
-      useCase.execute(['999.999.999.999'], RuleMode.BLACKLIST)
-    ).rejects.toThrow(ValidationError);
+    await expect(useCase.execute(['999.999.999.999'], RuleMode.BLACKLIST)).rejects.toThrow(
+      ValidationError
+    );
   });
 
   it('should reject empty IP string', async () => {
-    await expect(
-      useCase.execute([''], RuleMode.BLACKLIST)
-    ).rejects.toThrow(ValidationError);
+    await expect(useCase.execute([''], RuleMode.BLACKLIST)).rejects.toThrow(ValidationError);
   });
 
   it('should store rules in repository', async () => {
     await useCase.execute(['1.1.1.1'], RuleMode.BLACKLIST);
-    
+
     const allRules = await repository.findAll();
     expect(allRules).toHaveLength(1);
     expect(allRules[0].value).toBe('1.1.1.1');
+  });
+
+  describe('Duplicate prevention', () => {
+    it('should not add duplicate IPs with same mode', async () => {
+      await useCase.execute(['1.1.1.1'], RuleMode.BLACKLIST);
+      const result = await useCase.execute(['1.1.1.1'], RuleMode.BLACKLIST);
+
+      expect(result).toHaveLength(0);
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(1);
+    });
+
+    it('should allow same IP in different modes', async () => {
+      await useCase.execute(['1.1.1.1'], RuleMode.BLACKLIST);
+      const result = await useCase.execute(['1.1.1.1'], RuleMode.WHITELIST);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].mode).toBe(RuleMode.WHITELIST);
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(2);
+    });
+
+    it('should skip duplicates in batch', async () => {
+      await useCase.execute(['1.1.1.1', '8.8.8.8'], RuleMode.BLACKLIST);
+      const result = await useCase.execute(['1.1.1.1', '9.9.9.9'], RuleMode.BLACKLIST);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].value).toBe('9.9.9.9');
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(3);
+    });
   });
 });

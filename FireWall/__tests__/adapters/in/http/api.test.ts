@@ -20,26 +20,26 @@ describe('Firewall API E2E Tests', () => {
 
   beforeEach(() => {
     repository = new InMemoryRuleRepository();
-    
+
     const addIpRules = new AddIpRulesUseCase(repository);
     const addDomainRules = new AddDomainRulesUseCase(repository);
     const addPortRules = new AddPortRulesUseCase(repository);
     const removeRules = new RemoveRulesUseCase(repository);
     const getRules = new GetRulesUseCase(repository);
     const updateRuleStatus = new UpdateRuleStatusUseCase(repository);
-    
+
     const ipController = new IpController(addIpRules);
     const domainController = new DomainController(addDomainRules);
     const portController = new PortController(addPortRules);
     const rulesController = new RulesController(removeRules, getRules, updateRuleStatus);
-    
+
     const firewallRoutes = createFirewallRoutes(
       ipController,
       domainController,
       portController,
       rulesController
     );
-    
+
     app = createServer(firewallRoutes);
   });
 
@@ -56,7 +56,7 @@ describe('Firewall API E2E Tests', () => {
       expect(response.body.values[0]).toMatchObject({
         id: 1,
         value: '1.1.1.1',
-        active: true
+        active: true,
       });
     });
 
@@ -149,14 +149,12 @@ describe('Firewall API E2E Tests', () => {
       await request(app)
         .post('/api/firewall/ips')
         .send({ values: ['1.1.1.1'], mode: 'blacklist' });
-      
+
       await request(app)
         .post('/api/firewall/domains')
         .send({ values: ['malware.com'], mode: 'blacklist' });
 
-      const response = await request(app)
-        .get('/api/firewall/rules')
-        .expect(200);
+      const response = await request(app).get('/api/firewall/rules').expect(200);
 
       expect(response.body).toHaveProperty('ips');
       expect(response.body).toHaveProperty('domains');
@@ -170,9 +168,7 @@ describe('Firewall API E2E Tests', () => {
         .post('/api/firewall/ips')
         .send({ values: ['1.1.1.1'], mode: 'blacklist' });
 
-      const response = await request(app)
-        .get('/api/firewall/rules?type=ip')
-        .expect(200);
+      const response = await request(app).get('/api/firewall/rules?type=ip').expect(200);
 
       expect(response.body).toHaveProperty('ip');
       expect(response.body.ip.blacklist).toHaveLength(1);
@@ -185,7 +181,7 @@ describe('Firewall API E2E Tests', () => {
         .post('/api/firewall/ips')
         .send({ values: ['1.1.1.1', '8.8.8.8'], mode: 'blacklist' });
 
-      const ids = addResponse.body.values.map((v: any) => v.id);
+      const ids = addResponse.body.values.map((v: { id: number }) => v.id);
 
       const response = await request(app)
         .delete('/api/firewall/rules')
@@ -195,6 +191,16 @@ describe('Firewall API E2E Tests', () => {
       expect(response.body.status).toBe('success');
       expect(response.body.removed).toHaveLength(1);
       expect(response.body.removed[0].id).toBe(ids[0]);
+    });
+
+    it('should return 404 when trying to delete non-existent IDs', async () => {
+      const response = await request(app)
+        .delete('/api/firewall/rules')
+        .send({ ids: [999, 1000] })
+        .expect(404);
+
+      expect(response.body.code).toBe('RULES_NOT_FOUND');
+      expect(response.body.message).toContain('No rules found');
     });
   });
 
@@ -214,13 +220,21 @@ describe('Firewall API E2E Tests', () => {
       expect(response.body.status).toBe('success');
       expect(response.body.updated[0].active).toBe(false);
     });
+
+    it('should return 404 when trying to update non-existent IDs', async () => {
+      const response = await request(app)
+        .patch('/api/firewall/rules/status')
+        .send({ ids: [999, 1000], active: false })
+        .expect(404);
+
+      expect(response.body.code).toBe('RULES_NOT_FOUND');
+      expect(response.body.message).toContain('No rules found');
+    });
   });
 
   describe('GET /health', () => {
     it('should return health status', async () => {
-      const response = await request(app)
-        .get('/health')
-        .expect(200);
+      const response = await request(app).get('/health').expect(200);
 
       expect(response.body).toEqual({ status: 'ok' });
     });

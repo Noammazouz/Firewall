@@ -7,7 +7,9 @@ import { FirewallRule } from '../../domain/entities/FirewallRule';
 export class GetRulesUseCase implements GetRulesPort {
   constructor(private readonly repository: RuleRepositoryPort) {}
 
-  async execute(type?: RuleType): Promise<Record<string, any>> {
+  async execute(
+    type?: RuleType
+  ): Promise<Record<string, { blacklist: FirewallRule[]; whitelist: FirewallRule[] }>> {
     let rules: FirewallRule[];
 
     if (type) {
@@ -19,12 +21,17 @@ export class GetRulesUseCase implements GetRulesPort {
     return this.formatAllRules(rules);
   }
 
-  private formatRulesByType(rules: FirewallRule[], type: RuleType): Record<string, any> {
+  private formatRulesByType(
+    rules: FirewallRule[],
+    type: RuleType
+  ): Record<string, { blacklist: FirewallRule[]; whitelist: FirewallRule[] }> {
     const grouped = this.groupByMode(rules);
     return { [type]: grouped };
   }
 
-  private formatAllRules(rules: FirewallRule[]): Record<string, any> {
+  private formatAllRules(
+    rules: FirewallRule[]
+  ): Record<string, { blacklist: FirewallRule[]; whitelist: FirewallRule[] }> {
     const ips = rules.filter(r => r.type === RuleType.IP);
     const domains = rules.filter(r => r.type === RuleType.DOMAIN);
     const ports = rules.filter(r => r.type === RuleType.PORT);
@@ -32,17 +39,20 @@ export class GetRulesUseCase implements GetRulesPort {
     return {
       ips: this.groupByMode(ips),
       domains: this.groupByMode(domains),
-      ports: this.groupByMode(ports)
+      ports: this.groupByMode(ports),
     };
   }
 
-  private groupByMode(rules: FirewallRule[]): Record<string, FirewallRule[]> {
+  private groupByMode(rules: FirewallRule[]): {
+    blacklist: FirewallRule[];
+    whitelist: FirewallRule[];
+  } {
     const blacklist = rules.filter(r => r.mode === RuleMode.BLACKLIST);
     const whitelist = rules.filter(r => r.mode === RuleMode.WHITELIST);
 
     return {
       blacklist,
-      whitelist
+      whitelist,
     };
   }
 }
