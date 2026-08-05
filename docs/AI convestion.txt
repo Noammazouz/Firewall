@@ -436,3 +436,40 @@ These are intentionally out of scope or acceptable trade-offs:
 
 End of AI Conversation Log (Session 10)
 Last Updated: 2026-08-05
+
+------------------------------------------------------------
+
+USER:
+yes reorganize docs into docs/.
+why do I need the @.prettierignore @.prettierrc.json ?
+
+ASSISTANT:
+
+WHAT WE DID:
+- Created `docs/` folder
+- Moved guide docs from repo root into `docs/`:
+  - TESTING.md, API_EXAMPLES.md, BUILD_PROCESS.md
+  - QUICK_START.md, IMPLEMENTATION_SUMMARY.md
+  - AI convestion.txt
+- Kept at root: README.md, CHANGELOG.md (standard convention)
+- Updated links in README.md, FIREWALL_RULES.md, QUICK_START.md, IMPLEMENTATION_SUMMARY.md, BUILD_PROCESS.md
+- Added Documentation table to README
+- Updated CHANGELOG with v1.1.1
+
+WHY:
+- Cleaner repo root; code + entry docs stay visible, learning guides live under docs/
+
+IS IT BEST PRACTICE?
+- Yes — common open-source layout. README stays at root for GitHub; secondary docs go under docs/
+
+WHY PRETTIER FILES:
+- `.prettierrc.json` = project formatting rules (quotes, semicolons, width) so everyone formats the same way
+- `.prettierignore` = tell Prettier what NOT to format (node_modules, dist, coverage, lockfiles, markdown)
+
+Without `.prettierrc.json`, Prettier uses defaults (may differ from team style).
+Without `.prettierignore`, Prettier may rewrite generated/dependency files.
+
+---
+
+End of AI Conversation Log (Session 11)
+Last Updated: 2026-08-05

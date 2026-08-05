@@ -98,6 +98,7 @@ npm start        # Runs compiled JavaScript
 - `package.json` - Dependencies
 - `tsconfig.json` - TypeScript config
 - `README.md` - Documentation
+- `docs/` - Guides (testing, API examples, build process)
 - `__tests__/**/*.ts` - Tests
 
 ### ❌ Don't Commit

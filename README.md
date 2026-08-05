@@ -33,32 +33,39 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 ## Project Structure
 
 ```text
-FireWall/src/
-  domain/                     # Core business logic (no dependencies)
-    entities/                 # FirewallRule
-    value-objects/            # IPv4Address, Domain, Port (validation)
-    enums/                    # RuleType, RuleMode
-    errors/                   # ValidationError, NotFoundError
-  
-  application/                # Use cases & ports
-    ports/
-      in/                     # Driving ports (use-case interfaces)
-      out/                    # Driven ports (repository interface)
-    use-cases/                # Business logic implementations
-  
-  adapters/
-    in/http/                  # HTTP layer
-      controllers/            # Request handlers
-      middleware/             # Logging, error handling
-      routes/                 # Route definitions
-      validation/             # Zod schemas
-    out/
-      persistence/            # Data storage
-        InMemoryRuleRepository  # In-memory implementation
-      logging/                # Structured logging
-        logger.ts             # Winston configuration
-  
-  index.ts                    # Composition root (dependency injection)
+/
+  README.md                   # Project overview (keep at root)
+  CHANGELOG.md                # Version history
+  docs/                       # Guides and learning docs
+    QUICK_START.md
+    TESTING.md
+    API_EXAMPLES.md
+    BUILD_PROCESS.md
+    IMPLEMENTATION_SUMMARY.md
+    AI convestion.txt
+  FireWall/src/
+    domain/                   # Core business logic (no dependencies)
+      entities/               # FirewallRule
+      value-objects/          # IPv4Address, Domain, Port (validation)
+      enums/                  # RuleType, RuleMode
+      errors/                 # ValidationError, NotFoundError
+    application/              # Use cases & ports
+      ports/
+        in/                   # Driving ports (use-case interfaces)
+        out/                  # Driven ports (repository interface)
+      use-cases/              # Business logic implementations
+    adapters/
+      in/http/                # HTTP layer
+        controllers/          # Request handlers
+        middleware/           # Logging, error handling
+        routes/               # Route definitions
+        validation/           # Zod schemas
+      out/
+        persistence/          # Data storage
+          InMemoryRuleRepository
+        logging/              # Structured logging
+          logger.ts
+    index.ts                  # Composition root (dependency injection)
 ```
 
 ### Request Flow
@@ -260,11 +267,11 @@ All tests pass and follow hexagonal architecture principles. Includes tests for:
 - ✅ Domain validation requiring extensions
 - ✅ Comprehensive use-case coverage (IPs, domains, ports, get, update, delete)
 
-See `TESTING.md` for complete testing guide.
+See [`docs/TESTING.md`](docs/TESTING.md) for complete testing guide.
 
 ### Manual API Testing
 
-See `API_EXAMPLES.md` for complete curl examples.
+See [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md) for complete curl examples.
 
 Quick test:
 ```bash
@@ -302,8 +309,19 @@ curl http://localhost:3000/api/firewall/rules
 5. Merge after review
 6. Delete feature branch
 
+## Documentation
+
+| File | Description |
+|------|-------------|
+| [`docs/QUICK_START.md`](docs/QUICK_START.md) | Fast setup and first requests |
+| [`docs/TESTING.md`](docs/TESTING.md) | Testing guide |
+| [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md) | Curl examples for all endpoints |
+| [`docs/BUILD_PROCESS.md`](docs/BUILD_PROCESS.md) | TypeScript build / `dist/` explained |
+| [`docs/IMPLEMENTATION_SUMMARY.md`](docs/IMPLEMENTATION_SUMMARY.md) | What was built and why |
+| [`docs/AI convestion.txt`](docs/AI%20convestion.txt) | AI session conversation log |
+| [`CHANGELOG.md`](CHANGELOG.md) | Version history |
+
 ## Notes
 
 - Rules are stored in-memory (reset on server restart)
-- Request logging to console for all HTTP requests
-- AI setup conversation: `AI convestion.txt`
+- Request logging uses Winston (structured logs)

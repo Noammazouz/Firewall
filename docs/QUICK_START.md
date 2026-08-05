@@ -73,9 +73,9 @@ FireWall/src/
 
 ## Key Files
 
-- `README.md` - Full documentation
-- `API_EXAMPLES.md` - All API examples
-- `IMPLEMENTATION_SUMMARY.md` - What was built
+- `README.md` - Full documentation (project root)
+- `docs/API_EXAMPLES.md` - All API examples
+- `docs/IMPLEMENTATION_SUMMARY.md` - What was built
 - `.cursor/rules/FIREWALL_RULES.md` - Development rules
 
 ## Development

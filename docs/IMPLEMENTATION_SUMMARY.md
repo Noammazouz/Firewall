@@ -198,7 +198,7 @@ curl -X PATCH http://localhost:3000/api/firewall/rules/status \
   -d '{"ids":[1],"active":false}'
 ```
 
-See `API_EXAMPLES.md` for comprehensive examples.
+See `docs/API_EXAMPLES.md` for comprehensive examples.
 
 ## Files Created
 
@@ -209,10 +209,10 @@ See `API_EXAMPLES.md` for comprehensive examples.
 - Composition: 1 file (index.ts)
 
 ### Documentation
-- `README.md` - Complete project documentation
-- `API_EXAMPLES.md` - Curl examples for all endpoints
+- `README.md` - Complete project documentation (root)
+- `docs/API_EXAMPLES.md` - Curl examples for all endpoints
 - `.cursor/rules/FIREWALL_RULES.md` - Development rules & standards
-- `IMPLEMENTATION_SUMMARY.md` - This file
+- `docs/IMPLEMENTATION_SUMMARY.md` - This file
 
 ### Configuration
 - `package.json` - Dependencies (Express, Zod, TypeScript, etc.)

@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.1.1] - 2026-08-05
+
+### Changed
+- Moved learning/guide docs into `docs/` for a cleaner repo root
+  - Kept `README.md` and `CHANGELOG.md` at root (standard convention)
+  - Moved: TESTING, API_EXAMPLES, BUILD_PROCESS, QUICK_START, IMPLEMENTATION_SUMMARY, AI conversation log
+  - Updated README links and Cursor rules path to `docs/AI convestion.txt`
+
 ## [1.1.0] - 2026-08-05
 
 ### Added

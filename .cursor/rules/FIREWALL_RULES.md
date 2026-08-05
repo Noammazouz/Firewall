@@ -2,7 +2,7 @@
 
 ## AI Conversation Log
 
-**IMPORTANT:** After every significant development session, update `AI convestion.txt` with:
+**IMPORTANT:** After every significant development session, update `docs/AI convestion.txt` with:
 - User questions and requests
 - Major changes implemented
 - Key decisions made
@@ -18,7 +18,7 @@ After every major change (new feature, endpoint, architecture decision, dependen
 2. **Why we did it** — Requirement from spec, bug fix, design improvement, or best practice
 3. **Is it best practice?** — Yes/No/Partial, with a short reason and any known gaps or trade-offs
 
-Also append a summary entry to `AI convestion.txt` for that session.
+Also append a summary entry to `docs/AI convestion.txt` for that session.
 
 ### Examples of Major Changes
 - Adding a new API endpoint
