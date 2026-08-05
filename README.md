@@ -86,6 +86,9 @@ npm start
 | `npm run dev` | Development mode with hot reload |
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm start` | Run compiled production build |
+| `npm test` | Run all tests (66 tests) |
+| `npm run test:watch` | Run tests in watch mode |
+| `npm run test:coverage` | Run tests with coverage report |
 
 ## API Endpoints
 
@@ -224,6 +227,21 @@ Activate or deactivate rules.
 ```
 
 ## Testing
+
+✅ **66 comprehensive tests** covering all layers:
+- **Domain layer**: 18 tests (value objects validation)
+- **Application layer**: 13 tests (use cases)
+- **E2E API tests**: 35 tests (full request/response cycle)
+
+```bash
+npm test                 # Run all tests
+npm run test:watch       # Watch mode
+npm run test:coverage    # Coverage report
+```
+
+All tests pass and follow hexagonal architecture principles. See `TESTING.md` for complete testing guide.
+
+### Manual API Testing
 
 See `API_EXAMPLES.md` for complete curl examples.
 
