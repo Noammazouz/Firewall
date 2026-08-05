@@ -1,5 +1,33 @@
 # Firewall Project Development Rules
 
+## PDF Requirements Clarification (MANDATORY)
+
+**CRITICAL RULE:** When there is ambiguity or multiple interpretations about what a PDF requirement means, the agent MUST:
+
+1. **STOP** before making any structural changes
+2. **ASK THE USER** for clarification about the intended interpretation
+3. **EXPLAIN** the different possible interpretations you see
+4. **WAIT** for user confirmation before proceeding
+
+### Examples of When to Ask:
+- ❓ "Should we restructure the entire project or just adjust specific folders?"
+- ❓ "Does 'significant deviation' mean architectural or structural differences?"
+- ❓ "Is this requirement mandatory or optional based on the task wording?"
+- ❓ "Should we interpret this spec literally or as a guideline?"
+
+### Process:
+```markdown
+**Ambiguity Detected:**
+- Requirement says: "If there are any deviations that are significant..."
+- Interpretation A: [Explain first interpretation]
+- Interpretation B: [Explain second interpretation]
+- Question: Which interpretation should I follow?
+
+[Wait for user response before proceeding]
+```
+
+**Why This Matters:** Project requirements can be interpreted differently. Getting user input ensures we're solving the right problem and not over-engineering or making unnecessary changes.
+
 ## AI Conversation Log
 
 **IMPORTANT:** After every significant development session, update `docs/AI convestion.txt` with:
