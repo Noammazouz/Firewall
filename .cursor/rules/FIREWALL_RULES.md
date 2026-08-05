@@ -1,5 +1,15 @@
 # Firewall Project Development Rules
 
+## AI Conversation Log
+
+**IMPORTANT:** After every significant development session, update `AI convestion.txt` with:
+- User questions and requests
+- Major changes implemented
+- Key decisions made
+- Problems solved
+
+This maintains project history and helps team members understand the evolution of the codebase.
+
 ## Architecture Standards
 
 ### Hexagonal Architecture Principles
