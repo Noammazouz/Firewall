@@ -11,6 +11,13 @@ Server starts on `http://localhost:3000`
 
 ## Test the API
 
+### Smoke test script (all curls at once)
+With the server running (`npm run dev`), in another terminal from the project root:
+
+```powershell
+.\scripts\smoke-test.ps1
+```
+
 ### 1. Health Check
 ```bash
 curl http://localhost:3000/health
