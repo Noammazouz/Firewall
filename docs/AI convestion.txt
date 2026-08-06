@@ -568,3 +568,29 @@ Fixed smoke test script - was sending malformed JSON
 End of AI Conversation Log (Session 13)
 Last Updated: 2026-08-06
 
+
+------------------------------------------------------------
+
+USER:
+how can we solve that for future things? what rule should we add?
+add the documentation DoD rule
+
+ASSISTANT:
+Added Documentation Definition of Done rule to .cursor/rules/FIREWALL_RULES.md
+
+**What:** New mandatory section "Documentation Is Part of Done (MANDATORY)" plus top-of-file reminder:
+- Never mark work complete without updating docs/AI convestion.txt (unless typo-only)
+- Docs required in same session; do not wait for user to ask
+- Applies to features, bugfixes, scripts, config/structure changes
+- Self-check checklist before finishing
+- Narrow exception only for typo/format or explicit "no docs"
+
+**Why:** Agent previously skipped documenting smoke-test changes until user asked. This closes that gap so documentation is part of Definition of Done, not optional follow-up.
+
+**Best Practice:** Yes - Definition of Done that includes docs is standard engineering practice and matches existing project rules for conversation log + major-change explanations.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 14)
+Last Updated: 2026-08-06
+

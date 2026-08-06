@@ -1,5 +1,40 @@
 # Firewall Project Development Rules
 
+> **Never mark work complete without updating `docs/AI convestion.txt` unless the change is typo-only.**
+
+## Documentation Is Part of Done (MANDATORY)
+
+A change is NOT complete until documentation is updated in the same session.
+**Do not wait for the user to ask.**
+
+### Before saying "done" / committing / moving on, the agent MUST:
+
+1. **Chat explanation** (major changes): What / Why / Best practice
+2. **AI conversation log**: Append an entry to `docs/AI convestion.txt`
+3. **Commit docs with the code** when possible (or immediately after in the same turn)
+
+### Applies to (not only big PDF tasks):
+- New features / refactors
+- Bug fixes that change behavior or tooling
+- New scripts (e.g. smoke tests)
+- Config / structure / docs layout changes
+- Anything the user will need to understand later
+
+### Exception (skip only if ALL are true):
+- Typo-only or pure formatting
+- No behavior / workflow / file structure change
+- User explicitly said "no docs"
+
+### Self-check before finishing:
+| Item | Done? |
+|------|-------|
+| Explained What / Why / Best practice (if major) | ☐ |
+| Updated `docs/AI convestion.txt` | ☐ |
+| CHANGELOG updated (if release-worthy) | ☐ |
+| Docs committed with related code | ☐ |
+
+If any required box is unchecked → do that first, then finish.
+
 ## PDF Requirements Clarification (MANDATORY)
 
 **CRITICAL RULE:** When there is ambiguity or multiple interpretations about what a PDF requirement means, the agent MUST:
