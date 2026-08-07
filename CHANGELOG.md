@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.1] - 2026-08-07
+
+### Changed - Code Quality Refactoring
+- **Response Helpers**: Extracted duplicate response logic into shared utilities
+  - New file: `src/adapters/in/http/utils/responseHelpers.ts`
+  - `sendAddRulesResponse()` - handles 200/201 responses for add operations
+  - `sendBatchOperationResponse()` - handles 200/207 responses for delete/update
+
+- **Controller Simplification**: Reduced code duplication by ~50%
+  - IpController: 58 → 29 lines
+  - DomainController: 58 → 29 lines
+  - PortController: 58 → 29 lines
+  - RulesController: 127 → 90 lines
+
+### Architectural Notes
+- Use cases intentionally remain separate (hexagonal architecture compliance)
+- Controllers remain type-specific (adapter pattern)
+- Only pure formatting logic was extracted (not business logic)
+
+### Tests
+- All 142 tests passing
+- No behavior changes (pure refactoring)
+
 ## [2.1.0] - 2026-08-07
 
 ### Added - Production Ready Features

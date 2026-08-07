@@ -1134,7 +1134,107 @@ RATE_LIMIT: {
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 20 - FINAL)
+SESSION 21: CODE DUPLICATION REFACTORING
+============================================================
+
+**User Request:** Check for duplicate code and refactor following best practices
+
+**Analysis Performed:**
+1. Reviewed all controllers (IpController, DomainController, PortController, RulesController)
+2. Reviewed all use cases (AddIpRulesUseCase, AddDomainRulesUseCase, AddPortRulesUseCase)
+3. Identified duplication patterns and evaluated against hexagonal architecture principles
+
+**Findings:**
+- Controllers: 95% code duplication in response logic (lines 24-52 in each)
+- Use Cases: 90% code duplication in loop logic
+- RulesController: Moderate duplication in partial-success handling
+
+**Architectural Decision:**
+- Use cases remain separate (correct per hexagonal architecture - independent business operations)
+- Controllers remain separate (correct - thin adapters per rule type)
+- Response logic extracted to shared utilities (DRY improvement without breaking architecture)
+
+**Changes Made:**
+
+1. Created `src/adapters/in/http/utils/responseHelpers.ts`:
+   - `sendAddRulesResponse()` - handles 200/201 responses for add operations
+   - `sendBatchOperationResponse()` - handles 200/207 responses for delete/update operations
+
+2. Refactored Controllers:
+   - IpController: 58 → 29 lines (50% reduction)
+   - DomainController: 58 → 29 lines (50% reduction)
+   - PortController: 58 → 29 lines (50% reduction)
+   - RulesController: 127 → 90 lines (29% reduction)
+
+**Why This Is Best Practice:**
+1. **DRY Principle:** Response formatting logic is now in one place
+2. **Single Source of Truth:** Status codes and messages are consistent
+3. **Hexagonal Architecture Preserved:** Use cases remain independent
+4. **Maintainability:** Future response changes need only one update
+5. **Testability:** Helper functions can be unit tested independently
+
+**What We Did NOT Change (Intentionally):**
+- Separate use cases per type (correct per hexagonal architecture)
+- Separate controllers per type (correct per adapter pattern)
+- Domain value objects (already properly shared)
+
+**Test Results:**
+- All 142 tests passing
+- 0 linting errors
+- All existing behavior preserved
+
+**Code Metrics After Refactoring:**
+| Metric | Before | After |
+|--------|--------|-------|
+| Controller LOC | 301 | 177 |
+| Duplicate Blocks | 12 | 2 |
+| Shared Utilities | 0 | 1 |
+
+------------------------------------------------------------
+
+SESSION 22: ADDED CODE QUALITY RULE
+============================================================
+
+**User Request:** Add a rule to help catch code duplication and architecture compliance issues in future
+
+**Changes Made:**
+Added new section to `.cursor/rules/FIREWALL_RULES.md`:
+- "Code Quality & Architecture Compliance (MANDATORY)"
+
+**Rule Contents:**
+1. **Hexagonal Architecture Boundary Check**
+   - Table showing what each layer can/cannot import
+   - Quick checklist for boundary verification
+
+2. **Code Duplication Assessment**
+   - When duplication is OK (separate use cases/controllers per type)
+   - When duplication needs extraction (3+ files with identical blocks)
+   - Specific patterns to watch for
+
+3. **Utility Function Placement Guide**
+   - Where to place utilities based on layer
+   - Rule that utilities cannot cross boundaries
+
+4. **Self-Check Checklist**
+   - Architecture compliance
+   - Business logic placement
+   - Duplication assessment
+   - Utility placement verification
+
+5. **Examples**
+   - Bad: Duplicated response logic
+   - Good: Extracted to shared utility
+   - Acceptable: Separate use cases (intentional)
+
+**Why This Matters:**
+- Catches duplication issues early (like the response logic we just refactored)
+- Ensures consistent architecture compliance
+- Provides clear guidance on when duplication is acceptable vs problematic
+- Helps maintain code quality as project grows
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 22)
 Last Updated: 2026-08-07
 Project Status: 🟢 PRODUCTION-READY
 

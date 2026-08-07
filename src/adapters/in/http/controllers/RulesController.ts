@@ -6,6 +6,7 @@ import { RuleType } from '../../../../domain/enums/RuleType';
 import { deleteRulesSchema, updateStatusSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { NotFoundError } from '../../../../domain/errors/NotFoundError';
+import { sendBatchOperationResponse } from '../utils/responseHelpers';
 
 export class RulesController {
   constructor(
@@ -35,24 +36,7 @@ export class RulesController {
         );
       }
 
-      // Check if some IDs were not found
-      if (removed.length < ids.length) {
-        const foundIds = removed.map(r => r.id);
-        const notFoundIds = ids.filter(id => !foundIds.includes(id));
-
-        res.status(207).json({
-          removed,
-          notFound: notFoundIds,
-          status: 'partial_success',
-          message: `${removed.length} rule(s) deleted, ${notFoundIds.length} not found`,
-        });
-        return;
-      }
-
-      res.status(200).json({
-        removed,
-        status: 'success',
-      });
+      sendBatchOperationResponse(res, removed, ids, 'removed');
     } catch (error) {
       next(error);
     }
@@ -102,24 +86,7 @@ export class RulesController {
         );
       }
 
-      // Check if some IDs were not found
-      if (updated.length < ids.length) {
-        const foundIds = updated.map(r => r.id);
-        const notFoundIds = ids.filter(id => !foundIds.includes(id));
-
-        res.status(207).json({
-          updated,
-          notFound: notFoundIds,
-          status: 'partial_success',
-          message: `${updated.length} rule(s) updated, ${notFoundIds.length} not found`,
-        });
-        return;
-      }
-
-      res.status(200).json({
-        updated,
-        status: 'success',
-      });
+      sendBatchOperationResponse(res, updated, ids, 'updated');
     } catch (error) {
       next(error);
     }

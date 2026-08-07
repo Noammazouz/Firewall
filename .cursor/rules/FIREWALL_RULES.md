@@ -247,12 +247,90 @@ Before marking any feature complete, releasing, or merging to main, the agent MU
 - 🟡 **Medium**: Harder to exploit, plan fix
 - 🟢 **Low**: Minor issue, document for future
 
+## Code Quality & Architecture Compliance (MANDATORY)
+
+Before completing any code change, the agent MUST verify alignment with hexagonal architecture and best practices.
+
+### Hexagonal Architecture Boundary Check
+
+| Layer | Can Import From | Cannot Import From |
+|-------|-----------------|-------------------|
+| Domain | Nothing (pure) | Application, Adapters, External libs |
+| Application | Domain only | Adapters, HTTP/DB frameworks |
+| Adapters | Application, Domain | Nothing restricted |
+
+**Quick Check:**
+- [ ] Domain layer has NO imports from `adapters/` or `application/`
+- [ ] Use cases import only from `ports/` and `domain/`
+- [ ] Controllers contain NO business logic (only parsing + calling use cases)
+
+### Code Duplication Assessment
+
+**Before finishing, ask:** "Is there duplicated logic that should be extracted?"
+
+| Duplication Type | Action |
+|------------------|--------|
+| 3+ files with identical logic blocks | ⚠️ Extract to shared utility |
+| Similar use cases per type (IP/Domain/Port) | ✅ OK - intentional separation |
+| Similar controllers per type | ✅ OK - thin adapters |
+| Repeated response formatting | ⚠️ Extract to `adapters/in/http/utils/` |
+| Repeated error handling patterns | ⚠️ Use centralized middleware |
+
+### Utility Function Placement
+
+When extracting shared code, place utilities in the correct layer:
+
+```
+src/
+├── domain/utils/           # Pure domain helpers (no external deps)
+├── application/utils/      # Business logic helpers
+├── adapters/in/http/utils/ # HTTP response/request helpers
+└── adapters/out/utils/     # Persistence/external service helpers
+```
+
+**Rule:** Utilities must NOT cross layer boundaries (e.g., domain utils cannot import from adapters).
+
+### Self-Check Before Completing
+
+| Check | Status |
+|-------|--------|
+| Follows hexagonal architecture? | ☐ |
+| No business logic in controllers? | ☐ |
+| Duplicated logic extracted to utilities? | ☐ |
+| Utilities in correct layer? | ☐ |
+| Would a change require identical edits elsewhere? | ☐ (should be No) |
+
+### Examples
+
+**Bad - Duplicated response logic in 3 controllers:**
+```typescript
+// IpController, DomainController, PortController all have this:
+if (rules.length === 0) {
+  res.status(200).json({ type: 'ip', ... });
+} else if (rules.length < values.length) {
+  res.status(201).json({ ... });
+}
+```
+
+**Good - Extracted to shared utility:**
+```typescript
+// In adapters/in/http/utils/responseHelpers.ts
+sendAddRulesResponse(res, 'ip', mode, rules, values.length);
+```
+
+**Acceptable - Separate use cases (intentional):**
+```typescript
+// AddIpRulesUseCase and AddDomainRulesUseCase are similar
+// but remain separate for type safety and independence
+```
+
 ## Code Review Standards
 - Check layer boundaries are not violated
 - Verify validation is at correct layer
 - Ensure errors are properly typed
 - Confirm consistent naming conventions
 - Look for potential security issues (see Security Audit section)
+- Check for unnecessary code duplication (see Code Quality section)
 
 ## Don'ts
 - ❌ Don't import Express types into domain/application layers

@@ -3,6 +3,7 @@ import { AddRulesPort } from '../../../../application/ports/in/AddRulesPort';
 import { RuleMode } from '../../../../domain/enums/RuleMode';
 import { addIpSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
+import { sendAddRulesResponse } from '../utils/responseHelpers';
 
 export class IpController {
   constructor(private readonly addIpRules: AddRulesPort) {}
@@ -21,35 +22,7 @@ export class IpController {
       const { values, mode } = parsed.data;
       const rules = await this.addIpRules.execute(values, mode as RuleMode);
 
-      if (rules.length === 0) {
-        // All duplicates, nothing created
-        res.status(200).json({
-          type: 'ip',
-          mode,
-          values: [],
-          skipped: values.length,
-          status: 'success',
-          message: 'All values were duplicates',
-        });
-      } else if (rules.length < values.length) {
-        // Partial success
-        res.status(201).json({
-          type: 'ip',
-          mode,
-          values: rules,
-          skipped: values.length - rules.length,
-          status: 'partial_success',
-          message: `${rules.length} created, ${values.length - rules.length} duplicate(s) skipped`,
-        });
-      } else {
-        // All created
-        res.status(201).json({
-          type: 'ip',
-          mode,
-          values: rules,
-          status: 'success',
-        });
-      }
+      sendAddRulesResponse(res, 'ip', mode, rules, values.length);
     } catch (error) {
       next(error);
     }
