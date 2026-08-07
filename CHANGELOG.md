@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.0.1] - 2026-08-07
+
+### Security
+- **IPv4 Validation Enhancement**: Fixed regex to reject leading zeros in IP addresses
+  - Prevents octal injection attacks (e.g., `192.168.010.1` interpreted as octal)
+  - Now rejects: `192.168.01.1`, `001.002.003.004`, `192.168.001.001`
+  - Still accepts: `0.0.0.0`, `192.0.2.0` (single zero digits are valid)
+  - Follows RFC standards for IPv4 address format
+  - Added 6 comprehensive tests for leading zero validation
+  - Total test count: 121 tests (all passing)
+
 ## [2.0.0] - 2026-08-05
 
 ### Major Refactor - Project 2 Implementation

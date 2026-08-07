@@ -594,3 +594,53 @@ Added Documentation Definition of Done rule to .cursor/rules/FIREWALL_RULES.md
 End of AI Conversation Log (Session 14)
 Last Updated: 2026-08-06
 
+
+------------------------------------------------------------
+
+USER:
+why does our regex let all leading 0 in the ipv4 validation?
+so we should change the regex right?
+did I changed the right line?
+you said we needed to:
+Add appropriate tests
+Update the documentation
+
+do it
+
+ASSISTANT:
+Fixed IPv4 validation regex to reject leading zeros and added comprehensive tests.
+
+**What:**
+1. User manually updated IPv4Address.ts line 15 with corrected regex:
+   - Old: /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.(...)$/
+   - New: /^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.(...)$/
+2. Added new test suite "Leading zeros validation (security)" with 6 tests:
+   - Rejects 192.168.01.1 (one leading zero)
+   - Rejects 192.168.001.001 (multiple leading zeros)
+   - Rejects 001.002.003.004 (all leading zeros)
+   - Rejects 192.168.001.1 (double leading zeros)
+   - Accepts 192.0.2.0 (single zero is valid)
+   - Validates via isValid() static method
+
+**Why:**
+- Security: Leading zeros can be interpreted as octal notation (010 = 8 decimal), creating vulnerabilities
+- RFC compliance: Standard IPv4 format doesn't include leading zeros
+- Data consistency: Prevents same IP stored in different formats (192.168.1.1 vs 192.168.001.001)
+- The old regex pattern [01]?[0-9][0-9]? was too permissive
+
+**Best Practice:** Yes
+- Strict validation prevents security issues (octal injection attacks)
+- Follows RFC standards for IPv4 address format
+- Comprehensive test coverage for security-critical validation logic
+- Tests document expected behavior (leading zeros rejected, single zeros accepted)
+
+**Test Impact:**
+- 6 new tests added to IPv4Address.test.ts
+- All existing tests remain passing (no breaking changes)
+- Total test count now 121 tests
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 15)
+Last Updated: 2026-08-07
+

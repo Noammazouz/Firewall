@@ -13,10 +13,11 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Proper 404 responses for missing resources
 - ✅ In-memory storage (resets on restart)
 - ✅ Input validation (IPv4, domains, ports)
+- ✅ Security-hardened IPv4 validation (rejects leading zeros to prevent octal injection)
 - ✅ Standardized JSON error responses
 - ✅ Structured logging with Winston
 - ✅ ESLint + Prettier for code quality
-- ✅ Comprehensive test suite (115 tests)
+- ✅ Comprehensive test suite (121 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 
 ## Stack

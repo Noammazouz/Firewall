@@ -51,6 +51,36 @@ describe('IPv4Address', () => {
     });
   });
 
+  describe('Leading zeros validation (security)', () => {
+    it('should reject IP with leading zero in one octet', () => {
+      expect(() => new IPv4Address('192.168.01.1')).toThrow(ValidationError);
+      expect(() => new IPv4Address('192.168.01.1')).toThrow('Invalid IPv4 address: 192.168.01.1');
+    });
+
+    it('should reject IP with leading zeros in multiple octets', () => {
+      expect(() => new IPv4Address('192.168.001.001')).toThrow(ValidationError);
+    });
+
+    it('should reject IP with leading zeros in all octets', () => {
+      expect(() => new IPv4Address('001.002.003.004')).toThrow(ValidationError);
+    });
+
+    it('should reject IP with double leading zeros', () => {
+      expect(() => new IPv4Address('192.168.001.1')).toThrow(ValidationError);
+    });
+
+    it('should accept single zero digit (not a leading zero)', () => {
+      const ip = new IPv4Address('192.0.2.0');
+      expect(ip.toString()).toBe('192.0.2.0');
+    });
+
+    it('should validate leading zeros are rejected via isValid', () => {
+      expect(IPv4Address.isValid('192.168.01.1')).toBe(false);
+      expect(IPv4Address.isValid('001.002.003.004')).toBe(false);
+      expect(IPv4Address.isValid('192.168.001.001')).toBe(false);
+    });
+  });
+
   describe('Equality', () => {
     it('should be equal for same IP', () => {
       const ip1 = new IPv4Address('192.168.1.1');
