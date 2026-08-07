@@ -29,7 +29,7 @@ export class IpController {
           values: [],
           skipped: values.length,
           status: 'success',
-          message: 'All values were duplicates'
+          message: 'All values were duplicates',
         });
       } else if (rules.length < values.length) {
         // Partial success
@@ -39,7 +39,7 @@ export class IpController {
           values: rules,
           skipped: values.length - rules.length,
           status: 'partial_success',
-          message: `${rules.length} created, ${values.length - rules.length} duplicate(s) skipped`
+          message: `${rules.length} created, ${values.length - rules.length} duplicate(s) skipped`,
         });
       } else {
         // All created

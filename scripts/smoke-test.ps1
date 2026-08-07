@@ -109,6 +109,50 @@ Invoke-Smoke "POST" "/api/firewall/ports" '{"values":[70000],"mode":"blacklist"}
 Write-Step "Invalid mode (expect error)"
 Invoke-Smoke "POST" "/api/firewall/ips" '{"values":["1.1.1.1"],"mode":"invalid"}'
 
+# 9. IPv4 leading zeros rejection (security - octal injection prevention)
+Write-Step "IPv4 with leading zeros (expect error - octal injection)"
+Invoke-Smoke "POST" "/api/firewall/ips" '{"values":["192.168.01.1"],"mode":"blacklist"}'
+
+Write-Step "IPv4 with multiple leading zeros (expect error)"
+Invoke-Smoke "POST" "/api/firewall/ips" '{"values":["001.002.003.004"],"mode":"blacklist"}'
+
+# 10. Intra-request duplicate handling
+Write-Step "Duplicate IPs in same request (should dedupe to 1 rule)"
+Invoke-Smoke "POST" "/api/firewall/ips" '{"values":["5.5.5.5","5.5.5.5","5.5.5.5"],"mode":"blacklist"}'
+
+Write-Step "Duplicate domains in same request (should dedupe)"
+Invoke-Smoke "POST" "/api/firewall/domains" '{"values":["dedupe.com","DEDUPE.COM","dedupe.com"],"mode":"blacklist"}'
+
+Write-Step "Duplicate ports in same request (should dedupe)"
+Invoke-Smoke "POST" "/api/firewall/ports" '{"values":[9999,9999,9999],"mode":"blacklist"}'
+
+# 11. All duplicates scenario (expect 200, not 201, with skipped count)
+Write-Step "All duplicates - add same IP again (expect 200 with skipped)"
+Invoke-Smoke "POST" "/api/firewall/ips" '{"values":["5.5.5.5"],"mode":"blacklist"}'
+
+# 12. Partial ID operations (expect 207 Multi-Status)
+Write-Step "Delete with some non-existent IDs (expect 207 partial success)"
+Invoke-Smoke "DELETE" "/api/firewall/rules" '{"ids":[3,999999]}'
+
+Write-Step "Update status with some non-existent IDs (expect 207 partial success)"
+Invoke-Smoke "PATCH" "/api/firewall/rules/status" '{"ids":[4,888888],"active":false}'
+
+# 13. Domain whitespace handling
+Write-Step "Domain with leading/trailing whitespace (should be trimmed and accepted)"
+Invoke-Smoke "POST" "/api/firewall/domains" '{"values":["  whitespace.com  "],"mode":"blacklist"}'
+
+Write-Step "Whitespace-only domain (expect error)"
+Invoke-Smoke "POST" "/api/firewall/domains" '{"values":["   "],"mode":"blacklist"}'
+
+# 14. CORS headers check (informational)
+Write-Step "CORS - Check headers present"
+Write-Host "CORS headers are tested in Jest E2E tests. Manual: use browser dev tools or curl with Origin header." -ForegroundColor DarkGray
+
+# 15. Rate limit headers check (informational)
+Write-Step "Rate limit - Check headers present"
+Write-Host "Rate limit headers (RateLimit-Limit, RateLimit-Remaining) included in all responses." -ForegroundColor DarkGray
+Write-Host "To trigger 429: make 100+ requests in 15 minutes from same IP." -ForegroundColor DarkGray
+
 Write-Host ""
 Write-Host "Smoke test finished." -ForegroundColor Green
 Write-Host "Tip: full documented examples live in docs/API_EXAMPLES.md" -ForegroundColor DarkGray

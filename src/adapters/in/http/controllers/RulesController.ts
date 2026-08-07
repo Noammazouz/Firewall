@@ -39,12 +39,12 @@ export class RulesController {
       if (removed.length < ids.length) {
         const foundIds = removed.map(r => r.id);
         const notFoundIds = ids.filter(id => !foundIds.includes(id));
-        
+
         res.status(207).json({
           removed,
           notFound: notFoundIds,
           status: 'partial_success',
-          message: `${removed.length} rule(s) deleted, ${notFoundIds.length} not found`
+          message: `${removed.length} rule(s) deleted, ${notFoundIds.length} not found`,
         });
         return;
       }
@@ -106,12 +106,12 @@ export class RulesController {
       if (updated.length < ids.length) {
         const foundIds = updated.map(r => r.id);
         const notFoundIds = ids.filter(id => !foundIds.includes(id));
-        
+
         res.status(207).json({
           updated,
           notFound: notFoundIds,
           status: 'partial_success',
-          message: `${updated.length} rule(s) updated, ${notFoundIds.length} not found`
+          message: `${updated.length} rule(s) updated, ${notFoundIds.length} not found`,
         });
         return;
       }
