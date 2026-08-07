@@ -239,4 +239,78 @@ describe('Firewall API E2E Tests', () => {
       expect(response.body).toEqual({ status: 'ok' });
     });
   });
+
+  describe('Error Handling', () => {
+    it('should handle unexpected errors with 500', async () => {
+      // Send invalid JSON to trigger unexpected error
+      const response = await request(app)
+        .post('/api/firewall/ips')
+        .set('Content-Type', 'application/json')
+        .send('{"invalid": json}')  // Malformed JSON
+        .expect(500);  // Express catches JSON parse error, returns 500
+
+      expect(response.body.status).toBe('error');
+      expect(response.body.code).toBe('INTERNAL_SERVER_ERROR');
+      expect(response.body.message).toBe('An unexpected error occurred');
+    });
+
+    it('should not leak stack traces in errors', async () => {
+      const response = await request(app)
+        .post('/api/firewall/ips')
+        .send({ values: ['999.999.999.999'], mode: 'blacklist' })
+        .expect(400);
+
+      expect(response.body).not.toHaveProperty('stack');
+      expect(response.body.message).not.toContain('at ');
+      expect(response.body.message).not.toContain('.ts:');
+    });
+  });
+
+  describe('CORS', () => {
+    it('should allow requests from allowed origins', async () => {
+      const response = await request(app)
+        .get('/health')
+        .set('Origin', 'http://localhost:3000')
+        .expect(200);
+
+      expect(response.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    });
+
+    it('should allow requests with no origin', async () => {
+      // No Origin header (e.g., curl, mobile apps)
+      const response = await request(app)
+        .get('/health')
+        .expect(200);
+
+      expect(response.body).toEqual({ status: 'ok' });
+    });
+
+    it('should include CORS credentials header', async () => {
+      const response = await request(app)
+        .get('/health')
+        .set('Origin', 'http://localhost:3000');
+
+      expect(response.headers['access-control-allow-credentials']).toBe('true');
+    });
+  });
+
+  describe('Rate Limiting', () => {
+    it('should include rate limit headers', async () => {
+      const response = await request(app).get('/health');
+
+      expect(response.headers).toHaveProperty('ratelimit-limit');
+      expect(response.headers).toHaveProperty('ratelimit-remaining');
+      expect(response.headers).toHaveProperty('ratelimit-reset');
+    });
+
+    it('should show decreasing remaining requests', async () => {
+      const response1 = await request(app).get('/health');
+      const response2 = await request(app).get('/health');
+
+      const remaining1 = parseInt(response1.headers['ratelimit-remaining'], 10);
+      const remaining2 = parseInt(response2.headers['ratelimit-remaining'], 10);
+
+      expect(remaining2).toBeLessThan(remaining1);
+    });
+  });
 });

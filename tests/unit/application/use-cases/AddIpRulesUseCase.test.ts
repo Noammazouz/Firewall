@@ -95,5 +95,28 @@ describe('AddIpRulesUseCase', () => {
       const allRules = await repository.findAll();
       expect(allRules).toHaveLength(3);
     });
+
+    it('should deduplicate within same request array', async () => {
+      // CRITICAL: This test catches the bug where ["1.1.1.1", "1.1.1.1"] would create 2 rules
+      const result = await useCase.execute(['1.1.1.1', '1.1.1.1', '8.8.8.8'], RuleMode.BLACKLIST);
+
+      expect(result).toHaveLength(2); // Only 2 rules, not 3
+      expect(result[0].value).toBe('1.1.1.1');
+      expect(result[1].value).toBe('8.8.8.8');
+      
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(2);
+    });
+
+    it('should deduplicate multiple duplicates in same request', async () => {
+      const result = await useCase.execute(
+        ['1.1.1.1', '1.1.1.1', '8.8.8.8', '1.1.1.1', '8.8.8.8', '9.9.9.9'],
+        RuleMode.BLACKLIST
+      );
+
+      expect(result).toHaveLength(3); // Only 3 unique IPs
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(3);
+    });
   });
 });

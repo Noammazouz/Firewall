@@ -120,5 +120,27 @@ describe('AddPortRulesUseCase', () => {
       const allRules = await repository.findAll();
       expect(allRules).toHaveLength(3);
     });
+
+    it('should deduplicate within same request array', async () => {
+      const result = await useCase.execute([8080, 8080, 443], RuleMode.BLACKLIST);
+
+      expect(result).toHaveLength(2); // Only 2 rules, not 3
+      expect(result[0].value).toBe(8080);
+      expect(result[1].value).toBe(443);
+      
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(2);
+    });
+
+    it('should deduplicate multiple duplicates in same request', async () => {
+      const result = await useCase.execute(
+        [80, 80, 443, 80, 443, 3000],
+        RuleMode.BLACKLIST
+      );
+
+      expect(result).toHaveLength(3); // Only 3 unique ports
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(3);
+    });
   });
 });

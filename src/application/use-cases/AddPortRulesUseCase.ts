@@ -10,14 +10,20 @@ export class AddPortRulesUseCase implements AddRulesPort {
 
   async execute(values: number[], mode: RuleMode): Promise<FirewallRule[]> {
     const rules: FirewallRule[] = [];
+    const processedValues = new Set<number>();
 
     for (const value of values) {
       new Port(value);
 
-      // Check for duplicate
+      // Check for duplicate in current batch
+      if (processedValues.has(value)) {
+        continue; // Skip duplicate within the same request
+      }
+
+      // Check for duplicate in repository
       const existing = await this.repository.findDuplicate(RuleType.PORT, mode, value);
       if (existing) {
-        continue; // Skip duplicate
+        continue; // Skip duplicate already in storage
       }
 
       const rule: FirewallRule = {
@@ -29,6 +35,7 @@ export class AddPortRulesUseCase implements AddRulesPort {
       };
 
       rules.push(rule);
+      processedValues.add(value);
     }
 
     return await this.repository.saveMany(rules);

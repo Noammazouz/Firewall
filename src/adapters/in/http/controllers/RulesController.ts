@@ -35,6 +35,20 @@ export class RulesController {
         );
       }
 
+      // Check if some IDs were not found
+      if (removed.length < ids.length) {
+        const foundIds = removed.map(r => r.id);
+        const notFoundIds = ids.filter(id => !foundIds.includes(id));
+        
+        res.status(207).json({
+          removed,
+          notFound: notFoundIds,
+          status: 'partial_success',
+          message: `${removed.length} rule(s) deleted, ${notFoundIds.length} not found`
+        });
+        return;
+      }
+
       res.status(200).json({
         removed,
         status: 'success',
@@ -86,6 +100,20 @@ export class RulesController {
           `No rules found with the provided IDs: ${ids.join(', ')}`,
           'RULES_NOT_FOUND'
         );
+      }
+
+      // Check if some IDs were not found
+      if (updated.length < ids.length) {
+        const foundIds = updated.map(r => r.id);
+        const notFoundIds = ids.filter(id => !foundIds.includes(id));
+        
+        res.status(207).json({
+          updated,
+          notFound: notFoundIds,
+          status: 'partial_success',
+          message: `${updated.length} rule(s) updated, ${notFoundIds.length} not found`
+        });
+        return;
       }
 
       res.status(200).json({

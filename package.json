@@ -27,7 +27,9 @@
   },
   "homepage": "https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz#readme",
   "dependencies": {
+    "cors": "^2.8.6",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.6.2",
     "winston": "^3.19.0",
     "zod": "^4.4.3"
   },

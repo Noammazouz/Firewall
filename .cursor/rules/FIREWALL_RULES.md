@@ -205,12 +205,54 @@ docs: update API documentation
 - [ ] Manually tested with curl/Postman
 - [ ] README updated if needed
 
+## Security Audit (MANDATORY)
+
+Before marking any feature complete, releasing, or merging to main, the agent MUST perform a security audit:
+
+### Security Checklist
+
+| Category | What to Check | Status |
+|----------|--------------|--------|
+| **Input Validation** | All user inputs validated (Zod + value objects) | ☐ |
+| **ReDoS** | No catastrophic backtracking in regex patterns | ☐ |
+| **Error Leakage** | No stack traces or internal details exposed to clients | ☐ |
+| **Injection** | No command/SQL/NoSQL injection vectors | ☐ |
+| **Path Traversal** | No unvalidated file paths from user input | ☐ |
+| **XSS** | No unescaped user content in responses | ☐ |
+| **Sensitive Data** | No secrets/keys/passwords in code or logs | ☐ |
+| **Rate Limiting** | API endpoints protected from abuse | ☐ |
+| **CORS** | CORS configured appropriately for environment | ☐ |
+| **Dependencies** | No known vulnerabilities (`npm audit`) | ☐ |
+| **Authentication** | Auth/authz properly implemented (if applicable) | ☐ |
+| **Logging** | No sensitive data logged (passwords, tokens, PII) | ☐ |
+
+### When to Run Security Audit
+- ✅ Before every major feature completion
+- ✅ Before every release/version bump
+- ✅ When adding new dependencies
+- ✅ When modifying validation or error handling
+- ✅ When user explicitly requests security check
+- ✅ After refactoring authentication/authorization code
+
+### Process
+1. Run automated checks: `npm audit`
+2. Review code against checklist above
+3. Document findings in `docs/AI convestion.txt`
+4. Fix critical/high severity issues immediately
+5. Log medium/low issues for future improvement
+
+### Severity Levels
+- 🔴 **Critical**: Exploitable now, fix immediately
+- 🟠 **High**: Likely exploitable, fix before release
+- 🟡 **Medium**: Harder to exploit, plan fix
+- 🟢 **Low**: Minor issue, document for future
+
 ## Code Review Standards
 - Check layer boundaries are not violated
 - Verify validation is at correct layer
 - Ensure errors are properly typed
 - Confirm consistent naming conventions
-- Look for potential security issues
+- Look for potential security issues (see Security Audit section)
 
 ## Don'ts
 - ❌ Don't import Express types into domain/application layers

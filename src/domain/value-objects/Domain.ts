@@ -4,27 +4,29 @@ export class Domain {
   private readonly value: string;
 
   constructor(domain: string) {
-    if (!Domain.isValid(domain)) {
+    const trimmed = domain.trim();
+    if (!Domain.isValid(trimmed)) {
       throw new ValidationError(
-        `Invalid domain: ${domain}. Must not include protocol, path, or port.`,
+        `Invalid domain: ${trimmed}. Must not include protocol, path, or port.`,
         'INVALID_DOMAIN'
       );
     }
-    this.value = domain.toLowerCase();
+    this.value = trimmed.toLowerCase();
   }
 
   static isValid(domain: string): boolean {
-    if (!domain || domain.trim().length === 0) {
+    const trimmed = domain.trim();
+    if (!trimmed || trimmed.length === 0) {
       return false;
     }
 
-    if (domain.includes('://') || domain.includes('/') || domain.includes(':')) {
+    if (trimmed.includes('://') || trimmed.includes('/') || trimmed.includes(':')) {
       return false;
     }
 
     // Must contain at least one dot and have valid labels
     const domainRegex = /^(?!-)[a-zA-Z0-9-]{1,63}(?<!-)(\.[a-zA-Z0-9-]{1,63})+$/;
-    return domainRegex.test(domain);
+    return domainRegex.test(trimmed);
   }
 
   toString(): string {

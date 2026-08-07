@@ -131,5 +131,30 @@ describe('AddDomainRulesUseCase', () => {
       const allRules = await repository.findAll();
       expect(allRules).toHaveLength(2);
     });
+
+    it('should deduplicate within same request array', async () => {
+      const result = await useCase.execute(
+        ['example.com', 'example.com', 'test.org'],
+        RuleMode.BLACKLIST
+      );
+
+      expect(result).toHaveLength(2); // Only 2 rules, not 3
+      expect(result[0].value).toBe('example.com');
+      expect(result[1].value).toBe('test.org');
+      
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(2);
+    });
+
+    it('should deduplicate case-insensitive duplicates in same request', async () => {
+      const result = await useCase.execute(
+        ['example.com', 'Example.COM', 'EXAMPLE.com', 'test.org'],
+        RuleMode.BLACKLIST
+      );
+
+      expect(result).toHaveLength(2); // Only 2 unique domains
+      const allRules = await repository.findAll();
+      expect(allRules).toHaveLength(2);
+    });
   });
 });

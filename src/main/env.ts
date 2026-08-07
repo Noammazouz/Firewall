@@ -64,6 +64,10 @@ export const CONSTANTS = {
   LOG_DIR: 'logs',
   MAX_REQUEST_SIZE: '10mb',
   ALLOWED_ORIGINS: ['http://localhost:3000', 'http://localhost:3001'],
+  RATE_LIMIT: {
+    WINDOW_MS: 15 * 60 * 1000, // 15 minutes
+    MAX_REQUESTS: 100, // Max requests per window per IP
+  },
 } as const;
 
 // Rule-related constants

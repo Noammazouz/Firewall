@@ -95,4 +95,26 @@ describe('Domain', () => {
       expect(Domain.isValid('')).toBe(false);
     });
   });
+
+  describe('Whitespace handling', () => {
+    it('should trim leading and trailing whitespace', () => {
+      const domain = new Domain('  example.com  ');
+      expect(domain.toString()).toBe('example.com');
+    });
+
+    it('should trim tabs and newlines', () => {
+      const domain = new Domain('\texample.com\n');
+      expect(domain.toString()).toBe('example.com');
+    });
+
+    it('should reject whitespace-only strings', () => {
+      expect(() => new Domain('   ')).toThrow(ValidationError);
+      expect(() => new Domain('\t\n')).toThrow(ValidationError);
+    });
+
+    it('should validate trimmed domain correctly', () => {
+      expect(Domain.isValid('  example.com  ')).toBe(true);
+      expect(Domain.isValid('  ')).toBe(false);
+    });
+  });
 });

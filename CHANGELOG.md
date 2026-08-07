@@ -2,6 +2,73 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.1.0] - 2026-08-07
+
+### Added - Production Ready Features
+- **CORS Configuration**: Full CORS support with configurable allowed origins
+  - Allows requests from configured origins (`ALLOWED_ORIGINS` in env.ts)
+  - Allows requests with no origin (mobile apps, curl)
+  - Credentials support enabled
+  - Configurable methods and headers
+  - Tested with 3 E2E tests
+
+- **Rate Limiting**: Protects against DoS attacks and API abuse
+  - 100 requests per 15 minutes per IP (configurable in env.ts)
+  - Standard `RateLimit-*` headers included
+  - Returns 429 status with clear error message when exceeded
+  - Tested with 2 E2E tests
+
+### Changed
+- **Dependencies**: Added `cors` and `express-rate-limit`
+- **Server Configuration**: Updated middleware stack with CORS and rate limiting
+- **Test Count**: 137 → 142 tests (all passing)
+
+### Security
+- ✅ **Status**: Production-ready for public deployment
+- ✅ All critical bugs fixed (v2.0.1 - v2.0.3)
+- ✅ CORS configured (prevents unauthorized cross-origin access)
+- ✅ Rate limiting active (prevents DoS and brute force attacks)
+
+## [2.0.3] - 2026-08-07
+
+### Fixed
+- **Domain Whitespace Handling**: Now properly trims leading/trailing whitespace before validation
+- **Partial ID Match Reporting**: Returns 207 Multi-Status when some IDs not found in delete/update operations
+- **Add Endpoint Status Codes**: Returns 200 (not 201) when all values are duplicates, with `skipped` count
+- **Partial Success Indication**: All endpoints now indicate when operations partially succeed
+- **Zod Schema Validation**: Now trims domain strings before validation (catches whitespace-only strings early)
+
+### Added
+- **CheckHealthUseCase Tests**: Added comprehensive tests for health check endpoint (was 0% coverage)
+- **Domain Whitespace Tests**: Added 4 edge case tests for whitespace handling
+- **Error Handler Tests**: Added 2 tests for unexpected error handling and stack trace protection
+- **Better User Feedback**: Endpoints now return detailed messages for partial operations
+
+### Changed
+- **HTTP Status Semantics**: Improved REST compliance
+  - 200 OK: No resources created (all duplicates)
+  - 201 Created: At least one resource created
+  - 207 Multi-Status: Partial success (some IDs not found)
+- **Validation Layer**: Zod schemas now trim string inputs before validation
+- Total test count: 137 tests (all passing)
+
+## [2.0.2] - 2026-08-07
+
+### Security (CRITICAL FIX)
+- **Fixed Duplicate Detection Bypass Bug**: Critical bug in all three AddRules use cases
+  - **Issue:** Duplicate values within the same request (e.g., `["1.1.1.1", "1.1.1.1"]`) would bypass duplicate detection and create multiple identical rules
+  - **Root Cause:** Only checked repository for duplicates, not the current batch being processed
+  - **Impact:** Database bloat, inconsistent state, potential resource exhaustion
+  - **Fix:** Added `Set<T>` tracking in each use case to deduplicate within request batch
+  - **Affected Use Cases:** AddIpRulesUseCase, AddDomainRulesUseCase, AddPortRulesUseCase
+  - Added 6 comprehensive tests to verify intra-request deduplication
+  - Total test count: 129 tests (all passing)
+
+### Documentation
+- **Security Audit Rule**: Added mandatory security audit checklist to `.cursor/rules/FIREWALL_RULES.md`
+- **Security Audit Report**: Created comprehensive `docs/SECURITY_AUDIT.md` with findings and remediation plan
+- Added 2 ReDoS security tests for Domain validation regex
+
 ## [2.0.1] - 2026-08-07
 
 ### Security

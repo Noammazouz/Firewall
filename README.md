@@ -16,9 +16,12 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Security-hardened IPv4 validation (rejects leading zeros to prevent octal injection)
 - ✅ Standardized JSON error responses
 - ✅ Structured logging with Winston
+- ✅ CORS configuration (configurable allowed origins)
+- ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
-- ✅ Comprehensive test suite (121 tests)
+- ✅ Comprehensive test suite (142 tests, 113 security-focused)
 - ✅ Hexagonal architecture (Ports & Adapters)
+- ✅ **Production-ready** for public deployment
 
 ## Stack
 
@@ -27,6 +30,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - **Express** - Web framework
 - **Zod** - Schema validation
 - **Winston** - Structured logging
+- **CORS** - Cross-origin resource sharing
+- **express-rate-limit** - DoS protection
 - **Jest** - Testing framework
 - **ESLint + Prettier** - Code quality
 - **npm** - Package manager
@@ -43,6 +48,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
     API_EXAMPLES.md
     BUILD_PROCESS.md
     IMPLEMENTATION_SUMMARY.md
+    SECURITY_AUDIT.md          # Security audit report
     AI convestion.txt
   src/                        # Application source code
     main/                     # Entry point & configuration

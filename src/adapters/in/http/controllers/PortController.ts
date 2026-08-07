@@ -21,12 +21,35 @@ export class PortController {
       const { values, mode } = parsed.data;
       const rules = await this.addPortRules.execute(values, mode as RuleMode);
 
-      res.status(201).json({
-        type: 'port',
-        mode,
-        values: rules,
-        status: 'success',
-      });
+      if (rules.length === 0) {
+        // All duplicates, nothing created
+        res.status(200).json({
+          type: 'port',
+          mode,
+          values: [],
+          skipped: values.length,
+          status: 'success',
+          message: 'All values were duplicates'
+        });
+      } else if (rules.length < values.length) {
+        // Partial success
+        res.status(201).json({
+          type: 'port',
+          mode,
+          values: rules,
+          skipped: values.length - rules.length,
+          status: 'partial_success',
+          message: `${rules.length} created, ${values.length - rules.length} duplicate(s) skipped`
+        });
+      } else {
+        // All created
+        res.status(201).json({
+          type: 'port',
+          mode,
+          values: rules,
+          status: 'success',
+        });
+      }
     } catch (error) {
       next(error);
     }

@@ -6,7 +6,9 @@ export const addIpSchema = z.object({
 });
 
 export const addDomainSchema = z.object({
-  values: z.array(z.string().min(1)).min(1, 'values must contain at least one domain'),
+  values: z
+    .array(z.string().trim().min(1, 'domain cannot be empty'))
+    .min(1, 'values must contain at least one domain'),
   mode: z.enum(['blacklist', 'whitelist']),
 });
 
