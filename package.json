@@ -13,7 +13,9 @@
     "lint": "eslint . --ext .ts",
     "lint:fix": "eslint . --ext .ts --fix",
     "format": "prettier --write \"**/*.{ts,json,md}\"",
-    "format:check": "prettier --check \"**/*.{ts,json,md}\""
+    "format:check": "prettier --check \"**/*.{ts,json,md}\"",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/adapters/database/migrate.ts"
   },
   "repository": {
     "type": "git",
@@ -28,8 +30,11 @@
   "homepage": "https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz#readme",
   "dependencies": {
     "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "drizzle-orm": "^0.45.2",
     "express": "^5.2.1",
     "express-rate-limit": "^8.6.2",
+    "postgres": "^3.4.9",
     "winston": "^3.19.0",
     "zod": "^4.4.3"
   },
@@ -40,6 +45,7 @@
     "@types/supertest": "^7.2.1",
     "@typescript-eslint/eslint-plugin": "^8.66.0",
     "@typescript-eslint/parser": "^8.66.0",
+    "drizzle-kit": "^0.31.1",
     "eslint": "^10.8.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.6",

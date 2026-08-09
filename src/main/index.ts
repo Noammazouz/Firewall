@@ -13,6 +13,8 @@ import { IpController } from '../adapters/in/http/controllers/IpController';
 import { DomainController } from '../adapters/in/http/controllers/DomainController';
 import { PortController } from '../adapters/in/http/controllers/PortController';
 import { RulesController } from '../adapters/in/http/controllers/RulesController';
+import { db } from '../adapters/database/db';
+import "dotenv/config";
 
 // Get logger singleton instance
 const logger = Logger.getInstance();
