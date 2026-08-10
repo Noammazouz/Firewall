@@ -6,6 +6,7 @@
 #   .\scripts\smoke-test.ps1 -BaseUrl "http://localhost:3000"
 #
 # Note: Uses Invoke-RestMethod (native PowerShell) for proper JSON handling
+# Note: All API requests include X-User-Id: 1 header (per-user architecture)
 
 param(
   [string]$BaseUrl = "http://localhost:3000"
@@ -25,6 +26,9 @@ function Invoke-Smoke([string]$Method, [string]$Path, [string]$Body = "") {
       Uri = $url
       Method = $Method
       ContentType = "application/json"
+      Headers = @{
+        "X-User-Id" = "1"
+      }
     }
     
     if ($Body -ne "") {

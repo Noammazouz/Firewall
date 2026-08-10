@@ -47,6 +47,7 @@ describe('Firewall API E2E Tests', () => {
     it('should add IPs to blacklist', async () => {
       const response = await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: ['1.1.1.1', '8.8.8.8'], mode: 'blacklist' })
         .expect(201);
 
@@ -63,6 +64,7 @@ describe('Firewall API E2E Tests', () => {
     it('should reject invalid IP', async () => {
       const response = await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: ['999.999.999.999'], mode: 'blacklist' })
         .expect(400);
 
@@ -73,6 +75,7 @@ describe('Firewall API E2E Tests', () => {
     it('should reject invalid mode', async () => {
       const response = await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: ['1.1.1.1'], mode: 'invalid' })
         .expect(400);
 
@@ -82,6 +85,7 @@ describe('Firewall API E2E Tests', () => {
     it('should reject empty values array', async () => {
       const response = await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: [], mode: 'blacklist' })
         .expect(400);
 
@@ -93,6 +97,7 @@ describe('Firewall API E2E Tests', () => {
     it('should add domains to blacklist', async () => {
       const response = await request(app)
         .post('/api/firewall/domains')
+        .set('X-User-Id', '1')
         .send({ values: ['malware.com', 'spam.net'], mode: 'blacklist' })
         .expect(201);
 
@@ -104,6 +109,7 @@ describe('Firewall API E2E Tests', () => {
     it('should reject domain with protocol', async () => {
       const response = await request(app)
         .post('/api/firewall/domains')
+        .set('X-User-Id', '1')
         .send({ values: ['https://example.com'], mode: 'blacklist' })
         .expect(400);
 
@@ -116,6 +122,7 @@ describe('Firewall API E2E Tests', () => {
     it('should add ports to blacklist', async () => {
       const response = await request(app)
         .post('/api/firewall/ports')
+        .set('X-User-Id', '1')
         .send({ values: [22, 23, 3389], mode: 'blacklist' })
         .expect(201);
 
@@ -127,6 +134,7 @@ describe('Firewall API E2E Tests', () => {
     it('should reject port out of range', async () => {
       const response = await request(app)
         .post('/api/firewall/ports')
+        .set('X-User-Id', '1')
         .send({ values: [70000], mode: 'blacklist' })
         .expect(400);
 
@@ -137,6 +145,7 @@ describe('Firewall API E2E Tests', () => {
     it('should reject port 0', async () => {
       const response = await request(app)
         .post('/api/firewall/ports')
+        .set('X-User-Id', '1')
         .send({ values: [0], mode: 'blacklist' })
         .expect(400);
 
@@ -148,13 +157,18 @@ describe('Firewall API E2E Tests', () => {
     it('should return all rules', async () => {
       await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: ['1.1.1.1'], mode: 'blacklist' });
 
       await request(app)
         .post('/api/firewall/domains')
+        .set('X-User-Id', '1')
         .send({ values: ['malware.com'], mode: 'blacklist' });
 
-      const response = await request(app).get('/api/firewall/rules').expect(200);
+      const response = await request(app)
+        .get('/api/firewall/rules')
+        .set('X-User-Id', '1')
+        .expect(200);
 
       expect(response.body).toHaveProperty('ips');
       expect(response.body).toHaveProperty('domains');
@@ -166,9 +180,13 @@ describe('Firewall API E2E Tests', () => {
     it('should filter by type', async () => {
       await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: ['1.1.1.1'], mode: 'blacklist' });
 
-      const response = await request(app).get('/api/firewall/rules?type=ip').expect(200);
+      const response = await request(app)
+        .get('/api/firewall/rules?type=ip')
+        .set('X-User-Id', '1')
+        .expect(200);
 
       expect(response.body).toHaveProperty('ip');
       expect(response.body.ip.blacklist).toHaveLength(1);
@@ -179,12 +197,14 @@ describe('Firewall API E2E Tests', () => {
     it('should delete rules by ID', async () => {
       const addResponse = await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: ['1.1.1.1', '8.8.8.8'], mode: 'blacklist' });
 
       const ids = addResponse.body.values.map((v: { id: number }) => v.id);
 
       const response = await request(app)
         .delete('/api/firewall/rules')
+        .set('X-User-Id', '1')
         .send({ ids: [ids[0]] })
         .expect(200);
 
@@ -196,6 +216,7 @@ describe('Firewall API E2E Tests', () => {
     it('should return 404 when trying to delete non-existent IDs', async () => {
       const response = await request(app)
         .delete('/api/firewall/rules')
+        .set('X-User-Id', '1')
         .send({ ids: [999, 1000] })
         .expect(404);
 
@@ -208,12 +229,14 @@ describe('Firewall API E2E Tests', () => {
     it('should update rule status', async () => {
       const addResponse = await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: ['1.1.1.1'], mode: 'blacklist' });
 
       const id = addResponse.body.values[0].id;
 
       const response = await request(app)
         .patch('/api/firewall/rules/status')
+        .set('X-User-Id', '1')
         .send({ ids: [id], active: false })
         .expect(200);
 
@@ -224,6 +247,7 @@ describe('Firewall API E2E Tests', () => {
     it('should return 404 when trying to update non-existent IDs', async () => {
       const response = await request(app)
         .patch('/api/firewall/rules/status')
+        .set('X-User-Id', '1')
         .send({ ids: [999, 1000], active: false })
         .expect(404);
 
@@ -246,6 +270,7 @@ describe('Firewall API E2E Tests', () => {
       const response = await request(app)
         .post('/api/firewall/ips')
         .set('Content-Type', 'application/json')
+        .set('X-User-Id', '1')
         .send('{"invalid": json}')  // Malformed JSON
         .expect(500);  // Express catches JSON parse error, returns 500
 
@@ -257,6 +282,7 @@ describe('Firewall API E2E Tests', () => {
     it('should not leak stack traces in errors', async () => {
       const response = await request(app)
         .post('/api/firewall/ips')
+        .set('X-User-Id', '1')
         .send({ values: ['999.999.999.999'], mode: 'blacklist' })
         .expect(400);
 

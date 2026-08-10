@@ -2,7 +2,8 @@ import { config, CONSTANTS } from './env';
 import { Logger } from './Logger';
 import { createServer } from '../adapters/in/http/server';
 import { createFirewallRoutes } from '../adapters/in/http/routes/firewallRoutes';
-import { InMemoryRuleRepository } from '../adapters/out/persistence/InMemoryRuleRepository';
+//import { InMemoryRuleRepository } from '../adapters/out/persistence/InMemoryRuleRepository';
+import { PostgresRuleRepository } from '../adapters/out/persistence/PostgresRuleRepository';
 import { AddIpRulesUseCase } from '../application/use-cases/AddIpRulesUseCase';
 import { AddDomainRulesUseCase } from '../application/use-cases/AddDomainRulesUseCase';
 import { AddPortRulesUseCase } from '../application/use-cases/AddPortRulesUseCase';
@@ -19,7 +20,8 @@ import "dotenv/config";
 // Get logger singleton instance
 const logger = Logger.getInstance();
 
-const repository = new InMemoryRuleRepository();
+//const repository = new InMemoryRuleRepository();
+const repository = new PostgresRuleRepository();
 
 const addIpRules = new AddIpRulesUseCase(repository);
 const addDomainRules = new AddDomainRulesUseCase(repository);

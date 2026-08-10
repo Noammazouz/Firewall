@@ -28,7 +28,7 @@ export class AddDomainRulesUseCase implements AddRulesPort {
       }
 
       const rule: FirewallRule = {
-        id: this.repository.getNextId(),
+        id: 0, // Postgres will auto-generate this
         type: RuleType.DOMAIN,
         userId: userId,
         expiresAt: null,

@@ -4,6 +4,8 @@ import { FirewallRule } from '../../../../src/domain/entities/FirewallRule';
 import { RuleMode } from '../../../../src/domain/enums/RuleMode';
 import { RuleType } from '../../../../src/domain/enums/RuleType';
 
+const TEST_USER_ID = 1;
+
 describe('GetRulesUseCase', () => {
   let useCase: GetRulesUseCase;
   let repository: InMemoryRuleRepository;
@@ -15,7 +17,7 @@ describe('GetRulesUseCase', () => {
 
   describe('Get all rules', () => {
     it('should return empty structure when no rules exist', async () => {
-      const result = await useCase.execute();
+      const result = await useCase.execute(TEST_USER_ID);
 
       expect(result).toEqual({
         ips: { blacklist: [], whitelist: [] },
@@ -27,23 +29,27 @@ describe('GetRulesUseCase', () => {
     it('should organize IP rules by mode', async () => {
       const ipBlacklist: FirewallRule = {
         id: 1,
+        userId: TEST_USER_ID,
         type: RuleType.IP,
         mode: RuleMode.BLACKLIST,
         value: '1.1.1.1',
         active: true,
+        expiresAt: null,
       };
       const ipWhitelist: FirewallRule = {
         id: 2,
+        userId: TEST_USER_ID,
         type: RuleType.IP,
         mode: RuleMode.WHITELIST,
         value: '8.8.8.8',
         active: true,
+        expiresAt: null,
       };
 
       await repository.save(ipBlacklist);
       await repository.save(ipWhitelist);
 
-      const result = await useCase.execute();
+      const result = await useCase.execute(TEST_USER_ID);
 
       expect(result.ips.blacklist).toHaveLength(1);
       expect(result.ips.whitelist).toHaveLength(1);
@@ -54,27 +60,33 @@ describe('GetRulesUseCase', () => {
     it('should return all rule types when no filter applied', async () => {
       await repository.save({
         id: 1,
+        userId: TEST_USER_ID,
         type: RuleType.IP,
         mode: RuleMode.BLACKLIST,
         value: '1.1.1.1',
         active: true,
+        expiresAt: null,
       });
       await repository.save({
         id: 2,
+        userId: TEST_USER_ID,
         type: RuleType.DOMAIN,
         mode: RuleMode.BLACKLIST,
         value: 'malware.com',
         active: true,
+        expiresAt: null,
       });
       await repository.save({
         id: 3,
+        userId: TEST_USER_ID,
         type: RuleType.PORT,
         mode: RuleMode.BLACKLIST,
         value: '8080',
         active: true,
+        expiresAt: null,
       });
 
-      const result = await useCase.execute();
+      const result = await useCase.execute(TEST_USER_ID);
 
       expect(result.ips.blacklist).toHaveLength(1);
       expect(result.domains.blacklist).toHaveLength(1);
@@ -86,29 +98,35 @@ describe('GetRulesUseCase', () => {
     beforeEach(async () => {
       await repository.save({
         id: 1,
+        userId: TEST_USER_ID,
         type: RuleType.IP,
         mode: RuleMode.BLACKLIST,
         value: '1.1.1.1',
         active: true,
+        expiresAt: null,
       });
       await repository.save({
         id: 2,
+        userId: TEST_USER_ID,
         type: RuleType.DOMAIN,
         mode: RuleMode.BLACKLIST,
         value: 'malware.com',
         active: true,
+        expiresAt: null,
       });
       await repository.save({
         id: 3,
+        userId: TEST_USER_ID,
         type: RuleType.PORT,
         mode: RuleMode.BLACKLIST,
         value: '8080',
         active: true,
+        expiresAt: null,
       });
     });
 
     it('should return only IP rules when type is ip', async () => {
-      const result = await useCase.execute(RuleType.IP);
+      const result = await useCase.execute(TEST_USER_ID, RuleType.IP);
 
       expect(result).toEqual({
         ip: {
@@ -119,7 +137,7 @@ describe('GetRulesUseCase', () => {
     });
 
     it('should return only domain rules when type is domain', async () => {
-      const result = await useCase.execute(RuleType.DOMAIN);
+      const result = await useCase.execute(TEST_USER_ID, RuleType.DOMAIN);
 
       expect(result).toEqual({
         domain: {
@@ -130,7 +148,7 @@ describe('GetRulesUseCase', () => {
     });
 
     it('should return only port rules when type is port', async () => {
-      const result = await useCase.execute(RuleType.PORT);
+      const result = await useCase.execute(TEST_USER_ID, RuleType.PORT);
 
       expect(result).toEqual({
         port: {
@@ -145,20 +163,24 @@ describe('GetRulesUseCase', () => {
     it('should include inactive rules', async () => {
       await repository.save({
         id: 1,
+        userId: TEST_USER_ID,
         type: RuleType.IP,
         mode: RuleMode.BLACKLIST,
         value: '1.1.1.1',
         active: true,
+        expiresAt: null,
       });
       await repository.save({
         id: 2,
+        userId: TEST_USER_ID,
         type: RuleType.IP,
         mode: RuleMode.BLACKLIST,
         value: '2.2.2.2',
         active: false,
+        expiresAt: null,
       });
 
-      const result = await useCase.execute();
+      const result = await useCase.execute(TEST_USER_ID);
 
       expect(result.ips.blacklist).toHaveLength(2);
     });
@@ -167,19 +189,19 @@ describe('GetRulesUseCase', () => {
   describe('Mixed modes and types', () => {
     it('should organize complex rule sets correctly', async () => {
       const rules: FirewallRule[] = [
-        { id: 1, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true },
-        { id: 2, type: RuleType.IP, mode: RuleMode.WHITELIST, value: '8.8.8.8', active: true },
-        { id: 3, type: RuleType.DOMAIN, mode: RuleMode.BLACKLIST, value: 'bad.com', active: true },
-        { id: 4, type: RuleType.DOMAIN, mode: RuleMode.WHITELIST, value: 'good.com', active: true },
-        { id: 5, type: RuleType.PORT, mode: RuleMode.BLACKLIST, value: '23', active: true },
-        { id: 6, type: RuleType.PORT, mode: RuleMode.WHITELIST, value: '443', active: true },
+        { id: 1, userId: TEST_USER_ID, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true, expiresAt: null },
+        { id: 2, userId: TEST_USER_ID, type: RuleType.IP, mode: RuleMode.WHITELIST, value: '8.8.8.8', active: true, expiresAt: null },
+        { id: 3, userId: TEST_USER_ID, type: RuleType.DOMAIN, mode: RuleMode.BLACKLIST, value: 'bad.com', active: true, expiresAt: null },
+        { id: 4, userId: TEST_USER_ID, type: RuleType.DOMAIN, mode: RuleMode.WHITELIST, value: 'good.com', active: true, expiresAt: null },
+        { id: 5, userId: TEST_USER_ID, type: RuleType.PORT, mode: RuleMode.BLACKLIST, value: '23', active: true, expiresAt: null },
+        { id: 6, userId: TEST_USER_ID, type: RuleType.PORT, mode: RuleMode.WHITELIST, value: '443', active: true, expiresAt: null },
       ];
 
       for (const rule of rules) {
         await repository.save(rule);
       }
 
-      const result = await useCase.execute();
+      const result = await useCase.execute(TEST_USER_ID);
 
       expect(result.ips.blacklist).toHaveLength(1);
       expect(result.ips.whitelist).toHaveLength(1);

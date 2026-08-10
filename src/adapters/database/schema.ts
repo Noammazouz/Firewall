@@ -2,8 +2,8 @@ import { pgTable, serial, text, timestamp, pgEnum, boolean, integer, uniqueIndex
 
 //enums
 export const usersRole = pgEnum("usersRoles", ["admin", "user"]);
-export const rulesType = pgEnum("type", ["ip","domain", "port"]);
-export const rulesMode = pgEnum("mode", ["blacklist", "whitelist"]);
+export const rulesType = pgEnum("rules_type", ["ip","domain", "port"]);
+export const rulesMode = pgEnum("rules_mode", ["blacklist", "whitelist"]);
 
 //tables
 export const usersTable = pgTable("users", {

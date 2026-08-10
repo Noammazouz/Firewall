@@ -8,40 +8,52 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
   private currentId: number = 1;
 
   async save(rule: FirewallRule): Promise<FirewallRule> {
-    this.rules.set(rule.id, rule);
-    return rule;
+    // Auto-generate ID if not set (for compatibility with Postgres-style usage)
+    const savedRule = rule.id === 0 ? { ...rule, id: this.currentId++ } : rule;
+    this.rules.set(savedRule.id, savedRule);
+    return savedRule;
   }
 
   async saveMany(rules: FirewallRule[]): Promise<FirewallRule[]> {
+    const savedRules: FirewallRule[] = [];
     for (const rule of rules) {
-      this.rules.set(rule.id, rule);
+      // Auto-generate ID if not set (for compatibility with Postgres-style usage)
+      const savedRule = rule.id === 0 ? { ...rule, id: this.currentId++ } : rule;
+      this.rules.set(savedRule.id, savedRule);
+      savedRules.push(savedRule);
     }
-    return rules;
+    return savedRules;
   }
 
-  async findById(id: number): Promise<FirewallRule | null> {
-    return this.rules.get(id) || null;
+  async findById(id: number, userId: number): Promise<FirewallRule | null> {
+    const rule = this.rules.get(id);
+    // Filter by userId for per-user isolation
+    return (rule && rule.userId === userId) ? rule : null;
   }
 
-  async findAll(): Promise<FirewallRule[]> {
-    return Array.from(this.rules.values());
+  async findAll(userId: number): Promise<FirewallRule[]> {
+    return Array.from(this.rules.values()).filter(rule => rule.userId === userId);
   }
 
-  async findByType(type: RuleType): Promise<FirewallRule[]> {
-    return Array.from(this.rules.values()).filter(rule => rule.type === type);
+  async findByType(type: RuleType, userId: number): Promise<FirewallRule[]> {
+    return Array.from(this.rules.values())
+      .filter(rule => rule.type === type && rule.userId === userId);
   }
 
   async findDuplicate(
     type: RuleType,
-    mode: RuleMode,
-    value: string | number
+    value: string | number,
+    userId: number
   ): Promise<FirewallRule | null> {
     const normalizedValue = typeof value === 'string' ? value.toLowerCase() : value;
 
     for (const rule of this.rules.values()) {
+      if (rule.userId !== userId) continue; // Skip other users' rules
+      
       const ruleValue = typeof rule.value === 'string' ? rule.value.toLowerCase() : rule.value;
 
-      if (rule.type === type && rule.mode === mode && ruleValue === normalizedValue) {
+      // Match on userId, type, and value (not mode, as per new uniqueness constraint)
+      if (rule.type === type && ruleValue === normalizedValue) {
         return rule;
       }
     }
@@ -49,19 +61,20 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
     return null;
   }
 
-  async deleteById(id: number): Promise<FirewallRule | null> {
+  async deleteById(id: number, userId: number): Promise<FirewallRule | null> {
     const rule = this.rules.get(id);
-    if (rule) {
+    // Only delete if it belongs to this user
+    if (rule && rule.userId === userId) {
       this.rules.delete(id);
       return rule;
     }
     return null;
   }
 
-  async deleteMany(ids: number[]): Promise<FirewallRule[]> {
+  async deleteMany(ids: number[], userId: number): Promise<FirewallRule[]> {
     const deleted: FirewallRule[] = [];
     for (const id of ids) {
-      const rule = await this.deleteById(id);
+      const rule = await this.deleteById(id, userId);
       if (rule) {
         deleted.push(rule);
       }
@@ -69,9 +82,10 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
     return deleted;
   }
 
-  async updateStatus(id: number, active: boolean): Promise<FirewallRule | null> {
+  async updateStatus(id: number, active: boolean, userId: number): Promise<FirewallRule | null> {
     const rule = this.rules.get(id);
-    if (rule) {
+    // Only update if it belongs to this user
+    if (rule && rule.userId === userId) {
       const updated = { ...rule, active };
       this.rules.set(id, updated);
       return updated;
@@ -79,10 +93,10 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
     return null;
   }
 
-  async updateManyStatuses(ids: number[], active: boolean): Promise<FirewallRule[]> {
+  async updateManyStatuses(ids: number[], active: boolean, userId: number): Promise<FirewallRule[]> {
     const updated: FirewallRule[] = [];
     for (const id of ids) {
-      const rule = await this.updateStatus(id, active);
+      const rule = await this.updateStatus(id, active, userId);
       if (rule) {
         updated.push(rule);
       }

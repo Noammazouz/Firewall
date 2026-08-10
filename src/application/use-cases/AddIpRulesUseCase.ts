@@ -27,7 +27,7 @@ export class AddIpRulesUseCase implements AddRulesPort {
       }
 
       const rule: FirewallRule = {
-        id: this.repository.getNextId(),
+        id: 0, // Postgres will auto-generate this
         type: RuleType.IP,
         mode,
         value,

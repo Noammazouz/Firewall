@@ -4,6 +4,8 @@ import { FirewallRule } from '../../../../src/domain/entities/FirewallRule';
 import { RuleMode } from '../../../../src/domain/enums/RuleMode';
 import { RuleType } from '../../../../src/domain/enums/RuleType';
 
+const TEST_USER_ID = 1;
+
 describe('UpdateRuleStatusUseCase', () => {
   let useCase: UpdateRuleStatusUseCase;
   let repository: InMemoryRuleRepository;
@@ -21,16 +23,18 @@ describe('UpdateRuleStatusUseCase', () => {
         mode: RuleMode.BLACKLIST,
         value: '1.1.1.1',
         active: false,
+        userId: TEST_USER_ID,
+        expiresAt: null,
       };
       await repository.save(rule);
 
-      const result = await useCase.execute([1], true);
+      const result = await useCase.execute([1], true, TEST_USER_ID);
 
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe(1);
       expect(result[0].active).toBe(true);
 
-      const savedRule = await repository.findById(1);
+      const savedRule = await repository.findById(1, TEST_USER_ID);
       expect(savedRule?.active).toBe(true);
     });
 
@@ -41,16 +45,18 @@ describe('UpdateRuleStatusUseCase', () => {
         mode: RuleMode.BLACKLIST,
         value: '1.1.1.1',
         active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
       };
       await repository.save(rule);
 
-      const result = await useCase.execute([1], false);
+      const result = await useCase.execute([1], false, TEST_USER_ID);
 
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe(1);
       expect(result[0].active).toBe(false);
 
-      const savedRule = await repository.findById(1);
+      const savedRule = await repository.findById(1, TEST_USER_ID);
       expect(savedRule?.active).toBe(false);
     });
   });
@@ -63,6 +69,8 @@ describe('UpdateRuleStatusUseCase', () => {
         mode: RuleMode.BLACKLIST,
         value: '1.1.1.1',
         active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
       });
       await repository.save({
         id: 2,
@@ -70,6 +78,8 @@ describe('UpdateRuleStatusUseCase', () => {
         mode: RuleMode.BLACKLIST,
         value: '2.2.2.2',
         active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
       });
       await repository.save({
         id: 3,
@@ -77,9 +87,11 @@ describe('UpdateRuleStatusUseCase', () => {
         mode: RuleMode.BLACKLIST,
         value: '3.3.3.3',
         active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
       });
 
-      const result = await useCase.execute([1, 2, 3], false);
+      const result = await useCase.execute([1, 2, 3], false, TEST_USER_ID);
 
       expect(result).toHaveLength(3);
       result.forEach(rule => {
@@ -94,6 +106,8 @@ describe('UpdateRuleStatusUseCase', () => {
         mode: RuleMode.BLACKLIST,
         value: '1.1.1.1',
         active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
       });
       await repository.save({
         id: 2,
@@ -101,9 +115,11 @@ describe('UpdateRuleStatusUseCase', () => {
         mode: RuleMode.BLACKLIST,
         value: '2.2.2.2',
         active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
       });
 
-      const result = await useCase.execute([1, 2, 999], false);
+      const result = await useCase.execute([1, 2, 999], false, TEST_USER_ID);
 
       expect(result).toHaveLength(2);
       expect(result.find(r => r.id === 1)).toBeDefined();
@@ -114,13 +130,13 @@ describe('UpdateRuleStatusUseCase', () => {
 
   describe('Non-existent rules', () => {
     it('should return empty array when updating non-existent IDs', async () => {
-      const result = await useCase.execute([999, 1000], false);
+      const result = await useCase.execute([999, 1000], false, TEST_USER_ID);
 
       expect(result).toHaveLength(0);
     });
 
     it('should not throw error for non-existent IDs', async () => {
-      await expect(useCase.execute([999], true)).resolves.toEqual([]);
+      await expect(useCase.execute([999], true, TEST_USER_ID)).resolves.toEqual([]);
     });
   });
 
@@ -132,10 +148,12 @@ describe('UpdateRuleStatusUseCase', () => {
         mode: RuleMode.WHITELIST,
         value: 'example.com',
         active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
       };
       await repository.save(originalRule);
 
-      const result = await useCase.execute([1], false);
+      const result = await useCase.execute([1], false, TEST_USER_ID);
 
       expect(result[0].type).toBe(RuleType.DOMAIN);
       expect(result[0].mode).toBe(RuleMode.WHITELIST);
