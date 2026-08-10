@@ -7,5 +7,5 @@ interface RuleModeGroup {
 }
 
 export interface GetRulesPort {
-  execute(type?: RuleType): Promise<Record<string, RuleModeGroup>>;
+  execute(userId: number, type?: RuleType): Promise<Record<string, RuleModeGroup>>;
 }

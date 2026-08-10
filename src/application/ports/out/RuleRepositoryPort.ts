@@ -10,7 +10,6 @@ export interface RuleRepositoryPort {
   findByType(type: RuleType, userId: number): Promise<FirewallRule[]>;
   findDuplicate(
     type: RuleType,
-    mode: RuleMode,
     value: string | number,
     userId: number
   ): Promise<FirewallRule | null>;

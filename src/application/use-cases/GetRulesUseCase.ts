@@ -8,16 +8,17 @@ export class GetRulesUseCase implements GetRulesPort {
   constructor(private readonly repository: RuleRepositoryPort) {}
 
   async execute(
+    userId: number,
     type?: RuleType
   ): Promise<Record<string, { blacklist: FirewallRule[]; whitelist: FirewallRule[] }>> {
     let rules: FirewallRule[];
 
     if (type) {
-      rules = await this.repository.findByType(type);
+      rules = await this.repository.findByType(type, userId);
       return this.formatRulesByType(rules, type);
     }
 
-    rules = await this.repository.findAll();
+    rules = await this.repository.findAll(userId);
     return this.formatAllRules(rules);
   }
 

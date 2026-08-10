@@ -8,7 +8,7 @@ import { Port } from '../../domain/value-objects/Port';
 export class AddPortRulesUseCase implements AddRulesPort {
   constructor(private readonly repository: RuleRepositoryPort) {}
 
-  async execute(values: number[], mode: RuleMode): Promise<FirewallRule[]> {
+  async execute(values: number[], mode: RuleMode, userId: number): Promise<FirewallRule[]> {
     const rules: FirewallRule[] = [];
     const processedValues = new Set<number>();
 
@@ -21,7 +21,7 @@ export class AddPortRulesUseCase implements AddRulesPort {
       }
 
       // Check for duplicate in repository
-      const existing = await this.repository.findDuplicate(RuleType.PORT, mode, value);
+      const existing = await this.repository.findDuplicate(RuleType.PORT, value, userId);
       if (existing) {
         continue; // Skip duplicate already in storage
       }
@@ -32,6 +32,8 @@ export class AddPortRulesUseCase implements AddRulesPort {
         mode,
         value,
         active: true,
+        userId: userId,
+        expiresAt: null,
       };
 
       rules.push(rule);

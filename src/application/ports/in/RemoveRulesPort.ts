@@ -1,5 +1,5 @@
 import { FirewallRule } from '../../../domain/entities/FirewallRule';
 
 export interface RemoveRulesPort {
-  execute(ids: number[]): Promise<FirewallRule[]>;
+  execute(ids: number[], userId: number): Promise<FirewallRule[]>;
 }

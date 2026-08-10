@@ -5,7 +5,7 @@ import { FirewallRule } from '../../domain/entities/FirewallRule';
 export class UpdateRuleStatusUseCase implements UpdateRuleStatusPort {
   constructor(private readonly repository: RuleRepositoryPort) {}
 
-  async execute(ids: number[], active: boolean): Promise<FirewallRule[]> {
-    return await this.repository.updateManyStatuses(ids, active);
+  async execute(ids: number[], active: boolean, userId: number): Promise<FirewallRule[]> {
+    return await this.repository.updateManyStatuses(ids, active, userId);
   }
 }

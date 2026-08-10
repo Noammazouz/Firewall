@@ -8,7 +8,7 @@ import { IPv4Address } from '../../domain/value-objects/IPv4Address';
 export class AddIpRulesUseCase implements AddRulesPort {
   constructor(private readonly repository: RuleRepositoryPort) {}
 
-  async execute(values: string[], mode: RuleMode): Promise<FirewallRule[]> {
+  async execute(values: string[], mode: RuleMode, userId: number): Promise<FirewallRule[]> {
     const rules: FirewallRule[] = [];
     const processedValues = new Set<string>();
 
@@ -21,7 +21,7 @@ export class AddIpRulesUseCase implements AddRulesPort {
       }
 
       // Check for duplicate in repository
-      const existing = await this.repository.findDuplicate(RuleType.IP, mode, value);
+      const existing = await this.repository.findDuplicate(RuleType.IP, value, userId);
       if (existing) {
         continue; // Skip duplicate already in storage
       }
@@ -32,6 +32,8 @@ export class AddIpRulesUseCase implements AddRulesPort {
         mode,
         value,
         active: true,
+        userId: userId,
+        expiresAt: null,
       };
 
       rules.push(rule);
