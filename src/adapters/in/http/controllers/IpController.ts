@@ -4,6 +4,7 @@ import { RuleMode } from '../../../../domain/enums/RuleMode';
 import { addIpSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { sendAddRulesResponse } from '../utils/responseHelpers';
+import { extractUserId } from '../utils/requestHelpers';
 
 export class IpController {
   constructor(private readonly addIpRules: AddRulesPort) {}
@@ -20,7 +21,9 @@ export class IpController {
       }
 
       const { values, mode } = parsed.data;
-      const rules = await this.addIpRules.execute(values, mode as RuleMode);
+      const userId = extractUserId(req);
+
+      const rules = await this.addIpRules.execute(values, mode as RuleMode, userId);
 
       sendAddRulesResponse(res, 'ip', mode, rules, values.length);
     } catch (error) {

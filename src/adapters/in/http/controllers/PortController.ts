@@ -4,6 +4,7 @@ import { RuleMode } from '../../../../domain/enums/RuleMode';
 import { addPortSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { sendAddRulesResponse } from '../utils/responseHelpers';
+import { extractUserId } from '../utils/requestHelpers';
 
 export class PortController {
   constructor(private readonly addPortRules: AddRulesPort) {}
@@ -20,7 +21,8 @@ export class PortController {
       }
 
       const { values, mode } = parsed.data;
-      const rules = await this.addPortRules.execute(values, mode as RuleMode);
+      const userId = extractUserId(req);
+      const rules = await this.addPortRules.execute(values, mode as RuleMode, userId);
 
       sendAddRulesResponse(res, 'port', mode, rules, values.length);
     } catch (error) {

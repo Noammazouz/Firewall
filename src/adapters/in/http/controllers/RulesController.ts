@@ -7,6 +7,7 @@ import { deleteRulesSchema, updateStatusSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { NotFoundError } from '../../../../domain/errors/NotFoundError';
 import { sendBatchOperationResponse } from '../utils/responseHelpers';
+import { extractUserId } from '../utils/requestHelpers';
 
 export class RulesController {
   constructor(
@@ -27,7 +28,8 @@ export class RulesController {
       }
 
       const { ids } = parsed.data;
-      const removed = await this.removeRules.execute(ids);
+      const userId = extractUserId(req);
+      const removed = await this.removeRules.execute(ids, userId);
 
       if (removed.length === 0) {
         throw new NotFoundError(
@@ -57,8 +59,8 @@ export class RulesController {
         type = typeParam as RuleType;
       }
 
-      const rules = await this.getRulesUseCase.execute(type);
-
+      const userId = extractUserId(req)
+      const rules = await this.getRulesUseCase.execute(userId,type);
       res.status(200).json(rules);
     } catch (error) {
       next(error);
@@ -77,7 +79,8 @@ export class RulesController {
       }
 
       const { ids, active } = parsed.data;
-      const updated = await this.updateRuleStatus.execute(ids, active);
+      const userId = extractUserId(req);
+      const updated = await this.updateRuleStatus.execute(ids, active, userId);
 
       if (updated.length === 0) {
         throw new NotFoundError(

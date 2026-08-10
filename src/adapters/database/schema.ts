@@ -16,7 +16,7 @@ export const usersTable = pgTable("users", {
 
 export const rulesTable = pgTable("rules", {
     id: serial("id").primaryKey(),
-    userId: integer("user_id").references(() => usersTable.id),
+    userId: integer("user_id").references(() => usersTable.id).notNull(),
     type: rulesType("type").notNull(),
     mode: rulesMode("mode").notNull(),
     value: text("value").notNull(),
