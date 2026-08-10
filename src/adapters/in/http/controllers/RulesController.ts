@@ -59,8 +59,8 @@ export class RulesController {
         type = typeParam as RuleType;
       }
 
-      const userId = extractUserId(req)
-      const rules = await this.getRulesUseCase.execute(userId,type);
+      const userId = extractUserId(req);
+      const rules = await this.getRulesUseCase.execute(userId, type);
       res.status(200).json(rules);
     } catch (error) {
       next(error);
