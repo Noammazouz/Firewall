@@ -11,6 +11,12 @@ const envSchema = z.object({
     }),
   DATABASE_URI_DEV: z.string().url().optional().default('mongodb://localhost:27017/firewall-dev'),
   DATABASE_URI_PROD: z.string().url().optional().default('mongodb://localhost:27017/firewall-prod'),
+  DATABASE_CONNECTION_INTERVAL: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1000 && val <= 10000, {
+    message: 'DATABASE_CONNECTION_INTERVAL must be between 1000 and 10000 milliseconds',
+  }),
+  DATABASE_MAX_RETRIES: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1 && val <= 20, {
+    message: 'DATABASE_MAX_RETRIES must be between 1 and 20',
+  }),
 });
 
 // Parse and validate environment variables
@@ -20,6 +26,8 @@ function loadConfig(): {
   DATABASE_URI: string;
   IS_PRODUCTION: boolean;
   IS_DEVELOPMENT: boolean;
+  DATABASE_CONNECTION_INTERVAL: number;
+  DATABASE_MAX_RETRIES: number;
 } {
   try {
     const parsed = envSchema.parse({
@@ -27,6 +35,8 @@ function loadConfig(): {
       PORT: process.env.PORT || '3000',
       DATABASE_URI_DEV: process.env.DATABASE_URI_DEV,
       DATABASE_URI_PROD: process.env.DATABASE_URI_PROD,
+      DATABASE_CONNECTION_INTERVAL: process.env.DATABASE_CONNECTION_INTERVAL || '1000',
+      DATABASE_MAX_RETRIES: process.env.DATABASE_MAX_RETRIES || '10',
     });
 
     // Select database URI based on environment
@@ -39,6 +49,8 @@ function loadConfig(): {
       DATABASE_URI: DATABASE_URI!,
       IS_PRODUCTION: parsed.ENV === 'production',
       IS_DEVELOPMENT: parsed.ENV === 'dev',
+      DATABASE_CONNECTION_INTERVAL: parsed.DATABASE_CONNECTION_INTERVAL,
+      DATABASE_MAX_RETRIES: parsed.DATABASE_MAX_RETRIES,
     };
   } catch (error) {
     if (error instanceof z.ZodError) {

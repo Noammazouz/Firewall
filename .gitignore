@@ -9,3 +9,4 @@ coverage/
 .idea/
 .vscode/
 *.tsbuildinfo
+CLAUDE.local.md

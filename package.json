@@ -16,7 +16,8 @@
     "format:check": "prettier --check \"**/*.{ts,json,md}\"",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/adapters/database/migrate.ts",
-    "db:seed": "tsx src/adapters/database/seed.ts"
+    "db:seed": "tsx src/adapters/database/seed.ts",
+    "test:connection": "tsx scripts/test-connection.ts"
   },
   "repository": {
     "type": "git",
