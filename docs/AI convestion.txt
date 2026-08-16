@@ -1419,7 +1419,96 @@ Dockerfile + docker-compose + Postgres container) onward.
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 25)
+USER:
+lets move to task 3
+(tutor-mode Q&A over several drafts of docker-compose.yml, then
+"implement task 3")
+
+ASSISTANT:
+Session 26 covered Task 3 ("Backend, docker-compose and Postgres
+Container") of the Dockerization brief.
+
+**Tutor-mode review of the user's own docker-compose.yml drafts**
+(multiple rounds, validated with `docker compose config` each time
+rather than eyeballing):
+- Draft 1: only had `db` + `phpmyadmin` services - no `backend`
+  service at all (the actual point of the task); phpMyAdmin doesn't
+  support Postgres; Postgres port mapped as `3306:3306` (MySQL's
+  port, not Postgres's `5432`); `mynetwork` referenced but never
+  declared; password hardcoded in plaintext, matching the real `.env`
+  password word-for-word.
+- Draft 2: added a `backend` service, but merged `phpmyadmin`'s
+  content into the `db` block by accident, producing literal
+  duplicate `ports`/`environment` YAML keys - confirmed via
+  `docker compose config`, which failed with a parse error pointing
+  at the exact duplicate-key line. Also `build: ./backend` (no such
+  folder exists) and `db` depending on itself.
+- Draft 3: fixed the duplicate-key/self-dependency issues, introduced
+  `${POSTGRES_PASSWORD}`/`${DATABASE_URL}` substitution instead of
+  hardcoding - but `docker compose config` then failed on
+  `service "backend" refers to undefined network mynetwork`.
+- Draft 4: removed the custom network entirely (valid - two services
+  don't need a named network, Compose's default network already
+  provides service-name DNS) - `docker compose config` then failed on
+  `service "db" refers to undefined volume db_data`. Also caught:
+  `version: 'latest'` doesn't fix the "obsolete `version` key"
+  warning (user changed the value; the key itself needed removing),
+  and `build: ./FIREWALL-NOAMMAZOUZ` was still pointing at a
+  nonexistent folder (Dockerfile is at repo root, same dir as the
+  compose file).
+
+**Implementation (after "implement task 3"):**
+- Declared top-level `volumes: db_data:` (fixing the last config
+  error), removed the obsolete `version:` key, fixed `build: .`.
+- Backend's `DATABASE_URL` assembled from `${POSTGRES_PASSWORD}` +
+  hardcoded `db:5432/firewall_dev` rather than reusing a single
+  `${DATABASE_URL}` var from root `.env` - that var already holds a
+  `localhost`-hostname connection string for non-Docker `npm run dev`,
+  which would conflict with the `db` hostname needed inside Compose's
+  network.
+- `db`'s host port mapped to `5433` (not `5432`) - the user's native
+  Postgres install already owns host port `5432` (confirmed via
+  `netstat` before deciding this, to avoid a real conflict rather
+  than assume).
+- Added `POSTGRES_PASSWORD` to the root `.env` (already gitignored)
+  for Compose's automatic `${...}` substitution - no secret ends up
+  in the committed `docker-compose.yml`.
+
+**Bug found only by actually running it (`docker compose up`), not
+caught in review:** backend failed to resolve hostname `db`
+(`ENOTFOUND`) - investigated with `docker network inspect` rather
+than guessing, which showed the `db` container wasn't in the network
+at all. `docker compose logs db` revealed the real cause: `image:
+postgres` (unpinned) pulled Postgres 18+, which changed the expected
+volume mount from `/var/lib/postgresql/data` (pre-18 convention) to
+`/var/lib/postgresql` - the old-style mount made the container exit
+immediately on startup, which is why DNS resolution failed (nothing
+was there to resolve to). Fixed by pinning `postgres:18` explicitly
+and correcting the mount path.
+
+**Verification (full stack, not bypassed):**
+- `docker compose up -d --build`: both containers reached a running
+  state.
+- Backend logs showed attempt 1 hit `ECONNREFUSED` (Postgres's
+  container had started but wasn't accepting connections yet) then
+  succeeded on attempt 2 - confirmed the earlier Database task's
+  Stop-and-Wait retry logic is what's actually handling Compose
+  startup ordering here, with no `depends_on: condition:
+  service_healthy` needed.
+- Ran `npm run db:migrate` from the host against the compose-managed
+  Postgres via its mapped port (`5433`), then seeded a user and hit
+  the real containerized backend's HTTP API directly (`POST
+  /api/firewall/ips`, `GET /api/firewall/rules`) - both worked,
+  round-tripping through `backend` -> `db` over Docker's internal
+  network.
+- Stack left running at the user's request (`leave it up for now`).
+
+**Docs updated this session:** `README.md` (Docker Compose section,
+project structure), `CHANGELOG.md` (`[2.4.0]`), this log.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 26)
 Last Updated: 2026-08-16
 Project Status: 🟢 PRODUCTION-READY
 

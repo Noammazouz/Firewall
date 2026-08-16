@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.0] - 2026-08-16
+
+### Added - Docker Compose: Backend + Postgres (Task 3)
+- **`docker-compose.yml`**: `backend` (built from the existing `Dockerfile`) and
+  `db` (`postgres:18`) services on Compose's default network, `backend`
+  reaching Postgres via the `db` hostname. Named volume (`db_data`) for
+  Postgres persistence across `docker compose down`/`up`.
+- **`.env`**: added `POSTGRES_PASSWORD`, read by Compose for `${...}`
+  substitution so no secret is hardcoded in `docker-compose.yml`.
+- Postgres container's port mapped to host `5433` (not `5432`) to avoid
+  colliding with a locally-installed Postgres instance.
+
+### Fixed
+- **Postgres 18 volume mount path**: `image: postgres` (unpinned) resolved
+  to Postgres 18+, which expects a single volume at `/var/lib/postgresql`
+  rather than the pre-18 `/var/lib/postgresql/data` convention. The old-style
+  mount caused the `db` container to exit immediately on startup. Pinned to
+  `postgres:18` explicitly and corrected the mount path.
+
+### Verified
+- Full stack brought up via `docker compose up -d --build`; backend's
+  connection-retry logic correctly handled Postgres's container-started-but-
+  not-yet-accepting-connections window (`ECONNREFUSED` on attempt 1,
+  connected on attempt 2). Ran migrations against the compose-managed
+  Postgres via its mapped host port, then exercised the real containerized
+  backend's HTTP API end-to-end (add + list rules) rather than just checking
+  the database directly.
+
 ## [2.3.0] - 2026-08-16
 
 ### Added - Dockerization (Task 1)

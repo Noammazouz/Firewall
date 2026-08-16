@@ -48,6 +48,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
   CHANGELOG.md                # Version history
   Dockerfile                  # Multi-stage build (builder -> production)
   .dockerignore                # Build-context exclusions
+  docker-compose.yml           # backend + Postgres (db) services
   docs/                       # Guides and documentation
     QUICK_START.md
     TESTING.md
@@ -185,7 +186,24 @@ docker run -p 3000:3000 \
   firewall-api
 ```
 
-`host.docker.internal` lets the container reach a Postgres instance running on your host machine; use a proper Postgres container/service instead once `docker-compose` is set up. `.dockerignore` excludes `node_modules`, `dist`, test/lint config, docs, and secrets (`.env*`) from the build context.
+`host.docker.internal` lets the container reach a Postgres instance running on your host machine. `.dockerignore` excludes `node_modules`, `dist`, test/lint config, docs, and secrets (`.env*`) from the build context.
+
+### Docker Compose (backend + Postgres)
+
+`docker-compose.yml` runs the full stack - `backend` (built from the `Dockerfile` above) plus a `db` service (`postgres:18`) - wired together on Compose's default network, with `backend` reaching Postgres at hostname `db` rather than `localhost`.
+
+```bash
+docker compose up -d --build   # builds backend, starts both containers
+docker compose logs backend    # watch the connection-retry logic run against db
+docker compose down            # stop (keeps the db_data volume)
+docker compose down -v         # stop and wipe Postgres data too
+```
+
+Notes:
+- `POSTGRES_PASSWORD` must be set in the root `.env` (gitignored) - Compose reads it automatically for the `${POSTGRES_PASSWORD}` substitution in `docker-compose.yml`. The backend's `DATABASE_URL` is assembled from that same variable rather than reusing the `DATABASE_URL` already in `.env`, since that one points at `localhost` for non-Docker `npm run dev` - `db` is only a valid hostname *inside* the Compose network.
+- Postgres's container-internal port (`5432`) is mapped to host port `5433`, not `5432`, to avoid colliding with a locally-installed Postgres.
+- `db_data` is a named volume, so data survives `docker compose down` (but not `down -v`).
+- Migrations aren't run automatically - after first bringing the stack up, run `DATABASE_URL="postgresql://postgres:<password>@localhost:5433/firewall_dev" npm run db:migrate` from the host.
 
 ## API Endpoints
 
