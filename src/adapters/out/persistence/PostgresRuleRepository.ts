@@ -2,36 +2,51 @@ import { RuleRepositoryPort } from '../../../application/ports/out/RuleRepositor
 import { FirewallRule } from '../../../domain/entities/FirewallRule';
 import { RuleType } from '../../../domain/enums/RuleType';
 import { RuleMode } from '../../../domain/enums/RuleMode';
+import { NotFoundError } from '../../../domain/errors/NotFoundError';
 import { db } from '../../database/db';
 import { rulesTable } from '../../database/schema';
 import { eq, and , inArray } from 'drizzle-orm';
+import { PostgresError } from 'postgres';
+
+const FOREIGN_KEY_VIOLATION = '23503';
 
 export class PostgresRuleRepository implements RuleRepositoryPort {
     async  save(rule: FirewallRule): Promise<FirewallRule> {
-        const [inserted] = await db.insert(rulesTable)
-        .values({
-            userId: rule.userId,
-            type: rule.type,
-            mode: rule.mode,
-            value: String(rule.value),
-            active: rule.active,
-            expiresAt: rule.expiresAt,
-        }).returning();
-        return this.toDomain(inserted);
+        try {
+            const [inserted] = await db.insert(rulesTable)
+            .values({
+                userId: rule.userId,
+                type: rule.type,
+                mode: rule.mode,
+                value: String(rule.value),
+                active: rule.active,
+                expiresAt: rule.expiresAt,
+            }).returning();
+            return this.toDomain(inserted);
+        } catch (error) {
+            throw this.translateError(error, rule.userId);
+        }
     };
 
     async  saveMany(rules: FirewallRule[]): Promise<FirewallRule[]> {
-        const rows = await db.insert(rulesTable)
-        .values(rules.map(rule => ({
-            userId: rule.userId,
-            type: rule.type,
-            mode: rule.mode,
-            value: String(rule.value),
-            active: rule.active,
-            expiresAt: rule.expiresAt,
-        })))
-        .returning();
-        return rows.map(row => this.toDomain(row));
+        if (rules.length === 0) {
+            return [];
+        }
+        try {
+            const rows = await db.insert(rulesTable)
+            .values(rules.map(rule => ({
+                userId: rule.userId,
+                type: rule.type,
+                mode: rule.mode,
+                value: String(rule.value),
+                active: rule.active,
+                expiresAt: rule.expiresAt,
+            })))
+            .returning();
+            return rows.map(row => this.toDomain(row));
+        } catch (error) {
+            throw this.translateError(error, rules[0]?.userId);
+        }
     };
 
     async  findById(id: number, userId: number): Promise<FirewallRule | null> {
@@ -117,6 +132,24 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     };
 
     getNextId() : number { throw new Error('getNextId not supported - Postgres auto-generates IDs'); }
+
+    private translateError(error: unknown, userId?: number): Error {
+        const pgError = this.findPostgresError(error);
+        if (pgError?.code === FOREIGN_KEY_VIOLATION) {
+            return new NotFoundError(`User not found: ${userId}`, 'USER_NOT_FOUND');
+        }
+        return error instanceof Error ? error : new Error(String(error));
+    }
+
+    private findPostgresError(error: unknown): PostgresError | undefined {
+        if (error instanceof PostgresError) {
+            return error;
+        }
+        if (error instanceof Error && error.cause instanceof PostgresError) {
+            return error.cause;
+        }
+        return undefined;
+    }
 
     private toDomain(dbRow: any): FirewallRule {
         return {

@@ -11,7 +11,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Activate/deactivate rules without deletion
 - ✅ Duplicate rule prevention (same type + mode + value)
 - ✅ Proper 404 responses for missing resources
-- ✅ In-memory storage (resets on restart)
+- ✅ PostgreSQL persistence via Drizzle ORM
+- ✅ Database connection retry (Stop and Wait / Exponential Backoff), gates server startup
 - ✅ Input validation (IPv4, domains, ports)
 - ✅ Security-hardened IPv4 validation (rejects leading zeros to prevent octal injection)
 - ✅ Standardized JSON error responses
@@ -28,6 +29,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - **TypeScript** - Type safety
 - **Node.js** - Runtime
 - **Express** - Web framework
+- **PostgreSQL** - Relational database
+- **Drizzle ORM** - Type-safe database access & migrations
 - **Zod** - Schema validation
 - **Winston** - Structured logging
 - **CORS** - Cross-origin resource sharing
@@ -72,7 +75,12 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
         routes/               # Route definitions
         validation/           # Zod schemas
       out/
-        persistence/          # Data storage (InMemoryRuleRepository)
+        persistence/          # PostgresRuleRepository (Drizzle-based)
+      database/                # DB connection, retry logic, schema, migrations
+        db.ts                  # initDb() - connection + Drizzle client
+        connectWithRetry.ts     # Stop and Wait / Exponential Backoff retry
+        schema.ts               # Drizzle table definitions
+        migrate.ts / seed.ts    # Migration & seed scripts
   tests/                      # Test suites
     unit/                     # Domain & application tests
     integration/              # API integration tests
@@ -95,6 +103,7 @@ HTTP Request
 ### Prerequisites
 - Node.js (v16+)
 - npm
+- PostgreSQL (running locally or reachable via `DATABASE_URL`)
 
 ### Installation
 ```bash
@@ -104,12 +113,23 @@ npm install
 ```
 
 ### Environment Configuration
-Create a `.env` file (optional - defaults provided):
+Create a `.env` file:
 ```bash
 ENV=dev                                          # dev | production
 PORT=3000                                        # 1-65535
-DATABASE_URI_DEV=mongodb://localhost:27017/firewall-dev
-DATABASE_URI_PROD=mongodb://localhost:27017/firewall-prod
+
+# Database
+DATABASE_URL=postgresql://user:password@localhost:5432/firewall_dev
+
+# Database connection retry (Stop and Wait / Exponential Backoff)
+DB_CONNECTION_INTERVAL=1000                      # ms, 1000-10000
+DB_MAX_RETRIES=10                                # 1-20
+DB_USE_EXPONENTIAL_BACKOFF=false                 # false = Stop and Wait, true = Exponential Backoff
+```
+
+Run migrations before first start:
+```bash
+npm run db:migrate
 ```
 
 ### Development
@@ -117,7 +137,7 @@ DATABASE_URI_PROD=mongodb://localhost:27017/firewall-prod
 npm run dev  # Starts server with hot reload (nodemon)
 # Logs to console with debug level
 ```
-Server starts on `http://localhost:3000`
+On startup, the server retries the database connection (per `DB_CONNECTION_INTERVAL`/`DB_MAX_RETRIES`) and only starts listening once connected. Server starts on `http://localhost:3000`
 
 ### Production Build
 ```bash
@@ -138,6 +158,10 @@ npm start       # Runs compiled JS from dist/
 | `npm run lint:fix` | Auto-fix lint issues |
 | `npm run format` | Format code with Prettier |
 | `npm run format:check` | Check code formatting |
+| `npm run db:generate` | Generate Drizzle migration files from schema |
+| `npm run db:migrate` | Apply migrations to the database |
+| `npm run db:seed` | Seed the database |
+| `npm run test:connection` | Test DB connection retry (Stop and Wait + Exponential Backoff) |
 
 ## API Endpoints
 
@@ -278,10 +302,10 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **115 comprehensive tests** covering all layers:
-- **Domain layer**: 18 tests (value objects validation)
-- **Application layer**: 60 tests (use cases including duplicates)
-- **E2E API tests**: 37 tests (full request/response cycle with 404 behavior)
+✅ **142 comprehensive tests** covering all layers:
+- **Domain layer**: 54 tests (value objects validation)
+- **Application layer**: 65 tests (use cases including duplicates)
+- **Integration/E2E API tests**: 23 tests (full request/response cycle with 404 behavior)
 
 ```bash
 npm test                 # Run all tests
@@ -351,5 +375,5 @@ curl http://localhost:3000/api/firewall/rules
 
 ## Notes
 
-- Rules are stored in-memory (reset on server restart)
+- Rules are persisted in PostgreSQL via Drizzle ORM (survive server restarts)
 - Request logging uses Winston (structured logs)

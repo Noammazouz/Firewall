@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.2.0] - 2026-08-16
+
+### Added - PostgreSQL Persistence & Connection Retry
+- **Database Integration**: Replaced in-memory storage with PostgreSQL via Drizzle ORM
+  - New `src/adapters/database/` module: `schema.ts`, `migrate.ts`, `seed.ts`, `db.ts`
+  - `PostgresRuleRepository` (`src/adapters/out/persistence/`) implements `RuleRepositoryPort` against the `rules`/`users` tables
+  - `npm run db:generate` / `db:migrate` / `db:seed` scripts
+- **Connection Retry (Stop and Wait / Exponential Backoff)**
+  - `connectDatabaseWithRetry()` (`src/adapters/database/connectWithRetry.ts`) retries on failure at a fixed interval, or with exponential backoff (`interval * 2^(attempt-1)`) when enabled
+  - `db.ts` now exposes `initDb()` instead of connecting synchronously at module load
+  - `src/main/index.ts` awaits `initDb()` before constructing repositories/routes and calling `app.listen()`, so the server no longer accepts traffic before the database is reachable
+  - Standalone `npm run test:connection` script to exercise both retry strategies against a live database
+- **Configuration**: `env.ts` now validates `DB_CONNECTION_INTERVAL` (1000-10000ms), `DB_MAX_RETRIES` (1-20), and `DB_USE_EXPONENTIAL_BACKOFF` (defaults to Stop and Wait)
+
+### Fixed
+- **Env var naming mismatch**: config previously read `DATABASE_CONNECTION_INTERVAL`/`DATABASE_MAX_RETRIES` while `.env` and the project spec used `DB_CONNECTION_INTERVAL`/`DB_MAX_RETRIES` - the mismatch meant `.env` values were silently ignored in favor of hardcoded Zod defaults. Renamed to match the spec.
+
+### Tests
+- All 142 tests passing (no regressions)
+
 ## [2.1.1] - 2026-08-07
 
 ### Changed - Code Quality Refactoring

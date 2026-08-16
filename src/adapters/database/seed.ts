@@ -1,10 +1,12 @@
 import "dotenv/config";
-import { db } from './db';
+import { db, initDb } from './db';
 import { usersTable } from './schema';
 
 async function seed() {
   console.log('Seeding database...');
-  
+
+  await initDb(process.env.DATABASE_URL as string, false);
+
   const [user] = await db.insert(usersTable)
     .values({
       name: 'Test User',

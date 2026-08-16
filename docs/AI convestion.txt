@@ -1286,7 +1286,74 @@ injection would be the cleaner long-term shape.
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 23)
+USER:
+did you updated all the docs that you should have done?
+(followed by manual smoke testing against the live server, several
+rounds of debugging the results together)
+
+ASSISTANT:
+Session 24 closed out documentation gaps left from Session 23, then
+used the user's manual `smoke-test.ps1` runs against a live server to
+find and fix two real bugs in the Postgres persistence layer.
+
+**Documentation:**
+- `README.md`: updated features list, stack, project structure,
+  environment configuration (replaced stale `DATABASE_URI_DEV/PROD`
+  Mongo-style example with `DATABASE_URL` + `DB_CONNECTION_INTERVAL`
+  / `DB_MAX_RETRIES` / `DB_USE_EXPONENTIAL_BACKOFF`), prerequisites
+  (Postgres), scripts table, and the stale "in-memory storage" note.
+  Also corrected the test-count breakdown (had been 115/18/60/37,
+  actually 142/54/65/23 - verified by running Jest with --json and
+  grouping assertion results by test folder).
+- `CHANGELOG.md`: added a `[2.2.0]` entry - none of the Postgres/
+  Drizzle migration or retry work had ever been logged.
+
+**Bug 1 - `db:seed` broken by the Session 23 `db.ts` change:**
+`seed.ts` imported `db` directly and used it immediately, but Session
+23 changed `db.ts` so `db` is only populated after `initDb()` runs.
+Fixed by having `seed.ts` call `initDb()` first.
+
+**Bug 2 - foreign key violations surfaced as raw 500s:**
+The `users` table was empty, so any request with an `X-User-Id` that
+didn't exist failed Postgres's FK constraint on `rules.user_id` and
+bubbled up as an unhandled `500 INTERNAL_SERVER_ERROR`. Fixed in
+`PostgresRuleRepository.ts`: `save()`/`saveMany()` now catch the
+error and translate it into `NotFoundError('User not found: <id>',
+'USER_NOT_FOUND')` -> HTTP 404. Discovery note: the `postgres` driver
+error isn't thrown directly - Drizzle wraps it in its own error with
+the real `PostgresError` (code `23503`) on `.cause`, so the
+translation helper checks both the error and `error.cause`.
+
+**Bug 3 - "all values are duplicates" also 500'd:**
+`AddIpRulesUseCase`/`AddDomainRulesUseCase`/`AddPortRulesUseCase` all
+unconditionally call `repository.saveMany(rules)`, even when every
+value in the request was a duplicate and `rules` is empty. Under the
+old `InMemoryRuleRepository` this was harmless; under Drizzle,
+`db.insert(...).values([])` throws a client-side error ("values()
+must be called with at least one value") before ever reaching
+Postgres. Fixed with a single guard in `PostgresRuleRepository
+.saveMany()` (`if (rules.length === 0) return [];`) rather than
+duplicating the check across all three use cases.
+
+**Debugging note - stale process on port 3000:**
+Repeated confusing smoke-test results (some runs 500, others fine,
+with no clear code correlation) traced back to a leftover `node.exe`
+process from an early boot test in this same session, still bound to
+port 3000 and running stale code from before all of today's fixes -
+every later `npm run dev` was silently failing to rebind. Confirmed
+via `Get-Process` (`StartTime` predated all later restarts) and
+resolved with `taskkill /F /PID <pid>`, after which a fresh
+`npm run dev` + smoke test showed fully correct behavior.
+
+**Verification:**
+- `tsc --noEmit` clean after each fix.
+- Full suite: 142/142 passing throughout.
+- Each fix also verified directly against the live DB (bypassing
+  HTTP) before the final end-to-end confirmation via smoke test.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 24)
 Last Updated: 2026-08-16
 Project Status: 🟢 PRODUCTION-READY
 
