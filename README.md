@@ -38,6 +38,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - **Jest** - Testing framework
 - **ESLint + Prettier** - Code quality
 - **npm** - Package manager
+- **Docker** - Containerization (multi-stage build)
 
 ## Project Structure
 
@@ -45,6 +46,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 /
   README.md                   # Project overview
   CHANGELOG.md                # Version history
+  Dockerfile                  # Multi-stage build (builder -> production)
+  .dockerignore                # Build-context exclusions
   docs/                       # Guides and documentation
     QUICK_START.md
     TESTING.md
@@ -162,6 +165,27 @@ npm start       # Runs compiled JS from dist/
 | `npm run db:migrate` | Apply migrations to the database |
 | `npm run db:seed` | Seed the database |
 | `npm run test:connection` | Test DB connection retry (Stop and Wait + Exponential Backoff) |
+
+## Docker
+
+A multi-stage `Dockerfile` builds the API without any dev tooling (TypeScript, ESLint, Jest, etc.) in the final image:
+- **`builder` stage**: installs all dependencies, compiles TypeScript (`npm run build`)
+- **`production` stage**: installs only production dependencies (`npm ci --omit=dev`), copies the compiled `dist/` output from the builder stage, and runs as a non-root user
+
+```bash
+# Build the image
+docker build -t firewall-api .
+
+# Run it (pointing at a Postgres instance reachable from the container)
+docker run -p 3000:3000 \
+  -e DATABASE_URL="postgresql://user:password@host.docker.internal:5432/firewall_dev" \
+  -e DB_CONNECTION_INTERVAL=1000 \
+  -e DB_MAX_RETRIES=10 \
+  -e DB_USE_EXPONENTIAL_BACKOFF=false \
+  firewall-api
+```
+
+`host.docker.internal` lets the container reach a Postgres instance running on your host machine; use a proper Postgres container/service instead once `docker-compose` is set up. `.dockerignore` excludes `node_modules`, `dist`, test/lint config, docs, and secrets (`.env*`) from the build context.
 
 ## API Endpoints
 

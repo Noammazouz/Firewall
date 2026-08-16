@@ -9,6 +9,17 @@ npm run dev
 
 Server starts on `http://localhost:3000`
 
+### Alternative: Run with Docker
+
+```bash
+docker build -t firewall-api .
+docker run -p 3000:3000 \
+  -e DATABASE_URL="postgresql://user:password@host.docker.internal:5432/firewall_dev" \
+  firewall-api
+```
+
+See the [README's Docker section](../README.md#docker) for the full set of env vars.
+
 ## Test the API
 
 ### Smoke test script (all curls at once)

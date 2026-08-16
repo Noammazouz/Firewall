@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.0] - 2026-08-16
+
+### Added - Dockerization (Task 1)
+- **Multi-stage `Dockerfile`**: `builder` stage installs full dependencies and compiles
+  TypeScript; `production` stage installs only production dependencies
+  (`npm ci --omit=dev`), copies the compiled `dist/` output, and runs as a
+  non-root user. Keeps dev tooling (TypeScript, ESLint, Jest, etc.) out of
+  the final image entirely.
+- **`.dockerignore`**: excludes `node_modules`, `dist`, `coverage`, test/lint
+  config, docs, PDFs, and secrets (`.env*`) from the build context.
+- Verified end-to-end: built the image, ran the container against the host's
+  Postgres via `host.docker.internal`, confirmed the connection-retry logic
+  and `/health` endpoint both work identically to the non-containerized app.
+
 ## [2.2.0] - 2026-08-16
 
 ### Added - PostgreSQL Persistence & Connection Retry

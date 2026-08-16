@@ -1353,7 +1353,73 @@ resolved with `taskkill /F /PID <pid>`, after which a fresh
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 24)
+USER:
+go over task 1 in "Cyber Security Project 4 - 2026 (1).pdf" and lets
+start and this task
+(followed by tutor-mode Q&A on Dockerfile design, then "implemnt task 1")
+
+ASSISTANT:
+Session 25 covered Task 1 of the new "4. Dockerization" project brief
+("Cyber Security Project 4 - 2026 (1).pdf").
+
+**Ambiguity resolved first:** Task 1 asks for a "front end" Dockerfile,
+but this repo has no front-end code at all (backend-only Express API).
+Per this project's mandatory clarification rule, asked the user before
+proceeding - confirmed "front end" in the PDF is a mislabel and Task 1
+just means containerizing this Node.js backend.
+
+**Tutor-mode design discussion (no code written until explicit
+"implement task 1"):**
+- User initially assumed the final image needed all `devDependencies`
+  (TypeScript, ts-node, etc.) "for the team to have the same baseline."
+  Walked through the distinction between build-time and run-time needs
+  (`npm start` runs plain compiled JS via `node dist/main/index.js`,
+  never touches `tsc`/`ts-node`/etc.), which led the user to the
+  correct conclusion: split dev tooling out of the production image.
+- User initially thought `package.json` didn't need to be copied into
+  the image ("just the CMD commands"). Corrected via questions about
+  how `npm install` knows what to install and what files exist inside
+  a fresh `FROM node:20` image - user correctly concluded `COPY
+  package.json` (+ lockfile) must happen before `RUN npm install`.
+- Discussed *why* copy-order matters for rebuilds specifically: Docker
+  layer caching, not runtime correctness - copying `package*.json`
+  and running `npm ci` before copying the rest of the source means
+  unrelated source edits don't invalidate the dependency-install layer.
+
+**Implementation (after "implement task 1"):**
+- `Dockerfile` (repo root): multi-stage build.
+  - `builder` stage: `npm ci` (full deps) -> copy `tsconfig.json` +
+    `src/` -> `npm run build`.
+  - `production` stage: `npm ci --omit=dev` (prod deps only) -> copy
+    `dist/` from the builder stage -> runs as a non-root user
+    (`appuser`) -> `CMD ["node", "dist/main/index.js"]`.
+- `.dockerignore` (repo root): excludes `node_modules`, `dist`,
+  `coverage`, `.git`, logs, `.env*`, test/lint config, `docs/`, PDFs,
+  `README.md`/`CHANGELOG.md`, `.cursor/`, `CLAUDE.local.md` - mirrors
+  `.gitignore` plus build-context-specific exclusions.
+
+**Verification (not just "should work" - actually run):**
+- `docker build -t firewall-api:test .` succeeded (image: 240MB disk,
+  55.1MB content).
+- `docker run` against the host's live Postgres via
+  `host.docker.internal`: logs showed the same Stop-and-Wait retry
+  logging as the non-containerized app (`attempt 1/5`), successful
+  connection, then `GET /health` returned `{"status":"ok"}` through
+  the mapped port. Test container removed after verification.
+- Note: one `docker run` attempt hit a harness-level tool-permission
+  stream error (`AbortError: Stream closed`) unrelated to Docker or
+  the code; retried successfully once auto mode was re-engaged.
+
+**Docs updated this session:** `README.md` (Docker section, Stack,
+project structure), `CHANGELOG.md` (`[2.3.0]`), this log.
+
+**Next:** Task 2 (run the front-end/this image standalone - effectively
+already covered by the verification above), then Task 3 (backend
+Dockerfile + docker-compose + Postgres container) onward.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 25)
 Last Updated: 2026-08-16
 Project Status: 🟢 PRODUCTION-READY
 

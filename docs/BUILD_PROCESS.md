@@ -132,6 +132,26 @@ npm start        # Runs compiled JavaScript
 7. Production server running!
 ```
 
+## Docker Multi-Stage Build
+
+The `Dockerfile` mirrors this exact dev/production split using two stages:
+
+```
+┌─────────────────────────────┐   ┌──────────────────────────────┐
+│  Stage: builder              │   │  Stage: production            │
+│  - npm ci (full deps)        │   │  - npm ci --omit=dev          │
+│  - COPY src/ + tsconfig.json │   │    (prod deps only, no tsc)   │
+│  - npm run build → dist/     │──▶│  - COPY --from=builder dist/  │
+│                               │   │  - CMD node dist/main/index.js│
+└─────────────────────────────┘   └──────────────────────────────┘
+        (discarded after build)         (this is what ships)
+```
+
+The final image never contains `typescript`, `ts-node`, `eslint`, `jest`, or
+any other `devDependency` - only the compiled `dist/` output plus the
+production dependencies needed to run it. See the [README's Docker
+section](../README.md#docker) for build/run commands.
+
 ## TypeScript Config (`tsconfig.json`)
 
 ```json
