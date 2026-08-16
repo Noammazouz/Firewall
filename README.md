@@ -200,8 +200,17 @@ docker compose down -v         # stop and wipe Postgres data too
 ```
 
 Notes:
-- `POSTGRES_PASSWORD` must be set in the root `.env` (gitignored) - Compose reads it automatically for the `${POSTGRES_PASSWORD}` substitution in `docker-compose.yml`. The backend's `DATABASE_URL` is assembled from that same variable rather than reusing the `DATABASE_URL` already in `.env`, since that one points at `localhost` for non-Docker `npm run dev` - `db` is only a valid hostname *inside* the Compose network.
+- `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` must be set in the root `.env` (gitignored) - Compose reads it automatically for `${...}` substitution in `docker-compose.yml`. The backend's `DATABASE_URL` is assembled from those same three variables rather than reusing the `DATABASE_URL` already in `.env`, since that one points at `localhost` for non-Docker `npm run dev` - `db` is only a valid hostname *inside* the Compose network.
 - Postgres's container-internal port (`5432`) is mapped to host port `5433`, not `5432`, to avoid colliding with a locally-installed Postgres.
+
+### Environment Files
+
+| File | Purpose | Committed? |
+|------|---------|------------|
+| `.env` | Non-Docker local dev (`npm run dev`) + Compose's own `${...}` substitution | ❌ gitignored |
+| `.env.dev` | Real dev values, for future `env_file:` wiring into containers | ❌ gitignored |
+| `.env.prod` | Production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); `DATABASE_URL`/password are placeholders until a real prod deployment exists | ❌ gitignored |
+| `.env.example` | Documents every variable with placeholder values, for onboarding | ✅ committed |
 - `db_data` is a named volume, so data survives `docker compose down` (but not `down -v`).
 - Migrations aren't run automatically - after first bringing the stack up, run `DATABASE_URL="postgresql://postgres:<password>@localhost:5433/firewall_dev" npm run db:migrate` from the host.
 

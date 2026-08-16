@@ -1508,7 +1508,65 @@ project structure), `CHANGELOG.md` (`[2.4.0]`), this log.
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 26)
+USER:
+go over task 4-5 and tell me what we have left to do there
+
+ASSISTANT:
+Session 27 resolved the Task 4 ambiguity, then completed Task 5
+(environment files).
+
+**Task 4 - resolved as not applicable:** the PDF asks for a 3rd image
+("front end") added to docker-compose, but per the Task 1 clarification
+there is no separate front-end app in this repo. Flagged it rather than
+silently skipping; user confirmed: "we need two images" - Task 4 stays
+as backend + Postgres only (already delivered by Task 3).
+
+**Task 5 - `.env.dev` / `.env.prod` / `.env.example`:**
+Also flagged a PDF typo before starting: item 1 was written as `env.dev`
+(no leading dot) while items 2-3 had one (`.env.prod`, `.env.example`).
+User confirmed all three should be dot-prefixed for consistency.
+
+Talked through what should differ between dev/prod before writing
+anything (tutor mode - user answered, then "implement those changes"):
+- `DATABASE_URL` in `.env.prod`: placeholder only, since no real
+  production deployment exists yet - the real value "belongs in the
+  actual prod deployment, not this file" (user's words).
+- `DB_USE_EXPONENTIAL_BACKOFF`: `false` in dev (fast-fail for local
+  testing), `true` in prod (less aggressive hammering of a struggling
+  DB under real load) - user's decision after being asked to reconsider.
+- `POSTGRES_USER`/`POSTGRES_DB` were hardcoded inline in
+  docker-compose.yml (only `POSTGRES_PASSWORD` was parameterized) -
+  user opted to move those to variables too ("lets move it to the env
+  files it is better for that").
+
+**Implementation:**
+- `.env.example` (committed): every variable, placeholder values only.
+- `.env.dev` / `.env.prod` (gitignored): per the table above. Verified
+  gitignore behavior directly with `git check-ignore -v` on all three
+  filenames before writing real values into any of them, rather than
+  assuming the existing `.env`/`.env.*`/`!.env.example` pattern still
+  behaved correctly with new filenames in play.
+- `docker-compose.yml`: `POSTGRES_USER`/`POSTGRES_DB` now
+  `${...}`-substituted like `POSTGRES_PASSWORD`; backend's
+  `DATABASE_URL` assembled from all three variables instead of
+  partially hardcoding `postgres`/`firewall_dev`.
+- Root `.env`: added `POSTGRES_USER`/`POSTGRES_DB`, since Compose only
+  auto-reads a file literally named `.env` for its own substitution -
+  `.env.dev`/`.env.prod` are staged for Task 6's `env_file:` wiring,
+  not used by Compose yet.
+
+**Verified without disrupting the still-running Task 3 stack:**
+`docker compose config` resolved cleanly; `docker compose up -d`
+against the already-running containers didn't even need to recreate
+them (resolved values were unchanged), and `/health` still returned
+`{"status":"ok"}`.
+
+**Docs updated this session:** `README.md` (Docker Compose notes,
+new Environment Files table), `CHANGELOG.md` (`[2.5.0]`), this log.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 27)
 Last Updated: 2026-08-16
 Project Status: 🟢 PRODUCTION-READY
 

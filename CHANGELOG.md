@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.5.0] - 2026-08-16
+
+### Added - Environment Files (Task 5)
+- **`.env.example`**: documents every variable the app and `docker-compose.yml`
+  use, with placeholder values only. Committed to git.
+- **`.env.dev`** / **`.env.prod`**: real dev values / production-shaped
+  values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true` - less
+  aggressive retry hammering under real load, vs. dev's fast-fail
+  `false`). `DATABASE_URL`/password in `.env.prod` are placeholders since
+  no real production deployment exists yet. Both gitignored - confirmed
+  via `git check-ignore` that `.env.*` correctly catches them while
+  `!.env.example` still lets the example file through.
+
+### Changed
+- **`docker-compose.yml`**: `POSTGRES_USER`/`POSTGRES_DB` are now
+  `${...}`-substituted from `.env` like `POSTGRES_PASSWORD` already was,
+  instead of being partially hardcoded. The backend's `DATABASE_URL` is
+  now assembled from all three variables rather than hardcoding `postgres`/
+  `firewall_dev` inline, so `db`'s actual credentials and what `backend`
+  connects with can't drift apart.
+- Root `.env`: added `POSTGRES_USER`/`POSTGRES_DB` so the already-running
+  compose stack keeps resolving correctly (Compose only auto-reads `.env`,
+  not `.env.dev`, until Task 6 wires `env_file:` per service).
+
+### Verified
+- `docker compose config` resolves cleanly with the new substitutions.
+- Re-ran `docker compose up -d` against the already-running stack; since
+  resolved values were unchanged, containers weren't even recreated -
+  `/health` still returned `{"status":"ok"}` with zero disruption.
+
 ## [2.4.0] - 2026-08-16
 
 ### Added - Docker Compose: Backend + Postgres (Task 3)
