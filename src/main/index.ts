@@ -14,40 +14,51 @@ import { IpController } from '../adapters/in/http/controllers/IpController';
 import { DomainController } from '../adapters/in/http/controllers/DomainController';
 import { PortController } from '../adapters/in/http/controllers/PortController';
 import { RulesController } from '../adapters/in/http/controllers/RulesController';
-import { db } from '../adapters/database/db';
+import { initDb } from '../adapters/database/db';
 import "dotenv/config";
 
 // Get logger singleton instance
 const logger = Logger.getInstance();
 
-//const repository = new InMemoryRuleRepository();
-const repository = new PostgresRuleRepository();
+async function main(): Promise<void> {
+  await initDb(process.env.DATABASE_URL as string, config.DB_USE_EXPONENTIAL_BACKOFF);
 
-const addIpRules = new AddIpRulesUseCase(repository);
-const addDomainRules = new AddDomainRulesUseCase(repository);
-const addPortRules = new AddPortRulesUseCase(repository);
-const removeRules = new RemoveRulesUseCase(repository);
-const getRules = new GetRulesUseCase(repository);
-const updateRuleStatus = new UpdateRuleStatusUseCase(repository);
+  //const repository = new InMemoryRuleRepository();
+  const repository = new PostgresRuleRepository();
 
-const ipController = new IpController(addIpRules);
-const domainController = new DomainController(addDomainRules);
-const portController = new PortController(addPortRules);
-const rulesController = new RulesController(removeRules, getRules, updateRuleStatus);
+  const addIpRules = new AddIpRulesUseCase(repository);
+  const addDomainRules = new AddDomainRulesUseCase(repository);
+  const addPortRules = new AddPortRulesUseCase(repository);
+  const removeRules = new RemoveRulesUseCase(repository);
+  const getRules = new GetRulesUseCase(repository);
+  const updateRuleStatus = new UpdateRuleStatusUseCase(repository);
 
-const firewallRoutes = createFirewallRoutes(
-  ipController,
-  domainController,
-  portController,
-  rulesController
-);
+  const ipController = new IpController(addIpRules);
+  const domainController = new DomainController(addDomainRules);
+  const portController = new PortController(addPortRules);
+  const rulesController = new RulesController(removeRules, getRules, updateRuleStatus);
 
-const app = createServer(firewallRoutes);
+  const firewallRoutes = createFirewallRoutes(
+    ipController,
+    domainController,
+    portController,
+    rulesController
+  );
 
-app.listen(config.PORT, () => {
-  logger.info(`${CONSTANTS.APP_NAME} listening on port ${config.PORT}`, {
-    port: config.PORT,
-    environment: config.ENV,
-    database: config.DATABASE_URI,
+  const app = createServer(firewallRoutes);
+
+  app.listen(config.PORT, () => {
+    logger.info(`${CONSTANTS.APP_NAME} listening on port ${config.PORT}`, {
+      port: config.PORT,
+      environment: config.ENV,
+      database: config.DATABASE_URI,
+    });
   });
+}
+
+main().catch(error => {
+  logger.error('Failed to start application', {
+    error: error instanceof Error ? error.message : String(error),
+  });
+  process.exit(1);
 });

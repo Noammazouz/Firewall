@@ -1,6 +1,10 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
-import postgres from "postgres";
+import { connectDatabaseWithRetry } from "./connectWithRetry";
 
-const client = postgres(process.env.DATABASE_URL as string);
-export const db = drizzle(client, { schema, logger: true });
+export let db: ReturnType<typeof drizzle<typeof schema>>;
+
+export async function initDb(databaseUrl: string, useExponentialBackoff: boolean): Promise<void> {
+  const client = await connectDatabaseWithRetry(databaseUrl, useExponentialBackoff);
+  db = drizzle(client, { schema, logger: true });
+}

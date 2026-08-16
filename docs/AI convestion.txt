@@ -1234,7 +1234,59 @@ Added new section to `.cursor/rules/FIREWALL_RULES.md`:
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 22)
-Last Updated: 2026-08-07
+USER:
+lets start phase 3
+(followed by: "implemnet phase 3 and 4")
+
+ASSISTANT:
+Session 23 covered the two remaining items from the "Database Connection
+Retry" progress tracker: Phase 3 (wire retry into the app) and Phase 4
+(env var naming cleanup).
+
+**Phase 4 - Env naming cleanup:**
+- Renamed `DATABASE_CONNECTION_INTERVAL` -> `DB_CONNECTION_INTERVAL` and
+  `DATABASE_MAX_RETRIES` -> `DB_MAX_RETRIES` in `src/main/env.ts` (Zod
+  schema, parse call, and `loadConfig` return type) to match the project
+  brief, which explicitly names the env var `DB_CONNECTION_INTERVAL`.
+  Previously the app silently ignored the `.env` values and ran on
+  hardcoded Zod defaults (1000ms / 10 retries) because of the mismatch.
+- Updated `src/adapters/database/connectWithRetry.ts` to reference the
+  renamed `config.DB_CONNECTION_INTERVAL` / `config.DB_MAX_RETRIES`.
+- Added a new `DB_USE_EXPONENTIAL_BACKOFF` env var (boolean, default
+  `false`) so the retry strategy is configurable instead of hardcoded,
+  and added it to `.env`.
+
+**Phase 3 - Wire retry into the app:**
+- Rewrote `src/adapters/database/db.ts`: it previously ran a one-shot
+  `postgres(...)` call at module load time. It now exports an async
+  `initDb(databaseUrl, useExponentialBackoff)` function that calls
+  `connectDatabaseWithRetry` and assigns the live `db` export once
+  connected. (Top-level `await` was not an option since the project
+  compiles to CommonJS per `tsconfig.json`, not ESM.)
+- Updated `src/main/index.ts`: wrapped the existing startup sequence
+  (repository, use cases, controllers, routes, `app.listen`) in an
+  async `main()` that `await`s `initDb(...)` first, so the server will
+  not start accepting traffic until the DB connection succeeds. Added
+  a `.catch` on `main()` that logs the failure and exits the process.
+
+**Verification:**
+- `npx tsc --noEmit` - no type errors.
+- Manually booted the app against the live `firewall_dev` Postgres
+  instance: logs showed `attempt 1/10` (confirming `.env`'s
+  `DB_MAX_RETRIES=10` is now actually read), a successful connection,
+  and only then the "listening on port 3000" log - confirming the
+  startup gate works.
+- `npm test`: 12 suites / 142 tests, all passing.
+
+**Known gap (flagged, not fixed - out of scope for Phase 3/4):**
+`PostgresRuleRepository` still imports the mutable `db` export by
+reference rather than via constructor injection. It works correctly
+here because of CommonJS live-binding semantics, but constructor
+injection would be the cleaner long-term shape.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 23)
+Last Updated: 2026-08-16
 Project Status: 🟢 PRODUCTION-READY
 

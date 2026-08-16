@@ -10,9 +10,9 @@ export async function connectDatabaseWithRetry(
 ): Promise<postgres.Sql> {
     let attempt = 0;
 
-    while (attempt < config.DATABASE_MAX_RETRIES) {
+    while (attempt < config.DB_MAX_RETRIES) {
         try {
-            logger.info(`Attempting database connection (attempt ${attempt + 1}/${config.DATABASE_MAX_RETRIES})...`);
+            logger.info(`Attempting database connection (attempt ${attempt + 1}/${config.DB_MAX_RETRIES})...`);
             const client = postgres(databaseUrl);
             
             // Test the connection
@@ -27,19 +27,19 @@ export async function connectDatabaseWithRetry(
             attempt++;
             
             // If we haven't exhausted all retries, wait before next attempt
-            if (attempt < config.DATABASE_MAX_RETRIES) {
+            if (attempt < config.DB_MAX_RETRIES) {
                 const waitTime = useExponentialBackoff
-                    ? config.DATABASE_CONNECTION_INTERVAL * Math.pow(2, attempt - 1)
-                    : config.DATABASE_CONNECTION_INTERVAL;
+                    ? config.DB_CONNECTION_INTERVAL * Math.pow(2, attempt - 1)
+                    : config.DB_CONNECTION_INTERVAL;
                 
-                logger.warn(`Waiting ${waitTime}ms before retry ${attempt + 1}/${config.DATABASE_MAX_RETRIES}...`);
+                logger.warn(`Waiting ${waitTime}ms before retry ${attempt + 1}/${config.DB_MAX_RETRIES}...`);
                 await new Promise(resolve => setTimeout(resolve, waitTime));
             }
         }
     }
 
     // All retries exhausted
-    const errorMsg = `Failed to connect to database after ${config.DATABASE_MAX_RETRIES} attempts`;
+    const errorMsg = `Failed to connect to database after ${config.DB_MAX_RETRIES} attempts`;
     logger.error(errorMsg);
     throw new Error(errorMsg);
 }

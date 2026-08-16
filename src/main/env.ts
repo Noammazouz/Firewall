@@ -11,12 +11,13 @@ const envSchema = z.object({
     }),
   DATABASE_URI_DEV: z.string().url().optional().default('mongodb://localhost:27017/firewall-dev'),
   DATABASE_URI_PROD: z.string().url().optional().default('mongodb://localhost:27017/firewall-prod'),
-  DATABASE_CONNECTION_INTERVAL: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1000 && val <= 10000, {
-    message: 'DATABASE_CONNECTION_INTERVAL must be between 1000 and 10000 milliseconds',
+  DB_CONNECTION_INTERVAL: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1000 && val <= 10000, {
+    message: 'DB_CONNECTION_INTERVAL must be between 1000 and 10000 milliseconds',
   }),
-  DATABASE_MAX_RETRIES: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1 && val <= 20, {
-    message: 'DATABASE_MAX_RETRIES must be between 1 and 20',
+  DB_MAX_RETRIES: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1 && val <= 20, {
+    message: 'DB_MAX_RETRIES must be between 1 and 20',
   }),
+  DB_USE_EXPONENTIAL_BACKOFF: z.enum(['true', 'false']).default('false').transform(val => val === 'true'),
 });
 
 // Parse and validate environment variables
@@ -26,8 +27,9 @@ function loadConfig(): {
   DATABASE_URI: string;
   IS_PRODUCTION: boolean;
   IS_DEVELOPMENT: boolean;
-  DATABASE_CONNECTION_INTERVAL: number;
-  DATABASE_MAX_RETRIES: number;
+  DB_CONNECTION_INTERVAL: number;
+  DB_MAX_RETRIES: number;
+  DB_USE_EXPONENTIAL_BACKOFF: boolean;
 } {
   try {
     const parsed = envSchema.parse({
@@ -35,8 +37,9 @@ function loadConfig(): {
       PORT: process.env.PORT || '3000',
       DATABASE_URI_DEV: process.env.DATABASE_URI_DEV,
       DATABASE_URI_PROD: process.env.DATABASE_URI_PROD,
-      DATABASE_CONNECTION_INTERVAL: process.env.DATABASE_CONNECTION_INTERVAL || '1000',
-      DATABASE_MAX_RETRIES: process.env.DATABASE_MAX_RETRIES || '10',
+      DB_CONNECTION_INTERVAL: process.env.DB_CONNECTION_INTERVAL || '1000',
+      DB_MAX_RETRIES: process.env.DB_MAX_RETRIES || '10',
+      DB_USE_EXPONENTIAL_BACKOFF: process.env.DB_USE_EXPONENTIAL_BACKOFF,
     });
 
     // Select database URI based on environment
@@ -49,8 +52,9 @@ function loadConfig(): {
       DATABASE_URI: DATABASE_URI!,
       IS_PRODUCTION: parsed.ENV === 'production',
       IS_DEVELOPMENT: parsed.ENV === 'dev',
-      DATABASE_CONNECTION_INTERVAL: parsed.DATABASE_CONNECTION_INTERVAL,
-      DATABASE_MAX_RETRIES: parsed.DATABASE_MAX_RETRIES,
+      DB_CONNECTION_INTERVAL: parsed.DB_CONNECTION_INTERVAL,
+      DB_MAX_RETRIES: parsed.DB_MAX_RETRIES,
+      DB_USE_EXPONENTIAL_BACKOFF: parsed.DB_USE_EXPONENTIAL_BACKOFF,
     };
   } catch (error) {
     if (error instanceof z.ZodError) {
