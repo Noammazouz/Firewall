@@ -48,7 +48,9 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
   CHANGELOG.md                # Version history
   Dockerfile                  # Multi-stage build (builder -> production)
   .dockerignore                # Build-context exclusions
-  docker-compose.yml           # backend + Postgres (db) services
+  docker-compose.dev.yml       # backend + db + test services, hot reload
+  docker-compose.prod.yml      # backend + db, lean production image
+  .env.dev / .env.prod / .env.example
   docs/                       # Guides and documentation
     QUICK_START.md
     TESTING.md
@@ -104,115 +106,67 @@ HTTP Request
 
 ## Getting Started
 
+**This project runs exclusively through Docker Compose - there is no supported non-Docker workflow.** `npm install` locally is only useful for IDE type-checking/autocomplete; the app itself always runs inside a container.
+
 ### Prerequisites
-- Node.js (v16+)
-- npm
-- PostgreSQL (running locally or reachable via `DATABASE_URL`)
+- Docker Desktop (or Docker Engine + Compose plugin)
 
-### Installation
-```bash
-git clone <repo-url>
-cd firewall-Noammazouz
-npm install
-```
+### Environment Files
+Copy `.env.example` to `.env.dev` and fill in real values (a `.env.prod` should exist too before deploying to production - see the table below).
 
-### Environment Configuration
-Create a `.env` file:
-```bash
-ENV=dev                                          # dev | production
-PORT=3000                                        # 1-65535
-
-# Database
-DATABASE_URL=postgresql://user:password@localhost:5432/firewall_dev
-
-# Database connection retry (Stop and Wait / Exponential Backoff)
-DB_CONNECTION_INTERVAL=1000                      # ms, 1000-10000
-DB_MAX_RETRIES=10                                # 1-20
-DB_USE_EXPONENTIAL_BACKOFF=false                 # false = Stop and Wait, true = Exponential Backoff
-```
-
-Run migrations before first start:
-```bash
-npm run db:migrate
-```
+| File | Purpose | Committed? |
+|------|---------|------------|
+| `.env.example` | Documents every variable with placeholder values, for onboarding | ✅ committed |
+| `.env.dev` | Real values, loaded into containers via `env_file:` in `docker-compose.dev.yml` | ❌ gitignored |
+| `.env.prod` | Production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); `DATABASE_URL`/password are placeholders until a real prod deployment exists | ❌ gitignored |
 
 ### Development
 ```bash
-npm run dev  # Starts server with hot reload (nodemon)
-# Logs to console with debug level
+npm run docker:dev        # builds + starts backend, db, on http://localhost:3000
+npm run docker:dev:down   # stops the stack (keeps the db_data volume)
+npm run docker:test       # runs the full test suite in a one-off container
 ```
-On startup, the server retries the database connection (per `DB_CONNECTION_INTERVAL`/`DB_MAX_RETRIES`) and only starts listening once connected. Server starts on `http://localhost:3000`
+`docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/drizzle config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, etc.) to avoid colliding with a locally-installed Postgres.
 
-### Production Build
+Since the whole project is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`:
 ```bash
-npm run build   # Compiles TypeScript to dist/
-npm start       # Runs compiled JS from dist/
-# Logs to logs/error.log and logs/combined.log with info level
+docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run <script>
+```
+e.g. `db:migrate`, `db:seed`, `db:generate`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DATABASE_URL` inside the container already points at the `db` service, not `localhost`).
+
+### Production
+```bash
+npm run docker:prod        # builds + starts backend, db on http://localhost:3000
+npm run docker:prod:down   # stops and removes the stack, including the db_data volume
+```
+`docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly.
+
+### Logging
+Both environments log structured output to **stdout only** (never to files inside the container) - dev is colorized/readable, prod is JSON. This lets `docker compose logs` capture output uniformly in both environments:
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f backend
+docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f backend
 ```
 
 | Script | Description |
 |--------|-------------|
-| `npm run dev` | Development mode with hot reload |
-| `npm run build` | Compile TypeScript to `dist/` |
-| `npm start` | Run compiled production build |
-| `npm test` | Run all tests (115 tests) |
+| `npm run docker:dev` | Build + start the dev stack (backend, db) |
+| `npm run docker:dev:down` | Stop the dev stack |
+| `npm run docker:test` | Run the full test suite in a one-off container |
+| `npm run docker:prod` | Build + start the prod stack (backend, db) |
+| `npm run docker:prod:down` | Stop + remove the prod stack (wipes `db_data`) |
+| `npm run dev` | (inside the container) start with hot reload |
+| `npm run build` | (inside the container, build stage) compile TypeScript to `dist/` |
+| `npm start` | (inside the container) run compiled production build |
+| `npm test` | Run all tests |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run test:coverage` | Run tests with coverage report |
-| `npm run lint` | Check code quality with ESLint |
-| `npm run lint:fix` | Auto-fix lint issues |
-| `npm run format` | Format code with Prettier |
-| `npm run format:check` | Check code formatting |
+| `npm run lint` / `lint:fix` | Check/fix code quality with ESLint |
+| `npm run format` / `format:check` | Format/check formatting with Prettier |
 | `npm run db:generate` | Generate Drizzle migration files from schema |
 | `npm run db:migrate` | Apply migrations to the database |
 | `npm run db:seed` | Seed the database |
 | `npm run test:connection` | Test DB connection retry (Stop and Wait + Exponential Backoff) |
-
-## Docker
-
-A multi-stage `Dockerfile` builds the API without any dev tooling (TypeScript, ESLint, Jest, etc.) in the final image:
-- **`builder` stage**: installs all dependencies, compiles TypeScript (`npm run build`)
-- **`production` stage**: installs only production dependencies (`npm ci --omit=dev`), copies the compiled `dist/` output from the builder stage, and runs as a non-root user
-
-```bash
-# Build the image
-docker build -t firewall-api .
-
-# Run it (pointing at a Postgres instance reachable from the container)
-docker run -p 3000:3000 \
-  -e DATABASE_URL="postgresql://user:password@host.docker.internal:5432/firewall_dev" \
-  -e DB_CONNECTION_INTERVAL=1000 \
-  -e DB_MAX_RETRIES=10 \
-  -e DB_USE_EXPONENTIAL_BACKOFF=false \
-  firewall-api
-```
-
-`host.docker.internal` lets the container reach a Postgres instance running on your host machine. `.dockerignore` excludes `node_modules`, `dist`, test/lint config, docs, and secrets (`.env*`) from the build context.
-
-### Docker Compose (backend + Postgres)
-
-`docker-compose.yml` runs the full stack - `backend` (built from the `Dockerfile` above) plus a `db` service (`postgres:18`) - wired together on Compose's default network, with `backend` reaching Postgres at hostname `db` rather than `localhost`.
-
-```bash
-docker compose up -d --build   # builds backend, starts both containers
-docker compose logs backend    # watch the connection-retry logic run against db
-docker compose down            # stop (keeps the db_data volume)
-docker compose down -v         # stop and wipe Postgres data too
-```
-
-Notes:
-- `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` must be set in the root `.env` (gitignored) - Compose reads it automatically for `${...}` substitution in `docker-compose.yml`. The backend's `DATABASE_URL` is assembled from those same three variables rather than reusing the `DATABASE_URL` already in `.env`, since that one points at `localhost` for non-Docker `npm run dev` - `db` is only a valid hostname *inside* the Compose network.
-- Postgres's container-internal port (`5432`) is mapped to host port `5433`, not `5432`, to avoid colliding with a locally-installed Postgres.
-
-### Environment Files
-
-| File | Purpose | Committed? |
-|------|---------|------------|
-| `.env` | Non-Docker local dev (`npm run dev`) + Compose's own `${...}` substitution | ❌ gitignored |
-| `.env.dev` | Real dev values, for future `env_file:` wiring into containers | ❌ gitignored |
-| `.env.prod` | Production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); `DATABASE_URL`/password are placeholders until a real prod deployment exists | ❌ gitignored |
-| `.env.example` | Documents every variable with placeholder values, for onboarding | ✅ committed |
-- `db_data` is a named volume, so data survives `docker compose down` (but not `down -v`).
-- Migrations aren't run automatically - after first bringing the stack up, run `DATABASE_URL="postgresql://postgres:<password>@localhost:5433/firewall_dev" npm run db:migrate` from the host.
 
 ## API Endpoints
 
@@ -359,9 +313,9 @@ Activate or deactivate rules.
 - **Integration/E2E API tests**: 23 tests (full request/response cycle with 404 behavior)
 
 ```bash
-npm test                 # Run all tests
-npm run test:watch       # Watch mode
-npm run test:coverage    # Coverage report
+npm run docker:test                                                             # Run all tests (one-off container)
+docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run test:watch     # Watch mode
+docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run test:coverage  # Coverage report
 ```
 
 All tests pass and follow hexagonal architecture principles. Includes tests for:
@@ -426,5 +380,5 @@ curl http://localhost:3000/api/firewall/rules
 
 ## Notes
 
-- Rules are persisted in PostgreSQL via Drizzle ORM (survive server restarts)
-- Request logging uses Winston (structured logs)
+- Rules are persisted in PostgreSQL via Drizzle ORM (survive `docker compose down`, not `down -v`)
+- Request logging uses Winston, always to stdout (`docker compose logs`) - colorized in dev, structured JSON in prod

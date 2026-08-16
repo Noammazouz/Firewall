@@ -2,28 +2,18 @@
 
 ## Run the Server
 
-```bash
-npm install
-npm run dev
-```
-
-Server starts on `http://localhost:3000`
-
-### Alternative: Run with Docker
+This project runs exclusively through Docker Compose - copy `.env.example` to `.env.dev` and fill in real values first.
 
 ```bash
-docker build -t firewall-api .
-docker run -p 3000:3000 \
-  -e DATABASE_URL="postgresql://user:password@host.docker.internal:5432/firewall_dev" \
-  firewall-api
+npm run docker:dev
 ```
 
-See the [README's Docker section](../README.md#docker) for the full set of env vars.
+Server starts on `http://localhost:3000`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, running tests, logs, etc.).
 
 ## Test the API
 
 ### Smoke test script (all curls at once)
-With the server running (`npm run dev`), in another terminal from the project root:
+With the dev stack running (`npm run docker:dev`), in another terminal from the project root:
 
 ```powershell
 .\scripts\smoke-test.ps1
@@ -99,9 +89,9 @@ FireWall/src/
 ## Development
 
 ```bash
-npm run dev      # Start with hot reload
-npm run build    # Compile to dist/
-npm start        # Run compiled version
+npm run docker:dev        # Start with hot reload
+npm run docker:test       # Run the test suite
+npm run docker:dev:down   # Stop the stack
 ```
 
 ## Git Workflow
@@ -122,9 +112,8 @@ git push -u origin feature/my-feature
 ## Common Issues
 
 ### Server won't start
-- Check if port 3000 is already in use
-- Run `npm install` to ensure dependencies are installed
-- Check TypeScript version is 5.7.2 (compatible with ts-node)
+- Check if port 3000 (backend) or 5433 (Postgres) is already in use on the host
+- Run `docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend` to see the connection-retry logs
 
 ### Validation errors
 - IPs must be valid IPv4 (e.g., `192.168.1.1`)

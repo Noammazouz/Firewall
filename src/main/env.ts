@@ -77,7 +77,6 @@ export const CONSTANTS = {
   APP_NAME: 'Firewall API',
   API_PREFIX: '/api/firewall',
   HEALTH_ENDPOINT: '/health',
-  LOG_DIR: 'logs',
   MAX_REQUEST_SIZE: '10mb',
   ALLOWED_ORIGINS: ['http://localhost:3000', 'http://localhost:3001'],
   RATE_LIMIT: {

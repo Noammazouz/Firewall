@@ -1,15 +1,18 @@
 import winston from 'winston';
-import * as fs from 'fs';
-import * as path from 'path';
-import { config, CONSTANTS } from './env';
+import { config } from './env';
 
 /**
  * Logger Singleton
  *
  * Implements Singleton pattern to ensure only one logger instance exists.
  * Configures Winston based on environment:
- * - Dev: Console output with 'debug' level
- * - Prod: File output with 'info' level
+ * - Dev: Console output, colorized, 'debug' level
+ * - Prod: Console output, structured JSON, 'info' level
+ *
+ * Always logs to stdout (never to files) so container log tooling
+ * (`docker compose logs`, Kubernetes, etc.) can capture it in every
+ * environment - writing logs to a file inside an ephemeral container
+ * is a well-known anti-pattern (12-factor apps: logs are event streams).
  *
  * Also overrides console.log/warn/error to use this logger.
  */
@@ -81,36 +84,18 @@ export class Logger {
     const transports: winston.transport[] = [];
 
     if (isDev) {
-      // Development: Console only with debug level
+      // Development: colorized, human-readable, debug level
       transports.push(
         new winston.transports.Console({
           format: consoleFormat,
         })
       );
     } else {
-      // Production: File only with info level
-      // Ensure log directory exists
-      const logDir = path.resolve(process.cwd(), CONSTANTS.LOG_DIR);
-      if (!fs.existsSync(logDir)) {
-        fs.mkdirSync(logDir, { recursive: true });
-      }
-
+      // Production: structured JSON to stdout, info level -
+      // let the container runtime capture and route it.
       transports.push(
-        new winston.transports.File({
-          filename: path.join(logDir, 'error.log'),
-          level: 'error',
+        new winston.transports.Console({
           format: jsonFormat,
-          maxsize: 5242880, // 5MB
-          maxFiles: 5,
-        })
-      );
-
-      transports.push(
-        new winston.transports.File({
-          filename: path.join(logDir, 'combined.log'),
-          format: jsonFormat,
-          maxsize: 5242880,
-          maxFiles: 5,
         })
       );
     }

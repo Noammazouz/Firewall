@@ -149,8 +149,10 @@ The `Dockerfile` mirrors this exact dev/production split using two stages:
 
 The final image never contains `typescript`, `ts-node`, `eslint`, `jest`, or
 any other `devDependency` - only the compiled `dist/` output plus the
-production dependencies needed to run it. See the [README's Docker
-section](../README.md#docker) for build/run commands.
+production dependencies needed to run it. `docker-compose.dev.yml` targets
+`builder` (full toolchain, hot reload); `docker-compose.prod.yml` targets
+`production`. See the [README's Getting Started
+section](../README.md#getting-started) for build/run commands.
 
 ## TypeScript Config (`tsconfig.json`)
 

@@ -1566,7 +1566,108 @@ new Environment Files table), `CHANGELOG.md` (`[2.5.0]`), this log.
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 27)
+USER:
+lets do task 6
+(supervisor changed the plan mid-task: 3 compose files -> 2; tutor-mode
+design discussion on dev/prod split, then "implement the changes that
+we said"; several follow-on questions after implementation)
+
+ASSISTANT:
+Session 28 implemented Task 6 (dev/prod docker-compose split), then a
+series of follow-on fixes driven by the user's own questions rather
+than a fresh spec item each time.
+
+**Design discussion before implementing:**
+- User's supervisor changed the plan from "base docker-compose.yml +
+  dev/prod overrides" (the user's own earlier preference, for DRY
+  reasons) to "2 fully independent compose files, no base" - adopted
+  without relitigating.
+- Talked through `env_file:` vs `${...}` substitution: Compose's
+  `${...}` in the YAML only ever reads from `.env` or an explicit
+  `--env-file`, never from `env_file:` entries - so `docker-compose.
+  dev.yml`/`docker-compose.prod.yml` are invoked with `--env-file
+  .env.dev`/`.env.prod` explicitly, keeping each environment fully
+  self-contained rather than accidentally falling back to root `.env`.
+- User's own idea ("add tests to the dev yml") was refined into:
+  dev targets the `builder` stage (has the full toolchain) with a
+  bind-mounted `src/` + `command` override to `nodemon`; prod targets
+  `production`. Other decisions, delegated to "industry standard" by
+  the user: prod gets `restart: unless-stopped` + a real Postgres
+  healthcheck + resource limits + no `db` host port; dev skips all of
+  that and relies on the app's own retry logic alone.
+
+**Implementation and bugs caught only by actually running it:**
+- Renamed `docker-compose.yml` -> `docker-compose.dev.yml`, configured
+  new `docker-compose.prod.yml`. `docker compose config` validated
+  both, but running them surfaced two real bugs config validation
+  couldn't catch:
+  1. Hot reload silently didn't work - nodemon's default watcher
+     never saw bind-mounted file changes (confirmed by editing
+     `index.ts` live and watching logs for ~15s with nothing
+     happening). Fixed with `--legacy-watch` (polling instead of
+     inotify) - re-tested the same way, confirmed `[nodemon]
+     restarting due to changes...` fired.
+  2. Prod crash-looped with `EACCES: mkdir '/app/logs'` - the first
+     time `ENV=production` was ever actually exercised end-to-end
+     (Task 1/3's tests both ran in dev mode). Non-root `appuser`
+     didn't own `/app`. Fixed with `chown -R appuser:appgroup /app`
+     before `USER appuser` in the Dockerfile.
+- Added a `test` service per the user's original idea, using
+  `InMemoryRuleRepository` (confirmed via grep - no real DB needed).
+  Initially it silently started on every `docker compose up` (not
+  just when explicitly run) - caught via `docker compose ps -a`,
+  fixed with `profiles: [test]`.
+
+**Follow-on round 1 - "we move to only work on the docker":**
+Removed root `.env` entirely (redundant with `.env.dev` once nothing
+falls back to it). Flagged and confirmed the consequence first:
+`dotenv/config`'s default `.env` lookup would no longer find anything
+for non-Docker invocations - acceptable since non-Docker is being
+dropped. Re-validated both compose configs resolve without it.
+
+**Follow-on round 2 - "did you add a test suite to the dev yml?":**
+Caught a real gap: the `test` service's first run reported "No tests
+found" - the `builder` stage never copied `tests/`/`jest.config.js`
+into the image (`.dockerignore` explicitly excluded them from Task 1,
+back when nothing needed them). Fixed by copying them in - but this
+led directly into round 3.
+
+**Follow-on round 3 - "is it best practice to put it all in the
+dockerfile? / where do I see the logs now?":**
+Two real design questions that led to reverting part of round 2:
+- Rather than keep adding `COPY` lines to the Dockerfile for every
+  dev-tool config file (`drizzle.config.ts`, `scripts/`, eslint/
+  prettier config, ...), switched to bind-mounting the *whole*
+  project (`.:/app` + anonymous `/app/node_modules` volume to protect
+  the image's Linux-built deps from the Windows host's). Reverted the
+  `tests`/`jest.config.js` `COPY` from round 2 - the bind mount covers
+  it. Verified `lint` and `test:connection` (previously broken - files
+  they need were never copied in) now work via `docker compose exec
+  backend npm run <script>` with zero further Dockerfile changes.
+- Production logging to files inside the container is a known
+  anti-pattern for containerized apps (12-factor: logs are event
+  streams) - `docker compose logs` showed nothing for the prod
+  container because of exactly this. Changed `Logger.ts` to log to
+  stdout in both environments (dev: colorized, prod: structured JSON),
+  removing the file-transport/`fs.mkdirSync` code and the now-unused
+  `LOG_DIR` constant entirely. Rebuilt and confirmed `docker compose
+  logs` now shows real JSON output in production.
+
+**Verification throughout:** dev and prod stacks each brought up,
+torn down, and re-verified multiple times as fixes landed (health
+checks, migrations, seeding, real API calls through the containers,
+not just config validation). Full host-side suite re-run after the
+`Logger.ts` change (142/142, unaffected). Dev stack left running
+at the end, consistent with the user's standing preference.
+
+**Docs updated this session:** `README.md` (flipped Getting Started
+to Docker-only, rewrote the Docker/Compose/env-file sections, fixed
+the stale test-count line finally), `docs/QUICK_START.md`,
+`docs/BUILD_PROCESS.md`, `CHANGELOG.md` (`[2.6.0]`), this log.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 28)
 Last Updated: 2026-08-16
 Project Status: 🟢 PRODUCTION-READY
 

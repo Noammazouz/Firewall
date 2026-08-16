@@ -1,0 +1,48 @@
+# Production stack: lean production-target image, no source mount, no db port exposed to host,
+# Postgres healthcheck backs up the app's own connection-retry logic.
+# Run with: docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+name: firewall-noammazouz-prod
+
+services:
+  backend:
+    build:
+      context: .
+      target: production
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.prod
+    environment:
+      # .env.prod's own DATABASE_URL is a placeholder (no real prod deployment yet);
+      # inside Compose the backend must reach Postgres via the "db" service name instead.
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - db_data:/var/lib/postgresql
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+volumes:
+  db_data:

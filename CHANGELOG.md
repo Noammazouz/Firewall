@@ -2,6 +2,67 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.0] - 2026-08-16
+
+### Added - Dev/Prod Compose Split, Docker-Only Workflow (Task 6)
+- **`docker-compose.dev.yml`** (renamed from `docker-compose.yml`): targets the
+  `builder` stage, bind-mounts the whole project (`.:/app` + an anonymous
+  `/app/node_modules` volume so the image's Linux-built `node_modules` isn't
+  overwritten by the host's), hot reload via `nodemon --legacy-watch` (the
+  default watcher doesn't reliably see changes through Docker's bind-mount
+  file events, especially on Windows), `db`'s port exposed for local tooling.
+- **`docker-compose.prod.yml`**: targets the `production` stage, no source
+  mount, `restart: unless-stopped`, a real Postgres healthcheck
+  (`pg_isready`) backing up the app's own connection-retry logic via
+  `depends_on: condition: service_healthy`, modest CPU/memory limits, `db`'s
+  port **not** exposed to the host.
+- **`test` service** in `docker-compose.dev.yml`: one-off container (`profiles:
+  [test]`, so it never starts on a plain `up`) running the full suite -
+  needs no DB, since every test uses `InMemoryRuleRepository`.
+- **`package.json`**: `docker:dev`, `docker:dev:down`, `docker:test`,
+  `docker:prod`, `docker:prod:down` scripts wrapping the `--env-file`/`-f`
+  invocations.
+- Root `.env` removed entirely - `.env.dev`/`.env.prod` (loaded via
+  `env_file:`) are now the only environment sources; non-Docker workflows
+  are no longer supported.
+
+### Changed
+- **Logging**: `Logger.ts` no longer writes to files in any environment -
+  both dev and prod now log to stdout only (dev: colorized, prod:
+  structured JSON), so `docker compose logs` works uniformly instead of
+  requiring `docker exec ... cat /app/logs/combined.log` in production.
+  Removed the now-unused `LOG_DIR` constant and `fs`/`path` file-handling
+  code.
+- Reverted the Dockerfile's `COPY tests`/`jest.config.js` (added earlier
+  this session, now unnecessary): the `builder` stage only needs `src/`/
+  `tsconfig.json` for its `RUN npm run build` step - everything else
+  dev-tooling needs is covered by the bind mount instead, avoiding a
+  Dockerfile edit every time a new tool's config file is needed.
+
+### Fixed
+- **`EACCES` crash-loop in production**: the `production` stage switched to
+  a non-root user without granting it write access to `/app`, so
+  file-logging's `fs.mkdirSync('/app/logs')` crashed on every start. Caught
+  only by actually running the prod stack end-to-end, not by config
+  validation. Moot now that logging no longer writes files at all, but the
+  `production` stage still `chown`s `/app` to the non-root user as
+  defense-in-depth.
+
+### Verified
+- Dev: built, ran, migrated, seeded, added a rule through the real
+  container; specifically tested hot reload by editing a source file live
+  through the bind mount and confirming `nodemon` restarted (only after
+  the `--legacy-watch` fix - the default watcher silently missed it).
+- Prod: confirmed Compose's healthcheck actually gated backend startup on
+  Postgres being ready (not just "started"), confirmed no `db` host port,
+  confirmed logs are now visible via `docker compose logs` as structured
+  JSON, confirmed no `/app/logs` directory gets created.
+- Confirmed previously-broken scripts (`lint`, `test:connection`) now work
+  via `docker compose exec backend npm run <script>` through the
+  whole-project bind mount, with zero further Dockerfile changes.
+- Full host-side test suite (142/142) re-run after the `Logger.ts` change
+  to confirm no regressions.
+
 ## [2.5.0] - 2026-08-16
 
 ### Added - Environment Files (Task 5)
