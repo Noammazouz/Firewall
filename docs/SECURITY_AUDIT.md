@@ -385,3 +385,43 @@ The application has **excellent security and code quality** with:
 
 **Audit Completed:** 2026-08-07  
 **Next Audit Due:** After implementing CORS and rate limiting
+
+---
+
+## Audit Update - 2026-08-16 (Postgres + Docker session)
+
+Two claims above are now stale and superseded by this update:
+- **Finding #4 (Injection)** said "N/A / no database queries" - no longer true; the app now uses PostgreSQL via Drizzle ORM. Re-assessed below.
+- **Finding #7 (Dependencies)** said "0 vulnerabilities" - no longer true. Re-assessed below.
+
+This audit was run only after the user directly asked whether it had been - see [[security-audit-must-run-proactively]] memory note; it should have run proactively as work wrapped up instead.
+
+### Re-assessed: SQL Injection
+**Status:** ✅ **SECURE** - All queries go through Drizzle ORM's parameterized query builder (`db.insert(...).values(...)`, `db.select().where(eq(...))`, etc.); no raw/interpolated SQL anywhere in the codebase.
+
+### Re-assessed: Dependency Vulnerabilities
+**Status:** 🟡 **4 moderate findings, accepted risk**
+
+```
+npm audit
+```
+4 moderate severity vulnerabilities, all in `drizzle-kit`'s bundled `esbuild` (dev server request-forgery, GHSA-67mh-4wv8-2f99). `drizzle-kit` is a `devDependency` only - never shipped in the production Docker image (`production` stage runs `npm ci --omit=dev`), and its dev-server code path is never invoked (only `drizzle-kit generate` is used, not `drizzle-kit studio`). `npm audit fix --force` would downgrade `drizzle-kit` to `0.19.0` (breaking change) to resolve. **Decision: accepted as-is** given the limited exploitability and the cost of a breaking downgrade - revisit if `drizzle-kit` ships a non-breaking fix.
+
+### New Finding: Sensitive Data in Query Logs (found and fixed this session)
+**Severity:** 🟡 **MEDIUM** → ✅ **FIXED**
+
+`src/adapters/database/db.ts` had `logger: true` on the Drizzle client, which logs full SQL parameter values for every query - including `users.password` in plaintext (observed directly: `params: ["Test User", "password123", "admin"]` from `db:seed`). No real auth/registration flow exists yet, limiting current blast radius to test/seed data, but the pattern itself is a real anti-pattern that would leak real passwords the moment a registration endpoint ships.
+
+**Fix:** Added `src/adapters/database/QueryLogger.ts`, a custom Drizzle `Logger` implementation that logs query text and parameter *count* only, never the values. Verified directly: inserted a user with a distinct test password and confirmed it never appeared in any log line, for either the insert or a follow-up delete.
+
+### Docker-specific checks (new this session)
+| Check | Status |
+|---|---|
+| Non-root user in production image | ✅ `appuser`, confirmed via `whoami` inside the running container |
+| Secrets never baked into image layers or compose files | ✅ `${...}` substitution from gitignored `.env.dev`/`.env.prod`; `.dockerignore` excludes `.env*` from the build context |
+| `.env`/`.env.dev`/`.env.prod` never committed | ✅ confirmed via `git log --all --full-history` on all three - zero hits |
+| `.env.example` contains only placeholders | ✅ confirmed via `git show` on its committed content |
+| Production Postgres not exposed to host | ✅ no `ports:` on `db` in `docker-compose.prod.yml` |
+| Production logs don't leak via file permissions/access | ✅ N/A now - logging moved to stdout only, no files written at all |
+
+**Audit Completed:** 2026-08-16

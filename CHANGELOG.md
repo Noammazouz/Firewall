@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.6.1] - 2026-08-16
+
+### Security
+- **Fixed plaintext password leak in query logs**: `db.ts` had Drizzle's
+  built-in query logger (`logger: true`) enabled, which logs full SQL
+  parameter values - including `users.password` in plaintext. Added
+  `src/adapters/database/QueryLogger.ts`, a custom Drizzle `Logger` that
+  logs query text and parameter *count* only, never values. Verified: a
+  test insert/delete with a distinct password never appeared in any log
+  line. See `docs/SECURITY_AUDIT.md`'s 2026-08-16 update for the full
+  audit, including a re-assessment of two stale findings from the
+  original 2026-08-07 report (SQL injection - N/A no longer applies now
+  that Postgres exists; "0 vulnerabilities" - now 4 moderate, all in a
+  devDependency, accepted as-is given the breaking-change cost to fix).
+
 ## [2.6.0] - 2026-08-16
 
 ### Added - Dev/Prod Compose Split, Docker-Only Workflow (Task 6)

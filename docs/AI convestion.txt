@@ -1667,7 +1667,64 @@ the stale test-count line finally), `docs/QUICK_START.md`,
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 28)
+USER:
+did you go over the @.cursor/rules/FIREWALL_RULES.md checklist to see
+that you did as you should?
+(followed by: "how can we prevent you from skipping it again? and fix
+the risks that we have")
+
+ASSISTANT:
+Session 29 was a direct process-compliance check from the user - the
+mandatory Security Audit section of FIREWALL_RULES.md had been skipped
+for the entire Session 28 (Task 6) Docker work, despite functional
+self-check tables being done correctly throughout. Admitted the gap
+honestly rather than claiming it had been covered, then actually ran
+the audit rather than just describing what it would find.
+
+**Audit results:**
+- `npm audit`: 4 moderate vulnerabilities, all in `drizzle-kit`'s
+  bundled `esbuild` (devDependency only, never in the production
+  image, dev-server code path never invoked by how this project uses
+  `drizzle-kit`). Decision: accepted as-is rather than force a
+  breaking downgrade - documented in `docs/SECURITY_AUDIT.md`.
+- Grepped for sensitive values in logger/console calls - no direct
+  hits, but manually re-examining `db.ts` surfaced a real one: Drizzle's
+  client had `logger: true`, which logs full SQL parameter values -
+  confirmed via this session's own earlier log output containing
+  `params: ["Test User", "password123", "admin"]` from `db:seed`.
+- Verified via `git log --all --full-history` that `.env`/`.env.dev`/
+  `.env.prod` have never once been committed, and `.env.example`'s
+  history only ever held placeholder values.
+
+**Fix:** Added `src/adapters/database/QueryLogger.ts` - a custom
+Drizzle `Logger` implementation logging query text + parameter count,
+never the values. Verified directly: inserted a user with a distinct
+test password via a throwaway script, confirmed it never appeared in
+any log line for either the insert or a follow-up delete. Along the
+way, discovered the dev Postgres volume had gone stale (wiped by an
+earlier `down -v` in Session 28 with migrations never re-run
+afterward) - unrelated to the security fix, just re-ran `db:migrate`
+to get a clean verification.
+
+**Process fix (the "prevent you from skipping it again" question):**
+Saved a persistent feedback memory
+(`security_audit_must_run_proactively`) so future sessions in this
+project are reminded to run the FIREWALL_RULES.md Security Audit
+checklist proactively before declaring major work done, not just the
+functional Criteria Self-Check table - the two check different things,
+and passing one says nothing about the other.
+
+**Docs updated this session:** `docs/SECURITY_AUDIT.md` (appended a
+2026-08-16 update section rather than overwriting the 2026-08-07
+report - re-assessed two claims that had gone stale since Postgres was
+added), `CHANGELOG.md` (`[2.6.1]`), this log, plus a new persistent
+memory file (separate from this repo's docs).
+
+**Verification:** `tsc --noEmit` clean, full suite 142/142 unaffected.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 29)
 Last Updated: 2026-08-16
 Project Status: 🟢 PRODUCTION-READY
 
