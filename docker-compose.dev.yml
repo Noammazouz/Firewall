@@ -14,7 +14,12 @@ services:
     # has its own arg parser and doesn't recognize it - so we invoke node directly
     # with -r ts-node/register (ts-node's require-hook mode) instead of the ts-node
     # CLI binary.
-    command: npx nodemon --legacy-watch --exec "node --inspect=0.0.0.0:9229 -r ts-node/register" src/main/index.ts
+    # The bind mount below replaces the whole /app with the repo root, so package.json
+    # now lives at node-service/package.json inside the container - `cd` there first so
+    # `npm`/`npx` run with the right cwd (package.json, scripts). node_modules itself stays
+    # at the image's flat /app/node_modules (see Dockerfile COPY layout); Node/npm resolve
+    # it fine from node-service/ via their normal parent-directory walk-up.
+    command: sh -c "cd node-service && npx nodemon --legacy-watch --exec \"node --inspect=0.0.0.0:9229 -r ts-node/register\" src/main/index.ts"
     volumes:
       # Bind-mount the whole project so any dev-tool config (tests/, drizzle.config.ts,
       # scripts/, eslint/prettier config, ...) is visible without ever touching the
@@ -57,7 +62,7 @@ services:
       - /app/node_modules
     env_file:
       - .env.dev
-    command: npm test
+    command: sh -c "cd node-service && npm test"
 
   # Debug variant: --inspect-brk pauses before any test runs and waits for a
   # debugger to attach (plain --inspect could let fast tests finish before you
@@ -78,7 +83,9 @@ services:
       - "9230:9230"
     env_file:
       - .env.dev
-    command: node --inspect-brk=0.0.0.0:9230 node_modules/.bin/jest --runInBand
+    # node_modules lives one level up at /app/node_modules (image's flat layout) - the
+    # explicit binary path below needs `../`, unlike `npx`/`npm` which walk up automatically.
+    command: sh -c "cd node-service && node --inspect-brk=0.0.0.0:9230 ../node_modules/.bin/jest --runInBand"
 
 volumes:
   db_data:

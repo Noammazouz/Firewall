@@ -46,7 +46,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 /
   README.md                   # Project overview
   CHANGELOG.md                # Version history
-  Dockerfile                  # Multi-stage build (builder -> production)
+  Dockerfile                  # Multi-stage build (builder -> production), sources from node-service/
   .dockerignore                # Build-context exclusions
   docker-compose.dev.yml       # backend + db + test services, hot reload
   docker-compose.prod.yml      # backend + db, lean production image
@@ -59,39 +59,49 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
     IMPLEMENTATION_SUMMARY.md
     SECURITY_AUDIT.md          # Security audit report
     AI convestion.txt
-  src/                        # Application source code
-    main/                     # Entry point & configuration
-      index.ts                # Composition root (dependency injection)
-      env.ts                  # Environment config with Zod validation
-      Logger.ts               # Winston logger singleton
-    domain/                   # Core business logic (no dependencies)
-      entities/               # FirewallRule
-      value-objects/          # IPv4Address, Domain, Port (validation)
-      enums/                  # RuleType, RuleMode
-      errors/                 # ValidationError, NotFoundError
-    application/              # Use cases & ports
-      ports/
-        in/                   # Driving ports (use-case interfaces)
-        out/                  # Driven ports (repository interface)
-      use-cases/              # Business logic implementations
-    adapters/
-      in/http/                # HTTP layer
-        controllers/          # Request handlers
-        middleware/           # Logging, error handling
-        routes/               # Route definitions
-        validation/           # Zod schemas
-      out/
-        persistence/          # PostgresRuleRepository (Drizzle-based)
-      database/                # DB connection, retry logic, schema, migrations
-        db.ts                  # initDb() - connection + Drizzle client
-        connectWithRetry.ts     # Stop and Wait / Exponential Backoff retry
-        schema.ts               # Drizzle table definitions
-        migrate.ts / seed.ts    # Migration & seed scripts
-  tests/                      # Test suites
-    unit/                     # Domain & application tests
-    integration/              # API integration tests
-    fixtures/                 # Test helpers & data
+  node-service/                # Node.js/TypeScript API (hexagonal architecture)
+    package.json / package-lock.json / tsconfig.json
+    jest.config.js / eslint.config.js / .prettierrc.json / .prettierignore
+    drizzle.config.ts
+    scripts/                  # test-connection.ts, smoke-test.ps1
+    src/                      # Application source code
+      main/                   # Entry point & configuration
+        index.ts              # Composition root (dependency injection)
+        env.ts                # Environment config with Zod validation
+        Logger.ts             # Winston logger singleton
+      domain/                 # Core business logic (no dependencies)
+        entities/             # FirewallRule
+        value-objects/        # IPv4Address, Domain, Port (validation)
+        enums/                # RuleType, RuleMode
+        errors/               # ValidationError, NotFoundError
+      application/            # Use cases & ports
+        ports/
+          in/                 # Driving ports (use-case interfaces)
+          out/                # Driven ports (repository interface)
+        use-cases/            # Business logic implementations
+      adapters/
+        in/http/              # HTTP layer
+          controllers/        # Request handlers
+          middleware/         # Logging, error handling
+          routes/             # Route definitions
+          validation/         # Zod schemas
+        out/
+          persistence/        # PostgresRuleRepository (Drizzle-based)
+        database/              # DB connection, retry logic, schema, migrations
+          db.ts                # initDb() - connection + Drizzle client
+          connectWithRetry.ts   # Stop and Wait / Exponential Backoff retry
+          schema.ts             # Drizzle table definitions
+          migrate.ts / seed.ts  # Migration & seed scripts
+    tests/                    # Test suites
+      unit/                   # Domain & application tests
+      integration/            # API integration tests
+      fixtures/                # Test helpers & data
+  python-rule-service/         # Python rule-processing service (Phase 6+)
+    requirements.txt
+    venv/                      # gitignored, local only
 ```
+
+`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects; `Dockerfile`, the compose files, `.env.*`, and `docs/` describe the whole system and stay at the repo root.
 
 ### Request Flow
 ```
@@ -107,6 +117,8 @@ HTTP Request
 ## Getting Started
 
 **This project runs exclusively through Docker Compose - there is no supported non-Docker workflow.** `npm install` locally is only useful for IDE type-checking/autocomplete; the app itself always runs inside a container.
+
+The Node.js API lives in [`node-service/`](node-service/) (own `package.json`, isolated from the Python service in `python-rule-service/`). Run all `npm` commands below from inside `node-service/` - the `docker:*` scripts reference the repo-root compose/env files via `../`, so they resolve correctly from there.
 
 ### Prerequisites
 - Docker Desktop (or Docker Engine + Compose plugin)
@@ -128,9 +140,9 @@ npm run docker:test       # runs the full test suite in a one-off container
 ```
 `docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/drizzle config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, etc.) to avoid colliding with a locally-installed Postgres.
 
-Since the whole project is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`:
+Since the whole project is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`. `-w /app/node-service` sets the working directory so `npm` finds `package.json` (the container's default `WORKDIR` is `/app`, the bind-mounted repo root):
 ```bash
-docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run <script>
+docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-service backend npm run <script>
 ```
 e.g. `db:migrate`, `db:seed`, `db:generate`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DATABASE_URL` inside the container already points at the `db` service, not `localhost`).
 
@@ -313,9 +325,9 @@ Activate or deactivate rules.
 - **Integration/E2E API tests**: 23 tests (full request/response cycle with 404 behavior)
 
 ```bash
-npm run docker:test                                                             # Run all tests (one-off container)
-docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run test:watch     # Watch mode
-docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run test:coverage  # Coverage report
+npm run docker:test                                                                                # Run all tests (one-off container)
+docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-service backend npm run test:watch     # Watch mode
+docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-service backend npm run test:coverage  # Coverage report
 ```
 
 All tests pass and follow hexagonal architecture principles. Includes tests for:

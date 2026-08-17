@@ -1724,7 +1724,117 @@ memory file (separate from this repo's docs).
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 29)
-Last Updated: 2026-08-16
+USER:
+lets start with task 0
+(Task 0 of the new "6. Python Rule Builder Foundation" project brief -
+create an isolated Python service alongside the existing Node app.
+Session ran in the repo's mandatory tutor mode - see CLAUDE.local.md -
+so Task 0 itself was Socratic: user set up python-rule-service/venv/,
+requirements.txt, and the .gitignore entry themselves, with guidance
+rather than code written for them. Mid-session the user raised, on
+their supervisor's instruction, restructuring the existing Node project
+into its own node-service/ folder as a sibling to python-rule-service/,
+to keep the two services' dependencies independent. That restructuring
+is what session 30 covers below - the user explicitly invoked "implement
+mode" for it ("implement the changes needed for the code to work as it
+should"), the one carve-out tutor mode allows for writing project code.)
+
+SESSION 30: MONOREPO RESTRUCTURE - node-service/ + python-rule-service/
+============================================================
+
+**User Request:** Move the entire existing Node/TS project into a new
+`node-service/` folder (per the user's supervisor), as a sibling to the
+newly-created `python-rule-service/` from Task 0, so the two services
+have independent dependency trees. Scope was worked out via guided
+questions before any files moved: `node-service/` (user's naming call),
+only TS/JS-relevant files move (`src/`, `tests/`, `scripts/`, all config
+files) - `Dockerfile`, both compose files, `.env.*`, `docs/`, `README.md`,
+`CHANGELOG.md` stay at the repo root since they describe the whole
+system, not just Node.
+
+**Changes made:**
+- `git mv` for every tracked Node file/folder into `node-service/`
+  (history preserved - confirmed via `git status` showing `R` renames
+  throughout). `src/adapters/in`, `src/adapters/out`, `src/application`,
+  and `src/domain` repeatedly hit `Permission denied` on directory-level
+  rename (both `git mv` and PowerShell `Move-Item`) - root-caused to a
+  transient OneDrive sync lock, confirmed by isolating one directory
+  (`src/main`) that moved fine on the first try. Worked around by moving
+  file-by-file (`cp` + `rm`) instead of renaming whole directories, which
+  never hit the lock; then cleaned up the resulting empty directory
+  shells at the old location. One leftover locked reparse-point directory
+  (`migrations/meta`) needed a bare retry a few seconds later - the lock
+  was transient, not permanent.
+- `Dockerfile`: `COPY` sources for `package.json`/`package-lock.json`/
+  `tsconfig.json`/`src` (builder *and* production stages) now read from
+  `node-service/`. Kept the image's own internal layout flat at `/app`
+  deliberately, to avoid touching `CMD`/`WORKDIR`/the production stage at
+  all - only the build-context source paths needed to change.
+- `docker-compose.dev.yml`: `backend`/`test`/`test-debug` commands now
+  `cd node-service` first (the dev bind mount `.:/app` replaces the whole
+  `/app` with the repo root at runtime, so `package.json` lives at
+  `node-service/package.json` inside the container too, not `/app`
+  directly). `docker-compose.prod.yml` needed no changes at all (no bind
+  mounts, no command override) - a direct payoff of keeping the image
+  layout flat.
+- `package.json`'s `docker:*` scripts: `--env-file`/`-f` arguments changed
+  to `../.env.*`/`../docker-compose.*.yml`, since `npm run docker:dev` now
+  executes with `node-service/` as its working directory.
+- `.dockerignore`: added `python-rule-service` so its `venv/` never enters
+  the Node build context.
+- `README.md`: Project Structure diagram, Getting Started, and every
+  `docker compose exec backend npm run ...` example updated with
+  `-w /app/node-service` (confirmed necessary and correct via
+  `docker compose exec --help`, then verified live).
+
+**Bug caught during verification (not shipped):** the anonymous
+`node_modules` volume's first-pass target, `/app/node-service/node_modules`,
+doesn't match any real path in the image (the image's own `node_modules`
+sits flat at `/app/node_modules`, matching the deliberately-flat `COPY`
+layout) - so Docker created it empty, and the app only "worked" by
+accident, via Node's directory walk-up silently finding a *stale*
+`node_modules/` left at the repo root (itself a leftover from the same
+OneDrive-lock issue - the host-side move of `node_modules` never fully
+succeeded either). Caught by testing the actual running container rather
+than trusting the build succeeding: a real API call worked, but `ps`/`ls`
+inside the container showed the "shadow" volume was empty. Fixed by
+pointing the volume back at `/app/node_modules` (matching the image), then
+proved the fix was real - not the same accidental fallback - by planting
+a marker file in the stale host folder and confirming it does *not*
+leak into the container's `/app/node_modules` after `docker compose down
+-v` (fresh anonymous volume, no stale content to inherit).
+
+**Verification performed (not just claimed):**
+- `docker compose config` for both dev and prod - parses, `context`
+  resolves correctly from a compose file one level up via `-f ../...`.
+- Full `docker build` for both the `builder` and `production` targets -
+  `npm ci`, `tsc`, image export all succeed.
+- Live `docker compose up` + real HTTP request against
+  `/api/firewall/rules` - correct `400 VALIDATION_ERROR` response, proving
+  the app actually boots and serves, not just that the image builds.
+- `docker compose exec -w /app/node-service backend npm run lint` -
+  confirmed the `-w` flag is necessary and resolves correctly (found real,
+  pre-existing CRLF/prettier issues unrelated to this session's changes -
+  not fixed, out of scope for a pure restructure).
+- `npm audit` (via the container's clean install): same 4 moderate
+  `esbuild`/`drizzle-kit` findings as Session 29's audit, already
+  documented and accepted there as a devDependency-only issue - no new
+  findings introduced by the restructure itself.
+
+**Known follow-up (left for the user, not blocking):** the *old* root
+`node_modules/` (stale, unused post-move) and a partial stray
+`node-service/node_modules/` (created by the same interrupted move
+attempt) both still sit on disk, host-side only - gitignored, never read
+by Docker, safe to delete whenever the OneDrive lock clears. A fresh
+`node-service/node_modules` for IDE type-checking can be regenerated with
+`npm ci` from inside `node-service/`.
+
+**Docs updated this session:** `README.md`, `CHANGELOG.md` (`[2.7.0]`),
+this log.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 30)
+Last Updated: 2026-08-17
 Project Status: 🟢 PRODUCTION-READY
 

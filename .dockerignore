@@ -3,6 +3,7 @@ dist
 coverage
 .git
 .gitignore
+python-rule-service
 
 *.log
 logs

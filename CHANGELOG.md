@@ -2,6 +2,53 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.7.0] - 2026-08-17
+
+### Changed - Monorepo restructure: `node-service/` + `python-rule-service/` (Phase 6 prep)
+- **Moved the entire Node/TS project into `node-service/`**: `src/`, `tests/`,
+  `scripts/`, `package.json`/`package-lock.json`, `tsconfig.json`,
+  `jest.config.js`, `eslint.config.js`, `drizzle.config.ts`,
+  `.prettierrc.json`/`.prettierignore` (via `git mv`, history preserved).
+  `Dockerfile`, both compose files, `.env.*`, `docs/`, `README.md`, and
+  `CHANGELOG.md` stay at the repo root since they describe the whole system,
+  not just the Node service. Done ahead of adding a second, Python-based
+  service (`python-rule-service/`, Phase 6 of the current project brief) so
+  the two have independent dependency trees under one repo.
+- **`Dockerfile`**: `COPY` sources for `package.json`/`package-lock.json`/
+  `tsconfig.json`/`src` (both the `builder` and `production` stages) now
+  read from `node-service/`. The image's *internal* layout is unchanged
+  (still flat at `/app`) - only the build-context source paths moved.
+- **`docker-compose.dev.yml`**: `backend`/`test`/`test-debug` now `cd
+  node-service` before invoking `npm`/`npx`, since the dev bind mount
+  (`.:/app`) replaces the whole `/app` with the repo root at runtime,
+  putting `package.json` at `node-service/package.json` inside the
+  container too. The anonymous `node_modules` volume stays at
+  `/app/node_modules` (unchanged) - that's where the image's own
+  Linux-built `node_modules` actually lives; `npm`/`npx` resolve it fine
+  from `node-service/` via Node's normal parent-directory walk-up.
+  `docker-compose.prod.yml` needed no changes (no bind mounts, no command
+  override).
+- **`package.json`**'s `docker:*` scripts: `--env-file`/`-f` arguments now
+  point at `../.env.*`/`../docker-compose.*.yml`, since they run with
+  `node-service/` as the working directory.
+- **`.dockerignore`**: added `python-rule-service` so its `venv/` (and
+  future large deps) never enter the Node build context.
+- **`README.md`**: Project Structure diagram, Getting Started, and every
+  `docker compose exec backend npm run ...` example updated - the latter
+  now pass `-w /app/node-service` (container's default `WORKDIR` is `/app`,
+  the bind-mounted repo root, not the nested service folder).
+
+### Fixed (caught during this session's own verification, not a separate report)
+- First pass at the anonymous `node_modules` volume incorrectly targeted
+  `/app/node-service/node_modules` (empty - doesn't match any real path in
+  the image), which happened to still "work" only because a stale
+  leftover `node_modules/` at the repo root (from an interrupted host-side
+  move, blocked by a file lock) was silently found via Node's directory
+  walk-up. Confirmed the real bug via a marker-file test (planted a file
+  in the stale host folder, confirmed it does *not* appear inside the
+  container after the fix) before shipping the corrected `/app/node_modules`
+  target.
+
 ## [2.6.1] - 2026-08-16
 
 ### Security
