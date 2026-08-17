@@ -9,7 +9,12 @@ services:
       target: builder
     # --legacy-watch: Docker's bind-mount file events don't reliably reach
     # nodemon's default watcher (especially on Windows hosts); polling does.
-    command: npx nodemon --legacy-watch --exec ts-node src/main/index.ts
+    # --inspect must bind 0.0.0.0, not the default 127.0.0.1, to be reachable from
+    # outside the container. It's a node flag, not a ts-node flag - the `ts-node` CLI
+    # has its own arg parser and doesn't recognize it - so we invoke node directly
+    # with -r ts-node/register (ts-node's require-hook mode) instead of the ts-node
+    # CLI binary.
+    command: npx nodemon --legacy-watch --exec "node --inspect=0.0.0.0:9229 -r ts-node/register" src/main/index.ts
     volumes:
       # Bind-mount the whole project so any dev-tool config (tests/, drizzle.config.ts,
       # scripts/, eslint/prettier config, ...) is visible without ever touching the
@@ -19,6 +24,7 @@ services:
       - /app/node_modules
     ports:
       - "3000:3000"
+      - "9229:9229"   # Node debugger (VS Code/Cursor "Attach" config)
     env_file:
       - .env.dev
     environment:
@@ -52,6 +58,27 @@ services:
     env_file:
       - .env.dev
     command: npm test
+
+  # Debug variant: --inspect-brk pauses before any test runs and waits for a
+  # debugger to attach (plain --inspect could let fast tests finish before you
+  # connect); --runInBand forces Jest into a single process instead of parallel
+  # workers, since a debugger can only usefully attach to one process.
+  # `run --rm --service-ports` is required (docker compose run ignores `ports:`
+  # by default unless told to publish them).
+  test-debug:
+    profiles:
+      - test
+    build:
+      context: .
+      target: builder
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "9230:9230"
+    env_file:
+      - .env.dev
+    command: node --inspect-brk=0.0.0.0:9230 node_modules/.bin/jest --runInBand
 
 volumes:
   db_data:
