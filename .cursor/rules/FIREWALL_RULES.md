@@ -2,6 +2,10 @@
 
 > **Never mark work complete without updating `docs/AI convestion.txt` unless the change is typo-only.**
 
+## Scope
+
+This file governs **both** services in this repo: `node-service/` (TypeScript/Express, the public gateway) and `python-rule-service/` (Python, the rule-processing engine being built per the project's Phase 6+ brief). Sections below are written per-language where the tooling differs (e.g. "Coding Standards"); everything else (architecture layering, validation-at-boundary, structured errors, documentation/audit process) applies identically to both.
+
 ## Documentation Is Part of Done (MANDATORY)
 
 A change is NOT complete until documentation is updated in the same session.
@@ -136,28 +140,42 @@ Before claiming a task/feature is done, the agent MUST self-check against the re
 
 ## Coding Standards
 
-### TypeScript
+### TypeScript (`node-service/`)
 - Use `async/await`, never callbacks
 - Always provide explicit return types for functions
 - Use strict TypeScript settings
 - Leverage enums for fixed sets of values
 
+### Python (`python-rule-service/`)
+- Type hints on every function signature; no bare untyped `def`
+- Pydantic models for anything crossing the Python boundary (HTTP/queue payloads, env config via `pydantic-settings`) - the Python equivalent of Zod validation below
+- `structlog` for logging, never bare `print()`
+- Leverage `Enum`/`Literal` for fixed sets of values (Python's equivalent of TS enums/union types)
+- Never catch bare `Exception` and swallow it - same rule as the TS "don't silently ignore errors" Don't, below
+
 ### Naming Conventions
+Same pattern in both languages, cased per each language's own convention (PascalCase classes in both; `snake_case` functions/files/variables in Python per PEP 8 vs. `camelCase` in TypeScript):
 - **Use cases**: `<Verb><Noun>UseCase` (e.g., `AddIpRulesUseCase`)
-- **Controllers**: `<Noun>Controller` (e.g., `IpController`)
+- **Controllers**: `<Noun>Controller` (e.g., `IpController`) - TypeScript only, Python has no HTTP controllers in this phase
 - **Ports**: `<Noun>Port` (e.g., `RuleRepositoryPort`, `AddRulesPort`)
-- **Errors**: `<Type>Error` (e.g., `ValidationError`, `NotFoundError`)
+- **Errors**: `<Type>Error` (TS, e.g. `ValidationError`, `NotFoundError`) / a single `ApplicationError(code, message)` (Python - see Error Handling below, the two languages deliberately differ here)
 - **Value Objects**: Descriptive nouns (e.g., `IPv4Address`, `Domain`, `Port`)
 
 ### Validation
-- Validate at boundaries (controller layer with Zod)
+- Validate at boundaries (TS: controller layer with Zod; Python: `pydantic` models at the service boundary)
 - Domain validation in value objects (throw domain errors)
 - Never expose internal implementation details in error messages
 
+### Type Precision (Make Illegal States Unrepresentable)
+Prefer types that make invalid data impossible to construct over loose primitives, in both languages:
+- A field with a fixed set of values is an enum/union/`Literal`, never a bare `string`/`str` (e.g. `RuleMode`, not `mode: string`)
+- A list that must have at least one element is typed as such (TS: a `NonEmptyList<T> = [T, ...T[]]` shape; Python: a `pydantic` `conlist(min_length=1)` or an explicit non-empty check at the boundary), not just `T[]`/`list[T]`
+- A value that may legitimately be absent uses `Option`-style typing (TS: `T | undefined` used deliberately; Python: `Optional[T]`/`T | None`) rather than a sentinel like `-1` or `""`
+- An operation that can fail in an expected way returns/raises a typed result rather than a vague error - see Error Handling
+- Once validated at the boundary, don't re-validate the same data deeper in the call stack - pass the trusted, typed object through
+
 ### Error Handling
-- Use domain-specific errors (`ValidationError`, `NotFoundError`)
-- Centralized error handler middleware
-- Return standardized JSON error format:
+- TypeScript: domain-specific error classes (`ValidationError`, `NotFoundError`, `ConflictError`), caught by centralized error handler middleware, returned as:
   ```json
   {
     "status": "error",
@@ -165,6 +183,8 @@ Before claiming a task/feature is done, the agent MUST self-check against the re
     "message": "Human-readable message"
   }
   ```
+- Python: a single flat `ApplicationError(code: str, message: str)` type for all expected failures - deliberately *not* a class-per-error-type hierarchy like TypeScript's, since Python has no HTTP boundary of its own to format a response for in this phase
+- Both: never expose internal implementation details (stack traces, DB error text) in a message a caller/log consumer outside the service would see
 
 ### Testing Strategy (Future)
 - Unit tests for domain layer (pure logic, no dependencies)
@@ -222,7 +242,7 @@ Before marking any feature complete, releasing, or merging to main, the agent MU
 | **Sensitive Data** | No secrets/keys/passwords in code or logs | ☐ |
 | **Rate Limiting** | API endpoints protected from abuse | ☐ |
 | **CORS** | CORS configured appropriately for environment | ☐ |
-| **Dependencies** | No known vulnerabilities (`npm audit`) | ☐ |
+| **Dependencies** | No known vulnerabilities (`npm audit` for `node-service/`; `pip-audit` for `python-rule-service/` once it has real dependencies) | ☐ |
 | **Authentication** | Auth/authz properly implemented (if applicable) | ☐ |
 | **Logging** | No sensitive data logged (passwords, tokens, PII) | ☐ |
 
@@ -235,7 +255,7 @@ Before marking any feature complete, releasing, or merging to main, the agent MU
 - ✅ After refactoring authentication/authorization code
 
 ### Process
-1. Run automated checks: `npm audit`
+1. Run automated checks: `npm audit` (`node-service/`), `pip-audit` (`python-rule-service/`, once `requirements.txt` has real entries)
 2. Review code against checklist above
 3. Document findings in `docs/AI convestion.txt`
 4. Fix critical/high severity issues immediately
@@ -333,9 +353,10 @@ sendAddRulesResponse(res, 'ip', mode, rules, values.length);
 - Check for unnecessary code duplication (see Code Quality section)
 
 ## Don'ts
-- ❌ Don't import Express types into domain/application layers
+- ❌ Don't import Express types into domain/application layers (TS)
+- ❌ Don't import SQLAlchemy/psycopg into `domain/`/`application/` layers (Python) - same rule as the Express one, mirrored for the Python service
 - ❌ Don't catch errors and silently ignore them
-- ❌ Don't use `any` type
+- ❌ Don't use `any` type (TS) / an untyped `def` or bare `except:` (Python)
 - ❌ Don't hardcode values (use constants/enums)
 - ❌ Don't mix business logic with HTTP handling
 - ❌ Don't return internal errors to clients

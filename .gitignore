@@ -11,3 +11,5 @@ coverage/
 *.tsbuildinfo
 CLAUDE.local.md
 venv/
+__pycache__/
+*.pyc

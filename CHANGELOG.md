@@ -2,6 +2,47 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.8.0] - 2026-08-17
+
+### Added - Python Add IP migration (domain/application/adapters)
+- `python-rule-service/src/domain/`: `ApplicationError` (flat, raisable
+  structured error type), `RuleMode`/`RuleType` (`StrEnum`),
+  `FirewallRule` entity, `IPv4Address` value object (same validation
+  regex as the Node service's `IPv4Address`, including the
+  leading-zero/octal-injection rejection).
+- `python-rule-service/src/application/`: `RuleRepositoryPort` (a
+  `typing.Protocol`), `AddIpRulesUseCase` - full behavioral parity with
+  `AddIpRulesUseCase.ts` (in-batch dedup, repository dedup check, bulk
+  save).
+- `python-rule-service/src/adapters/outbound/persistence/`: SQLAlchemy
+  mapping of the existing `rules` table (no schema changes),
+  `PostgresRuleRepository` translating `psycopg` FK/unique-violation
+  errors into `ApplicationError`.
+- `python-rule-service/requirements.txt`: added `sqlalchemy`,
+  `psycopg[binary]`.
+- `main/` intentionally left as an empty package - composition wiring
+  depends on Task 2 (settings) and Task 3 (logger), not yet built.
+
+### Added - `ConflictError` (Node/TS consistency fix)
+- `node-service/src/domain/errors/ConflictError.ts`, a `23505`
+  (unique-violation) branch in `PostgresRuleRepository.translateError()`,
+  and a `409` branch in `errorHandler.ts`. Previously a duplicate insert
+  raced past `translateError()` untranslated; added while designing the
+  equivalent Python-side translation, for parity between the two
+  services rather than leaving Python more correct than Node.
+
+### Changed - `.cursor/rules/FIREWALL_RULES.md`
+- Added a `## Scope` note - the file now explicitly governs both
+  `node-service/` and `python-rule-service/`.
+- Added the missing "Make Illegal States Unrepresentable" principle
+  (`NonEmptyList<T>`/`conlist`, `Option`-style typing) - present in the
+  project PDF's Coding Convention section but absent from this file
+  until now.
+- Split "Coding Standards" into explicit TypeScript/Python subsections;
+  documented why Python's `ApplicationError(code, message)` is
+  deliberately flat rather than mirroring TS's exception-class hierarchy.
+- Added `pip-audit` alongside `npm audit` in the Security Audit section.
+
 ## [2.7.0] - 2026-08-17
 
 ### Changed - Monorepo restructure: `node-service/` + `python-rule-service/` (Phase 6 prep)

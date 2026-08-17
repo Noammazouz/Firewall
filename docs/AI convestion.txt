@@ -1834,7 +1834,126 @@ this log.
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 30)
+USER:
+go over my code again I changed it. / about the gitkeep lets finish
+task 1 before we put any gitkeep / AI-Assisted Service Migration [pasted
+from PDF] lets go over this first / [Q&A settling migration scope] /
+now implement this [pasted the domain/application/adapters/main file
+blueprint]
+
+ASSISTANT:
+SESSION 31: TASK 1 FIX, NODE CONFLICTERROR, RULES-FILE PYTHON COVERAGE,
+PYTHON ADD IP MIGRATION (DOMAIN/APPLICATION/ADAPTERS)
+============================================================
+
+Continuation of the Task 0/1 tutor-mode session (see the note before
+Session 30 - this whole thread is under CLAUDE.local.md's mandatory
+tutor mode, Socratic guidance by default, code only written on the
+user's explicit "implement mode" cue).
+
+**Task 1 review, then user-driven fix:** first pass had `adapters/`,
+`application/`, `domain/`, `main/` sitting directly under
+`python-rule-service/` (missing the `src/` wrapper) and
+`adapters/outbound/`+`adapters/persistence/` as flat siblings instead of
+nested. Flagged both via guided questions rather than fixing directly;
+user corrected the structure themselves. Re-checked afterward - now
+matches the PDF's Task 1 diagram exactly. `.gitkeep` placeholders
+deliberately deferred (user's call) since most of these folders were
+about to get real files anyway.
+
+**AI-Assisted Service Migration analysis** (the PDF's own required first
+step - "propose a migration boundary without generating code"): read the
+actual Add IP flow end to end (`IpController` -> `AddIpRulesUseCase` ->
+`RuleRepositoryPort` -> `PostgresRuleRepository` -> `schema.ts`) and
+proposed a Node/Python responsibility split grounded in that code, not
+generic advice. Notable finding during analysis: `RuleRepositoryPort.
+getNextId()` is dead code from Postgres's perspective (only
+`InMemoryRuleRepository` genuinely needs it, since Postgres
+auto-generates IDs via `serial`) - a leaky-interface smell not to carry
+into the Python port. User settled three open questions: (1) migrate one
+task at a time, initially bare-insert only, later widened back to full
+`AddIpRulesUseCase` behavior (in-batch + repository dedup) once they
+clarified "move everything" meant "the whole Add IP flow's behavior,"
+not "the whole app"; (2) add real unique-violation (`23505`) error
+translation, and explicitly extend that fix back to the Node/TS side too
+for consistency, not just Python; (3) confirmed via grep that
+`getNextId()` has zero real call sites, settling it as Python-excluded.
+
+**Node fix (consistency, not migration):** added
+`src/domain/errors/ConflictError.ts` (same pattern as the existing
+`ValidationError`/`NotFoundError`), wired a `23505` branch into
+`PostgresRuleRepository.translateError()`, and a `409` branch into
+`errorHandler.ts`. Verified: `tsc --noEmit` clean, full 142-test suite
+still green both via `docker compose run test` and natively on the host.
+
+**`FIREWALL_RULES.md` updated** (user asked directly: "do we already
+have that or do we need to add it" re: the PDF's Coding Convention &
+Practices section) - gap-checked all five PDF principles against the
+file point by point. Two real gaps found and fixed: "Make Illegal States
+Unrepresentable" didn't exist anywhere in the file (added as a new
+section with TS/Python equivalents: `NonEmptyList<T>` vs. `conlist`,
+`Option`-style typing, etc.); and the whole file was written in
+TypeScript-only language despite the repo now having two services -
+added a `## Scope` note plus parallel Python guidance throughout
+(Coding Standards, Naming Conventions, Error Handling documenting *why*
+Python's flat `ApplicationError(code, message)` deliberately differs
+from TS's exception-subclass hierarchy, Security Audit's `pip-audit`
+alongside `npm audit`, Don'ts).
+
+**Python Add IP migration implemented** (domain/application/adapters,
+`main/` explicitly deferred to Task 2/3 per the user's own blueprint
+note) - full behavioral equivalence with `AddIpRulesUseCase.ts`, adapted
+to Python idioms rather than mechanically ported:
+- `domain/errors.py`: single flat `ApplicationError` (frozen dataclass +
+  `Exception` subclass, raisable with `.code`/`.message`) - deliberately
+  not a TS-style class hierarchy, per the rules-file update above.
+- `domain/enums.py`: `RuleMode`/`RuleType` as `StrEnum` (Python 3.11+,
+  matches the venv's actual 3.14.2).
+- `domain/entities.py`: `FirewallRule` as a plain (mutable) `@dataclass`
+  - entities have identity, unlike value objects, so no `frozen=True`
+  here, in contrast to the value object below.
+- `domain/value_objects/ip_address.py`: `IPv4Address`, `frozen=True`
+  dataclass, validates in `__post_init__`. Ported the exact TS regex
+  (per-octet `(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])`), which
+  already inherently rejects leading zeros - same security-hardening
+  property as the TS original, not a separate check.
+- `application/ports/rule_repository_port.py`: `typing.Protocol` rather
+  than `abc.ABC` - structural typing is the closer Python analog to a TS
+  `interface` than nominal ABC inheritance.
+- `application/use_cases/add_ip_rules_use_case.py`: full logic ported -
+  per-value validation, in-batch dedup via a `set`, repository dedup
+  check, bulk save of survivors.
+- `adapters/outbound/persistence/models.py`: SQLAlchemy mapping of the
+  *existing* `rules` table (verified column-by-column against the real
+  migration SQL, including confirming `created_at`/`updated_at` have
+  real Postgres-side `DEFAULT now()` before deciding it was safe to omit
+  them from inserts) - `create_type=False` on both Postgres enums since
+  Drizzle's migration already created the types.
+- `adapters/outbound/persistence/postgres_rule_repository.py`:
+  `find_duplicate`/`save_many`, translates both `psycopg.errors.
+  ForeignKeyViolation` and `UniqueViolation` into `ApplicationError` -
+  caught by exception *type* (Python idiom) rather than TS's SQLSTATE
+  string-code check, per "adapt, don't mechanically reproduce."
+- Added `sqlalchemy`+`psycopg[binary]` to `requirements.txt` (Task 4's
+  own instruction), installed into the venv (confirmed `psycopg` 3.x,
+  not 2.x - matters for which exception classes exist).
+
+**Verification performed, not just claimed:** every new module imports
+cleanly with `src/` on `PYTHONPATH` (no `main/` composition root exists
+yet, so this is the right-sized check for this stage); a throwaway
+functional script against a fake in-memory repository proved the actual
+use-case *behavior* - in-batch dedup, repository-dedup, and the
+leading-zero IPv4 rejection - not just that the code imports. No live-DB
+test yet, since that needs Task 2's settings object to get a
+`DATABASE_URI` without hardcoding one - correctly out of scope for this
+slice. `pip-audit -r requirements.txt`: no known vulnerabilities.
+
+**Docs updated this session:** `.cursor/rules/FIREWALL_RULES.md`, this
+log. `CHANGELOG.md` pending (see self-check below).
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 31)
 Last Updated: 2026-08-17
 Project Status: 🟢 PRODUCTION-READY
 

@@ -3,12 +3,14 @@ import { FirewallRule } from '../../../domain/entities/FirewallRule';
 import { RuleType } from '../../../domain/enums/RuleType';
 import { RuleMode } from '../../../domain/enums/RuleMode';
 import { NotFoundError } from '../../../domain/errors/NotFoundError';
+import { ConflictError } from '../../../domain/errors/ConflictError';
 import { db } from '../../database/db';
 import { rulesTable } from '../../database/schema';
 import { eq, and , inArray } from 'drizzle-orm';
 import { PostgresError } from 'postgres';
 
 const FOREIGN_KEY_VIOLATION = '23503';
+const UNIQUE_VIOLATION = '23505';
 
 export class PostgresRuleRepository implements RuleRepositoryPort {
     async  save(rule: FirewallRule): Promise<FirewallRule> {
@@ -137,6 +139,12 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
         const pgError = this.findPostgresError(error);
         if (pgError?.code === FOREIGN_KEY_VIOLATION) {
             return new NotFoundError(`User not found: ${userId}`, 'USER_NOT_FOUND');
+        }
+        if (pgError?.code === UNIQUE_VIOLATION) {
+            return new ConflictError(
+                'A rule with this type and value already exists for this user.',
+                'DUPLICATE_RULE'
+            );
         }
         return error instanceof Error ? error : new Error(String(error));
     }
