@@ -3,11 +3,11 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-COPY node-service/package.json node-service/package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY node-service/tsconfig.json ./
-COPY node-service/src ./src
+COPY tsconfig.json ./
+COPY src ./src
 
 RUN npm run build
 
@@ -18,7 +18,7 @@ ENV NODE_ENV=production
 
 WORKDIR /app
 
-COPY node-service/package.json node-service/package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist

@@ -5,7 +5,7 @@ name: firewall-noammazouz-dev
 services:
   backend:
     build:
-      context: .
+      context: ./node-service
       target: builder
     # --legacy-watch: Docker's bind-mount file events don't reliably reach
     # nodemon's default watcher (especially on Windows hosts); polling does.
@@ -14,27 +14,26 @@ services:
     # has its own arg parser and doesn't recognize it - so we invoke node directly
     # with -r ts-node/register (ts-node's require-hook mode) instead of the ts-node
     # CLI binary.
-    # The bind mount below replaces the whole /app with the repo root, so package.json
-    # now lives at node-service/package.json inside the container - `cd` there first so
-    # `npm`/`npx` run with the right cwd (package.json, scripts). node_modules itself stays
-    # at the image's flat /app/node_modules (see Dockerfile COPY layout); Node/npm resolve
-    # it fine from node-service/ via their normal parent-directory walk-up.
-    command: sh -c "cd node-service && npx nodemon --legacy-watch --exec \"node --inspect=0.0.0.0:9229 -r ts-node/register\" src/main/index.ts"
+    command: npx nodemon --legacy-watch --exec "node --inspect=0.0.0.0:9229 -r ts-node/register" src/main/index.ts
     volumes:
-      # Bind-mount the whole project so any dev-tool config (tests/, drizzle.config.ts,
-      # scripts/, eslint/prettier config, ...) is visible without ever touching the
-      # Dockerfile again. The anonymous volume on node_modules "shadows" the bind mount
-      # there, so the image's own Linux-built node_modules isn't overwritten by the host's.
-      - .:/app
+      # Bind-mount node-service/ only (its own build context) so any edit - source,
+      # tests, lint/drizzle config - takes effect immediately. The anonymous volume on
+      # node_modules "shadows" the bind mount there, so the image's own Linux-built
+      # node_modules isn't overwritten by the host's.
+      - ./node-service:/app
       - /app/node_modules
     ports:
       - "3000:3000"
       - "9229:9229"   # Node debugger (VS Code/Cursor "Attach" config)
+    # Root .env.dev: shared POSTGRES_* secrets. node-service/.env.dev: this service's
+    # own config (PORT, DB_CONNECTION_INTERVAL, ...). No key overlap, so order is moot.
     env_file:
       - .env.dev
+      - node-service/.env.dev
     environment:
-      # .env.dev's own DATABASE_URL points at localhost for non-Docker `npm run dev`;
-      # inside Compose the backend must reach Postgres via the "db" service name instead.
+      # node-service/.env.dev's own DATABASE_URL points at localhost for non-Docker
+      # `npm run dev`; inside Compose the backend must reach Postgres via the "db"
+      # service name instead - composed from the root .env.dev's shared POSTGRES_* values.
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     depends_on:
       - db
@@ -55,14 +54,15 @@ services:
     profiles:
       - test
     build:
-      context: .
+      context: ./node-service
       target: builder
     volumes:
-      - .:/app
+      - ./node-service:/app
       - /app/node_modules
     env_file:
       - .env.dev
-    command: sh -c "cd node-service && npm test"
+      - node-service/.env.dev
+    command: npm test
 
   # Debug variant: --inspect-brk pauses before any test runs and waits for a
   # debugger to attach (plain --inspect could let fast tests finish before you
@@ -74,18 +74,17 @@ services:
     profiles:
       - test
     build:
-      context: .
+      context: ./node-service
       target: builder
     volumes:
-      - .:/app
+      - ./node-service:/app
       - /app/node_modules
     ports:
       - "9230:9230"
     env_file:
       - .env.dev
-    # node_modules lives one level up at /app/node_modules (image's flat layout) - the
-    # explicit binary path below needs `../`, unlike `npx`/`npm` which walk up automatically.
-    command: sh -c "cd node-service && node --inspect-brk=0.0.0.0:9230 ../node_modules/.bin/jest --runInBand"
+      - node-service/.env.dev
+    command: node --inspect-brk=0.0.0.0:9230 node_modules/.bin/jest --runInBand
 
 volumes:
   db_data:

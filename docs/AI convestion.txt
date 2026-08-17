@@ -1957,3 +1957,145 @@ End of AI Conversation Log (Session 31)
 Last Updated: 2026-08-17
 Project Status: 🟢 PRODUCTION-READY
 
+------------------------------------------------------------
+
+USER:
+lets move task 2 / [Q&A: settings location, frozen config, LOG_LEVEL
+type/location] / so if this is the logic why don't move the env files
+that are in root to the node-service? / [supervisor said each
+microservice should have its own container] / but that create a
+separate container for each one? / move the docker file into the
+node-service
+
+ASSISTANT:
+SESSION 32: TASK 2 PLANNING (STOPPED SHORT OF CODE), DOCKERFILE MOVED
+INTO NODE-SERVICE (ONE CONTAINER PER MICROSERVICE)
+============================================================
+
+**Task 2 planning, Socratic, no code written yet:** walked through
+settings-module placement (`main/`, confirmed against `env.ts`'s own
+placement), Pydantic v2's `model_config = SettingsConfigDict(frozen=True)`
+for immutability, and `LOG_LEVEL`'s type. Caught a real conflation along
+the way: user's first answer for `LOG_LEVEL`'s type answered a different
+question (log *format*, JSON vs. text - Task 3's concern) than the one
+asked (log *level* as a validated value - Task 2's concern). Grounded the
+correction directly in `Logger.ts`: dev is colorized text and prod is
+JSON there, not both JSON as the user assumed, and the level (`debug`/
+`info`) is derived from `ENV`, with no `LOG_LEVEL` var in `env.ts` at
+all - so there was no existing Node precedent to point to for this one,
+unlike everything else this session. Settled: `LOG_LEVEL` as a `Literal`
+(not a domain enum - it has no business meaning, user's own reasoning),
+defined inline in `main/`, matching the PDF's own `Environment =
+Literal["dev", "production"]` example. Also settled: one `DATABASE_URI`
+field (not split DEV/PROD like Node's), since the PDF names it singular
+and "which env you're in" is meant to be handled by which `.env` file
+gets loaded, not by branching logic inside the settings class.
+
+**Env-file architecture question, caught mid-session:** user asked why
+`.env.dev`/`.env.prod` didn't move into `node-service/` during the
+Session 30 restructuring, given the "each service manages its own
+config" reasoning just used for Python. Honest answer: they hold *mixed*
+content - `POSTGRES_USER`/`PASSWORD`/`DB` are genuinely shared (the `db`
+service and, eventually, Python's connection string both need them),
+but `PORT`/`DB_CONNECTION_INTERVAL`/etc. are Node-only and were bundled
+in without noticing at the time. Not resolved this session (offered
+"minimal fix" vs. "full env-file split" as a choice) - superseded by a
+bigger, supervisor-driven architecture question that came next.
+
+**Docker restructuring - explained before executing:** user reported
+their supervisor said "each microservice should have its own container"
+and initially wanted "all the docker files" moved into `node-service/`.
+Rather than execute immediately, walked through the actual tradeoff
+first (compose file per service vs. one shared compose file), since
+splitting `docker-compose.yml` per service would break the "one command
+boots the whole connected pipeline" workflow this project's Node ->
+queue -> Python -> shared-Postgres architecture actually needs, without
+buying any real isolation benefit modern container orchestration
+already provides at the image/container level. Resolved the underlying
+confusion directly: "own container" is about *build/image* ownership
+(one `Dockerfile` per service), not necessarily *orchestration* ownership
+(one shared `docker-compose.yml` can still produce fully separate
+containers, as `backend`/`db` already demonstrated all session via
+`docker ps`). User confirmed this matched their intent once the
+distinction was clear, then explicitly asked to proceed.
+
+**Executed:** `git mv Dockerfile node-service/Dockerfile`,
+`git mv .dockerignore node-service/.dockerignore`. Rescoped
+`docker-compose.dev.yml`/`.prod.yml`'s `build.context` from `.` to
+`./node-service` for `backend`/`test`/`test-debug`. This scoping change
+had a good side effect: since `/app` inside the container now equals
+`node-service/`'s contents in *both* the image build and the dev bind
+mount, several Session 30 workarounds could be reverted to their
+original simpler form - `Dockerfile`'s `COPY` sources dropped the
+`node-service/` prefix, the dev/test `command:` lines dropped the
+`sh -c "cd node-service && ..."` wrapper entirely, and the bind mount
+became `./node-service:/app` instead of `.:/app`. Trimmed
+`node-service/.dockerignore` - entries for root-only paths are now
+structurally unreachable from the scoped context rather than needing an
+ignore pattern.
+
+**Verification performed, not just claimed:** `docker compose config`
+valid for both stacks; clean `--no-cache` builds succeed for both
+`builder` and `production` targets; live dev container boots and serves
+a real request (`400 VALIDATION_ERROR` from `/api/firewall/rules`); full
+142-test suite passes via `docker compose run test` with the simplified
+command; stack torn down cleanly afterward, confirmed via `docker ps`.
+
+**Docs updated this session:** `README.md`, `CHANGELOG.md` (`[2.9.0]`),
+this log. Task 2's actual settings-module code is still unwritten -
+planning only this session, per tutor mode's default (no "implement
+mode" cue given for that part).
+
+**Follow-up in the same session - env-file split:** user immediately
+re-raised the question flagged as unresolved earlier ("why didn't
+.env.dev/.env.prod move too, if Dockerfile did") - the Dockerfile move
+made the inconsistency more concrete. Answered precisely why the two
+cases differ mechanically: `.dockerignore`/`Dockerfile` had a *hard*
+requirement to move (Docker resolves both relative to `build.context`,
+which just became `./node-service` - a root-level file would be
+literally invisible to that build), whereas `env_file:` paths in
+`docker-compose.*.yml` resolve relative to the *compose file's own*
+location, not each service's build context - so `.env.dev` staying at
+root was never technically broken, just inconsistent with "each service
+owns its own config." User asked to also finish that split.
+
+**Executed:** read the real (gitignored, non-example) root `.env.dev`/
+`.env.prod` content directly to do the split accurately rather than
+guessing. Root files trimmed to `POSTGRES_USER`/`PASSWORD`/`DB` only;
+new `node-service/.env.dev`/`.env.prod`/`.env.example` hold everything
+Node-specific (`PORT`, retry settings, the non-Docker `DATABASE_URL`
+fallback) that had been bundled into the root files without being
+separated out since Session 25/26. `docker-compose.*.yml`'s `env_file:`
+became a two-entry list per service (root + `node-service/`); `db`
+correctly kept just the root file. Verified `.gitignore`'s existing
+`.env.*`/`!.env.example` patterns (unanchored, so they already matched
+at any depth) correctly cover the new `node-service/.env.*` files too,
+via `git check-ignore -v` on both an ignored and a should-not-be-ignored
+case - no `.gitignore` edit needed.
+
+**Verification, including a self-caught false alarm:** an early combined
+`docker compose config` check reported "FAILED" - traced it to a bug in
+my own verification command (a `sed`/`grep` extraction pipeline that
+matched nothing and short-circuited the `&&` chain before the real
+prod-config check ran), not an actual config problem; re-ran the actual
+check directly and confirmed both stacks resolve their full merged
+environment correctly. Then, since this session specifically touched
+credential-bearing files, did an explicit secrets check beyond the
+usual test-pass verification: `git status`/`git diff --cached` confirmed
+no real `.env.dev`/`.env.prod` ever appear in git's view (correctly
+invisible, not just ignored-and-tracked-anyway), and grepped the staged
+diff for `password|secret|token|key` to confirm every match was a
+placeholder (`changeme`, `user:password@host`) or a `${VAR}` reference,
+never a literal secret. Full rebuild, live boot, real API request, and
+the 142-test suite all re-verified green after the split.
+
+**Docs updated this session (covers both the Dockerfile move and the
+env-file split, one continuous session):** `README.md`, `CHANGELOG.md`
+(`[2.9.0]`), this log.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 32)
+Last Updated: 2026-08-17
+Project Status: 🟢 PRODUCTION-READY
+

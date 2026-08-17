@@ -46,11 +46,9 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 /
   README.md                   # Project overview
   CHANGELOG.md                # Version history
-  Dockerfile                  # Multi-stage build (builder -> production), sources from node-service/
-  .dockerignore                # Build-context exclusions
-  docker-compose.dev.yml       # backend + db + test services, hot reload
-  docker-compose.prod.yml      # backend + db, lean production image
-  .env.dev / .env.prod / .env.example
+  docker-compose.dev.yml       # orchestrates backend + db + test, builds from node-service/
+  docker-compose.prod.yml      # orchestrates backend + db, builds from node-service/
+  .env.dev / .env.prod / .env.example   # shared infra only: POSTGRES_USER/PASSWORD/DB
   docs/                       # Guides and documentation
     QUICK_START.md
     TESTING.md
@@ -59,7 +57,10 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
     IMPLEMENTATION_SUMMARY.md
     SECURITY_AUDIT.md          # Security audit report
     AI convestion.txt
-  node-service/                # Node.js/TypeScript API (hexagonal architecture)
+  node-service/                # Node.js/TypeScript API (hexagonal architecture) - its own container
+    Dockerfile                 # Multi-stage build (builder -> production)
+    .dockerignore               # Build-context exclusions, scoped to this folder
+    .env.dev / .env.prod / .env.example   # this service's own config (PORT, retry settings, ...)
     package.json / package-lock.json / tsconfig.json
     jest.config.js / eslint.config.js / .prettierrc.json / .prettierignore
     drizzle.config.ts
@@ -101,7 +102,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
     venv/                      # gitignored, local only
 ```
 
-`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects; `Dockerfile`, the compose files, `.env.*`, and `docs/` describe the whole system and stay at the repo root.
+`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container). The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
 
 ### Request Flow
 ```
@@ -124,13 +125,14 @@ The Node.js API lives in [`node-service/`](node-service/) (own `package.json`, i
 - Docker Desktop (or Docker Engine + Compose plugin)
 
 ### Environment Files
-Copy `.env.example` to `.env.dev` and fill in real values (a `.env.prod` should exist too before deploying to production - see the table below).
+Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **both** locations below and fill in real values. `docker-compose.dev.yml`/`.prod.yml` load both files per service (`env_file:` accepts a list) so the container sees the union of both.
 
 | File | Purpose | Committed? |
 |------|---------|------------|
-| `.env.example` | Documents every variable with placeholder values, for onboarding | ✅ committed |
-| `.env.dev` | Real values, loaded into containers via `env_file:` in `docker-compose.dev.yml` | ❌ gitignored |
-| `.env.prod` | Production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); `DATABASE_URL`/password are placeholders until a real prod deployment exists | ❌ gitignored |
+| `.env.example` / `node-service/.env.example` | Document every variable with placeholder values, for onboarding | ✅ committed |
+| `.env.dev` | **Shared** infra secrets only - `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`, read directly by the `db` container and composed into each service's own connection string | ❌ gitignored |
+| `node-service/.env.dev` | This service's **own** config - `PORT`, retry settings, and its non-Docker `DATABASE_URL` fallback | ❌ gitignored |
+| `.env.prod` / `node-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); `DATABASE_URL`/password are placeholders until a real prod deployment exists | ❌ gitignored |
 
 ### Development
 ```bash

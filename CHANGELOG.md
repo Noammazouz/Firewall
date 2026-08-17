@@ -2,6 +2,56 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.9.0] - 2026-08-17
+
+### Changed - Dockerfile moved into node-service/ (one container per microservice)
+- `Dockerfile` and `.dockerignore` -> `node-service/Dockerfile`, `node-service/.dockerignore`
+  (`git mv`, history preserved). Prompted by the "each microservice should have its own
+  container" principle: `Dockerfile` was always 100% Node-specific, so it belongs with
+  the service it builds, not at the repo root.
+- `docker-compose.dev.yml`/`.prod.yml`: `build.context` for `backend`/`test`/`test-debug`
+  changed from `.` (repo root) to `./node-service` - each service still gets its own
+  container (compose has always defined `backend`/`db` as separate containers from one
+  file; this doesn't change), but the *build* is now properly scoped to just the files
+  that service actually needs.
+- This let several earlier workarounds get reverted to their simpler original form, since
+  `/app` inside the container now directly equals `node-service/`'s contents in both the
+  image (build-time `COPY`) and the dev bind mount (runtime) - no more mismatch between
+  the two:
+  - `Dockerfile`'s `COPY` sources: `node-service/package.json` -> `package.json` (etc.)
+  - `docker-compose.dev.yml`'s dev/test commands: dropped the `sh -c "cd node-service && ..."`
+    wrapper entirely
+  - The dev bind mount: `.:/app` -> `./node-service:/app`
+- `node-service/.dockerignore` trimmed - entries for repo-root-only paths
+  (`python-rule-service`, `docs`, `README.md`, `.cursor`, etc.) are now structurally
+  unreachable from the new scoped context rather than needing an ignore pattern.
+- `README.md`: Project Structure diagram and the node-service/python-rule-service sibling
+  note updated for the new file locations.
+
+Verified: `docker compose config` valid for both stacks, clean `--no-cache` builds succeed
+for both targets, live dev container boots and serves real requests, full 142-test suite
+passes via `docker compose run test` with the simplified command.
+
+### Changed - Env files split: shared secrets (root) vs. per-service config
+- Root `.env.dev`/`.env.prod`/`.env.example` trimmed to just the genuinely shared
+  infrastructure secrets: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` - read
+  directly by the `db` container and composed into each service's own connection string.
+- New `node-service/.env.dev`/`.env.prod`/`.env.example` hold everything Node-specific
+  that was previously bundled into the root files without being separated out: `PORT`,
+  `DB_CONNECTION_INTERVAL`, `DB_MAX_RETRIES`, `DB_USE_EXPONENTIAL_BACKOFF`, and the
+  non-Docker `npm run dev` `DATABASE_URL` fallback.
+- `docker-compose.dev.yml`/`.prod.yml`: `backend`/`test`/`test-debug`'s `env_file:` is now
+  a two-entry list (root file + `node-service/` file, no key overlap so order doesn't
+  matter); `db` keeps just the root file, since it only ever needed the shared secrets.
+- `README.md`'s Environment Files section and structure diagram updated for the two-tier
+  setup.
+
+Verified: `docker compose config` resolves the full merged environment correctly for both
+stacks (checked `backend`'s full `environment:` block directly, not just exit code), clean
+rebuild + live boot + real API request succeeds, full 142-test suite passes via
+`docker compose run test`, confirmed via `git status`/`git diff --cached` that no real
+credentials are staged (only `.env.example` files, containing placeholder values only).
+
 ## [2.8.0] - 2026-08-17
 
 ### Added - Python Add IP migration (domain/application/adapters)
