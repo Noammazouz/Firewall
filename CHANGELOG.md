@@ -2,6 +2,96 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.16.0] - 2026-08-18
+
+### Added - the app can run on the host against the containerised database
+Docker remains the reference environment and the only production-shaped
+one; Postgres always runs in a container. What is new is that the
+application may also run directly on the host during development:
+
+```
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db
+cd node-service && npm run dev
+```
+
+Decided on measurement, not preference: the same 155 tests take **107s on
+the host and 433s in the container**, a 4x difference caused by Windows
+bind-mount I/O - the same slowness that already forces
+`nodemon --legacy-watch`. The suite needs no database at all, so there was
+nothing to gain from the container.
+
+`src/main/env.ts` now calls
+`dotenv.config({ path: ['../.env.dev', '.env.dev'] })`, loading the
+repo-root shared credentials and this service's own location settings.
+Deliberately two files rather than one merged file, which would put the
+password back in two places. Previously this was
+`import 'dotenv/config'`, which looked for a file named `.env` that exists
+neither on the host nor in the image - so it had never done anything.
+
+Loading is skipped when `NODE_ENV === 'test'`, and
+`tests/fixtures/env.ts` re-adds `NODE_ENV: 'test'` after replacing
+`process.env`. This is not defensive: **removing the guard fails 3 of the
+13 config tests**, because dotenv repopulates exactly the variables those
+tests withhold, turning assertions about missing configuration into
+assertions about nothing.
+
+The bind mount puts `/app/.env.dev` inside the dev container carrying
+`DB_HOST=localhost`, which is wrong there. dotenv's refusal to overwrite
+an already-set variable is what keeps that harmless - Compose sets
+`DB_HOST=db` first. Commented at the call site; `override: true` must
+never be added.
+
+Verified end-to-end: host `npm run dev` against the containerised database
+connects on attempt 1 and logs
+`postgresql://postgres:****@localhost:5433/firewall_dev`.
+
+### Fixed - README documented an `exec` command that cannot work
+`exec -w /app/node-service backend npm run <script>`. The mount is
+`./node-service:/app`, so `/app` *is* the service directory and
+`/app/node-service` does not exist. The `-w` flag is simply unnecessary.
+
+### Known issue
+Jest intermittently reports *"A worker process has failed to exit
+gracefully."* Seen in both container and host runs, so it is not
+environment-specific. `--detectOpenHandles` on the integration suite
+reports nothing, clearing the Express server and rate-limiter timer.
+Tracked as item 12 in `docs/plans/pdf-compliance-plan.md`.
+
+## [2.15.0] - 2026-08-18
+
+### Removed - the `docker:*` npm scripts
+All six (`docker:dev`, `docker:dev:down`, `docker:test`, `docker:test:debug`,
+`docker:prod`, `docker:prod:down`) are gone from
+`node-service/package.json`. They orchestrated Postgres and the whole
+compose stack from inside one service's package, reaching out to
+repo-root files via `../` - which was the tell that they were in the
+wrong place. More concretely, `npm` is a Node package manager: using it
+to start a stack that includes Postgres and (from Project 6) a Python
+service made Node a prerequisite for operating something Docker is meant
+to make self-sufficient.
+
+Project-level commands are now plain `docker compose`, run from the repo
+root and documented in the README. `node-service`'s scripts keep only
+that service's own work: build, test, lint, format, migrations.
+
+Both flags stay required on every command. A root `.env` holding
+`COMPOSE_FILE`/`COMPOSE_ENV_FILES` was tried and **does not work**:
+`COMPOSE_ENV_FILES` *replaces* `.env` as the env-file source rather than
+redirecting interpolation, so setting it stops `COMPOSE_FILE` being read
+at all. The half-configured state it produced was actively dangerous -
+`-f` resolved but `${POSTGRES_DB_DEV}` did not, and the Postgres image
+treats an empty `POSTGRES_DB` as unset and names the database after
+`POSTGRES_USER`. A running container with the wrong database is worse
+than a command that refuses to run, so the explicit flags stay.
+
+### Docs
+- README: replaced every `npm run docker:*` reference with the explicit
+  command, explained why both flags are mandatory and what silently goes
+  wrong without `--env-file`, and corrected the test count from 142 to
+  155.
+- `docs/plans/pdf-compliance-plan.md`: added the Project 4 (Dockerization)
+  scan - complete, with the front-end tasks marked N/A per the user.
+
 ## [2.14.0] - 2026-08-18
 
 ### Added - standing test for the ENV-keyed database selection

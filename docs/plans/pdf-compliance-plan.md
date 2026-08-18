@@ -17,11 +17,11 @@ assumed. An item is only Done when both are ✅. Re-run commands are in
 
 | # | Item | Code | Verified | Notes |
 |---|---|---|---|---|
-| 1 | dotenv load order | ✅ | ⚠️ | Ordering fixed (`import 'dotenv/config'` first in `env.ts`). **But dotenv loads `.env`, which does not exist** — only `.env.dev`/`.env.prod`. See A-gap-1. |
+| 1 | dotenv load order / env files | ✅ | ✅ | `env.ts` loads both `../.env.dev` and `.env.dev`, skipped under `NODE_ENV=test`. Proven end-to-end: host `npm run dev` against the containerised db connects to `firewall_dev` on attempt 1. |
 | 2 | `env.ts` around components | ✅ | ✅ | Percent-encoding + host allow-list verified with a `p@ss:w/rd` password. |
 | 2b | Remove `\|\|` fallbacks | ⚠️ | — | `PORT`, `DB_CONNECTION_INTERVAL`, `DB_MAX_RETRIES` still use `process.env.X \|\| '...'` (`env.ts:197,204,205`). Defensible defaults, but never explicitly ruled on. |
 | 2c | Config holds more than connection values | ❌ | — | The PDF's *"what if a table needs to be changed but still preserve the selection privilege of the ENV?"* was never answered. No table/schema config exists. See A-gap-3. |
-| 3 | Consumers on validated config | ✅ | ⚠️ | All five read `config`. `drizzle.config.ts` imports `env.ts` deliberately, reason written in-file. **But `npm run db:generate` fails** — see A-gap-1. |
+| 3 | Consumers on validated config | ✅ | ✅ | All five read `config`. `drizzle.config.ts` imports `env.ts` deliberately, reason written in-file. Host-side scripts now work, since `env.ts` loads the env files itself. |
 | 4 | Environment contract | ✅ | ✅ | Compose interpolation confirmed: `POSTGRES_DB: firewall_dev` resolves for the `db` container. |
 | 5 | Credentials out of logs | ✅ | ✅ | Redaction by construction. Also found+fixed a real leak: `seed.ts` bare `.returning()` logged `password`. |
 | — | ENV-keyed db selection | ✅ | ✅ | `tests/unit/main/env.test.ts`, 13 tests, no Docker/server/`.env`. **Mutation-tested**: flipping `selectDatabaseName` to always return the dev name fails 5 of them, so they are not vacuous. |
@@ -46,15 +46,34 @@ assumed. An item is only Done when both are ✅. Re-run commands are in
      `npm run dev` fail identically. Removing dotenv makes this explicit but does not
      fix it — the scripts need to run where the config lives.
 
-  ⏳ **Open — awaiting user's reasoning on the run model.** Docker-only (drop dotenv,
-  wrap the db scripts in `docker compose`) vs. host runs supported (keep dotenv, give it
-  a real `node-service/.env`). `npm test` is unaffected either way — it already passes
-  host-side with no env, since `POSTGRES_*` are optional and the rest have fallbacks.
+  ✅ **CLOSED 2026-08-18.** Resolved as **hybrid**: Docker is the reference environment and
+  the only production-shaped one, and the app may additionally run on the host against the
+  containerised database. Decided on measured evidence — the same 155 tests take **107s on
+  the host vs 433s in the container** (4x), because of Windows bind-mount I/O.
 
-  **Sub-question, independent of the above:** `drizzle-kit generate` reads the schema and
-  writes SQL — it never connects. But `drizzle.config.ts` reads `config.DATABASE_URI` at
-  module level, so `db:generate` demands a full database configuration for a task that
-  does not use one. Which drizzle-kit commands actually need `dbCredentials`?
+  Implementation: `env.ts` calls `dotenv.config({ path: ['../.env.dev', '.env.dev'] })`,
+  loading the shared credentials and this service's location settings without merging them
+  (which would duplicate the password). It is skipped when `NODE_ENV === 'test'`, and
+  `tests/fixtures/env.ts` re-adds `NODE_ENV: 'test'` after wiping the environment —
+  **verified load-bearing by mutation: removing the guard fails 3 of the 13 config tests**,
+  because dotenv would repopulate the very variables those tests withhold.
+
+  The bind mount means `/app/.env.dev` exists inside the dev container carrying
+  `DB_HOST=localhost`, which is wrong there. dotenv's non-override behaviour is what keeps
+  that harmless — Compose sets `DB_HOST=db` first. Commented in `env.ts`; never add
+  `override: true`.
+
+  **Verified end-to-end:** `docker compose ... up -d db` then host `npm run dev` connects on
+  attempt 1 and logs `postgresql://postgres:****@localhost:5433/firewall_dev` — correct
+  database, password redacted.
+
+  **Also fixed:** the README documented `exec -w /app/node-service`, which cannot work — the
+  mount is `./node-service:/app`, so `/app` *is* the service directory and no `-w` is needed.
+
+  **Sub-question, still open:** `drizzle-kit generate` reads the schema and writes SQL — it
+  never connects. But `drizzle.config.ts` reads `config.DATABASE_URI` at module level, so
+  `db:generate` demands a full database configuration for a task that does not use one.
+  Which drizzle-kit commands actually need `dbCredentials`?
 - ~~**A-gap-2 — the ENV-selection unit test does not exist.**~~ ✅ **CLOSED 2026-08-18.**
   `tests/unit/main/env.test.ts` (13 tests) plus `tests/fixtures/env.ts`. Covers the pure
   `selectDatabaseName`, the *wiring* (that `config.DATABASE_URI` actually goes through
@@ -79,6 +98,26 @@ assumed. An item is only Done when both are ✅. Re-run commands are in
 | 6c | `id=0` sentinel | ❌ | — | Also `entities.py:13` `value: str \| int`. |
 | 7 | `print`/logging interception | ❌ | — | No counterpart to `Logger.ts`'s `console.*` override. |
 
+### Project 4 (Dockerization) — ✅ COMPLETE
+
+Scanned 2026-08-18 from `instraction/Cyber Security Project 4 - 2026 (1).pdf`.
+
+| Task | Status |
+|---|---|
+| 0 — Install Docker | ✅ |
+| 1, 2, 4 — Front end Dockerfile, run its image, add it to compose | **N/A** — user confirmed this project has no front end |
+| 3 — Backend Dockerfile + compose + Postgres container | ✅ |
+| 5 — Backend `.env.dev`, `.env.prod`, `.env.example` | ✅ all three in `node-service/` |
+| 6 — Root `docker-compose.dev.yml` + `.prod.yml` with `env_file:` | ✅ both |
+
+The brief's four "crucial points" for the compose files are all present: spawn order
+(`depends_on`, gated on a `pg_isready` healthcheck in prod), which env files are used,
+port/variable forwarding, and attached volumes (`db_data`).
+
+**This settled the root-`.env` question.** Task 5/6 describe "`.env` files for development
+and production", so renaming root `.env.dev` → `.env` for Compose convenience was dropped
+in favour of keeping the dev/prod pair and passing both flags explicitly.
+
 ### Phase C — remaining — mostly ❌ NOT STARTED
 
 | # | Item | Code | Verified | Notes |
@@ -88,6 +127,7 @@ assumed. An item is only Done when both are ✅. Re-run commands are in
 | 9 | Node `tests/fixtures/` | ✅ | ✅ | Created by A-gap-2: `tests/fixtures/env.ts` holds the shared env fixtures and the `withEnv` isolated-reimport helper. |
 | 10 | Committed build output | ❌ | — | `*.test.js`, `*.d.ts`, `*.js.map` still tracked. |
 | 11 | Docker log rotation | ❌ | — | No `logging:` block in either compose file. |
+| 12 | Jest worker not exiting cleanly | ❌ | — | Seen once in a container run: *"A worker process has failed to exit gracefully and has been force exited."* See below. |
 
 ### Decision revisions
 
@@ -351,6 +391,38 @@ inline mock data that should move there too?
 ### 10. Committed build output — 🟢
 `node-service/tests/` tracks compiled `*.test.js`, `*.test.d.ts`, `*.js.map` beside the
 `.ts` sources. Should build artifacts be in git?
+
+### 12. Jest worker not exiting cleanly — 🟡 NEW (2026-08-18)
+A container test run ended with *"A worker process has failed to exit gracefully and has
+been force exited. This is likely caused by tests leaking due to improper teardown."*
+All 155 tests passed; the warning is about teardown, not assertions.
+
+What is known, and what is not:
+- First seen in a **container** run (`/app/...` paths in the stack traces).
+- Did **not** appear in the next host run — but **did** appear in a later host run of the
+  full suite. So it is **intermittent, not container-specific**. Earlier note to the
+  contrary superseded.
+- `npx jest tests/integration --detectOpenHandles` on the host reported **no** open
+  handles, so the Express server and the rate-limiter timer are cleared as suspects
+  there — the obvious candidates are not it.
+- Intermittency plus a clean `--detectOpenHandles` on the likeliest suite suggests a race
+  in teardown rather than a permanently-held handle.
+
+Why it matters beyond tidiness: on CI a hung worker surfaces as a timeout rather than a
+clear failure, and a handle leaked in tests often points at a resource production code
+does not release either.
+
+**Next step:** run the *full* suite with `--detectOpenHandles` (not just integration),
+and if it stays clean on the host, run it inside the container to see whether it only
+reproduces there.
+
+### Performance note — tests are 4x slower in the container
+Measured 2026-08-18 on the same 155 tests: **433s in the container vs 107s on the host.**
+Individual tests are milliseconds; the cost is file I/O through the Windows bind mount —
+the same slowness that forces `nodemon --legacy-watch` in the dev compose. The suite
+needs no database (`POSTGRES_*` are optional and the config tests build their own
+environment), so containerising it buys nothing. This is the concrete argument for the
+hybrid local-dev path under discussion in A-gap-1.
 
 ### 11. Docker log rotation — 🟢
 Neither compose file sets a `logging:` block, so Docker's default `json-file` driver

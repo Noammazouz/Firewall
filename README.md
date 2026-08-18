@@ -117,12 +117,13 @@ HTTP Request
 
 ## Getting Started
 
-**This project runs exclusively through Docker Compose - there is no supported non-Docker workflow.** `npm install` locally is only useful for IDE type-checking/autocomplete; the app itself always runs inside a container.
+**Docker Compose is the reference way to run this project**, and the only way anything resembling production runs. Postgres always runs in a container. The application itself can additionally be run directly on the host during development, against that containerised database - see [Running locally](#running-locally-faster-iteration) below.
 
-The Node.js API lives in [`node-service/`](node-service/) (own `package.json`, isolated from the Python service in `python-rule-service/`). Run all `npm` commands below from inside `node-service/` - the `docker:*` scripts reference the repo-root compose/env files via `../`, so they resolve correctly from there.
+The Node.js API lives in [`node-service/`](node-service/) (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, migrations - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the repo root, where the compose and shared env files live.
 
 ### Prerequisites
 - Docker Desktop (or Docker Engine + Compose plugin)
+- Node.js - only for the optional host-side workflow (running the app or the tests directly); the containerised path needs Docker alone
 
 ### Environment Files
 Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **both** locations below and fill in real values. `docker-compose.dev.yml`/`.prod.yml` load both files per service (`env_file:` accepts a list) so the container sees the union of both.
@@ -160,23 +161,52 @@ Why parts rather than one URI:
 - **The password stays out of logs.** Both services expose a redacted companion (`DATABASE_URI_REDACTED`) built with the password simply omitted - not by pattern-matching the finished URI, so there is no pattern that can fail to match. Python additionally types the password as `SecretStr`, keeping it out of `repr()` and `model_dump()`.
 
 ### Development
+
+Project-level commands are plain `docker compose`, run **from the repo root**. They are
+not wrapped in npm scripts on purpose: these commands orchestrate Postgres and the Python
+service as well as the Node one, so requiring a Node package manager to start them would
+make `npm` a prerequisite for operating a stack that Docker is supposed to make
+self-sufficient.
+
 ```bash
-npm run docker:dev        # builds + starts backend, db, on http://localhost:3000
-npm run docker:dev:down   # stops the stack (keeps the db_data volume)
-npm run docker:test       # runs the full test suite in a one-off container
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build   # backend + db, on http://localhost:3000
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db        # just the database
+docker compose --env-file .env.dev -f docker-compose.dev.yml down            # stop (keeps the db_data volume)
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test   # full test suite in a one-off container
 ```
+
+Both flags are required every time. `-f` because the compose files are not named
+`compose.yaml`, and `--env-file` because the `db` service interpolates
+`${POSTGRES_DB_DEV}`. Omitting `--env-file` does **not** fail: the variable resolves to an
+empty string, and the Postgres image then names the database after `POSTGRES_USER`, so you
+get a running container with the wrong database. Setting these as Compose defaults in a
+root `.env` does not work either - `COMPOSE_ENV_FILES` *replaces* `.env` rather than
+redirecting it, so `COMPOSE_FILE` stops being read the moment you set it.
 `docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/drizzle config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, etc.) to avoid colliding with a locally-installed Postgres.
 
-Since the whole project is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`. `-w /app/node-service` sets the working directory so `npm` finds `package.json` (the container's default `WORKDIR` is `/app`, the bind-mounted repo root):
+Since `node-service/` is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`. The mount is `./node-service:/app`, so `/app` *is* the service directory and the container's `WORKDIR` already points at the `package.json` - no `-w` needed:
 ```bash
-docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-service backend npm run <script>
+docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run <script>
 ```
 e.g. `db:migrate`, `db:seed`, `db:generate`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DB_HOST` inside the container is already `db`, not `localhost`, so the assembled connection string points at the compose service).
 
+### Running locally (faster iteration)
+
+The application can also run directly on the host, against the containerised database. This is a development convenience, not a second deployment target - anything production-shaped still runs in Docker.
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db   # database only
+cd node-service && npm run dev                                          # app on the host
+```
+
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same 155 tests, 4x the wall clock. The tests need no database at all (`POSTGRES_*` are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+
+How the configuration works in both places: [`src/main/env.ts`](node-service/src/main/env.ts) loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
+
 ### Production
 ```bash
-npm run docker:prod        # builds + starts backend, db on http://localhost:3000
-npm run docker:prod:down   # stops and removes the stack, including the db_data volume
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build   # backend + db on http://localhost:3000
+docker compose --env-file .env.prod -f docker-compose.prod.yml down            # stop and remove, including the db_data volume
 ```
 `docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly.
 
@@ -187,13 +217,12 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f backend
 docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f backend
 ```
 
+`node-service`'s own scripts. These are service-level, and are run **inside the
+container** (see the `exec` form above) - project orchestration is the plain
+`docker compose` commands in the sections above, not npm:
+
 | Script | Description |
 |--------|-------------|
-| `npm run docker:dev` | Build + start the dev stack (backend, db) |
-| `npm run docker:dev:down` | Stop the dev stack |
-| `npm run docker:test` | Run the full test suite in a one-off container |
-| `npm run docker:prod` | Build + start the prod stack (backend, db) |
-| `npm run docker:prod:down` | Stop + remove the prod stack (wipes `db_data`) |
 | `npm run dev` | (inside the container) start with hot reload |
 | `npm run build` | (inside the container, build stage) compile TypeScript to `dist/` |
 | `npm start` | (inside the container) run compiled production build |
@@ -346,13 +375,14 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **142 comprehensive tests** covering all layers:
+✅ **155 comprehensive tests** covering all layers:
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 65 tests (use cases including duplicates)
 - **Integration/E2E API tests**: 23 tests (full request/response cycle with 404 behavior)
+- **Configuration**: 13 tests (`ENV`-keyed database selection, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
 
 ```bash
-npm run docker:test                                                                                # Run all tests (one-off container)
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test                                            # Run all tests (one-off container)
 docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-service backend npm run test:watch     # Watch mode
 docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-service backend npm run test:coverage  # Coverage report
 ```

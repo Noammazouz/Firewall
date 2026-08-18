@@ -2525,3 +2525,130 @@ whether `drizzle-kit generate`, which never connects, should require
 types, `id=0` sentinel) untouched.
 
 ------------------------------------------------------------
+
+============================================================
+Session 37 - 2026-08-18
+Removing the docker:* npm scripts; Project 4 scan
+============================================================
+
+**User's call, and it was the right one.** Mid-discussion about supporting
+a local (non-Docker) dev path, the user stopped and said `npm run
+docker:db` should never have been added - "that destroys the whole purpose
+of the docker". Correct, and the problem was larger than the one script
+I had just added.
+
+All six pre-existing `docker:*` scripts had the same defect. `npm` is a
+Node package manager; using it to orchestrate a stack containing Postgres
+and (from Project 6) a Python service makes Node a prerequisite for
+operating something Docker exists to make self-sufficient. The `../` in
+every one of those scripts was the visible symptom - a script that must
+escape its own package directory to find its inputs is in the wrong
+package. My own error was reading that `../` as the established convention
+and extending it, rather than as evidence the scripts were misplaced.
+
+**A failed attempt, recorded because the failure is the useful part.** I
+proposed a root `.env` holding `COMPOSE_FILE` and `COMPOSE_ENV_FILES` so
+bare `docker compose` would work from the root with no npm. It does not
+work: `COMPOSE_ENV_FILES` *replaces* `.env` as the env-file source rather
+than redirecting interpolation, so setting it stops `COMPOSE_FILE` from
+being read at all - proved by setting it as a shell variable, which made
+Compose fail with "no configuration file provided". Worse, the state I
+briefly created was the dangerous middle: `-f` resolved,
+`${POSTGRES_DB_DEV}` did not, so `POSTGRES_DB` came out empty and the
+Postgres image would have named the database after `POSTGRES_USER` - the
+exact silent-wrong-database trap I had warned the user about two turns
+earlier. Deleted it. I should have tested before recommending.
+
+**Resolution:** explicit flags on every command. A convenience that turns
+a mistake from loud into silent is not worth having.
+
+**Project 4 (Dockerization) scanned** from the newly-supplied PDF, and it
+directly settled an open question. Task 5 requires backend `.env.dev`,
+`.env.prod`, `.env.example`; Task 6 requires both root compose files with
+`env_file:` wired - all present. That killed the remaining variant of the
+root-`.env` idea (renaming root `.env.dev` to `.env`), since the brief
+describes ".env files for development and production". User confirmed the
+project has no front end, so Tasks 1, 2 and 4 are N/A; Project 4 is
+otherwise complete.
+
+**Docs updated:** README (every `npm run docker:*` replaced with the
+explicit command, plus an explanation of why both flags are mandatory and
+what silently breaks without `--env-file`; test count corrected 142 ->
+155), CHANGELOG [2.15.0], the plan's Project 4 section, and this log.
+
+**Still open:** gap 1's original question - whether to support a local
+non-Docker dev path at all - is with the user's supervisor. Gap 3 (the
+PDF's table-flexibility question) was discussed but not decided; the
+leading reading is that it refers to migrations respecting the ENV
+selection, which migrate.ts already does. Phase B (Python pytest suite)
+untouched.
+
+------------------------------------------------------------
+
+============================================================
+Session 38 - 2026-08-18
+Hybrid local-dev path (A-gap-1 closed)
+============================================================
+
+**Decision, made on measurement.** The open question from the previous
+session - support a host-side dev path or stay Docker-only - was settled
+by timing the same 155 tests both ways: 107s on the host, 433s in the
+container. A 4x difference, caused by Windows bind-mount I/O, the same
+slowness that already forces `nodemon --legacy-watch`. The suite needs no
+database, so the container was buying nothing. Docker stays the reference
+environment and the only production-shaped one; the host path is a
+development convenience.
+
+**Implemented.** `env.ts` now loads two env files explicitly rather than
+the single `.env` that `import 'dotenv/config'` looked for and never
+found. Two files rather than one merged file, because merging would put
+the password back in two places - the thing the component-based config
+exists to prevent.
+
+**The two non-obvious parts, both verified rather than assumed:**
+
+1. *The test guard is load-bearing.* dotenv is skipped when
+   NODE_ENV === 'test', and the fixture re-adds NODE_ENV after replacing
+   process.env. This was predicted as a risk before implementing, then
+   confirmed by mutation: removing the guard fails 3 of the 13 config
+   tests, because dotenv repopulates the variables those tests
+   deliberately withhold. Without it the tests would have kept passing
+   while testing nothing - the worst failure mode for a test.
+
+2. *The bind mount makes the container see the host's env file.*
+   `.dockerignore` excludes `.env*` from the build context, but
+   docker-compose.dev.yml bind-mounts ./node-service into /app at runtime,
+   so /app/.env.dev exists in the container carrying DB_HOST=localhost -
+   wrong in there. Only dotenv's non-override behaviour keeps it harmless,
+   since Compose sets DB_HOST=db first. Commented at the call site,
+   because `override: true` would break the dev container silently.
+
+**Verified end-to-end, the check never done before this session:** brought
+up the db container, ran `npm run dev` on the host, and it connected on
+attempt 1 logging
+`postgresql://postgres:****@localhost:5433/firewall_dev` - right database,
+password redacted. Full suite 155/155, tsc clean.
+
+**Found while documenting:** the README's
+`exec -w /app/node-service backend npm run <script>` cannot work. The
+mount is ./node-service:/app, so /app *is* the service directory and
+/app/node-service does not exist. Stale from before the repo was split
+into services. Fixed.
+
+**Known issue promoted to the plan (item 12):** Jest intermittently
+reports "A worker process has failed to exit gracefully." First seen in a
+container run and initially suspected to be container-specific; it then
+reproduced on the host, so that guess was wrong and the note was
+corrected. `--detectOpenHandles` on the integration suite finds nothing,
+clearing the Express server and rate-limiter timer - the obvious
+candidates. Intermittency plus a clean detect run points at a teardown
+race rather than a permanently-held handle. Not chased further this
+session.
+
+**Still open:** A-gap-3 (the PDF's table-flexibility question - leading
+reading is that it concerns migrations respecting the ENV selection, which
+migrate.ts already does), the `drizzle-kit generate` sub-question (it
+demands database credentials for a command that never connects), and all
+of Phase B (the Python pytest suite).
+
+------------------------------------------------------------
