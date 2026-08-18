@@ -2694,3 +2694,44 @@ Verified: 155/155, tsc clean. No "worker failed to exit" warning this run,
 consistent with item 12 being intermittent.
 
 ------------------------------------------------------------
+
+============================================================
+Session 39 (cont.) - 2026-08-18
+Phase C cleanup loop, item 11: Docker log rotation
+============================================================
+
+**Item 11 done.** Both compose files now cap container logs via an
+x-logging anchor - json-file, max-size 10m, max-file 3, applied to backend
+and db in each file.
+
+This closes the one loose end in the project's stdout-logging position.
+Both services deliberately log to stdout and never to a file inside the
+container, on the argument that the platform should own the log file. The
+argument was sound but incomplete: Docker's default json-file driver has
+no size limit, so an unconfigured long-running container grows its
+host-side log until the disk fills. The platform had never been told to do
+its half of the job.
+
+Used a YAML anchor rather than writing the block four times, per the
+FIREWALL_RULES duplication check - "would a change require identical edits
+elsewhere?" A rotation policy living in four places is one that drifts.
+
+**Verified by direct observation, not by reading the YAML back.**
+`docker compose config` only renders the file; it proves the anchor
+expands, not that Docker honours it. Recreated the db container and ran
+`docker inspect`, which reports
+{"Type":"json-file","Config":{"max-file":"3","max-size":"10m"}}.
+Suite re-run anyway as the loop's stated gate: 155/155, tsc clean, though
+a YAML-only change could not have affected it.
+
+**User question answered mid-pass, and it exposed something worth
+recording:** they asked whether gitignoring the test artifacts also
+removes them from GitHub. It does not, on two counts. .gitignore only
+affects untracked files - a tracked file stays tracked regardless - which
+is why the `git rm --cached` step was the operative one. And the removal
+commit is still local: origin/featuer/python-task sits at d9ad270, so the
+30 stale files are currently still on GitHub and will be until the branch
+is pushed. They also remain in history either way, which is fine for build
+output (purging history is for leaked secrets, not compiled tests).
+
+------------------------------------------------------------

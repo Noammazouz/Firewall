@@ -2,6 +2,20 @@
 # Run with: docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
 name: firewall-noammazouz-dev
 
+# Both services log to stdout and never to a file inside the container, on the argument
+# that the platform should own the log file rather than the app. That argument is only
+# complete if the platform is actually told to manage it: Docker's default json-file
+# driver has NO size limit, so an unconfigured long-running container grows its host-side
+# log until the disk fills. 10MB x 3 caps each service at 30MB.
+#
+# An anchor rather than four copies - a rotation policy that has to be changed in four
+# places is one that ends up inconsistent.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   backend:
     build:
@@ -40,6 +54,7 @@ services:
       # container port 5432 (the 5433 below is the host-side publish only).
       DB_HOST: db
       DB_PORT: 5432
+    logging: *default-logging
     depends_on:
       - db
 
@@ -54,6 +69,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB_DEV}
     ports:
       - "5433:5432"
+    logging: *default-logging
     volumes:
       - db_data:/var/lib/postgresql
 

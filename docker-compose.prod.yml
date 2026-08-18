@@ -3,6 +3,21 @@
 # Run with: docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 name: firewall-noammazouz-prod
 
+# Both services log to stdout and never to a file inside the container, on the argument
+# that the platform should own the log file rather than the app. That argument is only
+# complete if the platform is actually told to manage it: Docker's default json-file
+# driver has NO size limit, so an unconfigured container grows its host-side log until
+# the disk fills. It matters more here than in dev - `restart: unless-stopped` means
+# these run indefinitely. 10MB x 3 caps each service at 30MB.
+#
+# An anchor rather than copies - a rotation policy that has to be changed in several
+# places is one that ends up inconsistent.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   backend:
     build:
@@ -20,6 +35,7 @@ services:
       # two values. See docker-compose.dev.yml for the full rationale.
       DB_HOST: db
       DB_PORT: 5432
+    logging: *default-logging
     depends_on:
       db:
         condition: service_healthy
@@ -44,6 +60,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    logging: *default-logging
     volumes:
       - db_data:/var/lib/postgresql
     deploy:

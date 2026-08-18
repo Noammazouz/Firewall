@@ -126,7 +126,7 @@ in favour of keeping the dev/prod pair and passing both flags explicitly.
 | 8a | Project 6 Task 6 write-up | ❌ | — | Graded deliverable, not code. |
 | 9 | Node `tests/fixtures/` | ✅ | ✅ | Created by A-gap-2: `tests/fixtures/env.ts` holds the shared env fixtures and the `withEnv` isolated-reimport helper. |
 | 10 | Committed build output | ✅ | ✅ | 30 stale `*.test.js` / `*.test.d.ts` / `*.test.js.map` untracked and deleted; `.gitignore` rule verified against a real file. Only `.ts` sources remain under `tests/`. |
-| 11 | Docker log rotation | ❌ | — | No `logging:` block in either compose file. |
+| 11 | Docker log rotation | ✅ | ✅ | `x-logging` anchor (json-file, 10m x 3) applied to `backend` and `db` in both compose files. Verified on a **running** container, not just rendered YAML: `docker inspect` reports `{"Type":"json-file","Config":{"max-file":"3","max-size":"10m"}}`. |
 | 12 | Jest worker not exiting cleanly | ❌ | — | Seen once in a container run: *"A worker process has failed to exit gracefully and has been force exited."* See below. |
 | 13 | `tests/` is outside the tsconfig program | ❌ | — | **NEW, found doing item 10.** `tsconfig.json` is `include: ["src/**/*"]`, so `tsc --noEmit` never typechecks test files — only ts-jest does, at run time. Needs a user decision; see below. |
 
@@ -445,11 +445,19 @@ needs no database (`POSTGRES_*` are optional and the config tests build their ow
 environment), so containerising it buys nothing. This is the concrete argument for the
 hybrid local-dev path under discussion in A-gap-1.
 
-### 11. Docker log rotation — 🟢
-Neither compose file sets a `logging:` block, so Docker's default `json-file` driver
-grows without bound. This is the one loose end in the stdout-logging defense (below):
-the argument is *"the platform manages the log file for us"* — so configure the platform
-to actually manage it (`max-size`, `max-file`).
+### 11. Docker log rotation — ✅ DONE (2026-08-18)
+Was the one loose end in the stdout-logging defence: the argument is *"the platform
+manages the log file for us"*, which only holds if the platform is told to manage it.
+Docker's default `json-file` driver has no size limit, so an unconfigured long-running
+container grows its host-side log until the disk fills.
+
+Both compose files now define an `x-logging` anchor (`json-file`, `max-size: 10m`,
+`max-file: 3` — 30MB ceiling per service) applied to `backend` and `db`. An anchor rather
+than four copies, since a rotation policy duplicated in four places is one that drifts.
+
+Verified by direct observation rather than by reading the YAML back: the `db` container
+was recreated and `docker inspect` reports
+`{"Type":"json-file","Config":{"max-file":"3","max-size":"10m"}}`.
 
 ---
 

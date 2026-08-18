@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.16.2] - 2026-08-18
+
+### Added - log rotation on both compose stacks
+Both services log to stdout and never to a file inside the container, on
+the argument that the platform should own the log file rather than the
+app. That argument was incomplete: Docker's default `json-file` driver
+has **no size limit**, so an unconfigured long-running container grows
+its host-side log until the disk fills. The stdout decision was sound;
+the platform had simply never been told to do its half.
+
+`docker-compose.dev.yml` and `docker-compose.prod.yml` now define an
+`x-logging` anchor (`json-file`, `max-size: 10m`, `max-file: 3` - a 30MB
+ceiling per service) applied to `backend` and `db`. An anchor rather than
+four copies: a rotation policy duplicated four times is one that ends up
+inconsistent.
+
+It matters more in production, where `restart: unless-stopped` means the
+containers run indefinitely, but dev stacks are left up for days too.
+
+Verified on a running container rather than by re-reading the YAML: the
+`db` container was recreated and `docker inspect` reports
+`{"Type":"json-file","Config":{"max-file":"3","max-size":"10m"}}`.
+
 ## [2.16.1] - 2026-08-18
 
 ### Removed - 30 stale compiled test artifacts
