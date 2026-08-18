@@ -1,10 +1,37 @@
-// dotenv must run before this module's own loadConfig() call at the bottom. ES module
-// imports execute in source order, so a consumer that writes `import { config } from
-// './env'` above its own `import 'dotenv/config'` would otherwise validate an
-// environment that hadn't been populated yet. Importing it here makes the ordering a
-// property of this module instead of a rule every consumer has to remember.
-import 'dotenv/config';
+import dotenv from 'dotenv';
 import { z } from 'zod';
+
+/*
+ * Loading the env files is done here, not at each entry point, because this module
+ * parses and validates at import time: whoever imports `config` must already have a
+ * populated process.env. Making that a property of this module beats making it a rule
+ * five separate entry points have to remember (index.ts, migrate.ts, seed.ts,
+ * scripts/test-connection.ts, drizzle.config.ts).
+ *
+ * Two files, because the configuration is deliberately split: the repo-root .env.dev
+ * holds the credentials shared with the `db` container, while node-service/.env.dev
+ * holds this service's own location settings. Merging them would put the password in
+ * two places, which is what the component-based config exists to avoid. Paths are
+ * relative to cwd, which is this package directory in both places it runs - on the host
+ * via npm scripts, and in the container where the bind mount makes /app this directory.
+ *
+ * This only matters outside Docker. In a container, Compose has already injected
+ * everything from its own `env_file:` before Node starts, and dotenv NEVER overwrites a
+ * variable that is already set. That non-override behaviour is load-bearing rather than
+ * incidental: docker-compose.dev.yml bind-mounts ./node-service into the container, so
+ * /app/.env.dev really does exist in there, carrying DB_HOST=localhost - which is wrong
+ * inside the container, where Postgres is reachable as `db`. Compose sets DB_HOST=db
+ * first and dotenv leaves it alone. Do not add `override: true`; it would silently point
+ * the dev container at its own localhost.
+ *
+ * Skipped under test. tests/fixtures/env.ts replaces process.env wholesale to load this
+ * module under a specific environment, and re-running dotenv there would repopulate the
+ * very variables a test is deliberately withholding - quietly turning assertions about
+ * missing configuration into assertions about nothing.
+ */
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: ['../.env.dev', '.env.dev'], quiet: true });
+}
 
 // The connection string is assembled here from individual parts rather than read as a
 // single pre-joined DATABASE_URL, so the credentials live in exactly one place. The

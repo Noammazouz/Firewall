@@ -51,10 +51,15 @@ export interface EnvModule {
  * Only the keys passed in are present: the environment is replaced, not merged, so a
  * test asserting that a missing variable is reported cannot silently pass because the
  * developer's own shell happened to define it.
+ *
+ * NODE_ENV=test is the one key always added back. env.ts skips loading the .env files
+ * when it sees it, and the replacement above would otherwise wipe the value Jest sets -
+ * letting dotenv repopulate exactly the variables a test is withholding, so assertions
+ * about missing configuration would pass while testing nothing.
  */
 export function withEnv(vars: Record<string, string>): EnvModule {
   const originalEnv = process.env;
-  process.env = { ...vars } as NodeJS.ProcessEnv;
+  process.env = { NODE_ENV: 'test', ...vars } as NodeJS.ProcessEnv;
 
   let loaded: EnvModule | undefined;
   try {
