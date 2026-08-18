@@ -2,6 +2,47 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.17.0] - 2026-08-18
+
+### Changed - `db.ts` is a Singleton instead of a mutable module binding
+Both project briefs name Singleton as the pattern for "a single instance
+of an object is needed", and a pooled database connection is the textbook
+case - a second pool opened because two modules each initialised one
+wastes connections against a server with a hard limit.
+
+`export let db` is replaced by a `Database` class with a private
+constructor and static state. It fixes two concrete defects, not just the
+shape:
+
+- `db` was `undefined` until `initDb()` resolved, and nothing prevented
+  earlier use. The failure surfaced as *"Cannot read properties of
+  undefined (reading 'insert')"* from inside a repository - an error
+  describing the symptom while hiding the cause. `Database.getInstance()`
+  now throws *"Database has not been initialised. Call Database.init()
+  during startup…"*.
+- Calling the initialiser twice silently replaced the handle and leaked
+  the first connection pool. `Database.init()` is idempotent - a second
+  call returns the existing handle.
+
+Call sites updated: 10 in `PostgresRuleRepository`, plus `main/index.ts`
+and `seed.ts` (which now takes the handle from `init()`'s return value).
+
+**Verification mattered more than usual here, because
+`PostgresRuleRepository` has no test coverage** - the suite runs against
+`InMemoryRuleRepository` throughout, so a green run proves nothing about
+this change. Two things were done instead of trusting it:
+
+- 4 new unit tests in `tests/unit/adapters/database/Database.test.ts`
+  covering the guard, each loading its own module copy through
+  `jest.isolateModules` because the instance is static.
+- A real end-to-end run: migrate, seed, start the server,
+  `POST /api/firewall/ips`, then **read the row back directly out of
+  psql** rather than trusting the API response. The server log was then
+  checked for exactly one "Database connected successfully", confirming
+  `init()` ran once for the process. Test data deleted afterwards.
+
+Suite now 159/159 across 14 files, `tsc --noEmit` clean.
+
 ## [2.16.2] - 2026-08-18
 
 ### Added - log rotation on both compose stacks

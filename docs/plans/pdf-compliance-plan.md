@@ -122,7 +122,7 @@ in favour of keeping the dev/prod pair and passing both flags explicitly.
 
 | # | Item | Code | Verified | Notes |
 |---|---|---|---|---|
-| 8 | `db.ts` singleton | ❌ | — | Still `export let db`, `undefined` until `initDb()`. |
+| 8 | `db.ts` singleton | ✅ | ✅ | `Database` class, private constructor, idempotent `init()`, `getInstance()` that throws by name. 4 new unit tests for the guard, **plus** a real end-to-end run — the repository has no test coverage, so the suite alone would have proved nothing. |
 | 8a | Project 6 Task 6 write-up | ❌ | — | Graded deliverable, not code. |
 | 9 | Node `tests/fixtures/` | ✅ | ✅ | Created by A-gap-2: `tests/fixtures/env.ts` holds the shared env fixtures and the `withEnv` isolated-reimport helper. |
 | 10 | Committed build output | ✅ | ✅ | 30 stale `*.test.js` / `*.test.d.ts` / `*.test.js.map` untracked and deleted; `.gitignore` rule verified against a real file. Only `.ts` sources remain under `tests/`. |
@@ -147,7 +147,7 @@ in favour of keeping the dev/prod pair and passing both flags explicitly.
 ### Re-verify
 
 ```bash
-cd node-service && npx tsc --noEmit && npm test          # expect clean, 155/155
+cd node-service && npx tsc --noEmit && npm test          # expect clean, 159/159
 npx jest tests/unit/main/env.test.ts                      # expect 13/13
 npm run db:generate                                       # A-gap-1: currently FAILS
 docker compose --env-file .env.dev -f docker-compose.dev.yml config | grep POSTGRES_DB
@@ -371,11 +371,32 @@ rather than `print` — does `structlog` document a way to absorb those?
 
 ## Phase C — remaining gaps, either service
 
-### 8. `db.ts` singleton (Project 3 theory) — 🟡
-`db.ts:6` is `export let db`, `undefined` until `initDb()` resolves, with nothing
-preventing use before init. Both PDFs put Singleton in their theory sections.
-**Prompt:** What happens if a repository imports `db` and calls it before `initDb()`
-finishes? What does Singleton give you that a mutable module binding does not?
+### 8. `db.ts` singleton (Project 3 theory) — ✅ DONE (2026-08-18)
+`export let db` replaced by a `Database` class with a private constructor and static
+state. Both briefs name Singleton as the pattern for "a single instance of an object is
+needed", and a pooled connection is the textbook case — a second pool opened because two
+modules each initialised one wastes connections against a server with a hard limit.
+
+Two concrete defects fixed, not just a pattern applied:
+- `db` was `undefined` until `initDb()` resolved and nothing stopped earlier use. The
+  failure read *"Cannot read properties of undefined (reading 'insert')"* from inside a
+  repository — the symptom, with the cause hidden. `getInstance()` now throws
+  *"Database has not been initialised. Call Database.init() during startup…"*.
+- Calling the initialiser twice silently replaced the handle and leaked the first pool.
+  `init()` is idempotent.
+
+10 call sites in `PostgresRuleRepository`, plus `index.ts` and `seed.ts`.
+
+**Verification mattered here more than usual: `PostgresRuleRepository` has no test
+coverage** — the suite runs against `InMemoryRuleRepository` throughout, so a green
+155/155 would have said nothing about this change. So:
+- 4 new unit tests (`tests/unit/adapters/database/Database.test.ts`) covering the guard,
+  each loading its own module copy via `jest.isolateModules` since the instance is static.
+- A real end-to-end run: migrate → seed → start the server → `POST /api/firewall/ips` →
+  **read the row back directly out of psql**, not from the API response. Then confirmed
+  the server log contains exactly one "Database connected successfully", proving `init()`
+  ran once for the process.
+- Test data deleted afterwards.
 
 ### 8a. Project 6 Task 6 — architecture check (written deliverable) — 🟡
 Trace the migrated Add IP insertion from the Python entry point to the database and be
@@ -525,7 +546,7 @@ machine-parseable) is satisfied. Item 11 closes the only gap in that defense.
 | **Grader test** — provable by unit test, no Docker | ✅ `tests/unit/main/env.test.ts`, mutation-verified |
 | **Encoding** — password with `@` and `:` still connects | ✅ URI boundaries intact with `p@ss:w/rd#1` |
 | **No credential leak** — password absent from startup output | ✅ redaction by construction; also fixed a real leak in `seed.ts` |
-| **Regression** — `npm test`, `tsc --noEmit` | ✅ 155/155, clean |
+| **Regression** — `npm test`, `tsc --noEmit` | ✅ 159/159, clean |
 | **Docker path** — `npm run docker:dev` reaches a healthy backend | ❌ **never run.** Compose interpolation checked; the stack was not started. |
 | **CLI path** — `db:generate`, `db:migrate`, `db:seed` still work | ❌ **`db:generate` confirmed failing**; the other two never run. See A-gap-1. |
 | **Python** — `pip-audit`, halts on missing var | ✅ both |

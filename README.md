@@ -20,7 +20,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ CORS configuration (configurable allowed origins)
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
-- ✅ Comprehensive test suite (142 tests, 113 security-focused)
+- ✅ Comprehensive test suite (159 tests, 113 security-focused)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -89,7 +89,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
         out/
           persistence/        # PostgresRuleRepository (Drizzle-based)
         database/              # DB connection, retry logic, schema, migrations
-          db.ts                # initDb() - connection + Drizzle client
+          db.ts                # Database singleton - guarded access to the Drizzle handle
           connectWithRetry.ts   # Stop and Wait / Exponential Backoff retry
           schema.ts             # Drizzle table definitions
           migrate.ts / seed.ts  # Migration & seed scripts
@@ -375,10 +375,11 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **155 comprehensive tests** covering all layers:
+✅ **159 comprehensive tests** covering all layers:
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 65 tests (use cases including duplicates)
 - **Integration/E2E API tests**: 23 tests (full request/response cycle with 404 behavior)
+- **Persistence**: 4 tests (the `Database` singleton guard - using the handle before `init()` fails by name rather than as an undefined-property error)
 - **Configuration**: 13 tests (`ENV`-keyed database selection, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
 
 ```bash

@@ -14,7 +14,7 @@ import { IpController } from '../adapters/in/http/controllers/IpController';
 import { DomainController } from '../adapters/in/http/controllers/DomainController';
 import { PortController } from '../adapters/in/http/controllers/PortController';
 import { RulesController } from '../adapters/in/http/controllers/RulesController';
-import { initDb } from '../adapters/database/db';
+import { Database } from '../adapters/database/db';
 
 // Get logger singleton instance
 const logger = Logger.getInstance();
@@ -30,7 +30,7 @@ async function main(): Promise<void> {
     );
   }
 
-  await initDb(config.DATABASE_URI, config.DB_USE_EXPONENTIAL_BACKOFF);
+  await Database.init(config.DATABASE_URI, config.DB_USE_EXPONENTIAL_BACKOFF);
 
   //const repository = new InMemoryRuleRepository();
   const repository = new PostgresRuleRepository();

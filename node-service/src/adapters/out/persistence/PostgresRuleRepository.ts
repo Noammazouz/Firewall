@@ -4,7 +4,7 @@ import { RuleType } from '../../../domain/enums/RuleType';
 import { RuleMode } from '../../../domain/enums/RuleMode';
 import { NotFoundError } from '../../../domain/errors/NotFoundError';
 import { ConflictError } from '../../../domain/errors/ConflictError';
-import { db } from '../../database/db';
+import { Database } from '../../database/db';
 import { rulesTable } from '../../database/schema';
 import { eq, and , inArray } from 'drizzle-orm';
 import { PostgresError } from 'postgres';
@@ -15,7 +15,7 @@ const UNIQUE_VIOLATION = '23505';
 export class PostgresRuleRepository implements RuleRepositoryPort {
     async  save(rule: FirewallRule): Promise<FirewallRule> {
         try {
-            const [inserted] = await db.insert(rulesTable)
+            const [inserted] = await Database.getInstance().insert(rulesTable)
             .values({
                 userId: rule.userId,
                 type: rule.type,
@@ -35,7 +35,7 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
             return [];
         }
         try {
-            const rows = await db.insert(rulesTable)
+            const rows = await Database.getInstance().insert(rulesTable)
             .values(rules.map(rule => ({
                 userId: rule.userId,
                 type: rule.type,
@@ -52,7 +52,7 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     };
 
     async  findById(id: number, userId: number): Promise<FirewallRule | null> {
-        const [row] = await db.select()
+        const [row] = await Database.getInstance().select()
         .from(rulesTable)
         .where(and(
             eq(rulesTable.id, id),
@@ -63,14 +63,14 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     };
 
     async  findAll(userId: number): Promise<FirewallRule[]> {
-        const rows = await db.select()
+        const rows = await Database.getInstance().select()
         .from(rulesTable)
         .where(eq(rulesTable.userId, userId));
         return rows.map(row => this.toDomain(row));
     };
 
     async  findByType(type: RuleType, userId: number): Promise<FirewallRule[]> {
-        const rows = await db.select()
+        const rows = await Database.getInstance().select()
         .from(rulesTable)
         .where(and(
             eq(rulesTable.type, type),
@@ -80,7 +80,7 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     };
 
     async  findDuplicate(type: RuleType, value: string | number, userId: number): Promise<FirewallRule | null> {
-        const [row] = await db.select()
+        const [row] = await Database.getInstance().select()
         .from(rulesTable)
         .where(and(
             eq(rulesTable.type, type),
@@ -92,7 +92,7 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     };
 
     async  deleteById(id: number, userId: number): Promise<FirewallRule | null> {
-        const [deleted] = await db.delete(rulesTable)
+        const [deleted] = await Database.getInstance().delete(rulesTable)
         .where(and(
             eq(rulesTable.id, id),
             eq(rulesTable.userId, userId)
@@ -102,7 +102,7 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     };
 
     async  deleteMany(ids: number[], userId: number): Promise<FirewallRule[]> {
-        const rows = await db.delete(rulesTable)
+        const rows = await Database.getInstance().delete(rulesTable)
         .where(and(
             inArray(rulesTable.id, ids),
             eq(rulesTable.userId, userId)
@@ -112,7 +112,7 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     };
 
     async  updateStatus(id: number, active: boolean, userId: number): Promise<FirewallRule | null> {
-        const [updated] = await db.update(rulesTable)
+        const [updated] = await Database.getInstance().update(rulesTable)
         .set({ active })
         .where(and(
             eq(rulesTable.id, id),
@@ -123,7 +123,7 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     };
 
     async  updateManyStatuses(ids: number[], active: boolean, userId: number): Promise<FirewallRule[]> {
-        const rows = await db.update(rulesTable)
+        const rows = await Database.getInstance().update(rulesTable)
         .set({ active })
         .where(and(
             inArray(rulesTable.id, ids),

@@ -2735,3 +2735,54 @@ is pushed. They also remain in history either way, which is fine for build
 output (purging history is for leaked secrets, not compiled tests).
 
 ------------------------------------------------------------
+
+============================================================
+Session 39 (cont.) - 2026-08-18
+Phase C cleanup loop, item 8: db.ts Singleton
+============================================================
+
+**Item 8 done.** `export let db` replaced by a `Database` class with a
+private constructor and static state - the pattern both briefs single out
+in their theory sections, applied to the case it actually fits: a pooled
+connection, where a second pool opened by accident wastes connections
+against a server with a hard limit.
+
+Two real defects fixed, not just a shape change:
+- `db` was undefined until initDb() resolved and nothing stopped earlier
+  use. The failure read "Cannot read properties of undefined (reading
+  'insert')" from inside a repository - the symptom, with the cause
+  hidden. getInstance() now throws a message naming initialisation.
+- Calling the initialiser twice silently replaced the handle, leaking the
+  first pool. init() is idempotent.
+
+Call sites: 10 in PostgresRuleRepository, plus index.ts and seed.ts.
+
+**The verification is the interesting part of this pass.**
+PostgresRuleRepository has NO test coverage - the whole suite, integration
+included, runs against InMemoryRuleRepository. So `npm test` staying green
+would have proved exactly nothing about a change that rewrote 10 of its
+call sites. Checking that first, before trusting the gate, changed how the
+item was verified:
+
+1. 4 new unit tests for the guard behaviour (tests/unit/adapters/database/
+   Database.test.ts), each loading its own module copy via
+   jest.isolateModules since the instance is static - the same technique
+   the env fixture already uses.
+2. A real end-to-end run, since the guard tests cover only the half
+   reachable without a server: migrated, seeded a user, started the API,
+   POSTed an IP rule, then read the row back out of psql directly rather
+   than trusting the API's own 200 response. Then grepped the server log
+   for "Database connected successfully" and confirmed exactly one - proof
+   init() ran once for the process rather than per repository call.
+3. Deleted the test row afterwards.
+
+Incidentally confirmed the earlier seed password fix in passing: the
+seed's query log now shows `returning "id", "name", "usersRoles"` with no
+password column.
+
+**Docs swept for staleness rather than only added to:** the README still
+claimed 142 tests in its feature list and described db.ts as "initDb() -
+connection + Drizzle client"; the plan's re-verify block and outcomes
+table still said 155/155. All corrected to 159/159 across 14 suites.
+
+------------------------------------------------------------

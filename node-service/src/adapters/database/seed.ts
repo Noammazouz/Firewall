@@ -1,11 +1,11 @@
 import { config } from '../../main/env';
-import { db, initDb } from './db';
+import { Database } from './db';
 import { usersTable } from './schema';
 
 async function seed() {
   console.log('Seeding database...');
 
-  await initDb(config.DATABASE_URI, false);
+  const db = await Database.init(config.DATABASE_URI, false);
 
   const [user] = await db.insert(usersTable)
     .values({
