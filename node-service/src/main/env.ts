@@ -1,4 +1,37 @@
+// dotenv must run before this module's own loadConfig() call at the bottom. ES module
+// imports execute in source order, so a consumer that writes `import { config } from
+// './env'` above its own `import 'dotenv/config'` would otherwise validate an
+// environment that hadn't been populated yet. Importing it here makes the ordering a
+// property of this module instead of a rule every consumer has to remember.
+import 'dotenv/config';
 import { z } from 'zod';
+
+// The connection string is assembled here from individual parts rather than read as a
+// single pre-joined DATABASE_URL, so the credentials live in exactly one place. The
+// POSTGRES_* names are reused deliberately: the postgres image already requires them
+// for the `db` container, and a second pre-joined copy of the same password under a
+// different name would mean two values to rotate and two chances to miss one.
+const DB_SCHEME = 'postgresql';
+
+// Host is interpolated into the URL unescaped (percent-encoding a hostname would break
+// it), so it is restricted to the characters a hostname or IPv4 literal can contain.
+// A `/`, `@`, `:` or `?` slipping in here would redraw the URL's component boundaries.
+// Single anchored character class with no nesting or alternation - linear time, so no
+// catastrophic backtracking (ReDoS).
+const SAFE_HOST_PATTERN = /^[A-Za-z0-9._-]+$/;
+
+/**
+ * Whether ENV was absent from the environment and fell back to the schema default.
+ *
+ * Captured before parsing, because once `.default('dev')` has run the parsed value is
+ * indistinguishable from an explicitly-set `ENV=dev`. ENV selects which database this
+ * process talks to (see selectDatabaseName), so a production deployment that forgets
+ * to set it would otherwise boot as dev and write production traffic into the dev
+ * database - silently, and looking perfectly healthy. The default stays for the
+ * convenience of a bare `npm run dev`; main/index.ts warns when this flag is set so
+ * that case is no longer silent.
+ */
+export const ENV_WAS_DEFAULTED = !process.env.ENV;
 
 // Environment schema with Zod validation
 const envSchema = z.object({
@@ -9,8 +42,34 @@ const envSchema = z.object({
     .refine(val => val >= 1 && val <= 65535, {
       message: 'PORT must be between 1 and 65535',
     }),
-  DATABASE_URI_DEV: z.string().url().optional().default('mongodb://localhost:27017/firewall-dev'),
-  DATABASE_URI_PROD: z.string().url().optional().default('mongodb://localhost:27017/firewall-prod'),
+  // The five database parts are optional at parse time and required only when a
+  // connection string is actually requested (see requireDatabaseParts). Unit and
+  // integration tests import this module transitively via server.ts but never touch
+  // a real database, so making them mandatory here would fail `npm test` on a machine
+  // that has no database credentials at all.
+  POSTGRES_USER: z.string().min(1, 'POSTGRES_USER must not be empty').optional(),
+  POSTGRES_PASSWORD: z.string().min(1, 'POSTGRES_PASSWORD must not be empty').optional(),
+  // Two database names, one per environment, both declared together and selected by
+  // ENV at connection time (see selectDatabaseName). Declaring both here rather than
+  // supplying a single POSTGRES_DB per env file is what makes the choice a property of
+  // the code - visible, and unit-testable without Docker or a second .env on disk.
+  // Everything else about the connection (credentials, host, port) is shared: the two
+  // databases live on the same server, so only the name differs.
+  POSTGRES_DB_DEV: z.string().min(1, 'POSTGRES_DB_DEV must not be empty').optional(),
+  POSTGRES_DB_PROD: z.string().min(1, 'POSTGRES_DB_PROD must not be empty').optional(),
+  DB_HOST: z
+    .string()
+    .refine(val => SAFE_HOST_PATTERN.test(val), {
+      message: 'DB_HOST must contain only letters, digits, dots, hyphens or underscores',
+    })
+    .optional(),
+  DB_PORT: z
+    .string()
+    .transform(val => parseInt(val, 10))
+    .refine(val => Number.isInteger(val) && val >= 1 && val <= 65535, {
+      message: 'DB_PORT must be an integer between 1 and 65535',
+    })
+    .optional(),
   DB_CONNECTION_INTERVAL: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1000 && val <= 10000, {
     message: 'DB_CONNECTION_INTERVAL must be between 1000 and 10000 milliseconds',
   }),
@@ -20,42 +79,132 @@ const envSchema = z.object({
   DB_USE_EXPONENTIAL_BACKOFF: z.enum(['true', 'false']).default('false').transform(val => val === 'true'),
 });
 
+type ParsedEnv = z.infer<typeof envSchema>;
+
+/** The five validated parts a Postgres connection string is built from. */
+interface DatabaseParts {
+  user: string;
+  password: string;
+  host: string;
+  port: number;
+  database: string;
+}
+
+/**
+ * Picks the database for the running environment.
+ *
+ * This is the whole of the dev/production split: credentials, host and port are shared
+ * because both databases live on the same server, so the environment decides exactly
+ * one thing - which database name to connect to. Exported so a unit test can assert
+ * that `production` and `dev` resolve to different databases without needing Docker or
+ * a live server.
+ */
+export function selectDatabaseName(
+  env: 'dev' | 'production',
+  devName: string,
+  prodName: string
+): string {
+  return env === 'production' ? prodName : devName;
+}
+
+/** Which env var supplies the database name for this environment, for error messages. */
+function databaseNameVarFor(env: 'dev' | 'production'): 'POSTGRES_DB_DEV' | 'POSTGRES_DB_PROD' {
+  return env === 'production' ? 'POSTGRES_DB_PROD' : 'POSTGRES_DB_DEV';
+}
+
+/**
+ * Narrows the optional database parts to a complete set for the current ENV.
+ *
+ * Throws rather than calling process.exit: exiting from inside a property getter makes
+ * reading a field able to terminate the process, and the diagnostic would be written
+ * through the console methods Logger has already replaced with Winston - whose
+ * transports may not have flushed by the time the process is gone. Throwing lets the
+ * failure travel the normal error path, and makes this function unit-testable.
+ *
+ * Only the name for the *current* environment is required. Needing POSTGRES_DB_PROD
+ * present in order to run in dev would defeat the point of splitting them.
+ */
+function requireDatabaseParts(parsed: ParsedEnv): DatabaseParts {
+  const databaseNameVar = databaseNameVarFor(parsed.ENV);
+  const databaseName = selectDatabaseName(
+    parsed.ENV,
+    parsed.POSTGRES_DB_DEV ?? '',
+    parsed.POSTGRES_DB_PROD ?? ''
+  );
+
+  const missing = (
+    [
+      ['POSTGRES_USER', parsed.POSTGRES_USER],
+      ['POSTGRES_PASSWORD', parsed.POSTGRES_PASSWORD],
+      [databaseNameVar, databaseName || undefined],
+      ['DB_HOST', parsed.DB_HOST],
+      ['DB_PORT', parsed.DB_PORT],
+    ] as const
+  )
+    .filter(([, value]) => value === undefined)
+    .map(([name]) => name);
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Cannot build a database connection string for ENV=${parsed.ENV} - missing: ` +
+        `${missing.join(', ')}. Please set these environment variables and try again.`
+    );
+  }
+
+  return {
+    user: parsed.POSTGRES_USER!,
+    password: parsed.POSTGRES_PASSWORD!,
+    database: databaseName,
+    host: parsed.DB_HOST!,
+    port: parsed.DB_PORT!,
+  };
+}
+
+/**
+ * Builds `postgresql://<user>:<password>@<host>:<port>/<database>`.
+ *
+ * User, password and database name are percent-encoded rather than concatenated raw:
+ * a password containing `@`, `:` or `/` would otherwise move the URL's boundaries and
+ * silently point the client at a different host or database. encodeURIComponent is
+ * used instead of a hand-written escape because it already covers every character
+ * that is reserved in a URI, which a bespoke pattern tends to under-cover.
+ */
+function buildDatabaseUrl(parts: DatabaseParts): string {
+  const user = encodeURIComponent(parts.user);
+  const password = encodeURIComponent(parts.password);
+  const database = encodeURIComponent(parts.database);
+  return `${DB_SCHEME}://${user}:${password}@${parts.host}:${parts.port}/${database}`;
+}
+
+/**
+ * The same string with the password replaced, for logging and diagnostics.
+ *
+ * Built from the parts rather than by running a regex over the finished URL: the
+ * password is simply never placed into this string, so there is no pattern that can
+ * fail to match it and leak the secret.
+ */
+function buildRedactedDatabaseUrl(parts: DatabaseParts): string {
+  const user = encodeURIComponent(parts.user);
+  const database = encodeURIComponent(parts.database);
+  return `${DB_SCHEME}://${user}:****@${parts.host}:${parts.port}/${database}`;
+}
+
 // Parse and validate environment variables
-function loadConfig(): {
-  ENV: 'dev' | 'production';
-  PORT: number;
-  DATABASE_URI: string;
-  IS_PRODUCTION: boolean;
-  IS_DEVELOPMENT: boolean;
-  DB_CONNECTION_INTERVAL: number;
-  DB_MAX_RETRIES: number;
-  DB_USE_EXPONENTIAL_BACKOFF: boolean;
-} {
+function loadEnv(): ParsedEnv {
   try {
-    const parsed = envSchema.parse({
+    return envSchema.parse({
       ENV: process.env.ENV,
       PORT: process.env.PORT || '3000',
-      DATABASE_URI_DEV: process.env.DATABASE_URI_DEV,
-      DATABASE_URI_PROD: process.env.DATABASE_URI_PROD,
+      POSTGRES_USER: process.env.POSTGRES_USER,
+      POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD,
+      POSTGRES_DB_DEV: process.env.POSTGRES_DB_DEV,
+      POSTGRES_DB_PROD: process.env.POSTGRES_DB_PROD,
+      DB_HOST: process.env.DB_HOST,
+      DB_PORT: process.env.DB_PORT,
       DB_CONNECTION_INTERVAL: process.env.DB_CONNECTION_INTERVAL || '1000',
       DB_MAX_RETRIES: process.env.DB_MAX_RETRIES || '10',
       DB_USE_EXPONENTIAL_BACKOFF: process.env.DB_USE_EXPONENTIAL_BACKOFF,
     });
-
-    // Select database URI based on environment
-    const DATABASE_URI =
-      parsed.ENV === 'production' ? parsed.DATABASE_URI_PROD : parsed.DATABASE_URI_DEV;
-
-    return {
-      ENV: parsed.ENV,
-      PORT: parsed.PORT,
-      DATABASE_URI: DATABASE_URI!,
-      IS_PRODUCTION: parsed.ENV === 'production',
-      IS_DEVELOPMENT: parsed.ENV === 'dev',
-      DB_CONNECTION_INTERVAL: parsed.DB_CONNECTION_INTERVAL,
-      DB_MAX_RETRIES: parsed.DB_MAX_RETRIES,
-      DB_USE_EXPONENTIAL_BACKOFF: parsed.DB_USE_EXPONENTIAL_BACKOFF,
-    };
   } catch (error) {
     if (error instanceof z.ZodError) {
       console.error('❌ Environment variable validation failed:');
@@ -69,8 +218,46 @@ function loadConfig(): {
   }
 }
 
-// Export validated config
-export const config = loadConfig();
+const parsedEnv = loadEnv();
+
+export interface AppConfig {
+  readonly ENV: 'dev' | 'production';
+  readonly PORT: number;
+  readonly IS_PRODUCTION: boolean;
+  readonly IS_DEVELOPMENT: boolean;
+  readonly DB_CONNECTION_INTERVAL: number;
+  readonly DB_MAX_RETRIES: number;
+  readonly DB_USE_EXPONENTIAL_BACKOFF: boolean;
+  /**
+   * Connection string for the database selected by ENV, password included.
+   * Never log this - use DATABASE_URI_REDACTED.
+   *
+   * Named URI rather than URL to match the term both project briefs use. It is a
+   * derived value, not an environment variable: the parts are the input, this is what
+   * configuration exposes to the rest of the application.
+   */
+  readonly DATABASE_URI: string;
+  /** Same string with the password masked. Safe to log. */
+  readonly DATABASE_URI_REDACTED: string;
+}
+
+// Export validated config. The two URI members are getters so the database parts are
+// only required by code that actually asks for a connection string.
+export const config: AppConfig = {
+  ENV: parsedEnv.ENV,
+  PORT: parsedEnv.PORT,
+  IS_PRODUCTION: parsedEnv.ENV === 'production',
+  IS_DEVELOPMENT: parsedEnv.ENV === 'dev',
+  DB_CONNECTION_INTERVAL: parsedEnv.DB_CONNECTION_INTERVAL,
+  DB_MAX_RETRIES: parsedEnv.DB_MAX_RETRIES,
+  DB_USE_EXPONENTIAL_BACKOFF: parsedEnv.DB_USE_EXPONENTIAL_BACKOFF,
+  get DATABASE_URI(): string {
+    return buildDatabaseUrl(requireDatabaseParts(parsedEnv));
+  },
+  get DATABASE_URI_REDACTED(): string {
+    return buildRedactedDatabaseUrl(requireDatabaseParts(parsedEnv));
+  },
+};
 
 // Constants used across the application
 export const CONSTANTS = {

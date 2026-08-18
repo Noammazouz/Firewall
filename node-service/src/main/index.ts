@@ -1,4 +1,4 @@
-import { config, CONSTANTS } from './env';
+import { config, CONSTANTS, ENV_WAS_DEFAULTED } from './env';
 import { Logger } from './Logger';
 import { createServer } from '../adapters/in/http/server';
 import { createFirewallRoutes } from '../adapters/in/http/routes/firewallRoutes';
@@ -15,13 +15,22 @@ import { DomainController } from '../adapters/in/http/controllers/DomainControll
 import { PortController } from '../adapters/in/http/controllers/PortController';
 import { RulesController } from '../adapters/in/http/controllers/RulesController';
 import { initDb } from '../adapters/database/db';
-import "dotenv/config";
 
 // Get logger singleton instance
 const logger = Logger.getInstance();
 
 async function main(): Promise<void> {
-  await initDb(process.env.DATABASE_URL as string, config.DB_USE_EXPONENTIAL_BACKOFF);
+  if (ENV_WAS_DEFAULTED) {
+    // ENV picks the database, so an unset ENV means this process is about to use the
+    // dev database. Harmless on a laptop, and exactly what you want to hear about on
+    // a server that was meant to be production.
+    logger.warn(
+      'ENV is not set - defaulting to "dev". This process will use the dev database. ' +
+        'Set ENV=production explicitly for a production deployment.'
+    );
+  }
+
+  await initDb(config.DATABASE_URI, config.DB_USE_EXPONENTIAL_BACKOFF);
 
   //const repository = new InMemoryRuleRepository();
   const repository = new PostgresRuleRepository();
@@ -51,14 +60,20 @@ async function main(): Promise<void> {
     logger.info(`${CONSTANTS.APP_NAME} listening on port ${config.PORT}`, {
       port: config.PORT,
       environment: config.ENV,
-      database: config.DATABASE_URI,
+      // Redacted form - the assembled URI carries the database password.
+      database: config.DATABASE_URI_REDACTED,
     });
   });
 }
 
 main().catch(error => {
-  logger.error('Failed to start application', {
-    error: error instanceof Error ? error.message : String(error),
-  });
+  const message = error instanceof Error ? error.message : String(error);
+
+  // Written straight to stderr rather than through the logger. Winston's transports
+  // can flush asynchronously, and process.exit() does not wait for them - so the one
+  // message explaining why the service refused to start is precisely the one at risk
+  // of being cut off. A startup failure needs to be seen more than it needs to be
+  // structured; once the server is up, normal errors go through the logger as usual.
+  process.stderr.write(`Failed to start application: ${message}\n`);
   process.exit(1);
 });

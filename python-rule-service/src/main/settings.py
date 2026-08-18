@@ -1,8 +1,23 @@
+import re
 import sys
 from typing import Literal
+from urllib.parse import quote
 
-from pydantic import ValidationError
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# The driver suffix is a constant, not an env var: "+psycopg" states which DBAPI this
+# service imports, which is a property of requirements.txt, not something an operator
+# tunes per environment. The node service builds the same URL with a bare "postgresql"
+# scheme for exactly this reason - the parts are shared, the scheme is not.
+_DB_SCHEME = "postgresql+psycopg"
+
+# DB_HOST is interpolated into the URL unescaped, because percent-encoding a hostname
+# would break it. It is therefore restricted to the characters a hostname or IPv4
+# literal may contain - a "/", "@", ":" or "?" slipping through would redraw the URL's
+# component boundaries and silently point the client somewhere else. One anchored
+# character class, no nesting or alternation, so it matches in linear time (no ReDoS).
+_SAFE_HOST_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 class Settings(BaseSettings):
@@ -13,8 +28,90 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", frozen=True)
 
     ENV: Literal["dev", "production"]
-    DATABASE_URI: str
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+    # The connection string is assembled from these five parts rather than read as one
+    # pre-joined DATABASE_URI, so the password has a single source of truth. The
+    # POSTGRES_* names are reused deliberately: the postgres image already requires
+    # exactly those names for the `db` container, and a second pre-joined copy under a
+    # different name would mean two values to rotate and two chances to miss one.
+    POSTGRES_USER: str = Field(min_length=1)
+    # SecretStr, not str: its repr is "**********", so the password cannot leak through
+    # an accidental log of the settings object, a traceback frame, or model_dump().
+    POSTGRES_PASSWORD: SecretStr
+    # Two database names, one per environment, selected by ENV at startup. Both are
+    # Optional here and exactly one is required by _require_selected_database below:
+    # needing the production name present in order to run in dev would defeat the point
+    # of separating them. Credentials, host and port are shared - both databases live on
+    # the same server, so the name is the only part that varies per environment.
+    POSTGRES_DB_DEV: str | None = None
+    POSTGRES_DB_PROD: str | None = None
+    DB_HOST: str = Field(min_length=1)
+    DB_PORT: int = Field(ge=1, le=65535)
+
+    @field_validator("DB_HOST")
+    @classmethod
+    def _reject_unsafe_host(cls, value: str) -> str:
+        if not _SAFE_HOST_PATTERN.match(value):
+            raise ValueError(
+                "must contain only letters, digits, dots, hyphens or underscores"
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _require_selected_database(self) -> "Settings":
+        """
+        Fails startup when the database name for the running environment is missing.
+
+        Checked here rather than lazily at first connection so that an incomplete
+        configuration stops the service while it is starting, which is what Task 2
+        asks for, instead of surfacing later as a connection error.
+        """
+        if not self.database_name:
+            missing = "POSTGRES_DB_PROD" if self.ENV == "production" else "POSTGRES_DB_DEV"
+            raise ValueError(f"{missing} is required when ENV={self.ENV}")
+        return self
+
+    @property
+    def database_name(self) -> str | None:
+        """
+        The database for the running environment - the whole of the dev/prod split.
+
+        A plain property so a unit test can assert that the two environments resolve to
+        different databases without a server, a container, or a second .env on disk.
+        """
+        return self.POSTGRES_DB_PROD if self.ENV == "production" else self.POSTGRES_DB_DEV
+
+    # Plain properties, deliberately not pydantic computed_field: a computed_field is
+    # included in model_dump()/serialization, which would put the password back into
+    # exactly the kind of output SecretStr exists to keep it out of.
+    @property
+    def DATABASE_URI(self) -> str:
+        """
+        Full connection string. Never log this - use DATABASE_URI_REDACTED instead.
+
+        User, password and database name are percent-encoded rather than concatenated
+        raw: a password containing "@", ":" or "/" would otherwise move the URL's
+        component boundaries. safe="" so quote() escapes "/" too, which it leaves
+        alone by default because it normally quotes path segments.
+        """
+        user = quote(self.POSTGRES_USER, safe="")
+        password = quote(self.POSTGRES_PASSWORD.get_secret_value(), safe="")
+        database = quote(self.database_name or "", safe="")
+        return f"{_DB_SCHEME}://{user}:{password}@{self.DB_HOST}:{self.DB_PORT}/{database}"
+
+    @property
+    def DATABASE_URI_REDACTED(self) -> str:
+        """
+        The same string with the password masked. Safe to log.
+
+        Built from the parts with the password simply left out, rather than by running
+        a pattern over the finished URI - there is no pattern that can fail to match
+        and leak the secret.
+        """
+        user = quote(self.POSTGRES_USER, safe="")
+        database = quote(self.database_name or "", safe="")
+        return f"{_DB_SCHEME}://{user}:****@{self.DB_HOST}:{self.DB_PORT}/{database}"
 
 
 def load_settings() -> Settings:

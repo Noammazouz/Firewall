@@ -15,10 +15,11 @@ services:
       - .env.prod
       - node-service/.env.prod
     environment:
-      # node-service/.env.prod's own DATABASE_URL is a placeholder (no real prod
-      # deployment yet); inside Compose the backend must reach Postgres via the "db"
-      # service name instead - composed from the root .env.prod's shared POSTGRES_* values.
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Location only - the backend assembles its own connection string in
+      # src/main/env.ts from the root .env.prod's POSTGRES_* credentials plus these
+      # two values. See docker-compose.dev.yml for the full rationale.
+      DB_HOST: db
+      DB_PORT: 5432
     depends_on:
       db:
         condition: service_healthy
@@ -33,6 +34,11 @@ services:
     restart: unless-stopped
     env_file:
       - .env.prod
+    environment:
+      # Root .env.prod declares both database names; this file picks the production
+      # one, matching what env.ts selects for ENV=production. See
+      # docker-compose.dev.yml for the full rationale.
+      POSTGRES_DB: ${POSTGRES_DB_PROD}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
       interval: 5s

@@ -31,10 +31,15 @@ services:
       - .env.dev
       - node-service/.env.dev
     environment:
-      # node-service/.env.dev's own DATABASE_URL points at localhost for non-Docker
-      # `npm run dev`; inside Compose the backend must reach Postgres via the "db"
-      # service name instead - composed from the root .env.dev's shared POSTGRES_* values.
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # Location only. The backend assembles its own connection string in
+      # src/main/env.ts from the root .env.dev's POSTGRES_* credentials plus these two
+      # values, so Compose no longer restates the URL - previously the same join lived
+      # here in YAML and in the service's env file, two places to keep in step.
+      # node-service/.env.dev's localhost is for a non-Docker `npm run dev`; inside
+      # Compose the backend reaches Postgres via the "db" service name on its own
+      # container port 5432 (the 5433 below is the host-side publish only).
+      DB_HOST: db
+      DB_PORT: 5432
     depends_on:
       - db
 
@@ -42,6 +47,11 @@ services:
     image: postgres:18
     env_file:
       - .env.dev
+    environment:
+      # The postgres image creates exactly one database, named by POSTGRES_DB. Root
+      # .env.dev declares both names; this file picks the dev one, so the database the
+      # container creates always matches the one env.ts selects for ENV=dev.
+      POSTGRES_DB: ${POSTGRES_DB_DEV}
     ports:
       - "5433:5432"
     volumes:

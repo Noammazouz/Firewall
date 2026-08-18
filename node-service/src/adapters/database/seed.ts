@@ -1,11 +1,11 @@
-import "dotenv/config";
+import { config } from '../../main/env';
 import { db, initDb } from './db';
 import { usersTable } from './schema';
 
 async function seed() {
   console.log('Seeding database...');
 
-  await initDb(process.env.DATABASE_URL as string, false);
+  await initDb(config.DATABASE_URI, false);
 
   const [user] = await db.insert(usersTable)
     .values({
@@ -13,8 +13,15 @@ async function seed() {
       password: 'password123', // In real app, hash this!
       role: 'admin',
     })
-    .returning();
-  
+    // Explicit column list rather than a bare .returning(), which returns every column
+    // - including `password`. The row below is logged, so the safe fix is to never
+    // fetch the secret in the first place rather than to remember to strip it here.
+    .returning({
+      id: usersTable.id,
+      name: usersTable.name,
+      role: usersTable.role,
+    });
+
   console.log('Created user:', user);
   process.exit(0);
 }
