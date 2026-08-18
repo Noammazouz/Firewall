@@ -2652,3 +2652,45 @@ demands database credentials for a command that never connects), and all
 of Phase B (the Python pytest suite).
 
 ------------------------------------------------------------
+
+============================================================
+Session 39 - 2026-08-18
+Phase C cleanup loop, item 10: stale test build artifacts
+============================================================
+
+Working a self-paced /loop scoped to Phase C cleanup only (items 10, 11,
+8, 12), with tutor mode explicitly suspended by the user for this loop.
+Graded Project 6 exercises and the undecided Phase A items 2b/2c are out
+of scope for it.
+
+**Item 10 done.** 30 files - `*.test.js`, `*.test.d.ts`, `*.test.js.map` -
+were tracked under node-service/tests/ next to the .ts sources they were
+compiled from. Jest matches `**/tests/**/*.test.ts` and runs the
+TypeScript through ts-jest, so none of them were ever executed. Untracked,
+deleted from disk, and covered by a .gitignore rule that was verified by
+creating a real file and checking `git check-ignore` matched it, rather
+than assuming the glob was right.
+
+**Checked the cause before treating the symptom.** Gitignoring build
+output is a band-aid if the build keeps regenerating it, so the question
+was whether `npm run build` produces these. It cannot: tsconfig.json sets
+rootDir ./src and outDir ./dist. They are leftovers from an earlier
+config that emitted in place.
+
+**That check turned up something bigger (item 13, logged not fixed).**
+tsconfig.json declares `include: ["src/**/*"]`, so no file under tests/ is
+in the tsc program at all. `npx tsc --noEmit` - the typecheck gate used
+throughout this plan - has never checked a single test file; only ts-jest
+does, at run time. It also retroactively explains the editor diagnostics
+on tests/fixtures/env.ts earlier this session ("Cannot find name
+'process'", "Cannot find name 'jest'") that tsc did not reproduce: those
+were real, caused by the files falling outside any project config, and
+were wrongly dismissed as IDE noise at the time. Not fixed inside the
+loop - bringing tests under the same strictness as src may surface errors
+ts-jest currently tolerates, which is a design decision for the user, not
+cleanup.
+
+Verified: 155/155, tsc clean. No "worker failed to exit" warning this run,
+consistent with item 12 being intermittent.
+
+------------------------------------------------------------

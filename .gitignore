@@ -9,6 +9,14 @@ coverage/
 .idea/
 .vscode/
 *.tsbuildinfo
+
+# Compiled output from TypeScript test sources. Tests run straight from .ts through
+# ts-jest, so these are never executed - they are leftovers from an older tsconfig that
+# emitted in place. The current config (rootDir ./src, outDir ./dist) cannot produce
+# them, but ignoring them keeps a stray `tsc` invocation from re-committing the noise.
+node-service/tests/**/*.js
+node-service/tests/**/*.js.map
+node-service/tests/**/*.d.ts
 CLAUDE.local.md
 venv/
 __pycache__/

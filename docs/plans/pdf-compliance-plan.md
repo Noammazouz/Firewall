@@ -125,9 +125,10 @@ in favour of keeping the dev/prod pair and passing both flags explicitly.
 | 8 | `db.ts` singleton | ❌ | — | Still `export let db`, `undefined` until `initDb()`. |
 | 8a | Project 6 Task 6 write-up | ❌ | — | Graded deliverable, not code. |
 | 9 | Node `tests/fixtures/` | ✅ | ✅ | Created by A-gap-2: `tests/fixtures/env.ts` holds the shared env fixtures and the `withEnv` isolated-reimport helper. |
-| 10 | Committed build output | ❌ | — | `*.test.js`, `*.d.ts`, `*.js.map` still tracked. |
+| 10 | Committed build output | ✅ | ✅ | 30 stale `*.test.js` / `*.test.d.ts` / `*.test.js.map` untracked and deleted; `.gitignore` rule verified against a real file. Only `.ts` sources remain under `tests/`. |
 | 11 | Docker log rotation | ❌ | — | No `logging:` block in either compose file. |
 | 12 | Jest worker not exiting cleanly | ❌ | — | Seen once in a container run: *"A worker process has failed to exit gracefully and has been force exited."* See below. |
+| 13 | `tests/` is outside the tsconfig program | ❌ | — | **NEW, found doing item 10.** `tsconfig.json` is `include: ["src/**/*"]`, so `tsc --noEmit` never typechecks test files — only ts-jest does, at run time. Needs a user decision; see below. |
 
 ### Decision revisions
 
@@ -415,6 +416,26 @@ does not release either.
 **Next step:** run the *full* suite with `--detectOpenHandles` (not just integration),
 and if it stays clean on the host, run it inside the container to see whether it only
 reproduces there.
+
+### 13. `tests/` is outside the tsconfig program — 🟡 NEW (2026-08-18), needs a decision
+Found while doing item 10, investigating where the stale `.js` artifacts came from.
+`node-service/tsconfig.json` declares `include: ["src/**/*"]` with `rootDir: ./src`, so
+**no file under `tests/` is part of the tsc program.** Consequences:
+
+- `npx tsc --noEmit` — the command used throughout this plan as the typecheck gate —
+  has never checked a single test file. Only ts-jest typechecks them, at run time.
+- Editors fall back to a default config for those files, which is why editing
+  `tests/fixtures/env.ts` produced *"Cannot find name 'process'"* and *"Cannot find name
+  'jest'"* diagnostics while `tsc --noEmit` reported clean. Those diagnostics were real,
+  not IDE noise, and were wrongly dismissed as transient at the time.
+- It also explains the artifacts: they cannot have come from `npm run build` under this
+  config, so they are leftovers from an older one that emitted in place.
+
+**Not fixed here — it is a design decision, not cleanup.** The usual answer is a second
+`tsconfig.test.json` extending the base with `include: ["tests/**/*", "src/**/*"]`, and a
+typecheck script that runs both. That would put the test files under the same strictness
+as `src`, which may surface errors that currently only ts-jest tolerates. Deciding how
+strict to be about test code is the user's call.
 
 ### Performance note — tests are 4x slower in the container
 Measured 2026-08-18 on the same 155 tests: **433s in the container vs 107s on the host.**

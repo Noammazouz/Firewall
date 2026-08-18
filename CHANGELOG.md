@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.16.1] - 2026-08-18
+
+### Removed - 30 stale compiled test artifacts
+`node-service/tests/` tracked `*.test.js`, `*.test.d.ts` and
+`*.test.js.map` alongside the `.ts` sources they were built from. Jest
+runs the TypeScript directly through ts-jest (`testMatch:
+**/tests/**/*.test.ts`), so none of them were ever executed - they were
+build output committed by accident.
+
+They cannot have come from `npm run build`: the current `tsconfig.json`
+uses `rootDir: ./src` and `outDir: ./dist`, which emits nowhere near
+`tests/`. They are leftovers from an earlier config that emitted in
+place. Untracked, deleted from disk (recoverable from history), and
+covered by a `.gitignore` rule verified against a real file so a stray
+`tsc` invocation cannot re-commit them.
+
+Only `.ts` sources now remain under `tests/`. Suite unchanged at 155/155,
+`tsc --noEmit` clean.
+
+### Known issue found while doing the above
+`tsconfig.json` declares `include: ["src/**/*"]`, so **no test file is
+part of the tsc program** - `npx tsc --noEmit` has never typechecked
+them, only ts-jest does at run time. This also explains editor
+diagnostics on `tests/fixtures/env.ts` ("Cannot find name 'process'")
+that `tsc` did not reproduce. Not fixed here: putting tests under the
+same strictness as `src` is a design decision, not cleanup. Tracked as
+item 13 in `docs/plans/pdf-compliance-plan.md`.
+
 ## [2.16.0] - 2026-08-18
 
 ### Added - the app can run on the host against the containerised database
