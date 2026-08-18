@@ -130,9 +130,34 @@ Each service manages its own config - copy each `.env.example` to `.env.dev` (an
 | File | Purpose | Committed? |
 |------|---------|------------|
 | `.env.example` / `node-service/.env.example` | Document every variable with placeholder values, for onboarding | ✅ committed |
-| `.env.dev` | **Shared** infra secrets only - `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`, read directly by the `db` container and composed into each service's own connection string | ❌ gitignored |
-| `node-service/.env.dev` | This service's **own** config - `PORT`, retry settings, and its non-Docker `DATABASE_URL` fallback | ❌ gitignored |
-| `.env.prod` / `node-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); `DATABASE_URL`/password are placeholders until a real prod deployment exists | ❌ gitignored |
+| `.env.dev` | **Shared** database credentials only - `POSTGRES_USER`/`POSTGRES_PASSWORD` plus both database names `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD`, read by the `db` container and by each service's config module. The single copy of the password in the repo | ❌ gitignored |
+| `node-service/.env.dev` | This service's **own** config - `PORT`, retry settings, and its `DB_HOST`/`DB_PORT` | ❌ gitignored |
+| `python-rule-service/.env.dev` | Same idea for the Python service - `LOG_LEVEL` and its own `DB_HOST`/`DB_PORT` | ❌ gitignored |
+| `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists | ❌ gitignored |
+
+#### Connection strings are assembled, not stored
+
+No `.env` file holds a ready-made connection URI. Each service builds its own at startup from the shared `POSTGRES_*` credentials, its own `DB_HOST`/`DB_PORT`, and **the database name selected by `ENV`**:
+
+```
+postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@<DB_HOST>:<DB_PORT>/<POSTGRES_DB_DEV | POSTGRES_DB_PROD>
+```
+
+[`node-service/src/main/env.ts`](node-service/src/main/env.ts) does this for Node; [`python-rule-service/src/main/settings.py`](python-rule-service/src/main/settings.py) does the same for Python, differing only in the driver-specific `postgresql+psycopg` scheme (a constant in the code, not a variable - it describes which library the service imports).
+
+#### `ENV` selects the database
+
+Both database names are declared together in the root `.env.*`, and each service picks between them at startup - Node via `selectDatabaseName()`, Python via the `Settings.database_name` property. Credentials, host and port are shared, because both databases live on the same server; the name is the only part that varies. Each compose file passes the matching name to the `db` container as `POSTGRES_DB`, so the database the container creates is always the one the services look for.
+
+Keeping the choice in code rather than in "which `.env` file happened to load" is what makes it testable: [`node-service/tests/unit/main/env.test.ts`](node-service/tests/unit/main/env.test.ts) proves `dev` and `production` resolve to different databases with no Docker and no server running. Only the name for the *current* `ENV` is required, so a dev machine never needs the production database name.
+
+If `ENV` is unset it defaults to `dev`, and the service logs a warning at startup - a dev default can never route traffic *to* production, but a production deploy that forgets `ENV` would otherwise write into the dev database silently.
+
+Why parts rather than one URI:
+- **One place to rotate the password.** It previously appeared pre-joined inside three `.env` files *and* twice more in the compose files; now it lives only in the root `.env.*`.
+- **Only the differing part varies.** Host/port are the sole values that change between environments, so those are the only per-service entries.
+- **Credentials are escaped, not concatenated.** User, password and database name are percent-encoded, so a password containing `@`, `:` or `/` cannot redraw the URI's boundaries and silently redirect the client. `DB_HOST` is validated against a strict character set for the same reason.
+- **The password stays out of logs.** Both services expose a redacted companion (`DATABASE_URI_REDACTED`) built with the password simply omitted - not by pattern-matching the finished URI, so there is no pattern that can fail to match. Python additionally types the password as `SecretStr`, keeping it out of `repr()` and `model_dump()`.
 
 ### Development
 ```bash
@@ -146,7 +171,7 @@ Since the whole project is bind-mounted, every `package.json` script is runnable
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-service backend npm run <script>
 ```
-e.g. `db:migrate`, `db:seed`, `db:generate`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DATABASE_URL` inside the container already points at the `db` service, not `localhost`).
+e.g. `db:migrate`, `db:seed`, `db:generate`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DB_HOST` inside the container is already `db`, not `localhost`, so the assembled connection string points at the compose service).
 
 ### Production
 ```bash

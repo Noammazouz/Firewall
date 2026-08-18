@@ -2177,7 +2177,351 @@ frozen"), not just trusting `frozen=True` being set; grepped the whole
 
 ------------------------------------------------------------
 
-End of AI Conversation Log (Session 33)
+USER:
+now lets talk about the logger [worry: prod logs visible "to the user"
+in the terminal] / lets move to task 3 / [Q&A: ConsoleRenderer vs.
+JSONRenderer, getattr() for level conversion] / implement it
+
+ASSISTANT:
+SESSION 34: LOGGING MENTAL MODEL, TASK 3 IMPLEMENTED (structlog)
+============================================================
+
+**Logging mental-model conversation, before Task 3 itself:** user
+worried that production stdout logs would be visible "to the user" in a
+terminal, and wanted a "doc" of failures/warnings kept for the dev team.
+Untangled two conflations: (1) the API's actual end users never see
+server logs regardless of where they go - logs aren't part of an HTTP
+response; stdout logging is *for* the developer/operator, not hidden
+from them. (2) Explained why a file *inside* the container would
+actively work against the user's own stated goal (a persistent record):
+container filesystems are ephemeral, so a self-written log file is lost
+on every redeploy/restart, whereas `docker compose logs` (backed by
+Docker's own host-side log capture) already survives a crash-restart
+without the app managing anything. Named true long-term durability
+(external log shippers - Fluentd/CloudWatch/Loki) as the real answer to
+"permanent record," explicitly out of scope for this project phase, and
+tied back to the PDF's own "structured Python logs" observability
+language matching exactly this stdout-capture model.
+
+**Task 3, Socratic then implemented:** noted upfront that half of Task 3
+(`ApplicationError`) was already done in Session 31 - only the
+`structlog` logger itself was new work. Flagged the key structural
+difference from Node's `Logger.ts` before any design discussion: Node
+uses a manually-built singleton class; `structlog`'s own `configure()` +
+`get_logger()` already gives "one shared logger" for free, no class
+needed - user correctly agreed no singleton was needed once this was
+named. Walked through three concrete sub-questions rather than
+explaining the whole config at once: `ConsoleRenderer` vs. `JSONRenderer`
+mapped correctly to dev/prod on the user's first try (direct match to
+`Logger.ts`'s own split); the `LOG_LEVEL` string-to-number conversion
+took two attempts - user first proposed an enum or switch/case (both
+still branching constructs, and both would duplicate `logging`'s own
+level-name-to-number mapping), redirected to `getattr(logging,
+settings.LOG_LEVEL)` - zero branches, can't drift out of sync with
+`logging`'s own definitions.
+
+**Implemented:** `python-rule-service/src/main/logger.py` -
+`structlog.configure()` at import time with a processor chain
+(`merge_contextvars`, `add_log_level`, `TimeStamper`,
+`StackInfoRenderer`, `format_exc_info`, then the dev/prod renderer),
+`make_filtering_bound_logger` for the level threshold,
+`PrintLoggerFactory` (stdout only, matching the established no-file-logs
+rule), `cache_logger_on_first_use=True`. Added a comment establishing
+the same "never log secrets" discipline as `QueryLogger.ts` - the
+pipeline itself can't structurally prevent a call site from passing a
+password as a log field, so this has to be a call-site convention, not
+something the logger module enforces.
+
+**Verification, each claim tested directly:** dev output confirmed
+`ConsoleRenderer`-formatted; prod output confirmed valid JSON;
+`LOG_LEVEL=INFO` confirmed to actually suppress a `debug` call (not just
+assumed from config); the "no singleton needed" design claim specifically
+proven, not just asserted - wrote a throwaway module elsewhere in `src/`
+calling `structlog.get_logger()` independently, confirmed its output used
+the same shared pipeline, then deleted the scratch file; grepped `src/`
+to confirm `structlog` usage stayed confined to `main/` and domain purity
+still holds; `pip-audit` clean on the new dependency.
+
+**Docs updated this session:** `CHANGELOG.md` (`[2.11.0]`), this log.
+
+------------------------------------------------------------
+
+============================================================
+SESSION 35 - 2026-08-18
+Assemble the DB connection string from parts (both services)
+============================================================
+
+NOTE: no credentials appear anywhere in this entry. The database password
+is referenced only by variable name.
+
+**User request:** stop storing the Postgres connection string as one
+pre-joined value and have the code assemble it from its individual parts -
+username, password, host, port, database name. Follow-up: "it should work
+the same in both service, that I build the string itself in the raw code
+and in the env I hold all the values. we can use regex."
+
+**Security flagged immediately:** the user's live Postgres password was
+pasted into chat. Checked and reported that `.gitignore`'s `.env.*` covers
+all three env files and `git log -S` across all branches finds zero
+commits containing it - so it never reached git history - but it is now in
+the session transcript and should be rotated regardless. Re-verified at
+the end of the session that the value appears in no tracked file.
+
+**Tutor mode first, then implement.** Ran the Socratic pass: where
+assembly belongs (the one config module per service), whether the database
+name should be derived from `ENV` or held as its own variable, what breaks
+when a password contains a URI-reserved character, and the duplication
+between the service code and the compose files. User then explicitly asked
+for implement mode.
+
+**On "we can use regex" - pushed back on two of three candidate uses:**
+- *Escaping the password:* rejected. `encodeURIComponent` /
+  `quote(..., safe="")` already cover every reserved URI character; a
+  hand-written pattern reliably under-covers.
+- *Redacting for logs:* rejected as unnecessary. Since the URL is now
+  built from parts, the redacted variant is produced by simply never
+  placing the password into the string. Strictly safer than running a
+  pattern over a finished URL, because there is no pattern that can fail
+  to match. This removed the existing regex-replace redaction in
+  `scripts/test-connection.ts`.
+- *Validating `DB_HOST`:* accepted, and this is where regex genuinely
+  belongs. Host is the one part interpolated unescaped (percent-encoding a
+  hostname would break it), so it is constrained to `^[A-Za-z0-9._-]+$` -
+  one anchored character class, no nesting or alternation, therefore
+  linear-time and not a ReDoS risk.
+
+**Design decisions taken, with reasons:**
+- *Reused the `POSTGRES_*` variable names* rather than inventing a
+  parallel `DB_USER`/`DB_PASSWORD`/`DB_NAME` set. The postgres image
+  already mandates those three names for the `db` container, so a second
+  set would mean two copies of the same secret under different names.
+- *Database name is explicit*, not derived from `ENV`. Deriving it would
+  let a missing `ENV` silently point dev at the production database, and
+  the container needs the literal name anyway.
+- *Driver suffix is a code constant*, not an env var: it states which
+  library the service imports, not something an operator tunes.
+- *Only host and port are per-service*, because they are the only parts
+  that actually differ between a non-Docker run and Compose.
+
+**Two non-obvious problems found while implementing:**
+1. *The test suite would have broken.* `server.ts` imports `env.ts`
+   transitively, so making the five parts mandatory at parse time would
+   fail `npm test` on any machine without database credentials. Resolved
+   by exposing the URLs as getters - the parts are required only when a
+   connection string is actually requested.
+2. *A real module-ordering bug.* `index.ts` had `import { config } from
+   './env'` on line 1 and `import "dotenv/config"` on line 18. ES imports
+   execute in source order, so `loadConfig()` had always been running
+   before dotenv populated the environment, silently falling back to
+   defaults. It went unnoticed because every field had one. Fixed by
+   importing `dotenv/config` inside `env.ts` itself, making the ordering a
+   property of the module rather than a rule each consumer must remember.
+
+**Also removed:** the dead `DATABASE_URI_DEV`/`DATABASE_URI_PROD` fields
+in `env.ts` - Mongo-era leftovers pointing at a local MongoDB default.
+Nothing read them except the startup log line, which had therefore been
+printing a MongoDB URL for a Postgres service. That line now prints the
+redacted Postgres URL; had it been left pointing at a real assembled URL,
+it would have written the password into every startup log line.
+
+**Verification (each claim tested, not assumed):** `tsc --noEmit` clean;
+142/142 Jest tests pass; both services produce identical, correctly-parsing
+URLs; a synthetic password composed of URI-reserved characters was
+confirmed to percent-encode correctly, with the host still parsing as the
+intended host and the password round-tripping exactly; a host value
+containing a path separator is rejected at startup in both services;
+missing parts are reported by name with exit 1 in both; confirmed Python's
+`repr()` and `model_dump()` do not expose the `SecretStr` password.
+
+**Security audit run proactively** (per the standing rule). Findings, both
+pre-existing and neither introduced by this change: `npm audit` - 4
+moderate, all the same transitive `esbuild` advisory under `drizzle-kit`
+(dev tooling only; the fix is a breaking downgrade). `pip-audit` - 5
+advisories in the venv's own `pip` 25.3, which is not a project dependency
+and not listed in `requirements.txt`; `pip>=26.1.2` clears them. The
+previous session recorded `pip-audit` as clean; the difference is newly
+published advisory data, not a regression.
+
+**Known gaps flagged to the user, deliberately not changed:**
+- Node's `DB_PORT` and Python's `DB_PORT` disagree. Compose publishes
+  Postgres on the host at the higher port mapped to the container's
+  standard port, so Python's value is correct for reaching the dockerized
+  database from outside, while Node's only works against a natively
+  installed Postgres. Left at existing values rather than silently
+  redirecting Node at a different database.
+- There is no `.env` file in the repo, only `.env.dev`/`.env.prod`/
+  `.env.example`. Both `dotenv/config` and pydantic's `env_file=".env"`
+  load `.env` specifically, so a non-Docker run reads none of them.
+  Pre-existing, but more visible now that missing parts are reported
+  explicitly instead of falling through to defaults.
+
+**Docs updated this session:** `CHANGELOG.md` (`[2.12.0]`), `README.md`
+(env-file table plus a new "Connection strings are assembled, not stored"
+subsection), this log.
+
+------------------------------------------------------------
+
+End of AI Conversation Log (Session 35)
 Last Updated: 2026-08-18
 Project Status: 🟢 PRODUCTION-READY
 
+
+============================================================
+Session 35 - 2026-08-18
+PDF gap scan (Projects 2, 3, 6) + ENV-keyed database selection
+============================================================
+
+**User request:** scan the three project PDFs, report what is still
+missing, then implement the outstanding changes. Tutor mode was suspended
+for the implementation half of this session at the user's explicit
+request ("implement the changes that you said that needs to be done").
+
+**Scan result.** Projects 2 and 3 (Node) were largely met. The headline
+finding was that Project 2 Task 3.3b - "there should be 2 databases, one
+for dev and one for production, please use ENV variable to connect the
+correct database" - was *less* met than before the previous session's
+refactor: the old `parsed.ENV === 'production' ? URI_PROD : URI_DEV`
+ternary was dead code, but it existed; the components refactor removed it
+and did not put a live selection in its place. Separation was happening
+only through which .env file was loaded, which is the exact thing the
+"selecting a file is not selecting a database" decision had ruled out.
+
+Project 6 was scanned as well and its plan items recorded, but its work
+(pytest suite, NonEmptyList in the use case, the `id=0` sentinel) is
+Phase B and was deliberately not started this session.
+
+**Design discussion - ENV default.** The plan had locked "ENV required,
+no default". The user pushed back: defaulting to dev cannot route you to
+production, so the PDF's "development must never accidentally connect to
+production resources" is not violated by a dev default. That objection
+was correct and the original justification was withdrawn. The remaining
+real risk is the reverse direction - a production deploy that forgets ENV
+boots as dev and writes production traffic into the *dev* database,
+silently. Resolved with a third option rather than either original: keep
+`.default('dev')`, add an `ENV_WAS_DEFAULTED` flag captured before parsing
+(after `.default()` runs, an unset ENV is indistinguishable from an
+explicit `ENV=dev`), and warn at startup. Convenience kept, silence
+removed.
+
+**Implemented.**
+- `POSTGRES_DB` split into `POSTGRES_DB_DEV` / `POSTGRES_DB_PROD`,
+  declared together in the root .env; credentials/host/port stay shared
+  because both databases live on the same server.
+- `selectDatabaseName()` exported from `env.ts` and a `database_name`
+  property on the Python `Settings`, both deliberately exported/public so
+  the dev-vs-prod choice can be asserted in a unit test with no Docker.
+- Python additionally validates the selected name at startup via a
+  `model_validator`, so an incomplete config stops the service while it is
+  starting rather than at first connection - closer to what Task 2 asks
+  for than Node's lazy check.
+- Both compose files now pass the matching name to the `db` container as
+  `POSTGRES_DB`, so the created database always matches the selected one.
+- `DATABASE_URL` renamed `DATABASE_URI` in node-service, matching both
+  briefs' vocabulary and the Python service. Recorded interpretation: the
+  briefs name what *configuration provides*, not which env var must exist
+  - the value is derived from the parts. This is an interpretation, not a
+  literal reading, and is written down here deliberately.
+- `requireDatabaseParts` now throws instead of `console.error` +
+  `process.exit(1)` from inside a property getter. The old form could
+  terminate the process on a field read, and its diagnostic went through
+  Winston (which Logger had already installed over console.error) with no
+  flush guarantee before exit. `main().catch` writes fatal startup errors
+  straight to stderr for the same reason.
+- 🔴 `seed.ts` was logging a plaintext password: bare `.returning()`
+  returns every column including `password`, and the row was logged.
+  Now returns an explicit `{ id, name, role }`.
+- `node-service/.env.example` DB_PORT corrected 5432 -> 5433 to match the
+  dev compose host-side publish.
+- Local `.env.dev` / `.env.prod` migrated to the new key names (values
+  preserved); temporary backups created during migration were deleted
+  after both services were verified loading.
+
+**Verification, each claim tested rather than assumed.** `npx tsc
+--noEmit` clean; `npm test` 142/142 passing across 12 suites. ENV
+selection proven directly in both services: `ENV=dev` resolves to
+`firewall_dev`, `ENV=production` to `firewall_prod`. Percent-encoding
+proven with a password containing `@`, `:` and `/` - the URI's host and
+database boundaries stayed intact. Missing `POSTGRES_DB_PROD` under
+`ENV=production` produces a named error in both services. Python
+`repr(settings)` confirmed not to contain the password.
+
+**Security audit (run proactively, per FIREWALL_RULES).** `npm audit`:
+4 moderate, all transitive via `drizzle-kit` -> `@esbuild-kit/*` ->
+`esbuild`; `drizzle-kit` is a devDependency so none ships to production;
+fix needs a major bump - logged 🟡 medium, deferred. `pip-audit`: 5
+findings, all in `pip` itself (25.3), none in a runtime dependency;
+sqlalchemy/psycopg/pydantic/pydantic-settings/structlog clean. Credential
+handling reviewed end to end as part of this change - the seed leak above
+was found by that review, not by the functional testing.
+
+**Docs updated this session:** `CHANGELOG.md` (`[2.13.0]`), this log, and
+`docs/plans/pdf-compliance-plan.md` (the working plan, copied into the
+repo at the user's request so it can be reviewed).
+
+**Still outstanding (Phase B/C of the plan):** Python pytest suite
+(Project 6 Task 5, nothing exists), NonEmptyList/trusted-types in
+`add_ip_rules_use_case`, the `id=0` sentinel, Python's console-override
+equivalent, `db.ts` singleton, Node `tests/fixtures/`, committed build
+artifacts under `node-service/tests/`, and Docker log rotation.
+
+------------------------------------------------------------
+
+============================================================
+Session 36 - 2026-08-18
+Re-scan of Phase A + closing A-gap-2 (ENV selection test)
+============================================================
+
+**User request:** re-check whether Phase A was actually complete, add a
+checklist to the plan so future scans can diff against it, then implement
+the A-gap-2 fix.
+
+**Phase A was NOT complete - the previous session's status table was
+wrong.** Re-checking against the code instead of trusting that table found
+three gaps:
+
+- **A-gap-1:** `import 'dotenv/config'` has never done anything in this
+  repo. It reads a file named `.env`; `node-service/` has only `.env.dev`
+  and `.env.prod` on the host, and `.dockerignore` excludes `.env`/`.env.*`
+  from the image, so no such file exists in the container either. dotenv is
+  also in `dependencies`, not `devDependencies`. The previous session's
+  "fix" for item 1 ordered a call that was already a no-op - the reasoning
+  was right in the abstract and irrelevant in fact. Separately, the
+  host-side npm scripts have no config source at all: compose injects env
+  vars into the backend *container*, and `npm run db:generate` on the host
+  is not in it. Confirmed failing.
+- **A-gap-2:** the ENV-selection unit test did not exist, though
+  `selectDatabaseName()` had been exported specifically to enable it. The
+  plan's own verification section says that without it "decision 4 isn't
+  really implemented."
+- **A-gap-3:** the PDF's *"what if a table needs to be changed but still
+  preserve the selection privilege of the ENV?"* was never answered.
+
+**Checklist added** to `docs/plans/pdf-compliance-plan.md` with separate
+`Code` and `Verified` columns, so "written" can no longer masquerade as
+"working", plus a "Never run" section and a re-verify command block whose
+commands are expected to fail while the gaps are open.
+
+**A-gap-2 implemented.** `tests/unit/main/env.test.ts` (13 tests) and
+`tests/fixtures/env.ts`. Deliberately two layers: the pure helper, and the
+wiring - a passing test of `selectDatabaseName` alone would not catch
+`config.DATABASE_URI` failing to call it. The fixture's `withEnv()` sets
+`process.env` and re-imports `env.ts` inside `jest.isolateModules`, because
+`env.ts` parses at module scope and caches; it *replaces* rather than
+merges the environment so a missing-variable test cannot pass on the
+strength of the developer's own shell.
+
+**Verified by mutation, not just by passing.** A green suite proves
+nothing if the assertions cannot fail, so `selectDatabaseName` was
+temporarily changed to always return the dev name: 5 of 13 failed, then it
+was reverted and all 13 passed. Full suite 155/155 across 13 files, `tsc
+--noEmit` clean. This also created `tests/fixtures/`, closing the Project 2
+Task 2 structure gap as a side effect.
+
+**Still open:** A-gap-1 (blocked on a user decision about the run model -
+Docker-only with compose wrappers for the db scripts, vs. supporting host
+runs with a real `node-service/.env`; plus the independent question of
+whether `drizzle-kit generate`, which never connects, should require
+`dbCredentials` at all) and A-gap-3. Phase B (Python pytest suite, trusted
+types, `id=0` sentinel) untouched.
+
+------------------------------------------------------------

@@ -2,6 +2,219 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.14.0] - 2026-08-18
+
+### Added - standing test for the ENV-keyed database selection
+Project 2 Task 3.3b was implemented in `[2.13.0]` but only ever demonstrated
+by running commands by hand, which proves behaviour exists today without
+protecting it. Now covered by `node-service/tests/unit/main/env.test.ts`
+(13 tests) with shared fixtures in `node-service/tests/fixtures/`.
+
+- Two layers on purpose: the pure `selectDatabaseName` helper, and - the
+  part that actually matters - that `config.DATABASE_URI` goes *through*
+  it, so the helper cannot be correct while the wiring is not.
+- `tests/fixtures/env.ts` exposes `withEnv()`, which sets `process.env` and
+  re-imports `env.ts` inside `jest.isolateModules`. Needed because `env.ts`
+  parses at module scope and caches the result, so each case needs its own
+  module instance. The environment is *replaced*, not merged, so a test for
+  a missing variable cannot pass because the developer's shell defined it.
+- Also covers: only the current ENV's database name is required (dev runs
+  without `POSTGRES_DB_PROD`), all missing parts reported at once,
+  percent-encoding of a `p@ss:w/rd#1`-style password leaving the host and
+  database boundaries intact, the redacted URI omitting the password, and
+  `ENV_WAS_DEFAULTED`.
+- Runs with no Docker, no server and no `.env` on disk - the plan's own bar
+  for the requirement being real rather than demonstrable only by hand.
+
+**Verified non-vacuous by mutation.** Changing `selectDatabaseName` to
+always return the dev name fails 5 of the 13; reverted, all pass. Suite is
+155/155 across 13 files, `tsc --noEmit` clean.
+
+Side effect: `node-service/tests/fixtures/` now exists and is used, closing
+the Project 2 Task 2 structure gap (the PDF names `fixtures/` alongside
+`unit/` and `integration/`).
+
+## [2.13.0] - 2026-08-18
+
+### Added - ENV now selects the database (Project 2, Task 3.3b)
+The requirement "there should be 2 databases - one for dev and one for
+production, please use ENV variable to connect the correct database" was
+unmet: the previous refactor removed the old (dead) dev/prod ternary from
+`env.ts` without replacing it, leaving separation to happen only via which
+`.env` file was loaded.
+
+- Root `.env.example` now declares `POSTGRES_DB_DEV` and `POSTGRES_DB_PROD`
+  together, replacing the single `POSTGRES_DB`. Credentials, host and port
+  stay shared - both databases live on the same server, so the name is the
+  only part that varies per environment.
+- `node-service/src/main/env.ts`: new exported `selectDatabaseName(env,
+  devName, prodName)`, used when assembling the connection string. Exported
+  so the choice is unit-testable with no Docker and no second `.env` on disk.
+  Only the name for the *current* ENV is required - needing the production
+  name present in order to run in dev would defeat the split.
+- `python-rule-service/src/main/settings.py`: same split via a
+  `database_name` property plus a `model_validator` that fails startup when
+  the name for the running ENV is absent.
+- Both compose files pass the matching name to the `db` container as
+  `POSTGRES_DB` (dev passes `POSTGRES_DB_DEV`, prod passes
+  `POSTGRES_DB_PROD`), so the database the container creates is always the
+  one the services look for.
+
+Verified directly: `ENV=dev` resolves to `firewall_dev` and
+`ENV=production` to `firewall_prod` in both services; a missing
+`POSTGRES_DB_PROD` under `ENV=production` fails with a named error.
+
+### Added - warning when ENV falls back to its default
+`ENV` keeps `.default('dev')` - a dev default never routes traffic *to*
+production, so the convenience of a bare `npm run dev` is worth keeping.
+The real risk is the reverse: a production deploy that forgets `ENV` boots
+as dev and writes production traffic into the dev database, silently. New
+exported `ENV_WAS_DEFAULTED` flag (captured before parsing, since after
+`.default()` runs an unset ENV is indistinguishable from `ENV=dev`) drives
+a startup warning in `main/index.ts`. Convenience kept, silence removed.
+
+### Changed - `DATABASE_URL` renamed to `DATABASE_URI` (node-service)
+Both project briefs use the term URI. The value is derived, not an
+environment variable: the parts are the input, this is what configuration
+exposes. Renamed across `env.ts`, `index.ts`, `migrate.ts`, `seed.ts`,
+`drizzle.config.ts` and `scripts/test-connection.ts`. Python already used
+`DATABASE_URI`, so the two services now match.
+
+### Fixed - `requireDatabaseParts` no longer exits from inside a getter
+It called `console.error` + `process.exit(1)`, reached through the
+`config.DATABASE_URI` getter. Two problems: reading a property could
+terminate the process, and by that point `Logger` had already replaced
+`console.error` with Winston, whose transports may not have flushed before
+the process was gone - so the one message explaining the failure was the
+one at risk of being lost. It now throws, travelling the normal error path,
+and is unit-testable. `main().catch` writes fatal startup errors straight
+to `process.stderr` for the same flush reason.
+
+### Fixed - 🔴 seed script logged a plaintext password
+`seed.ts` used a bare `.returning()`, which returns every column including
+`password`, and logged the whole row. Now returns an explicit
+`{ id, name, role }` - the safe fix is to never fetch the secret rather
+than to remember to strip it before logging. Same class as the
+already-fixed plaintext-passwords-in-query-logs issue.
+
+### Fixed - DB_PORT in node-service/.env.example
+Was `5432`; dev compose publishes the container's 5432 on host port
+`5433`, which is what a non-Docker `npm run dev` must use. Now matches
+`python-rule-service/.env.example`.
+
+### Security audit
+- `npm audit`: 4 moderate, all transitive through `drizzle-kit` →
+  `@esbuild-kit/*` → `esbuild`. `drizzle-kit` is a **devDependency**, so
+  none of this ships to production; fixing requires a `drizzle-kit` major
+  bump. Logged as 🟡 medium, deferred.
+- `pip-audit`: 5 vulnerabilities, all in `pip` itself (25.3, fixed in
+  26.1.2), not in any runtime dependency. `sqlalchemy`, `psycopg`,
+  `pydantic`, `pydantic-settings` and `structlog` are clean.
+- Credential handling reviewed as part of this change: password is
+  percent-encoded, never logged (redacted form built by omission, not by
+  regex), `SecretStr` on the Python side, and the seed leak above fixed.
+
+## [2.12.0] - 2026-08-18
+
+### Changed - Connection strings assembled from parts, in both services
+Replaced the pre-joined `DATABASE_URL`/`DATABASE_URI` env var with five
+separate parts that each service joins itself at startup:
+`postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@<DB_HOST>:<DB_PORT>/<POSTGRES_DB>`.
+
+- `node-service/src/main/env.ts`: assembles the URL via
+  `encodeURIComponent` on user/password/database name. Exposes
+  `config.DATABASE_URL` and `config.DATABASE_URL_REDACTED` as **getters**,
+  so the five parts are required only by code that actually connects -
+  `npm test` imports this module transitively via `server.ts` but needs no
+  database credentials. Removed the dead `DATABASE_URI_DEV`/`_PROD`
+  Mongo-era fields (defaulted to `mongodb://localhost:27017/...`, read by
+  nothing except the startup log line, which was therefore printing a
+  Mongo URL for a Postgres service).
+- `python-rule-service/src/main/settings.py`: same five parts, same
+  assembly, via `urllib.parse.quote(..., safe="")`. Scheme differs
+  (`postgresql+psycopg`) and is a module constant, not an env var - it
+  describes which DBAPI `requirements.txt` pins, not an operator setting.
+  `POSTGRES_PASSWORD` is typed `SecretStr` so it stays out of `repr()` and
+  `model_dump()`. The URI properties are plain `@property`, deliberately
+  *not* `computed_field`, since a computed field is included in
+  `model_dump()` and would undo that.
+- `node-service/src/main/env.ts` now imports `dotenv/config` itself.
+  Previously each consumer imported it, and `index.ts` imported `./env`
+  *above* its own `import "dotenv/config"` - ES module imports execute in
+  source order, so `loadConfig()` ran against an unpopulated environment
+  and silently fell through to defaults. Harmless while every field had a
+  default; a latent trap now that database parts are read at that point.
+- Routed all five raw `process.env.DATABASE_URL` reads through `config`:
+  `index.ts`, `adapters/database/migrate.ts`, `adapters/database/seed.ts`,
+  `drizzle.config.ts`, `scripts/test-connection.ts`. A migration can no
+  longer target a different database than the running service.
+- `docker-compose.dev.yml` / `.prod.yml`: dropped the
+  `DATABASE_URL: postgresql://${POSTGRES_USER}:...` line from both, now
+  passing `DB_HOST: db` / `DB_PORT: 5432`. That YAML line was a second
+  implementation of the same join, in a second language.
+
+### Security
+- **Password now has one source of truth.** It previously appeared
+  pre-joined in `node-service/.env.dev`, `python-rule-service/.env.dev`,
+  and both compose files; it now lives only in the root `.env.*`, where
+  the `db` container already needed it. Rotating it is a one-file edit.
+- **Credentials are escaped, not concatenated.** A password containing
+  `@`, `:` or `/` previously produced a URL whose components parsed wrong -
+  a client could silently connect to a different host. Verified with
+  `p@ss:w/rd#1`: encodes to `p%40ss%3Aw%2Frd%231`, host still parses as
+  `db`, password round-trips exactly.
+- **`DB_HOST` is validated** against `^[A-Za-z0-9._-]+$` (anchored single
+  character class - linear time, no ReDoS) because it is the one part
+  interpolated unescaped; percent-encoding a hostname would break it.
+  `DB_HOST=evil.com/x` is rejected at startup.
+- **The startup log no longer risks the password.** `index.ts` logged
+  `config.DATABASE_URI`; with a real assembled URL that field would have
+  leaked the password into every startup log line. Now logs the redacted
+  form, built by omitting the password rather than by pattern-matching the
+  finished URL - no pattern that can fail to match. Replaces the
+  `databaseUrl.replace(/:[^:@]+@/, ':****@')` in `test-connection.ts`.
+
+Verified: `tsc --noEmit` clean; 142/142 Jest tests pass; both services
+produce identical, correctly-parsing URLs for normal and adversarial
+passwords; missing/invalid parts are reported by name and exit 1 in both.
+
+Pre-existing, not introduced here: `npm audit` reports 4 moderate
+advisories, all the same transitive `esbuild` issue under `drizzle-kit`
+(dev tooling only; the fix is a breaking `drizzle-kit` downgrade).
+`pip-audit` now flags 5 advisories in the venv's own `pip` 25.3 (not a
+project dependency, not in `requirements.txt`); `pip>=26.1.2` clears them.
+
+## [2.11.0] - 2026-08-18
+
+### Added - Python Task 3: structlog logger
+- `python-rule-service/src/main/logger.py`: `structlog.configure()` called
+  once at import time - no singleton class like the Node service's
+  `Logger.ts`, since `structlog.get_logger()` calls anywhere in the app
+  automatically share the same configured pipeline. Proved this directly
+  (not just asserted it): a `get_logger()` call from an unrelated module
+  produced correctly-formatted output using the shared config.
+- Dev: `structlog.dev.ConsoleRenderer()` (readable). Production:
+  `structlog.processors.JSONRenderer()`. Same split as `Logger.ts`.
+- Level filtering via `structlog.make_filtering_bound_logger(getattr(logging,
+  settings.LOG_LEVEL))` - converts the validated `LOG_LEVEL` string into
+  the `logging` module's numeric constant with no branching logic,
+  avoiding a hand-maintained string-to-number mapping that could drift
+  from `logging`'s own definitions.
+- `logger_factory=structlog.PrintLoggerFactory()` - writes to stdout
+  only, never a file, consistent with the project's established
+  anti-file-logging rule.
+- Added `structlog` to `requirements.txt`.
+
+The "structured application error type" half of Task 3
+(`ApplicationError(code, message)`) was already built earlier (Session
+31's `domain/errors.py`) - this session only needed the logger half.
+
+Verified: dev output is `ConsoleRenderer`-formatted; production output is
+valid JSON; `LOG_LEVEL=INFO` correctly suppresses `debug`-level messages;
+`structlog` usage confirmed confined to `main/` (grepped `src/`); domain
+layer re-confirmed to still have zero third-party imports; `pip-audit`
+clean.
+
 ## [2.10.0] - 2026-08-18
 
 ### Added - Python Task 2: environment/config (pydantic-settings)
