@@ -2,27 +2,52 @@
 
 ## Test Coverage
 
-✅ **66 tests** covering all layers of the hexagonal architecture
+✅ **159 tests** across 14 suites, covering all layers of the hexagonal architecture
 
 ### Test Structure
 
 ```
-FireWall/__tests__/
-├── domain/
-│   └── value-objects/           # Domain layer tests (18 tests)
-│       ├── IPv4Address.test.ts  # IPv4 validation tests
-│       ├── Domain.test.ts       # Domain validation tests
-│       └── Port.test.ts         # Port validation tests
+node-service/tests/
+├── fixtures/                        # Shared test helpers
+│   └── env.ts                       # withEnv(): loads env.ts under a chosen environment
 │
-├── application/
-│   └── use-cases/               # Application layer tests (13 tests)
-│       ├── AddIpRulesUseCase.test.ts
-│       └── RemoveRulesUseCase.test.ts
+├── unit/
+│   ├── domain/value-objects/        # Domain layer - pure validation logic
+│   │   ├── IPv4Address.test.ts
+│   │   ├── Domain.test.ts
+│   │   ├── Domain.ReDoS.test.ts     # Catastrophic-backtracking guard
+│   │   └── Port.test.ts
+│   ├── application/use-cases/       # Business logic, against InMemoryRuleRepository
+│   │   ├── AddIpRulesUseCase.test.ts
+│   │   ├── AddDomainRulesUseCase.test.ts
+│   │   ├── AddPortRulesUseCase.test.ts
+│   │   ├── GetRulesUseCase.test.ts
+│   │   ├── RemoveRulesUseCase.test.ts
+│   │   ├── UpdateRuleStatusUseCase.test.ts
+│   │   └── CheckHealthUseCase.test.ts
+│   ├── main/
+│   │   └── env.test.ts              # ENV-keyed database selection, credential handling
+│   └── adapters/database/
+│       └── Database.test.ts         # Singleton guard on the connection handle
 │
-└── adapters/
-    └── in/http/                 # API E2E tests (35 tests)
-        └── api.test.ts          # Full API endpoint tests
+└── integration/adapters/in/http/
+    └── api.test.ts                  # Full request/response cycle via supertest
 ```
+
+### What is NOT covered
+
+`PostgresRuleRepository` has **no tests**. Every suite, integration included, runs against
+`InMemoryRuleRepository`, so the Postgres-specific behaviour is unverified: the
+unique-violation → `ConflictError` and foreign-key-violation → `NotFoundError`
+translations, and `toDomain`'s port-value string-to-number conversion. Worth knowing
+before treating a green run as proof that a change to that class is safe.
+
+### Tests need no database
+
+The suite runs with no Postgres and no `.env` file - `POSTGRES_*` are optional in
+`env.ts`, and the config tests build their own environment via the `withEnv` fixture. That
+is why `npm test` on the host works with zero setup, and why it is ~4x faster there
+(~107s) than in the container (~433s), where Windows bind-mount I/O dominates.
 
 ## Running Tests
 

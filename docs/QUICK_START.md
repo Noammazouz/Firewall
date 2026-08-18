@@ -2,18 +2,24 @@
 
 ## Run the Server
 
-This project runs exclusively through Docker Compose - copy `.env.example` to `.env.dev` and fill in real values first.
+Copy each `.env.example` to `.env.dev` and fill in real values first - both at the repo root (shared database credentials) and in `node-service/` (this service's own settings).
+
+From the **repo root**:
 
 ```bash
-npm run docker:dev
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
 ```
 
-Server starts on `http://localhost:3000`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, running tests, logs, etc.).
+Both flags are required every time: `-f` because the compose files are not named `compose.yaml`, and `--env-file` because the `db` service interpolates `${POSTGRES_DB_DEV}`. Leaving `--env-file` off does not fail - it silently creates a database with the wrong name.
+
+Server starts on `http://localhost:3000`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, tests, logs, and the faster host-side dev loop).
 
 ## Test the API
 
+Every `/api/firewall/*` endpoint requires an **`x-user-id` header** - rules are scoped per user. Without it you get `{"status":"error","code":"VALIDATION_ERROR","message":"User ID is required"}`. Run `npm run db:seed` to create user `1` used in the examples below.
+
 ### Smoke test script (all curls at once)
-With the dev stack running (`npm run docker:dev`), in another terminal from the project root:
+With the dev stack running, from `node-service/`:
 
 ```powershell
 .\scripts\smoke-test.ps1
@@ -33,16 +39,19 @@ Response:
 ```bash
 # Add IPs to blacklist
 curl -X POST http://localhost:3000/api/firewall/ips \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"values":["1.1.1.1","8.8.8.8"],"mode":"blacklist"}'
 
 # Add domains to blacklist
 curl -X POST http://localhost:3000/api/firewall/domains \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"values":["malware.com","spam.net"],"mode":"blacklist"}'
 
 # Add ports to blacklist
 curl -X POST http://localhost:3000/api/firewall/ports \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"values":[22,23,3389],"mode":"blacklist"}'
 ```
@@ -50,15 +59,16 @@ curl -X POST http://localhost:3000/api/firewall/ports \
 ### 3. View Rules
 ```bash
 # Get all rules
-curl http://localhost:3000/api/firewall/rules
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 
 # Get only IP rules
-curl http://localhost:3000/api/firewall/rules?type=ip
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules?type=ip
 ```
 
 ### 4. Deactivate Rules
 ```bash
 curl -X PATCH http://localhost:3000/api/firewall/rules/status \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"ids":[1,2],"active":false}'
 ```
@@ -66,6 +76,7 @@ curl -X PATCH http://localhost:3000/api/firewall/rules/status \
 ### 5. Remove Rules
 ```bash
 curl -X DELETE http://localhost:3000/api/firewall/rules \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"ids":[1,2]}'
 ```
@@ -73,10 +84,11 @@ curl -X DELETE http://localhost:3000/api/firewall/rules \
 ## Project Structure
 
 ```
-FireWall/src/
+node-service/src/
+├── main/                # Entry point, env config, logger
 ├── domain/              # Business logic (no dependencies)
 ├── application/         # Use cases & ports (interfaces)
-└── adapters/            # HTTP, storage, etc.
+└── adapters/            # HTTP, database, persistence
 ```
 
 ## Key Files
@@ -88,10 +100,23 @@ FireWall/src/
 
 ## Development
 
+Stack commands are plain `docker compose`, run from the **repo root** - they orchestrate
+Postgres and the Python service too, so they are deliberately not npm scripts:
+
 ```bash
-npm run docker:dev        # Start with hot reload
-npm run docker:test       # Run the test suite
-npm run docker:dev:down   # Stop the stack
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build   # start with hot reload
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db        # just the database
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test   # run the test suite
+docker compose --env-file .env.dev -f docker-compose.dev.yml down            # stop the stack
+```
+
+Faster loop for day-to-day work - database in Docker, app and tests on the host
+(the suite runs ~4x faster there):
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db
+cd node-service && npm run dev     # app on the host
+cd node-service && npm test        # needs no database at all
 ```
 
 ## Git Workflow

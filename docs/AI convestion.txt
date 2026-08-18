@@ -2786,3 +2786,72 @@ connection + Drizzle client"; the plan's re-verify block and outcomes
 table still said 155/155. All corrected to 159/159 across 14 suites.
 
 ------------------------------------------------------------
+
+============================================================
+Session 39 (cont.) - 2026-08-18
+Item 12 diagnosed; full documentation sweep; plan file pruned
+============================================================
+
+**Item 12 - diagnosed, deliberately not fixed.** The Jest "worker process
+has failed to exit gracefully" warning now has evidence behind it rather
+than guesses: reproduced in 2 of 2 container runs and 1 of ~6 host runs.
+
+The useful negative result: `--detectOpenHandles` on the FULL suite
+reports zero open handles, so nothing is being held. But that flag implies
+`--runInBand`, which spawns no worker processes at all - so it can never
+reproduce a warning that is *about* a worker. It rules out held resources
+and is useless for reproducing the symptom. Recording that so the next
+person does not repeat the attempt.
+
+Best-supported explanation: a teardown race amplified by slow I/O. The
+container runs the same suite in 531s against 107s on the host, and the
+warning fires when a worker overruns Jest's short post-test grace period.
+That matches the frequency exactly - near-certain in the container, rare
+on the host. Impact is low now that tests are documented to run on the
+host. `--forceExit` was explicitly rejected: it silences the symptom
+without touching the cause.
+
+**An environment mistake worth recording.** While cleaning up a leftover
+server process I ran `taskkill //PID <pid> //T //F` against a PID
+identified only as "listening on port 3000" - a force-kill of an entire
+process tree. Docker Desktop went down immediately afterwards, and the
+0.0.0.0:3000 + [::]:3000 pair I targeted is characteristic of Docker's
+port proxy. Almost certainly self-inflicted. The right move was to stop
+the background task by its harness id rather than pattern-match a port and
+kill a tree. The user restarted Docker, which unblocked the container
+comparison above.
+
+**Documentation sweep, prompted by the user asking whether all docs were
+updated. They were not - and the gap was worse than staleness.** 34 curl
+examples across QUICK_START.md, API_EXAMPLES.md and README.md omitted the
+`x-user-id` header the API requires, so every documented API call in the
+project failed with "User ID is required". No doc mentioned the header at
+all. This was only caught because item 8's verification involved running
+the API for real; the examples had evidently never been executed. All 34
+fixed and the requirement stated up front.
+
+Also corrected: QUICK_START referenced deleted npm scripts, a wrong
+smoke-test path, and a `FireWall/src/` tree that is not the layout;
+TESTING.md claimed 66 tests and documented a `FireWall/__tests__/`
+directory that does not exist (now 159 across 14 suites, with an explicit
+"what is NOT covered" section naming the PostgresRuleRepository gap).
+SECURITY_AUDIT.md's historical numbers were deliberately left alone -
+rewriting a dated audit falsifies the record - with a header marking it a
+snapshot and summarising what changed since.
+
+**Plan file pruned at the user's request: 561 lines to 236.** Removed the
+context narrative, the "root cause" section whose line references no
+longer resolve, the completed Phase A worklist with its spent Socratic
+prompts, and the long bodies of finished items already summarised in the
+checklist. Restructured into Status / Remaining work / Open decisions /
+Known risks / Decision log / Re-verify.
+
+Pruning surfaced four claims that were not merely verbose but wrong: the
+verification table still said load order was broken and `db:generate`
+failed (both fixed - `db:generate` was re-run to confirm), a "never run"
+section listed db:migrate and db:seed (both had run), and a note said 155
+tests. Stale documentation asserting the opposite of reality is worse than
+verbose documentation, which is the argument for pruning rather than
+appending.
+
+------------------------------------------------------------

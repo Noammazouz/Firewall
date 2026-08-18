@@ -15,6 +15,7 @@ curl http://localhost:3000/health
 ### Add IPs to Blacklist
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ips \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": ["1.1.1.1", "2.2.2.2"],
@@ -25,6 +26,7 @@ curl -X POST http://localhost:3000/api/firewall/ips \
 ### Add IPs to Whitelist
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ips \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": ["192.168.1.1", "10.0.0.1"],
@@ -37,6 +39,7 @@ curl -X POST http://localhost:3000/api/firewall/ips \
 ### Add Domains to Blacklist
 ```bash
 curl -X POST http://localhost:3000/api/firewall/domains \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": ["malware.net", "phishing.com"],
@@ -47,6 +50,7 @@ curl -X POST http://localhost:3000/api/firewall/domains \
 ### Add Domains to Whitelist
 ```bash
 curl -X POST http://localhost:3000/api/firewall/domains \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": ["example.com", "trusted.org"],
@@ -59,6 +63,7 @@ curl -X POST http://localhost:3000/api/firewall/domains \
 ### Add Ports to Blacklist
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ports \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": [22, 23, 3389],
@@ -69,6 +74,7 @@ curl -X POST http://localhost:3000/api/firewall/ports \
 ### Add Ports to Whitelist
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ports \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": [80, 443, 8080],
@@ -78,24 +84,25 @@ curl -X POST http://localhost:3000/api/firewall/ports \
 
 ## 4. Get All Rules
 ```bash
-curl http://localhost:3000/api/firewall/rules
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 ```
 
 ### Get Rules by Type
 ```bash
 # Get only IP rules
-curl http://localhost:3000/api/firewall/rules?type=ip
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules?type=ip
 
 # Get only Domain rules
-curl http://localhost:3000/api/firewall/rules?type=domain
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules?type=domain
 
 # Get only Port rules
-curl http://localhost:3000/api/firewall/rules?type=port
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules?type=port
 ```
 
 ## 5. Remove Rules
 ```bash
 curl -X DELETE http://localhost:3000/api/firewall/rules \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "ids": [1, 3, 5]
@@ -106,6 +113,7 @@ curl -X DELETE http://localhost:3000/api/firewall/rules \
 ```bash
 # Deactivate rules
 curl -X PATCH http://localhost:3000/api/firewall/rules/status \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "ids": [2, 4],
@@ -114,6 +122,7 @@ curl -X PATCH http://localhost:3000/api/firewall/rules/status \
 
 # Activate rules
 curl -X PATCH http://localhost:3000/api/firewall/rules/status \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "ids": [2, 4],
@@ -126,6 +135,7 @@ curl -X PATCH http://localhost:3000/api/firewall/rules/status \
 ### Invalid IP Address
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ips \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": ["999.999.999.999"],
@@ -144,6 +154,7 @@ Response:
 ### Invalid Domain
 ```bash
 curl -X POST http://localhost:3000/api/firewall/domains \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": ["https://example.com"],
@@ -162,6 +173,7 @@ Response:
 ### Invalid Port
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ports \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": [70000],
@@ -180,6 +192,7 @@ Response:
 ### Invalid Mode
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ips \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{
     "values": ["1.1.1.1"],
@@ -203,35 +216,40 @@ curl http://localhost:3000/health
 
 # 2. Add some IPs
 curl -X POST http://localhost:3000/api/firewall/ips \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"values": ["1.1.1.1", "8.8.8.8"], "mode": "blacklist"}'
 
 # 3. Add some domains
 curl -X POST http://localhost:3000/api/firewall/domains \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"values": ["malicious.com", "spam.net"], "mode": "blacklist"}'
 
 # 4. Add some ports
 curl -X POST http://localhost:3000/api/firewall/ports \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"values": [22, 23], "mode": "blacklist"}'
 
 # 5. Get all rules
-curl http://localhost:3000/api/firewall/rules
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 
 # 6. Deactivate rule with ID 2
 curl -X PATCH http://localhost:3000/api/firewall/rules/status \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"ids": [2], "active": false}'
 
 # 7. Get all rules again to see the change
-curl http://localhost:3000/api/firewall/rules
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 
 # 8. Remove rules 1 and 3
 curl -X DELETE http://localhost:3000/api/firewall/rules \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"ids": [1, 3]}'
 
 # 9. Get all rules to verify deletion
-curl http://localhost:3000/api/firewall/rules
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 ```

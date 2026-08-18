@@ -1,5 +1,14 @@
 # Security Audit Report
 
+> **Point-in-time snapshot.** The figures below describe the codebase as it stood on
+> 2026-08-07 at v2.0.1 and are deliberately left unchanged - rewriting them would falsify
+> the record of what was audited. For current state see `CHANGELOG.md`; the test count has
+> since moved from 137 to 159. Security-relevant changes made *after* this audit, each
+> recorded in the changelog with its verification: the database password is no longer
+> reachable from any log (assembled from parts, redacted by construction rather than by
+> regex, `SecretStr` on the Python side), and a real plaintext-password leak was found and
+> fixed in `seed.ts`, where a bare `.returning()` fetched the password column and logged it.
+
 **Date:** 2026-08-07  
 **Auditor:** AI Assistant  
 **Project:** firewall-Noammazouz v2.0.1  

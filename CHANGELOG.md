@@ -2,6 +2,55 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.17.1] - 2026-08-18
+
+### Fixed - every documented API example was broken
+34 `curl` examples across `docs/QUICK_START.md`, `docs/API_EXAMPLES.md` and
+`README.md` omitted the `x-user-id` header the API requires, so every one
+of them failed with `{"status":"error","code":"VALIDATION_ERROR",
+"message":"User ID is required"}`. No document mentioned the header at
+all. Found by running the API for real while verifying the `Database`
+singleton - the docs had never been executed. All 34 corrected, and
+QUICK_START now states the requirement up front.
+
+### Fixed - documentation that described a repo that no longer exists
+- `docs/QUICK_START.md`: commands that were deleted (`npm run docker:*`),
+  a smoke-test path pointing at the wrong directory, the stale "runs
+  exclusively through Docker Compose" claim, and a `FireWall/src/` tree
+  that is not the layout. Replaced with the current compose commands and
+  the host-side dev loop.
+- `docs/TESTING.md`: claimed **66 tests** and documented a
+  `FireWall/__tests__/` directory that does not exist. Now 159 across 14
+  suites with the real tree, plus an explicit "what is NOT covered"
+  section naming the `PostgresRuleRepository` gap.
+- `docs/SECURITY_AUDIT.md`: historical figures left intact - rewriting a
+  dated audit would falsify the record - with a header noting it is a
+  2026-08-07 snapshot and summarising security changes since.
+- `docs/plans/pdf-compliance-plan.md`: cut 561 lines to 236, removing
+  sections describing already-fixed problems with line references that no
+  longer resolve. Four claims in it were not merely verbose but wrong:
+  load order and `db:generate` were listed as failing (both since fixed,
+  `db:generate` re-run to confirm), "never run" listed `db:migrate`/
+  `db:seed` (both have), and a test count said 155.
+
+### Investigated - the Jest worker exit warning (diagnosed, not fixed)
+*"A worker process has failed to exit gracefully."* All 159 tests pass in
+every run; this concerns teardown only. Reproduced in **2 of 2** container
+runs and **1 of ~6** host runs.
+
+Ruled out: it is not a leaked handle - the full suite under
+`--detectOpenHandles` reports zero. Worth recording that this flag implies
+`--runInBand`, which spawns no workers at all, so it cannot reproduce this
+particular warning by construction; useful for ruling out held resources,
+useless for reproducing the symptom.
+
+Most likely a teardown race amplified by slow I/O: the container runs the
+same suite in 531s versus 107s on the host, and the warning fires when a
+worker overruns Jest's short grace period after tests finish. That fits
+the observed frequency. Impact is low because the documented workflow runs
+tests on the host. `--forceExit` is explicitly *not* the answer - it hides
+the symptom.
+
 ## [2.17.0] - 2026-08-18
 
 ### Changed - `db.ts` is a Singleton instead of a mutable module binding

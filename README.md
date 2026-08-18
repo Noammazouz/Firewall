@@ -407,11 +407,12 @@ curl http://localhost:3000/health
 
 # Add IPs
 curl -X POST http://localhost:3000/api/firewall/ips \
+  -H "x-user-id: 1" \
   -H "Content-Type: application/json" \
   -d '{"values": ["1.1.1.1"], "mode": "blacklist"}'
 
 # Get all rules
-curl http://localhost:3000/api/firewall/rules
+curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 ```
 
 ## Architecture Principles
