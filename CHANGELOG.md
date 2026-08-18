@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.10.0] - 2026-08-18
+
+### Added - Python Task 2: environment/config (pydantic-settings)
+- `python-rule-service/src/main/settings.py`: `Settings(BaseSettings)` -
+  `ENV: Literal["dev", "production"]`, `DATABASE_URI: str`,
+  `LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]`.
+  `frozen=True` (immutable after creation, verified - mutation raises
+  `ValidationError`). Validation failure prints a readable message and
+  `sys.exit(1)` - no retry, since config validation isn't a
+  transient-failure scenario the way a DB *connection* attempt is
+  (mirrors the Node service's `env.ts`/`connectWithRetry.ts` split
+  exactly: fail-fast for config, retry only for the real DB connection,
+  a later task).
+- `python-rule-service/.env.dev`/`.env.prod`/`.env.example`: just the
+  three fields above - no shared `POSTGRES_*` composition needed yet,
+  since this service isn't wired into `docker-compose` until a later
+  phase. `.env.dev`'s `DATABASE_URI` points at `localhost:5433` (the
+  dockerized Postgres's host-exposed port from `docker-compose.dev.yml`),
+  not `5432` - this service's local testing target is the *dockerized*
+  Postgres, unlike node-service's non-Docker fallback which assumes a
+  natively-installed one.
+- `requirements.txt`: added `pydantic`, `pydantic-settings`.
+- `.gitignore`: fixed a missing trailing newline (unrelated, caught in
+  passing).
+
+Verified: happy path with valid env vars; all three failure modes
+(missing var, invalid `ENV`, invalid `LOG_LEVEL`) each print a readable
+message and exit 1; immutability confirmed via an actual mutation
+attempt, not just the `frozen=True` setting being present; confirmed
+`os.environ` is never referenced anywhere outside `settings.py`;
+`pip-audit` clean on the two new dependencies.
+
 ## [2.9.0] - 2026-08-17
 
 ### Changed - Dockerfile moved into node-service/ (one container per microservice)

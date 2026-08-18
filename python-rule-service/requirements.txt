@@ -1,2 +1,4 @@
 sqlalchemy
 psycopg[binary]
+pydantic
+pydantic-settings
