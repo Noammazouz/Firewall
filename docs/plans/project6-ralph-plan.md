@@ -125,10 +125,24 @@ Set the model **before** starting the loop in each fresh session:
 
 ```
 /model sonnet
-/ralph-loop "Read ralph/PROMPT.md and ralph/specs/01-task4-repository.md. Complete every
-acceptance criterion in that spec. Output <promise>TASK4-COMPLETE</promise> only when all
-criteria verifiably pass." --completion-promise "TASK4-COMPLETE" --max-iterations 25
+/ralph-loop Read ralph/PROMPT.md and ralph/specs/01-task4-repository.md, then complete every
+acceptance criterion in that spec. Verify by running the commands it names, not by inspection.
+Emit the completion promise named in that spec only when all six criteria verifiably pass.
+--completion-promise TASK4-COMPLETE --max-iterations 25
 ```
+
+**The invocation must contain no shell metacharacters.** `$ARGUMENTS` reaches
+`scripts/setup-ralph-loop.sh` through a bash command line, and both plausible substitution
+semantics break on them — verified empirically, not assumed:
+
+| In the command | What happens |
+|---|---|
+| `<promise>X</promise>` | Under textual substitution, `<` and `>` parse as redirections: `bash: promise: No such file or directory`. Setup dies. |
+| `--completion-promise 'X'` | Under variable expansion, the **single quotes survive into the value**. The hook strips only *double* quotes (`sed 's/^"\(.*\)"$/\1/'`), so it compares `X` against `'X'`, never matches, and **the loop cannot stop** — it runs to `--max-iterations`. |
+
+So: no angle brackets and no quotes in the invocation. The promise phrase is a single word, so it
+needs none. The `<promise>…</promise>` tag form still matters — but it belongs in the **spec file**,
+which the agent reads directly, never on the command line.
 
 **This raises the bar on the specs.** A weaker model iterating unattended is likelier to take the
 shortcut — weaken an assertion, skip the audit, mark a bullet done on inspection rather than a run.

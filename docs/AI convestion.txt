@@ -2987,3 +2987,47 @@ configuration changed - `jq` is developer tooling on the host, not a
 project dependency, and does not enter `requirements.txt` or
 `package.json`. The audit runs as its own step in spec 05.
 
+
+============================================================
+Session 40 (cont.) - 2026-08-19
+Fourth harness fault: shell metacharacters in the /ralph-loop invocation
+============================================================
+
+**Caught because the user asked "is this the same as what you wrote?"
+before approving the invocation.** It was the same - and the command I
+had given them was broken. Two independent faults, either of which alone
+would have wasted a full run.
+
+`$ARGUMENTS` reaches `scripts/setup-ralph-loop.sh` through a bash command
+line. Tested both plausible substitution semantics rather than reasoning
+about which one Claude Code uses:
+
+1. **Textual substitution then bash parse** - `<promise>` and `</promise>`
+   are read as redirection operators. Result: `bash: promise: No such file
+   or directory`, setup never runs.
+
+2. **Variable expansion** - no re-parse for redirections, so the angle
+   brackets survive intact, BUT the single quotes around the promise
+   phrase survive too. `COMPLETION_PROMISE` becomes `'TASK4-COMPLETE'`
+   with quotes. The stop hook strips only *double* quotes
+   (`sed 's/^"\(.*\)"$/\1/'`), so it compares `TASK4-COMPLETE` against
+   `'TASK4-COMPLETE'`, never matches, and the loop cannot terminate. It
+   would have run all 25 iterations on work that finished in three.
+
+Fix: the invocation carries no angle brackets and no quotes. The promise
+phrase is a single word and needs none. The `<promise>...</promise>` tag
+form is still mandatory - but it lives in the **spec file**, which the
+agent reads directly, and never on the command line.
+
+**The pattern across all four faults is worth naming.** Every one was in
+the harness rather than the plan, and three of the four fail silently or
+misleadingly: a loop that does not loop (missing jq), a loop that cannot
+stop (untagged promise), and a loop that cannot stop for a second and
+entirely different reason (quoted promise). None would have produced an
+error message pointing at its cause. Reading the plugin's source and
+testing its actual argument handling found all of them before a single
+iteration ran.
+
+**Security audit:** not applicable. Documentation and a corrected command
+string; no application code, dependency or configuration change.
+
