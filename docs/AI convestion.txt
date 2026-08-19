@@ -4818,3 +4818,68 @@ docs/TESTING.md remains stale - it claims "159 tests across 14 suites"
 with no mention of Python or pytest, and is now further out of date at 49
 Python tests. And Project 6's page-5 process requirement (open a pull
 request) is still unmet.
+
+============================================================
+Session 52 - 2026-08-19
+One command for all 208 tests; and I broke the user's dev server
+============================================================
+
+**User asked twice how to run the code and the tests, then whether there
+was a way to run all the tests together.** There was not: Node and Python
+are separate toolchains, so it meant two invocations plus an env-sourcing
+step that is easy to forget - and forgetting it produces a configuration
+validation halt whose message points nowhere near the real cause.
+
+Added `scripts/test-all.sh` and `scripts/test-all.ps1`. They run both
+suites, start the dev database if it is down, poll `pg_isready` rather
+than sleeping a guessed interval, and accumulate exit status so a failing
+suite does not stop the other from reporting.
+
+Design notes worth keeping:
+- **Repo root, not `node-service/package.json`** - decision log #8 already
+  ruled that orchestrating two toolchains plus Postgres should not make
+  npm a prerequisite. Running Python tests through npm would repeat the
+  mistake that ruling exists to prevent.
+- **Two scripts, not one wrapping the other**, so neither requires the
+  other's shell to be installed. The PowerShell twin exists because
+  Windows PowerShell 5.1 has no `&&` - see the incident below.
+- **`set -uo pipefail`, deliberately not `-e`** - with `-e` the first
+  failing suite aborts the run and the other never reports.
+- Verified both paths by running them, including the failure path: a
+  deliberately broken `settings.py` yields "node PASS / python FAIL" and
+  exit 1. A summary that says PASS when something failed would be worse
+  than no summary at all.
+
+**An incident worth recording, because it was mine.** While testing the
+script's auto-start path I ran `docker compose stop db`. The user was
+starting `npm run dev` at that moment, and their app failed ten
+connection attempts against a database I had just taken away. Nothing was
+wrong with their setup and the retry logic behaved correctly; the
+infrastructure moved under them.
+
+Two lessons. First, **do not stop shared infrastructure without saying so
+first** - a test that needs the database down should say it is about to
+take it down, or use a disposable container. Second, and more subtly, the
+failure was indistinguishable from a real bug: ten identical
+"connection attempt failed" lines with an empty error string. Whatever
+suppressed the underlying reason there is worth a look on its own.
+
+**Also corrected: I had been giving PowerShell-incompatible commands.**
+Every `cd x && y` I suggested is a parser error in PowerShell 5.1
+(`The token '&&' is not a valid statement separator in this version`).
+The user hit it three times before it surfaced. AGENT.md now carries both
+shells, and `curl` is called out as `curl.exe` - bare `curl` in PS 5.1 is
+an alias for `Invoke-WebRequest`, which takes different flags.
+
+**One more trap surfaced in the same exchange:** with all three containers
+up, `backend` publishes port 3000, so running `npm run dev` on the host
+collides with it. Both are documented workflows; they are not documented
+as mutually exclusive. Noted here until the docs say so.
+
+**Security audit:** not applicable. Two developer scripts and a docs
+section; no application code, dependency or configuration change.
+
+**Still outstanding:** `docs/TESTING.md` claims "159 tests across 14
+suites" with no mention of Python (now 208 total), `QUICK_START.md` does
+not know the Python service exists, and Project 6's page-5 pull request
+is still unopened.

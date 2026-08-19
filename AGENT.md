@@ -14,6 +14,24 @@ without rediscovering the toolchain. Two independent services; each has its own 
 | `instraction/` | The four course brief PDFs — the source of truth for requirements |
 | `.cursor/rules/FIREWALL_RULES.md` | **Project rules. Read before changing anything.** |
 
+## Run every test in the repo
+
+One command for all 208 (159 Node + 49 Python). Starts the dev database if it is not already
+up — 6 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
+fails.
+
+```bash
+./scripts/test-all.sh            # Git Bash / Linux / CI
+```
+```powershell
+.\scripts\test-all.ps1           # Windows PowerShell 5.1
+```
+
+Both are kept in step deliberately rather than one shelling out to the other, so neither requires
+the other's shell to be installed. They live at the repo root, not in `node-service/package.json`,
+for the same reason as decision log #8 — orchestrating two toolchains plus Postgres should not
+make npm a prerequisite for running Python tests.
+
 ## Node service
 
 ```bash
