@@ -5005,3 +5005,95 @@ logging are byte-for-byte unchanged. Worth stating explicitly since the
 change touches logging: the flag cannot be reached outside a test run,
 because `NODE_ENV=test` is set by Jest and by nothing else in this repo -
 `env.ts` already relies on the same fact to skip dotenv loading.
+
+============================================================
+Session 55 - 2026-08-19
+Crash reporting and a connect timeout; log visibility confirmed
+============================================================
+
+**User asked whether clients ever see logs. They do not - verified with a
+live request, not by reading the code.** Sent malformed JSON to the
+running container:
+
+    client received : {"status":"error","code":"INTERNAL_SERVER_ERROR",
+                       "message":"An unexpected error occurred"}
+    server logged   : SyntaxError with the full stack and internal paths
+                      (/app/node_modules/body-parser/...)
+
+`errorHandler.ts` maps known domain errors (Validation/NotFound/Conflict)
+to their own code and message, which are deliberate and safe, and
+collapses everything else to a generic 500. Stack traces and internals go
+to the log only. That is the correct split and it holds under test.
+
+### Fix 1 - no crash reporting outside the startup path
+
+`index.ts` already had a carefully reasoned startup catch writing straight
+to stderr, with a comment explaining why it bypasses Winston: transports
+flush asynchronously and `process.exit()` does not wait, so routing the
+one message explaining a failure through the logger is what puts it at
+risk of being lost.
+
+That reasoning was never extended past startup. There was **no
+`uncaughtException` or `unhandledRejection` handler anywhere in `src/`**,
+so an error thrown outside a request handler - a timer callback, a promise
+nobody awaited - produced Node's own default report: not JSON in
+production, no timestamp in our format, invisible to any pipeline
+expecting our shape. The one log most worth having was the one the
+service had nothing to say about.
+
+Added both handlers, following the existing precedent exactly: synchronous
+stderr, full stack rather than just the message, exit 1. Installed before
+`main()` so a failure during wiring is covered too. Verified with a
+rejected promise inside a timer:
+
+    Unhandled rejection: Error: rule processing blew up in a timer
+        at Timeout._onTimeout (...crashprobe.tmp.ts:14:20)
+        at listOnTimeout (node:internal/timers:588:17)
+    exit=1
+
+Node has terminated on unhandled rejections since v15, so this changes
+only what the process says on the way out, not whether it dies.
+
+### Fix 2 - the Python suite hung instead of failing
+
+Documented across three files but never fixed. `create_engine` had no
+`connect_args`, so psycopg inherited the OS default connect behaviour;
+against a port that drops rather than refuses, that meant waiting
+minutes. Observed earlier at 10+ minutes with no output before being
+killed - far harder to diagnose than an error, because it looks like the
+machine is broken rather than the database being absent.
+
+Added `connect_timeout=5` and `pool_pre_ping=True`. Verified against a
+dead port, with the real database left untouched:
+
+    before : hung indefinitely, no output
+    after  : 5 failed, 1 passed in 58.75s
+
+and the error is now fully diagnosable:
+
+    psycopg.errors.ConnectionTimeout: connection timeout expired
+    Multiple connection attempts failed. All failures were:
+    - host: 'localhost', port: 5599, hostaddr: '::1': connection timeout expired
+    - host: 'localhost', port: 5599, hostaddr: '127.0.0.1': connection timeout expired
+
+Worth noting the shape: the same dual `::1` / `127.0.0.1` attempt that
+produced the Node AggregateError whose `.message` was empty. Both
+services hit the same underlying fact about how `localhost` resolves, and
+both now report it clearly.
+
+`pool_pre_ping` is not needed today - every session is short-lived - but
+matters once the Phase 7 consumer holds connections across idle periods,
+where a stale pooled connection would otherwise surface as a
+mid-transaction failure.
+
+Full run after both: 166 Node across 15 suites, 49 Python, exit 0.
+
+**Security audit:** the relevant category is error leakage, and it was
+checked directly rather than assumed. The new crash reporter writes a
+stack to the service's own stderr, never to a client - it fires outside
+the request cycle entirely, so no response is in flight to attach it to.
+It cannot reach the database URL, since a stack carries no configuration.
+`connect_timeout` is a libpq parameter passed through `connect_args` and
+appears in no log line; `DATABASE_URI_REDACTED` remains the only URI ever
+logged. No dependency change, so `npm audit` and `pip-audit` results
+stand from the previous run.

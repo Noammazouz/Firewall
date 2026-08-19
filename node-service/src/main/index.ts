@@ -19,6 +19,36 @@ import { Database } from '../adapters/database/db';
 // Get logger singleton instance
 const logger = Logger.getInstance();
 
+/**
+ * Last-resort reporter for a failure that escaped every handler.
+ *
+ * Written straight to stderr rather than through the logger, for the same reason the
+ * startup catch at the bottom of this file does: Winston's transports can flush
+ * asynchronously and `process.exit()` does not wait for them, so routing the one message
+ * explaining a crash through the logger is what puts it at risk of being lost. A crash
+ * report needs to be *seen* more than it needs to be structured.
+ *
+ * The full stack is included, not just the message - for an uncaught error the stack is
+ * the entire value of the report.
+ */
+function reportFatal(label: string, error: unknown): never {
+    const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
+    process.stderr.write(`${label}: ${detail}\n`);
+    process.exit(1);
+}
+
+// Installed before main() runs, so a failure during wiring is covered too.
+//
+// Without these, an error thrown outside a request handler - a timer callback, a promise
+// nobody awaited - gets Node's own default report and none of this service's: no
+// timestamp in our format, not JSON in production, and invisible to any log pipeline
+// expecting our shape. The one log most worth having is the crash.
+//
+// Node terminates on an unhandled rejection by default since v15, so this does not change
+// whether the process dies - only whether it says something useful on the way out.
+process.on('uncaughtException', (error: Error) => reportFatal('Uncaught exception', error));
+process.on('unhandledRejection', (reason: unknown) => reportFatal('Unhandled rejection', reason));
+
 async function main(): Promise<void> {
   if (ENV_WAS_DEFAULTED) {
     // ENV picks the database, so an unset ENV means this process is about to use the
