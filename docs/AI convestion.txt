@@ -4957,3 +4957,51 @@ configuration change; `npm audit` unchanged from the last run.
 **Still outstanding:** Project 6's page-5 pull request remains unopened,
 and the Python full-suite hang with the database down is documented but
 not fixed - it wants a connect timeout on the engine.
+
+============================================================
+Session 54 - 2026-08-19
+Test output was unreadable; two causes, both fixed
+============================================================
+
+**User pasted a `npm test` run and asked whether it was good output. It
+was not.** Roughly a thousand lines to convey "166 passed", with the
+counts that matter buried at the bottom. Two independent causes:
+
+**1. `verbose: true` in `jest.config.js`.** It prints a line per
+individual test *and* keeps redrawing a "RUNS" block listing every
+in-flight suite. In any terminal that does not handle the cursor
+repositioning - a piped run, CI, PowerShell - that block is reprinted
+literally rather than redrawn, once per test event. In the pasted output
+the same six-line RUNS block appears dozens of times.
+
+**2. The Winston logger was never silenced under test.** Every request a
+test made was logged: `POST /api/firewall/ips`, `GET /health`, and
+worst of all a full multi-line SyntaxError stack trace from the suite
+that feeds the API deliberately malformed JSON. That last one is actively
+misleading - a reader scanning the run sees `[error] : Unexpected error`
+with a stack and reasonably concludes something broke, when it is a test
+asserting the error handler works correctly.
+
+**Fixes.** `verbose: false`, and `silent: NODE_ENV === 'test'` on the
+Winston logger, with `LOG_IN_TESTS=1` to get the output back when a
+test's logging is the thing being debugged. Silencing the logger rather
+than removing the transport keeps its behaviour identical in every other
+respect, so a test can still assert on calls to it.
+
+    before : ~1000 lines, counts buried
+    after  : 7 lines
+
+**Verified that failures still report fully**, which is the risk with any
+change that makes output quieter. Temporarily renamed
+`IPv4Address.isValid` and ran the suite: `FAIL`, the file, line numbers,
+the failing expression and the compiler error all still print. The change
+suppresses success-path noise only.
+
+Full run after the change: 166 Node across 15 suites, 49 Python, exit 0.
+
+**Security audit:** not applicable. A Jest reporter setting and a logger
+`silent` flag scoped to `NODE_ENV=test`; production and development
+logging are byte-for-byte unchanged. Worth stating explicitly since the
+change touches logging: the flag cannot be reached outside a test run,
+because `NODE_ENV=test` is set by Jest and by nothing else in this repo -
+`env.ts` already relies on the same fact to skip dotenv loading.

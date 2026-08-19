@@ -100,11 +100,23 @@ export class Logger {
       );
     }
 
+    // Jest captures whatever a test prints, so without this every request a test makes
+    // lands in the run output - including the full stack trace from the suite that feeds
+    // the API deliberately malformed JSON, which reads as a real failure to anyone
+    // scanning the results. Silencing the transport rather than removing it keeps the
+    // logger's behaviour identical in every other respect, so a test can still assert on
+    // calls to it.
+    //
+    // Set LOG_IN_TESTS=1 to get the output back when a test's logging is the thing you
+    // are actually debugging.
+    const silent = process.env.NODE_ENV === 'test' && process.env.LOG_IN_TESTS !== '1';
+
     return winston.createLogger({
       level,
       format: jsonFormat,
       transports,
       exitOnError: false,
+      silent,
     });
   }
 

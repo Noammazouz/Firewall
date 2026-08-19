@@ -12,5 +12,10 @@ module.exports = {
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],
   moduleFileExtensions: ['ts', 'js', 'json'],
-  verbose: true,
+  // verbose:true prints a line per individual test AND keeps redrawing a "RUNS" block for
+  // every in-flight suite. In any terminal that does not handle the cursor repositioning -
+  // a piped run, CI, PowerShell - that block is reprinted literally, hundreds of times,
+  // and the pass/fail counts that actually matter end up buried. One line per suite is
+  // the readable default; use `npx jest --verbose` when you want the per-test detail.
+  verbose: false,
 };
