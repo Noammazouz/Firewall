@@ -22,7 +22,7 @@ _PORT_TO_DOMAIN = 58080
 
 def _new_rule(value: str | int, user_id: int, rule_type: RuleType = RuleType.IP) -> FirewallRule:
     return FirewallRule(
-        id=0,  # Postgres auto-generates this
+        id=None,  # not persisted yet - Postgres assigns the real id on insert
         user_id=user_id,
         type=rule_type,
         mode=RuleMode.BLACKLIST,
@@ -45,7 +45,7 @@ def test_save_many_inserts_and_returns_rules_with_real_auto_generated_ids(
         inserted = repository.save_many([_new_rule(_IP_SAVE_MANY, seeded_user_id)])
 
         assert len(inserted) == 1
-        assert inserted[0].id != 0
+        assert inserted[0].id is not None
         assert isinstance(inserted[0].id, int)
         assert inserted[0].value == _IP_SAVE_MANY
         assert inserted[0].user_id == seeded_user_id

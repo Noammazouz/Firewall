@@ -6,7 +6,9 @@ from domain.enums import RuleMode, RuleType
 
 @dataclass
 class FirewallRule:
-    id: int
+    # None before persistence - a rule that has not been saved has no id, which is a
+    # different state from having id 0. Postgres assigns the real value on insert.
+    id: int | None
     user_id: int
     type: RuleType
     mode: RuleMode

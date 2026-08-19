@@ -15,6 +15,9 @@ class FakeRuleRepository:
     """
 
     stored: list[FirewallRule] = field(default_factory=list)
+    # Every save_many() call, exactly as received - before ids are assigned - so a
+    # test can assert what the use case constructed, not what the fake persisted.
+    received_batches: list[list[FirewallRule]] = field(default_factory=list)
     _next_id: int = 1
 
     def find_duplicate(self, rule_type: RuleType, value: str, user_id: int) -> FirewallRule | None:
@@ -24,6 +27,7 @@ class FakeRuleRepository:
         return None
 
     def save_many(self, rules: list[FirewallRule]) -> list[FirewallRule]:
+        self.received_batches.append(list(rules))
         saved: list[FirewallRule] = []
         for rule in rules:
             persisted = FirewallRule(

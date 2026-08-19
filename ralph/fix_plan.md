@@ -17,8 +17,9 @@ terminate the loop.
 - [x] **03** — Task 6: architecture check → `ralph/specs/03-task6-architecture.md`
       Promise: `<promise>TASK6-COMPLETE</promise>` — all seven acceptance criteria verified by
       command on 2026-08-19; see `docs/AI convestion.txt`, Session 44.
-- [ ] **04** — Trusted types (6b, 6c) → `ralph/specs/04-trusted-types.md`
-      Promise: `<promise>TYPES-COMPLETE</promise>`
+- [x] **04** — Trusted types (6b, 6c) → `ralph/specs/04-trusted-types.md`
+      Promise: `<promise>TYPES-COMPLETE</promise>` — all twelve acceptance criteria
+      verified by command on 2026-08-19; see `docs/AI convestion.txt`, Session 46.
 - [ ] **05** — Close-out: security audit, docs, plan updates → `ralph/specs/05-closeout.md`
       Promise: `<promise>CLOSEOUT-COMPLETE</promise>`
 
@@ -119,6 +120,31 @@ finished thinking. The criteria are a floor. If you see something no box asks ab
   should stay stable (spec 04 is a type refactor, not a rename), but the
   `id=0` construction call needs a follow-up edit to the Session 44 entry
   or a superseding note - do not leave the stale quote uncorrected.
+
+### Findings from spec 04 (2026-08-19) that outlive that pass
+
+- **Entity split (unpersisted vs persisted `FirewallRule` as distinct types) was
+  considered and deliberately not taken** - `FirewallRule.id` is `int | None`
+  instead. Checked concretely before deciding: only two call sites construct an
+  unpersisted rule, and `PostgresRuleRepository.save_many` never reads `rule.id`
+  from its input list at all, so the split had no forcing function. Revisit only
+  if a later spec adds more construction sites or needs a type-level (not
+  runtime `None` check) guarantee.
+- **`main/boundary.py` is now the service's conversion point for raw external
+  input into trusted domain objects** (today: `parse_ip_values` for IPs). Any
+  future spec adding a second input type (domains, ports) that needs the same
+  raw-to-trusted-object treatment should add a sibling function here, not
+  reimplement the conversion inside a use case.
+- **The non-empty check for `values` lives inside `AddIpRulesUseCase.execute`,
+  not in `main/boundary.py`.** `parse_ip_values([])` returns `[]` without
+  raising - converting zero strings isn't an error. `execute([], ...)` is what
+  raises `ApplicationError(code="EMPTY_VALUES")`, so any caller that builds
+  `IPv4Address` objects itself (skipping `parse_ip_values`, e.g. a future queue
+  consumer) is still protected against an empty batch.
+- **`FakeRuleRepository` gained `received_batches`** - every `save_many()` call
+  recorded exactly as received, before the fake assigns ids. Useful pattern for
+  any future test needing to assert what a use case constructed rather than
+  what a repository (real or fake) did afterward.
 
 ### Findings from spec 02 (2026-08-19) that outlive that pass
 

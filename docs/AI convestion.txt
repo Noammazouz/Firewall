@@ -3557,6 +3557,12 @@ raw output.
   (domain entity, not yet persisted - `id=0` is a known sentinel spec 04
   will replace with `Optional[int]`, unaffected by this spec). It then
   calls `self._repository.save_many(rules)` once for the whole batch.
+  **[Superseded by Session 46 - spec 04 landed.** `execute()` now takes
+  `values: list[IPv4Address]` (converted from raw strings by
+  `main/boundary.py:parse_ip_values`, not inside the use case), raises
+  `ApplicationError(code="EMPTY_VALUES")` on an empty list, and constructs
+  each unsaved `FirewallRule` with `id=None` (`Optional[int]`), not `id=0`.
+  See Session 46 for the current trace.]
 - `PostgresRuleRepository.save_many` maps each `FirewallRule` to a
   `RuleRow` ORM instance (`adapters/outbound/persistence/models.py`),
   `session.add_all(rows)`, `session.commit()`. A `psycopg.errors.
@@ -3865,6 +3871,332 @@ asserting it was considered.
 Also added spec 04 criterion 11's specifics: the Session 44 trace quotes
 the `id=0` construction that spec 04 deletes, so that quote needs
 correcting or superseding when spec 04 lands.
+
+
+============================================================
+Session 46 - 2026-08-19
+Spec 04: trusted types (compliance items 6b, 6c)
+============================================================
+
+**What we did.** Fixed the two defects `ralph/specs/04-trusted-types.md`
+named in `add_ip_rules_use_case.py` and `entities.py`:
+
+- `src/domain/entities.py:11` - `FirewallRule.id` is now `int | None`
+  instead of `int`. A rule that has not been persisted has no id, which is
+  a different state from having id `0`.
+- `src/application/use_cases/add_ip_rules_use_case.py:12` -
+  `AddIpRulesUseCase.execute()` now takes `values: list[IPv4Address]`
+  instead of `values: list[str]`, raises
+  `ApplicationError(code="EMPTY_VALUES")` when `values` is empty instead
+  of silently returning `[]`, and constructs each unsaved `FirewallRule`
+  with `id=None` instead of `id=0`.
+- `src/main/boundary.py` (new) - `parse_ip_values(raw_values: list[str]) ->
+  list[IPv4Address]` at line 4. This is where raw strings become trusted
+  `IPv4Address` domain objects - the conversion `execute()` used to do
+  itself (construct-then-discard: `IPv4Address(value)` for its exception
+  side effect, then pass the raw `str` onward).
+- `scripts/verify_task4.py` - calls `parse_ip_values([_TEST_IP])` before
+  `use_case.execute(...)`, since the use case no longer accepts raw
+  strings.
+- `tests/fixtures/fake_rule_repository.py` - added `received_batches`, a
+  list of every `save_many()` call exactly as received, before ids are
+  assigned, so a test can assert what the use case constructed rather than
+  what the fake repository assigned afterward.
+- `tests/unit/test_add_ip_rules_use_case.py` - rewritten for the new
+  signature; added `test_execute_raises_on_empty_values_without_calling_the_repository`
+  and `test_execute_constructs_rules_with_no_id_before_persistence`.
+  `test_execute_raises_on_invalid_ip_without_calling_the_repository` was
+  removed from this file because its premise no longer holds - `execute()`
+  can no longer receive an invalid raw string, since the caller must
+  construct `IPv4Address` first, which is where that validation now lives.
+  Its assertion did not disappear; it moved.
+- `tests/unit/test_boundary.py` (new) - covers `parse_ip_values`: valid
+  conversion, `ApplicationError(code="INVALID_IPV4")` on a bad address
+  (the relocated assertion above), and that an empty list converts to an
+  empty list without raising (emptiness is `execute()`'s concern, not the
+  boundary's).
+- `tests/integration/test_postgres_rule_repository.py` - `_new_rule`'s
+  `id=0` became `id=None`; `assert inserted[0].id != 0` became
+  `assert inserted[0].id is not None`, which is the actual property being
+  claimed.
+
+**Why.** Project 6 page 4's Expected-vs-Too-Loose table: `values` should
+be a non-empty collection of trusted domain objects, not `list[str]`, and
+a value that may legitimately be absent (`id` before persistence) should
+be `Optional[int]`, not a sentinel. `FIREWALL_RULES.md` states both rules
+directly (Type Precision section) and forbids exactly the `id=0` pattern
+that was in the code.
+
+**Design decision: smaller change taken, not the entity split.** The spec
+raised the question of whether an unpersisted rule and a persisted one
+should be different types entirely (e.g. `NewFirewallRule` vs
+`FirewallRule`), and said to prefer the smaller change if the larger one
+starts cascading. It did not cascade in this codebase - checked
+concretely, not assumed:
+
+- Only two call sites construct an unpersisted `FirewallRule`
+  (`add_ip_rules_use_case.py` and the integration test's `_new_rule`
+  helper), and both already needed a one-line edit for the `id=0` grep fix
+  regardless of which design was chosen.
+- `PostgresRuleRepository.save_many` never reads `rule.id` from the
+  incoming `FirewallRule` list - grepped to confirm, `rule.id` does not
+  appear in `save_many`'s body - so `id: int | None` on the input side
+  costs it nothing.
+- `_to_domain` only ever runs on rows already read back from Postgres
+  (`row.id` is a real database-assigned int), so its return type is
+  unaffected either way.
+
+A type split would have added a second entity type, a place to convert
+between the two, and a second set of tests, for a codebase where exactly
+one use case constructs an unpersisted rule. `Optional[int]` in the single
+`FirewallRule` type is the smaller change and was taken.
+
+**Where validation now lives (the boundary question).** The brief keeps
+HTTP request-format validation in Node until Phase 7, and this service has
+no HTTP entry point yet, so "the boundary" is the first point raw external
+strings enter Python code - today that is a caller of the use case, not
+the use case itself. `main/boundary.py:parse_ip_values` is that
+conversion point, in `main/` alongside `main/settings.py` (spec 01's
+config-loading boundary) rather than inside `domain/` or `application/`.
+The **non-empty check stays inside the use case**, not the boundary
+function, because criterion 3 requires that calling `execute()` directly
+with an empty collection raises - a caller that never went through
+`parse_ip_values` (e.g. a test, or a future queue consumer building
+`IPv4Address` objects itself) must still be protected. `parse_ip_values`
+itself does not reject an empty list; converting zero strings into zero
+objects is not an error at the conversion step, only at the use case's
+own entry.
+
+**Is it best practice?** Yes. Domain stays pure (no pydantic reached for -
+an explicit check was enough for one collection, per `FIREWALL_RULES.md`'s
+"a pydantic `conlist` or an explicit non-empty check" wording), the
+`Optional[int]` change is minimal and doesn't cascade, and the boundary
+conversion means `AddIpRulesUseCase.execute` never re-validates data its
+caller already validated. Known gap: none identified for this spec's
+scope: -
+
+### Acceptance criteria - reproduced with real output
+
+**1. `grep -n "list\[str\]" src/application/use_cases/add_ip_rules_use_case.py`
+returns no match for the `execute` signature.**
+
+```
+$ grep -n "list\[str\]" src/application/use_cases/add_ip_rules_use_case.py
+$ echo exit:$?
+exit:1
+```
+
+Met - no output, exit 1 (no match).
+
+**2. `grep -rn "id=0" src/ tests/ scripts/` returns no matches.**
+
+```
+$ grep -rn "id=0" src/ tests/ scripts/
+$ echo exit:$?
+exit:1
+```
+
+Met - both known sentinels fixed: `add_ip_rules_use_case.py:27` (now
+`id=None`) and `tests/integration/test_postgres_rule_repository.py:25`'s
+`_new_rule` helper (also now `id=None`), scoped across `src/`, `tests/`
+and `scripts/` as spec 02's review required.
+
+**3. Calling the use case with an empty collection raises rather than
+returning `[]`, and a test asserts it.**
+
+Met - `AddIpRulesUseCase.execute` raises
+`ApplicationError(code="EMPTY_VALUES")` before touching the repository;
+`tests/unit/test_add_ip_rules_use_case.py::test_execute_raises_on_empty_values_without_calling_the_repository`
+asserts the code and that `repository.stored` and
+`repository.received_batches` both stay empty. Ran alone:
+
+```
+$ venv/Scripts/python -m pytest tests/unit/test_add_ip_rules_use_case.py -v
+...
+tests/unit/test_add_ip_rules_use_case.py::test_execute_stores_a_valid_rule_through_the_repository PASSED
+tests/unit/test_add_ip_rules_use_case.py::test_execute_skips_duplicates_within_the_same_batch PASSED
+tests/unit/test_add_ip_rules_use_case.py::test_execute_skips_duplicates_already_in_storage PASSED
+tests/unit/test_add_ip_rules_use_case.py::test_execute_raises_on_empty_values_without_calling_the_repository PASSED
+tests/unit/test_add_ip_rules_use_case.py::test_execute_constructs_rules_with_no_id_before_persistence PASSED
+============================== 5 passed in 0.02s ===============================
+```
+
+**4. With the db down, `python -m pytest tests/unit -v` exits 0. With it
+up, `python -m pytest -v` exits 0.**
+
+Db down (`docker compose --env-file .env.dev -f docker-compose.dev.yml
+down`, plain, no `-v`):
+
+```
+$ venv/Scripts/python -m pytest tests/unit -v
+collected 39 items
+...
+============================= 39 passed in 0.26s ==============================
+```
+
+Db back up (`docker compose --env-file .env.dev -f docker-compose.dev.yml
+up -d db`, waited for `pg_isready`, env vars sourced per `AGENT.md`):
+
+```
+$ venv/Scripts/python -m pytest -v
+collected 45 items
+...
+============================= 45 passed in 1.16s ==============================
+```
+
+Met - both exit 0.
+
+**5. Test count is greater than or equal to the count at the end of spec
+02.** Spec 02 ended at **41**. This session ends at **45** (39 unit + 6
+integration). Net +4: removed 1
+(`test_execute_raises_on_invalid_ip_without_calling_the_repository`,
+relocated rather than deleted - see criterion 6), added 2 in
+`test_add_ip_rules_use_case.py` (empty-list rejection, id-absent-before-
+persistence) and 3 in the new `test_boundary.py` (valid conversion,
+invalid-address rejection - the relocated assertion, empty-list-to-
+empty-list). 41 → 45. Met, count went up.
+
+**6. No test was weakened to fit the new signature.** `git diff -- tests/`
+reviewed in full this session. No assertion was deleted, no `skip`/`xfail`
+was added, no test was narrowed to a smaller input. The one test that
+looks like a removal
+(`test_execute_raises_on_invalid_ip_without_calling_the_repository`) had
+its assertion (`excinfo.value.code == "INVALID_IPV4"`) relocated intact
+into the new `test_boundary.py::test_parse_ip_values_raises_on_an_invalid_address_with_invalid_ipv4_code`,
+confirmed by reading both files side by side - the property it checked
+(an invalid IPv4 string raises `ApplicationError(code="INVALID_IPV4")`
+before anything is persisted) is still tested, just at the boundary
+function that now owns that validation instead of at the use case that no
+longer does. `git status --porcelain python-rule-service/` this session:
+
+```
+ M python-rule-service/scripts/verify_task4.py
+ M python-rule-service/src/application/use_cases/add_ip_rules_use_case.py
+ M python-rule-service/src/domain/entities.py
+ M python-rule-service/tests/fixtures/fake_rule_repository.py
+ M python-rule-service/tests/integration/test_postgres_rule_repository.py
+ M python-rule-service/tests/unit/test_add_ip_rules_use_case.py
+?? python-rule-service/src/main/boundary.py
+?? python-rule-service/tests/unit/test_boundary.py
+```
+
+Met.
+
+**7. `python scripts/verify_task4.py` still exits 0 and still cleans up;
+`select count(*) from rules;` unchanged after the run.**
+
+```
+$ docker exec firewall-noammazouz-dev-db-1 psql -U postgres -d firewall_dev -c "select count(*) from rules;"
+ count
+-------
+     0
+(1 row)
+
+$ venv/Scripts/python scripts/verify_task4.py
+Connecting to: postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+Inserted rule: FirewallRule(id=78, user_id=1, type=<RuleType.IP: 'ip'>, mode=<RuleMode.BLACKLIST: 'blacklist'>, value='203.0.113.77', active=True, expires_at=None)
+Cleaned up rule id=78
+EXIT:0
+
+$ docker exec firewall-noammazouz-dev-db-1 psql -U postgres -d firewall_dev -c "select count(*) from rules;"
+ count
+-------
+     0
+(1 row)
+```
+
+Met - 0 rows before, 0 rows after, exit 0.
+
+**8. `grep -rE "sqlalchemy|psycopg|pydantic" src/domain/` returns no
+matches.**
+
+```
+$ grep -rE "sqlalchemy|psycopg|pydantic" src/domain/
+$ echo exit:$?
+exit:1
+```
+
+Met - the non-empty rule was expressed as an explicit check inside the
+use case (`application/`), not with pydantic `conlist`, so this criterion
+was never at risk, but it was re-run anyway per "verify by execution."
+
+**9. No regressions - every module under `src/` still imports cleanly.**
+
+```
+$ for f in domain.entities domain.enums domain.errors domain.value_objects.ip_address \
+    application.ports.rule_repository_port application.use_cases.add_ip_rules_use_case \
+    adapters.outbound.persistence.models adapters.outbound.persistence.postgres_rule_repository \
+    main.settings main.logger main.db main.app main.boundary; do
+    venv/Scripts/python -c "import sys; sys.path.insert(0,'src'); import $f" && echo "OK: $f"
+  done
+OK: domain.entities
+OK: domain.enums
+OK: domain.errors
+OK: domain.value_objects.ip_address
+OK: application.ports.rule_repository_port
+OK: application.use_cases.add_ip_rules_use_case
+OK: adapters.outbound.persistence.models
+OK: adapters.outbound.persistence.postgres_rule_repository
+OK: main.settings
+OK: main.logger
+OK: main.db
+OK: main.app
+OK: main.boundary
+```
+
+Met - all 13 modules import cleanly, including the new `main.boundary`.
+
+**10. `docs/AI convestion.txt` explains what moved, why, and how the
+validation boundary was chosen, plus why the entity split was taken in
+its smaller form.** Met - see "What we did," "Why," "Design decision," and
+"Where validation now lives" above.
+
+**11. The spec 03 trace (Session 44) is corrected.** Met - Session 44,
+section 1, now carries an inline `[Superseded by Session 46 ...]` note
+directly after the stale `FirewallRule(id=0, ...)` quote, stating the
+current shape (`list[IPv4Address]`, `EMPTY_VALUES`, `id=None`) and
+pointing to this entry.
+
+**12. This checklist, reproduced filled in with real pasted output.** Met
+- this section.
+
+### Security Audit
+
+Run as its own explicit step, per `FIREWALL_RULES.md` and the
+`security_audit_must_run_proactively` standing reminder - not prompted for.
+
+```
+$ venv/Scripts/python -m pip_audit -r requirements.txt
+No known vulnerabilities found
+```
+
+| Category | Check | Status |
+|---|---|---|
+| Input Validation | Raw IP strings now convert to trusted `IPv4Address` objects exactly once, at `main/boundary.py:parse_ip_values`; the use case never re-validates | ✅ |
+| ReDoS | No new regex introduced this session | ✅ N/A |
+| Error Leakage | New `ApplicationError(code="EMPTY_VALUES")` carries a generic message, no internals | ✅ |
+| Injection | No SQL/command construction changed | ✅ N/A |
+| Path Traversal | No file-path input involved | ✅ N/A |
+| XSS | No HTTP response layer exists yet in this service | ✅ N/A |
+| Sensitive Data | No secrets, keys or passwords touched | ✅ |
+| Rate Limiting | No HTTP endpoint in this service yet | ✅ N/A |
+| CORS | No HTTP layer yet | ✅ N/A |
+| Dependencies | `pip-audit` clean, no new dependency added | ✅ |
+| Authentication | Not applicable to this layer | ✅ N/A |
+| Logging | No new log statements added; nothing sensitive logged | ✅ |
+
+No findings. No dependency was added or changed this session.
+
+### Notes carried forward
+
+- **Entity split was considered and rejected for now, not simply
+  skipped** - see "Design decision" above for the concrete count of call
+  sites checked. If a later spec adds more call sites that construct an
+  unpersisted `FirewallRule`, or if `save_many` ever needs to distinguish
+  "has an id" from "doesn't" as a type-level guarantee rather than a
+  runtime `None` check, revisit the split then.
+- `ralph/fix_plan.md` item 04 checked off in the same commit as this
+  entry, per `PROMPT.md` step order.
 
 **Security audit:** not applicable. Spec-file criteria and documentation
 only; no application code, dependency or configuration change. The audit

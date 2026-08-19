@@ -21,6 +21,7 @@ from adapters.outbound.persistence.models import RuleRow
 from domain.enums import RuleMode
 from domain.errors import ApplicationError
 from main.app import bootstrap
+from main.boundary import parse_ip_values
 from main.logger import get_logger
 
 # RFC 5737 TEST-NET-3 - reserved for documentation, never a real routable address,
@@ -39,7 +40,9 @@ def main() -> int:
     with app.session_factory() as session:
         use_case = app.add_ip_rules_use_case(session)
         try:
-            inserted = use_case.execute([_TEST_IP], RuleMode.BLACKLIST, _SEEDED_USER_ID)
+            inserted = use_case.execute(
+                parse_ip_values([_TEST_IP]), RuleMode.BLACKLIST, _SEEDED_USER_ID
+            )
         except ApplicationError as error:
             logger.error("verify_task4.insert_failed", code=error.code, message=error.message)
             return 1
