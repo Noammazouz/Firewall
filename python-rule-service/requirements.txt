@@ -1,6 +1,6 @@
-sqlalchemy
-psycopg[binary]
-pydantic
-pydantic-settings
-structlog
-pytest
+sqlalchemy==2.0.52
+psycopg[binary]==3.3.4
+pydantic==2.13.4
+pydantic-settings==2.15.0
+structlog==26.1.0
+pytest==9.1.1
