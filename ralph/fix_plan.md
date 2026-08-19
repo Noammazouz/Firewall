@@ -1,5 +1,12 @@
 # fix_plan.md — the work queue
 
+> **✅ Loop complete — all five specs done, 2026-08-19.** Kept as the execution record of
+> how Project 6 was built, not as live work. Every item below is checked off and every
+> "Notes for the next iteration" entry has been read and either acted on or carried into
+> `docs/plans/pdf-compliance-plan.md`. The one Project 6 requirement still outstanding is
+> the brief's page-5 pull request, which is a human step by design — `git push` is denied
+> in `.claude/settings.local.json` so nothing leaves the machine unattended.
+
 Ordered. Take the **first unchecked item only**, do it fully, check it off, commit.
 
 Order follows the Project 6 brief's own task numbering (4 → 5 → 6), with the trusted-type refactors

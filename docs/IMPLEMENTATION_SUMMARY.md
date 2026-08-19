@@ -1,5 +1,11 @@
 # Firewall API Implementation Summary
 
+> **Point-in-time snapshot from 2026-08-05, kept as a record rather than maintained.**
+> The "100% Complete" below refers to **Project 2's Task 3 only** - it predates Project 4
+> (Dockerization) and Project 6 (the Python service), neither of which appears here. Read
+> as a record of what Task 3 delivered, not as current project status. For that, see
+> `CHANGELOG.md` and `docs/plans/pdf-compliance-plan.md`.
+
 ## Completion Status: ✅ 100% Complete
 
 All Task 3 requirements have been successfully implemented following hexagonal architecture and best practices.

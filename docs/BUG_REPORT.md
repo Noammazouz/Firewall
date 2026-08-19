@@ -1,5 +1,13 @@
 # Comprehensive Bug Report & Edge Cases
 
+> **Point-in-time snapshot from 2026-08-07, kept as a record rather than maintained.**
+> Re-checked on 2026-08-19: **both issues it lists as open HIGH are in fact resolved.**
+> Issue #1 (domain whitespace) - `Domain.ts` trims before validating, with three tests.
+> Issue #2 (partial ID match) - `sendBatchOperationResponse` returns **207 Multi-Status**
+> with a `notFound` array and `status: "partial_success"`, which is a better answer than
+> the one this report proposed. Nothing here is an open action. For current state see
+> `CHANGELOG.md`.
+
 **Date:** 2026-08-07  
 **Auditor:** AI Assistant  
 **Scope:** Full codebase review

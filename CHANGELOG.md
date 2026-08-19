@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.21.0] - 2026-08-19
+
+### Fixed
+- **Crashes outside the request cycle reported nothing useful.** `index.ts` had a
+  well-reasoned startup catch writing synchronously to stderr - Winston flushes
+  asynchronously and `process.exit()` does not wait - but that reasoning stopped at
+  startup. There was no `uncaughtException` or `unhandledRejection` handler, so an error
+  in a timer callback or an unawaited promise produced Node's default report: not JSON in
+  production, no timestamp in our format, invisible to a pipeline expecting our shape.
+  Both handlers added, following the same precedent.
+- **An unreachable database made the Python integration suite hang rather than fail.**
+  `create_engine` had no `connect_args`, so psycopg inherited the OS default - observed at
+  10+ minutes with no output. Adds `connect_timeout=5` and `pool_pre_ping=True`; the suite
+  now fails in under a minute with `psycopg.errors.ConnectionTimeout` naming both resolved
+  addresses.
+
+### Changed
+- Test output is readable again. `jest.config.js` had `verbose: true`, which prints a line
+  per test and redraws a "RUNS" block that terminals without cursor repositioning reprint
+  literally - a passing run was ~1000 lines. The Winston logger is now also `silent` under
+  `NODE_ENV=test` (set `LOG_IN_TESTS=1` to override), which removes the misleading stack
+  trace the malformed-JSON suite logged on a *passing* test. Output: ~1000 lines -> 7.
+
 ## [2.20.0] - 2026-08-19
 
 ### Fixed
