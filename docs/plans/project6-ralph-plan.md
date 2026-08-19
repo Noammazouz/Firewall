@@ -59,6 +59,18 @@ completion promise.
 /plugin install ralph-loop@claude-plugins-official
 ```
 
+**Prerequisites, both discovered the hard way on 2026-08-19:**
+
+1. **`/plugin` is not available in the VSCode extension.** Plugin management is a terminal-CLI
+   feature. Run `claude` from a terminal to install or enable a plugin; the extension can then use
+   it. The plugin's files download to `~/.claude/plugins/marketplaces/claude-plugins-official/`
+   regardless.
+2. **`jq` must be installed.** `hooks/stop-hook.sh` calls it six times — session-id matching,
+   transcript parsing, and building the block-decision JSON. Without it the hook fails on its first
+   real statement and **silently allows the session to exit**, so the loop appears to start and then
+   simply does not loop. Installed here via `winget install jqlang.jq` (1.8.2). `perl` is also
+   required, for the `<promise>` extraction; Git Bash ships 5.38, which is fine.
+
 This is *not* the plugin's in-session default: its Stop hook refeeds the prompt into the **same**
 context, which accumulates across iterations. Starting a new session per spec is what produces the
 per-task fresh context.

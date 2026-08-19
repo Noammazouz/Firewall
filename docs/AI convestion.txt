@@ -2933,3 +2933,57 @@ configuration change was made - the diff is documentation and loop
 scaffolding only. The audit runs as its own step in spec 05, against the
 code specs 01-04 will produce.
 
+
+============================================================
+Session 40 (cont.) - 2026-08-19
+Ralph loop prerequisites: /plugin unavailable in VSCode, jq missing
+============================================================
+
+**User hit `/plugin isn't available in this environment` and asked what
+it means.** Plugin management is a terminal-CLI feature; the VSCode native
+extension does not register the command. The plugin files were already
+downloaded - the `claude-plugins-official` marketplace is registered and
+`ralph-loop` is on disk - just not enabled.
+
+**Two corrections to the handoff, both found by reading the plugin's
+actual source rather than its README.**
+
+1. The package is named **`ralph-loop`**, not `ralph-wiggum`. The latter
+   is the technique's upstream name, not the package's. The install
+   command in the plan would have failed.
+
+2. The completion promise must be emitted **wrapped in tags** -
+   `<promise>PHRASE</promise>`. The specs originally said to output the
+   bare phrase. Verified against the hook's own perl extraction: the bare
+   form does not match, so a spec whose work was genuinely finished would
+   have kept iterating until it burned all 25 iterations.
+
+**A third problem that would have been much harder to diagnose.**
+`hooks/stop-hook.sh` calls `jq` six times - session-id matching,
+transcript parsing, and building the block-decision JSON - and `jq` was
+not installed. The failure mode is quiet: the hook dies on its first real
+statement and the session is allowed to exit, so the loop appears to start
+and then simply does not loop, with no error pointing at the cause.
+
+Installed `jq` 1.8.2 via `winget install jqlang.jq`, on the user's
+explicit choice. Verified end to end, not just `--version`: the hook's
+exact `jq -r '.session_id // ""'`, its `jq -rs` transcript slurp, its
+`jq -n` block-decision construction, and its perl promise extraction -
+including the negative case confirming an untagged phrase does not match.
+`perl` was already present at 5.38.
+
+**Why this is worth recording:** all three faults were in the *harness*,
+not the plan, and two of them fail silently. A loop that does not loop and
+a loop that cannot stop are both hard to attribute after the fact.
+
+**Environment facts verified before iteration 1** and written into
+`ralph/fix_plan.md` so the loop does not spend passes rediscovering them:
+Docker up, dev db up and accepting on 5433, `rules` empty, a user with
+`id = 1` already present for the FK, no `username` column on `users`, and
+pytest absent from the venv.
+
+**Security audit:** not applicable. No application code, dependency or
+configuration changed - `jq` is developer tooling on the host, not a
+project dependency, and does not enter `requirements.txt` or
+`package.json`. The audit runs as its own step in spec 05.
+
