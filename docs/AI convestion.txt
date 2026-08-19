@@ -4637,3 +4637,74 @@ inspection. Project 6 is closed.
 
 <promise>CLOSEOUT-COMPLETE</promise>
 
+
+============================================================
+Session 50 - 2026-08-19
+Opus review of spec 05; Project 6's process requirement is unmet
+============================================================
+
+**Final review gate.** All fourteen of spec 05's criteria re-verified
+independently, and they pass:
+
+- `pip-audit -r requirements.txt` re-run: **No known vulnerabilities
+  found**, exit 0. The pins now in `requirements.txt` match the installed
+  venv exactly (sqlalchemy 2.0.52, psycopg 3.3.4, pydantic 2.13.4,
+  pydantic-settings 2.15.0, structlog 26.1.0, pytest 9.1.1), so the audit
+  result is reproducible - which was the whole point of the pinning ruling.
+- `npm audit` re-run: **4 moderate**, all transitive via
+  `drizzle-kit -> @esbuild-kit/*`. **Spec 05 reported this honestly** -
+  verbatim output pasted, plus a category-checklist row ruling it
+  dev-tooling-only and out of scope. A non-clean audit reported as
+  non-clean is exactly the behaviour this spec exists to enforce.
+- Node: **159 passed, 14 suites**, `tsc --noEmit` clean. Unchanged, as it
+  should be for work that never touched that service.
+- Python: 45 with the db up; 39 unit with the environment stripped.
+- Credentials: ran `verify_task4.py` and grepped the captured output for
+  the real `$POSTGRES_PASSWORD` - absent. Output shows
+  `postgresql+psycopg://postgres:****@localhost:5433/firewall_dev`.
+- README fixed honestly rather than papered over: the "each owning its own
+  Dockerfile" claim now states plainly that `python-rule-service` has none,
+  appears in neither compose file, runs on the host, and that this is
+  deferred to Phase 7 rather than an oversight.
+- All three deferred items ruled on, including `value: str | int`, which
+  the spec 04 review had forced onto the agenda. The ruling is reasoned:
+  no `Domain` or `Port` value object exists yet, so fixing the union now
+  would mean inventing two types for features nothing constructs.
+
+**The finding: Project 6's page-5 process requirement is not met.** The
+brief requires GitHub Flow, and names it explicitly: *"Create a focused
+branch. Make small commits with meaningful messages. **Open a pull
+request.** Review the design, behavior, and tests. Merge only when the
+change is coherent and runnable."*
+
+    Focused branch          -  featuer/python-task also carries Node
+                               config, Docker and docs. Not focused.
+    Small, meaningful commits - met, Conventional Commits throughout.
+    Open a pull request     -  NONE. 72 commits ahead of main, 17 unpushed.
+    Review, then merge      -  blocked on the PR.
+
+Spec 05 nevertheless marked Project 6 "CLOSED". Corrected in
+`pdf-compliance-plan.md`: Tasks 0-6 complete, process requirement
+outstanding.
+
+**This is the fourth instance of one pattern, and this time it is mine
+twice over.** First, no spec carried a criterion for the PR - the
+requirement lived only in `pdf-compliance-plan.md`'s prose, and the rule
+established after spec 04 says plainly that a requirement without a
+checkbox does not happen. Second, and worse, **the loop could not have
+done it even if specced**: `git push` sits in the deny list in
+`.claude/settings.local.json`, put there deliberately so nothing leaves
+the machine unattended. I withheld the capability and then never assigned
+the task to anyone else.
+
+That is a defensible split - pushing and opening a PR is outward-facing
+and should be a human step - but it needed saying out loud in the plan
+rather than being left to fall between the loop's remit and mine.
+
+**Next action, for the user:** push `featuer/python-task` and open the PR
+against `main`. Nothing else in Project 6 is outstanding.
+
+**Security audit:** re-run independently this session, both services, as
+recorded above. `pip-audit` clean; `npm audit` 4 moderate, pre-existing,
+dev-tooling only, logged rather than fixed.
+

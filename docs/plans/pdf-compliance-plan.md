@@ -7,7 +7,9 @@ An item is Done only when both are ✅. Commands to re-check everything are at t
 
 **Last updated: 2026-08-19.**
 
-> **Project 6 is now closed (2026-08-19).** Executed via
+> **Project 6 Tasks 0–6 are complete (2026-08-19); the brief's page-5 process requirement is
+> not** — no pull request has been opened, and the branch has 17 unpushed commits. See the
+> Project 6 section below. Executed via
 > [`project6-ralph-plan.md`](./project6-ralph-plan.md) as a five-spec Ralph loop covering Tasks
 > 4–6 plus the trusted-type refactors and a close-out audit. Three rulings taken there changed
 > this document: **items 2b and 7 are closed as "not a PDF requirement"** (a sweep of all four
@@ -54,7 +56,7 @@ The brief's four "crucial points" are all present: spawn order (`depends_on`, ga
 `pg_isready` healthcheck in prod), env files, port/variable forwarding, and the `db_data`
 volume.
 
-### Project 6 — Python service — ✅ CLOSED (2026-08-19, spec 05)
+### Project 6 — Python service — Tasks 0–6 ✅ COMPLETE, process requirement ⚠️ OUTSTANDING
 
 | Task | Status |
 |---|---|
@@ -66,9 +68,30 @@ volume.
 | 5 — pytest unit + integration tests | ✅ 39 unit (no db) + 6 integration (db up) = 45, mutation-tested |
 | 6 — Architecture check (written) | ✅ traced in `docs/AI convestion.txt` Sessions 44/47 |
 
-Process requirement (page 5): GitHub Flow — focused branch, small commits, PR. The
-current branch `featuer/python-task` now carries Node config, tests, docs and a file move.
-Worth starting Phase B on its own branch.
+**⚠️ Process requirement (page 5) is NOT met — the only thing standing between Project 6 and
+genuinely done.** The brief requires GitHub Flow: *"Create a focused branch. Make small commits
+with meaningful messages. **Open a pull request.** Review the design, behavior, and tests. Merge
+only when the change is coherent and runnable."*
+
+| Element | State |
+|---|---|
+| Focused branch | ⚠️ `featuer/python-task` carries Node config, Docker, docs and Python — not focused |
+| Small commits, meaningful messages | ✅ Conventional Commits throughout |
+| **Open a pull request** | ❌ **None exists.** 72 commits ahead of `main`, **17 unpushed** |
+| Review, then merge | ❌ blocked on the PR |
+
+Found by the Opus review after spec 05, not by the loop — and it was missed for two reasons, both
+of them mine rather than the loop's:
+
+1. **No spec carried a criterion for it.** The requirement lived in this file's prose. That is the
+   fourth instance of the pattern recorded in `ralph/fix_plan.md`: *a requirement without a
+   checkbox does not happen.*
+2. **The loop could not have done it anyway.** `git push` is in the deny list in
+   `.claude/settings.local.json`, deliberately — nothing should leave the machine unattended. So
+   the capability was withheld and the requirement was never assigned. Opening the PR is a human
+   step by design.
+
+**Next action:** push `featuer/python-task` and open the PR against `main`.
 
 ---
 
