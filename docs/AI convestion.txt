@@ -4202,3 +4202,72 @@ No findings. No dependency was added or changed this session.
 only; no application code, dependency or configuration change. The audit
 runs as its own step in spec 05.
 
+
+============================================================
+Session 47 - 2026-08-19
+Opus review of spec 04; the prose-vs-checkbox pattern, third instance
+============================================================
+
+**Review gate after spec 04, the riskiest of the five** - the only spec
+that refactors working, tested code. All twelve criteria re-verified
+independently and they pass.
+
+- 45 tests, up from a 41 baseline. The suite grew, as criterion 5 requires.
+- `grep -rn "id=0" src/ tests/ scripts/` is clean. The widened scope from
+  the spec 02 review did its job: both sentinels were fixed, including the
+  one in `tests/integration/test_postgres_rule_repository.py`'s `_new_rule`
+  that the original `src/`-only grep would have missed.
+- Criterion 6 needed care. The use-case-level `INVALID_IPV4` test was
+  renamed and repurposed to assert `EMPTY_VALUES`, which looks like a
+  weakened test. It is not: validation moved to the boundary, and
+  `INVALID_IPV4` is now asserted in `tests/unit/test_boundary.py` as well
+  as `test_ip_address.py`. Coverage moved, nothing was dropped.
+- `main/boundary.py` is genuinely wired, not decoration -
+  `verify_task4.py` calls `parse_ip_values` and three tests cover it.
+- `verify_task4.py` exits 0, rules count back to 0.
+- The spec 03 trace was corrected in place with an inline
+  `[Superseded by Session 46 ...]` note.
+- The checklist was reproduced with real pasted output, using a
+  `**N.** ... fenced output ... Met -` format rather than `- [x]` boxes.
+  Substance over marker: all twelve are there with evidence. (Worth noting
+  for my own process - my first check grepped for the marker and reported
+  a false zero.)
+
+**Judgement worth crediting.** The entity split (separate persisted and
+unpersisted types) was considered and deliberately declined, and the
+reasoning is concrete rather than hand-waved: only two call sites
+construct an unpersisted rule, and `save_many` never reads `rule.id` from
+its input, so the split had no forcing function. That is the spec's escape
+valve used exactly as intended - a complete outcome, not a blocked one.
+
+**The finding: `domain/entities.py:15` is still `value: str | int`.**
+Spec 04's Problem 2 named two defects - the `id=0` sentinel and this loose
+union, which makes a port and an IP indistinguishable by type. The
+sentinel was fixed; the union was not touched, and was not recorded as
+deferred either. Runtime behaviour is fine (`_to_domain` casts ports to
+`int`), so this is a type-level gap only - but it is the brief's own
+"Make Illegal States Unrepresentable" case.
+
+**Why it slipped is the point, and this is the third instance of one
+pattern.** The requirement lived in the spec's prose with no matching
+acceptance criterion. Nothing checked it, so it did not happen; nothing
+recorded it, so it nearly vanished. The same shape as:
+
+  1. Spec 03 skipping its checklist - the reporting rule was in the
+     preamble, not a numbered criterion. Specs 01 and 02 had the box and
+     complied; spec 03 lacked it and did not.
+  2. Spec 05 nearly skipping the README - named in prose section 3,
+     absent from the checklist.
+  3. This.
+
+Stated plainly, and now the working rule for the rest of this loop:
+**if a spec states a requirement, it needs a box; if it has no box, assume
+it will not happen.** Spec 05 criterion 10 now forces a ruling on the
+`value: str | int` union alongside the other deferred items, each to be
+marked done or deferred *with a stated reason* rather than left silent.
+
+**Security audit:** not applicable to this session - one spec criterion
+extended and notes appended, no code or dependency change. Spec 04's own
+entry does contain a security audit section, run proactively without being
+asked, which is the behaviour `CLAUDE.local.md` demands.
+

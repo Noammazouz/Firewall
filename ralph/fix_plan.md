@@ -146,6 +146,24 @@ finished thinking. The criteria are a floor. If you see something no box asks ab
   any future test needing to assert what a use case constructed rather than
   what a repository (real or fake) did afterward.
 
+### From the Opus review of spec 04 (2026-08-19)
+
+All twelve criteria independently re-verified and they pass — 45 tests (up from 41), the widened
+`id=0` grep is clean across `src/ tests/ scripts/`, and `INVALID_IPV4` coverage was *moved* to
+`tests/unit/test_boundary.py` rather than dropped when the use-case-level test was repurposed.
+
+- **🟡 `domain/entities.py:15` is still `value: str | int` — the untouched half of item 6c.**
+  Spec 04's Problem 2 named both the `id` sentinel and this loose union; the sentinel was fixed and
+  this was not. It is the brief's own "Make Illegal States Unrepresentable" case: a port and an IP
+  are indistinguishable by type. Runtime behaviour is correct — `_to_domain` casts ports to `int` —
+  so this is a type-level gap only. **Spec 05 criterion 10 now forces a ruling on it.**
+- **The reason it slipped is structural, and this is the third instance.** The requirement lived in
+  the spec's prose (Problem 2) with no matching acceptance criterion, so nothing checked it and
+  nothing recorded it. Same shape as spec 03 skipping its checklist (prose-only reporting rule) and
+  spec 05 nearly skipping the README (prose-only doc target). **If a spec states a requirement, it
+  needs a box; if it has no box, assume it will not happen.**
+
+
 ### Findings from spec 02 (2026-08-19) that outlive that pass
 
 - **Integration tests do not load environment variables themselves.** `tests/integration/conftest.py`

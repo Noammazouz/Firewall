@@ -94,8 +94,19 @@ The Node service was untouched by this work. Prove it rather than assuming it.
 - [ ] **9.** **Every "Notes for the next iteration" item in `ralph/fix_plan.md` has been resolved or
       explicitly carried forward.** Specs 01–04 were told to record traps there; this is where they
       get read. An unread note is the same as no note.
-- [ ] **10.** The deferred items from spec 01 are ruled on: `updated_at` having no `onupdate`, and
-      whether `scripts/verify_task4.py`'s `sys.path.insert` was reconciled in spec 02.
+- [ ] **10.** Every deferred item is ruled on — ✅ done, or ⚠️ deferred **with a stated reason**.
+      Not left silent:
+      - `updated_at` has `server_default` but no `onupdate`, so it will not refresh on UPDATE
+        (spec 01). No update path exists yet.
+      - `scripts/verify_task4.py`'s `sys.path.insert` — reconciled in spec 02 by keeping it with a
+        justifying comment. Confirm that reasoning still holds.
+      - **`domain/entities.py:15` is still `value: str | int`.** Spec 04's Problem 2 named this as
+        half of item 6c — the type cannot distinguish a port from an IP, which is exactly the
+        "Make Illegal States Unrepresentable" case the brief's page-4 table is about. Spec 04
+        fixed the `id` sentinel and left this untouched; **no criterion covered it and nothing
+        recorded it**, so it fell through silently. Rule on it here: fix it, or defer it with a
+        reason. `_to_domain` already casts to `int` for ports, so the runtime behaviour is right —
+        the gap is type-level only.
 - [ ] **11.** **Every documentation target in section 3 above is actually updated**, each verified by
       showing the diff — not by asserting it was considered:
       - `docs/AI convestion.txt` — session summary for the whole Project 6 arc
