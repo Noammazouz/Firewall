@@ -14,8 +14,9 @@ terminate the loop.
 - [x] **02** — Task 5: the pytest suite → `ralph/specs/02-task5-tests.md`
       Promise: `<promise>TASK5-COMPLETE</promise>` — all eleven acceptance criteria verified by
       command on 2026-08-19; see `docs/AI convestion.txt`, Session 42.
-- [ ] **03** — Task 6: architecture check → `ralph/specs/03-task6-architecture.md`
-      Promise: `<promise>TASK6-COMPLETE</promise>`
+- [x] **03** — Task 6: architecture check → `ralph/specs/03-task6-architecture.md`
+      Promise: `<promise>TASK6-COMPLETE</promise>` — all seven acceptance criteria verified by
+      command on 2026-08-19; see `docs/AI convestion.txt`, Session 44.
 - [ ] **04** — Trusted types (6b, 6c) → `ralph/specs/04-trusted-types.md`
       Promise: `<promise>TYPES-COMPLETE</promise>`
 - [ ] **05** — Close-out: security audit, docs, plan updates → `ralph/specs/05-closeout.md`
@@ -106,6 +107,18 @@ two are carried forward.
 
 **The general lesson, now encoded in `PROMPT.md`:** passing every criterion does not mean you are
 finished thinking. The criteria are a floor. If you see something no box asks about, write it here.
+
+### Findings from spec 03 (2026-08-19) that outlive that pass
+
+- **Spec 04 will invalidate part of spec 03's trace - re-read it once spec 04 lands.**
+  The trace in `docs/AI convestion.txt` Session 44 quotes
+  `FirewallRule(id=0, user_id=user_id, ...)` from
+  `add_ip_rules_use_case.py:27` as current code. Spec 04 retypes `id` to
+  `Optional[int]` and removes that sentinel, so the quoted line will go
+  stale the moment spec 04 commits. File and function names in the trace
+  should stay stable (spec 04 is a type refactor, not a rename), but the
+  `id=0` construction call needs a follow-up edit to the Session 44 entry
+  or a superseding note - do not leave the stale quote uncorrected.
 
 ### Findings from spec 02 (2026-08-19) that outlive that pass
 
