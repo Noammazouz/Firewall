@@ -4708,3 +4708,113 @@ against `main`. Nothing else in Project 6 is outstanding.
 recorded above. `pip-audit` clean; `npm audit` 4 moderate, pre-existing,
 dev-tooling only, logged rather than fixed.
 
+
+============================================================
+Session 51 - 2026-08-19
+Dockerfile for python-rule-service (supervisor request)
+============================================================
+
+**User request:** after talking to their supervisor, a Dockerfile for the
+Python service is now required. This reverses the ruling recorded one
+session earlier, where it was deferred to Phase 7 on the grounds that
+Project 6 never asked for one. That reasoning was sound; the requirement
+changed, which is different from the reasoning having been wrong.
+
+**The design problem the Dockerfile forces.** The service had **no
+runnable entry point** - no __main__ anywhere in src/. It is a library
+plus a composition root, and the RabbitMQ consumer that would give it a
+reason to stay running does not arrive until Phase 7. A Dockerfile needs a
+CMD, so "what does this container do when it starts?" had to be answered
+before anything could be written. Four options were put to the user; they
+chose adding a minimal entry point.
+
+**What we did.**
+
+- src/main/__main__.py - bootstraps, waits for Postgres with a bounded
+  retry (10 attempts x 3s), logs service.ready, then blocks on a
+  threading.Event until SIGTERM. The retry exists because dev compose's
+  db has **no healthcheck**, so its depends_on cannot gate on readiness;
+  the bound exists so a genuinely misconfigured container exits loudly
+  instead of idling forever while looking healthy.
+- Dockerfile - two-stage, mirroring node-service: builder resolves a
+  virtualenv from requirements.txt alone (so the layer caches until a
+  dependency actually changes), production copies /opt/venv plus src/.
+  Non-root appuser, no EXPOSE - this service listens on nothing and Node
+  stays the only public surface.
+- .dockerignore - the host venv/ above all, which is Windows-built
+  (Scripts/, .pyd) and useless in a Linux image, plus tests/, scripts/
+  and every .env file.
+- Both compose files. Dev bind-mounts src/ (Python is not compiled, so no
+  separate dev target is needed the way node-service needs one for
+  ts-node); prod gates on the db healthcheck with restart: unless-stopped
+  and 0.5 CPU / 256M. Added a python-test profile service too, mirroring
+  the existing test service - with the note that unlike the Node suite,
+  this one genuinely needs the database.
+- 4 unit tests for wait_for_database, using a fake session factory that
+  raises on cue and retry_seconds=0. Suite: 45 -> **49** (43 unit,
+  6 integration).
+
+**Verified by running it, not by reading it.**
+
+    docker build                     -> succeeds, 295MB (69.4MB compressed)
+    docker run (no env)              -> exits 1 with the field-by-field
+                                        validation report. Task 2's halt
+                                        behaviour, now proven in a container.
+    whoami / id                      -> appuser, uid 999. Non-root.
+    compose up python-rule-service   -> reaches service.ready, connected to
+                                        db:5432 (service name, not localhost -
+                                        the DB_HOST override works)
+    docker compose stop              -> 1.26s, exit code 0, service.stopped
+                                        logged. Without the SIGTERM handler
+                                        this would be a 10s wait then SIGKILL
+                                        (143).
+    run --rm python-test             -> 49 passed, in-container, integration
+                                        tests against the containerised db.
+
+### Security Audit - run as its own explicit step
+
+Mandatory for an infrastructure change per FIREWALL_RULES.md.
+
+| Category | Status | Evidence |
+|---|---|---|
+| Sensitive data in image | Met | find / -name ".env*" inside the image returns nothing; /app holds only src/ |
+| Sensitive data in logs | Met | grepped real container logs for the password value - absent; shows postgres:****@db:5432 |
+| Authentication / least privilege | Met | runs as appuser uid 999, --no-create-home, nologin shell |
+| Build context hygiene | Met | tests/, venv/, scripts/ all confirmed absent from the image |
+| Input validation | Met | unchanged this session; container start proves the pydantic halt path |
+| Error leakage | Met | wait_for_database raises DATABASE_UNREACHABLE with the driver text deliberately dropped; a test asserts "connection refused" does not reach the message |
+| Dependencies (Python) | Met | pip-audit -r requirements.txt - No known vulnerabilities found |
+| Dependencies (base image) | Logged | see below |
+| Rate limiting / CORS / XSS / injection / path traversal | N/A | no network listener, no request handling, no user-supplied paths |
+
+**Finding 1 - base image CVEs. Logged, not fixed, because no fix exists.**
+docker scout on python:3.14-slim: **2 critical, 5 high, 7 medium, 28
+low**. Both criticals are Debian perl (CVE-2026-13221, CVE-2026-12087)
+and both report "Fixed version: not fixed" upstream. Two of the highs
+(setuptools CVE-2025-47273, msgpack CVE-2026-57585) are in the base
+image's *system* site-packages, not our /opt/venv - pip list inside the
+venv shows neither.
+
+Scale matters for the ruling: the existing node:20-alpine image carries
+**2 critical / 25 high**, so this is not a regression against the house
+baseline - it is better on highs. Exploitability here is low: the service
+publishes no port, accepts no input, and does not yet consume a queue.
+Action: rebuild when Debian patches perl. Revisit if a smaller base is
+wanted, noting psycopg[binary] ships manylinux wheels only, so Alpine
+would mean building psycopg from source.
+
+**Finding 2 - the production image ships pytest.** Along with pluggy,
+iniconfig and Pygments. Cause: spec 02 put pytest in the single
+requirements.txt, which was harmless when no image existed and stopped
+being harmless the moment one did. Severity medium at most - marginal
+attack surface, some size. Per FIREWALL_RULES ("log medium/low issues for
+future improvement") this is **logged rather than fixed**, since splitting
+requirements.txt reverses a spec 02 decision and touches the dev workflow.
+Recommended fix: requirements.txt (runtime) + requirements-dev.txt
+(pytest), with the Dockerfile installing only the former.
+
+**Still outstanding from earlier sessions, unaffected by this one:**
+docs/TESTING.md remains stale - it claims "159 tests across 14 suites"
+with no mention of Python or pytest, and is now further out of date at 49
+Python tests. And Project 6's page-5 process requirement (open a pull
+request) is still unmet.

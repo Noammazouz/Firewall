@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.19.0] - 2026-08-19
+
+### Added - Dockerfile and compose wiring for `python-rule-service`
+Requested by the user's supervisor, reversing the earlier "deferred to Phase 7"
+decision recorded in `[2.18.0]`.
+
+- **`python-rule-service/Dockerfile`** - two-stage (`builder` resolves a virtualenv,
+  `production` ships it plus `src/`), non-root `appuser`, `python:3.14-slim`,
+  295MB / 69.4MB compressed. No `EXPOSE`: the service listens on nothing.
+- **`python-rule-service/src/main/__main__.py`** *(new)* - the entry point the
+  container needed. Validates configuration, waits for Postgres with a bounded
+  retry (10 x 3s), logs `service.ready`, then idles on a `threading.Event` until
+  SIGTERM. Phase 7 replaces the idle with the RabbitMQ consumer.
+- **`python-rule-service/.dockerignore`** - keeps the Windows-built `venv/`,
+  `tests/`, `scripts/` and every `.env*` out of the build context.
+- **Both compose files** - `python-rule-service` wired into dev (bind-mounted
+  `src/`, plain `depends_on`) and prod (healthcheck-gated `depends_on`,
+  `restart: unless-stopped`, 0.5 CPU / 256M). Plus a `python-test` profile service
+  running the suite in-container against the containerised database.
+- 4 new unit tests for `wait_for_database`; suite is **49** (43 unit + 6 integration).
+
+### Changed
+- `README.md` - the "each owning its own Dockerfile" claim is true again.
+- `AGENT.md` - container commands, the mandatory env-sourcing step, and a
+  which-tests-need-Docker table.
+
+### Security
+- Verified in the built image: runs as `appuser` (uid 999), no `.env*` baked in,
+  `tests/`/`venv/`/`scripts/` all excluded, password redacted in real container logs.
+- Base image `python:3.14-slim` carries 2 critical / 5 high CVEs, all inherited and
+  all in Debian packages with **no upstream fix** (`perl` CVE-2026-13221,
+  CVE-2026-12087). For scale, the existing `node:20-alpine` image carries 2 critical
+  / 25 high. Logged, not fixed - no fix exists to apply.
+- Known, logged: the production image ships `pytest` because `requirements.txt` is a
+  single file. Harmless before this change; worth splitting now that an image exists.
+
 ## [2.18.0] - 2026-08-19
 
 ### Added - Project 6 (Python rule-processing service) closed out

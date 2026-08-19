@@ -45,6 +45,35 @@ services:
           cpus: "1.0"
           memory: 512M
 
+  # The Python rule-processing service. No ports: it listens on nothing and is not a
+  # public surface - Node remains the only one. Until Phase 7 connects RabbitMQ it
+  # validates config, confirms Postgres is reachable and idles. Gated on the db
+  # healthcheck rather than a retry loop, unlike dev, because prod has one to gate on.
+  python-rule-service:
+    build:
+      context: ./python-rule-service
+      target: production
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+      - python-rule-service/.env.prod
+    environment:
+      # Location only - settings.py assembles the connection string from the root
+      # .env.prod's POSTGRES_* credentials plus these two. See docker-compose.dev.yml.
+      DB_HOST: db
+      DB_PORT: 5432
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          # Half the backend's allowance: this process holds a connection pool and, in
+          # Phase 7, one queue consumer. It has no request concurrency to absorb.
+          cpus: "0.5"
+          memory: 256M
+
   db:
     image: postgres:18
     restart: unless-stopped

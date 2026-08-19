@@ -102,7 +102,9 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
     venv/                      # gitignored, local only
 ```
 
-`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects. `node-service/` owns its own `Dockerfile` and runs as its own container; `python-rule-service/` does not yet have one and appears in neither compose file — it runs on the host against the containerised database (see `AGENT.md`). This is known and deferred to Phase 7, not an oversight; Project 6 never required a Dockerfile for it. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built pieces run together - and stay at the repo root.
+`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
+
+The Python container publishes no ports and serves no traffic: until Phase 7 connects RabbitMQ it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready` and idles. That is deliberate - Node stays the only public surface, and a misconfigured rule service now fails visibly at startup rather than at Phase 7.
 
 ### Request Flow
 ```

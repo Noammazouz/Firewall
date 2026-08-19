@@ -58,6 +58,34 @@ services:
     depends_on:
       - db
 
+  # The Python rule-processing service. It has no HTTP port and publishes nothing - until
+  # Phase 7 connects RabbitMQ it validates its config, proves Postgres is reachable from
+  # inside this network, logs "service.ready" and idles. Running it in the stack is still
+  # worth it: a misconfigured service fails here, visibly, instead of at Phase 7.
+  python-rule-service:
+    build:
+      context: ./python-rule-service
+      target: production
+    volumes:
+      # Python is not compiled, so bind-mounting src/ over the image's copy is the whole
+      # dev loop - no separate builder target is needed the way node-service needs one for
+      # its devDependencies and ts-node.
+      - ./python-rule-service/src:/app/src
+    # Root .env.dev: shared POSTGRES_* secrets. python-rule-service/.env.dev: this
+    # service's own ENV/LOG_LEVEL and DB location. Same split as backend, no key overlap.
+    env_file:
+      - .env.dev
+      - python-rule-service/.env.dev
+    environment:
+      # Overrides python-rule-service/.env.dev's localhost:5433, which exists for running
+      # this service from the host against the published port. Inside the network it
+      # reaches Postgres by service name on the container's own 5432.
+      DB_HOST: db
+      DB_PORT: 5432
+    logging: *default-logging
+    depends_on:
+      - db
+
   db:
     image: postgres:18
     env_file:
@@ -111,6 +139,32 @@ services:
       - .env.dev
       - node-service/.env.dev
     command: node --inspect-brk=0.0.0.0:9230 node_modules/.bin/jest --runInBand
+
+  # Python suite. Unlike the `test` service above, this one DOES need the database - its
+  # six integration tests run against real Postgres by design (Project 6 Task 5). The
+  # 39 unit tests need nothing, and can be run on the host far faster; this service exists
+  # for the integration half and for a clean-room run matching production's interpreter.
+  # Run with: docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test
+  python-test:
+    profiles:
+      - test
+    build:
+      context: ./python-rule-service
+      target: production
+    volumes:
+      # The whole directory, not just src/ - pytest needs pyproject.toml (for
+      # `pythonpath`) and tests/, and .dockerignore deliberately keeps both out of the
+      # image. /opt/venv lives outside /app, so the mount cannot shadow the dependencies.
+      - ./python-rule-service:/app
+    env_file:
+      - .env.dev
+      - python-rule-service/.env.dev
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    depends_on:
+      - db
+    command: python -m pytest -v
 
 volumes:
   db_data:

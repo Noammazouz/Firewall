@@ -34,10 +34,41 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 ```bash
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
-python -m pytest tests/unit -v     # MUST pass with no database running
-python -m pytest -v                # full suite; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 43 tests; MUST pass with no database running
+python -m pytest -v                # 49; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
+python scripts/verify_task4.py     # inserts one rule, reads it back, deletes it
 ```
+
+**Sourcing env vars is not optional** for anything that touches `main.settings` — it reads
+`os.environ`, and `model_config` points at a literal `.env` that does not exist here. Without this
+you get a validation halt, not a connection error:
+
+```bash
+set -a; source ../.env.dev; source .env.dev; set +a
+```
+
+**Which tests need Docker** — verified empirically, not assumed:
+
+| Suite | Docker |
+|---|---|
+| Node, all 159 | not needed |
+| Python unit, 43 | not needed (nor any env var) |
+| Python integration, 6 | **required** — real Postgres by design |
+
+⚠️ With the database down, the *full* Python suite **hangs** rather than failing — no connect
+timeout on the engine. Run `pytest tests/unit` when the db is down.
+
+### In a container
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
+docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 49 tests
+```
+
+The service publishes no ports and idles at `service.ready` until Phase 7 adds the queue consumer.
+`src/` is bind-mounted in dev, so edits take effect on restart without a rebuild.
 
 Python 3.14.2 in `python-rule-service/venv/`. Effective floor is 3.11 (`StrEnum`, `X | None`).
 
