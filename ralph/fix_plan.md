@@ -11,8 +11,9 @@ terminate the loop.
 - [x] **01** — Task 4: finish the PostgreSQL repository → `ralph/specs/01-task4-repository.md`
       Promise: `<promise>TASK4-COMPLETE</promise>` — all six acceptance criteria verified by
       command on 2026-08-19; see `docs/AI convestion.txt`, Session 41.
-- [ ] **02** — Task 5: the pytest suite → `ralph/specs/02-task5-tests.md`
-      Promise: `<promise>TASK5-COMPLETE</promise>`
+- [x] **02** — Task 5: the pytest suite → `ralph/specs/02-task5-tests.md`
+      Promise: `<promise>TASK5-COMPLETE</promise>` — all eleven acceptance criteria verified by
+      command on 2026-08-19; see `docs/AI convestion.txt`, Session 42.
 - [ ] **03** — Task 6: architecture check → `ralph/specs/03-task6-architecture.md`
       Promise: `<promise>TASK6-COMPLETE</promise>`
 - [ ] **04** — Trusted types (6b, 6c) → `ralph/specs/04-trusted-types.md`
@@ -105,3 +106,35 @@ two are carried forward.
 
 **The general lesson, now encoded in `PROMPT.md`:** passing every criterion does not mean you are
 finished thinking. The criteria are a floor. If you see something no box asks about, write it here.
+
+### Findings from spec 02 (2026-08-19) that outlive that pass
+
+- **Integration tests do not load environment variables themselves.** `tests/integration/conftest.py`
+  calls `bootstrap()`, which calls `load_settings()`, which reads `os.environ` - there is no
+  autouse fixture that sources `.env.dev`. The process running pytest must already have
+  `ENV`, `POSTGRES_*`, `DB_HOST`, `DB_PORT` etc. set (`set -a; source ../.env.dev; source
+  .env.dev; set +a` from `python-rule-service/`, per `AGENT.md`) *before* invoking pytest, or
+  every integration test fails on settings validation, not a connection error. A later spec
+  that forgets this will see failures that look unrelated to the database.
+- **`tests/integration/conftest.py`'s `db_session` fixture is function-scoped and calls
+  `bootstrap()` fresh per test** - a new engine/connection pool and a full `structlog.configure()`
+  reset every test. Correct and simple for six tests; if a later spec adds many more integration
+  tests, consider a module-scoped engine fixture with a function-scoped session bound to it,
+  rather than copy-pasting the current pattern at scale.
+- **`pyproject.toml` puts both `src` and `tests` on `pythonpath`.** `tests` is on the path so
+  `tests/unit` and `tests/integration` can do `from fixtures.fake_rule_repository import ...`
+  as a bare top-level import (no `tests/__init__.py`, matching the `src` convention). A later
+  spec adding a directory under `tests/` whose name collides with a top-level name under `src/`
+  (e.g. `tests/domain/`) would shadow or be shadowed by it - keep `tests/` subdirectory names
+  disjoint from `src/`'s.
+- **Integration test fixture data is hardcoded and must stay unique.** IPs `203.0.113.21`-`.25`
+  and port `58080` are used as fixture values in `tests/integration/test_postgres_rule_repository.py`
+  specifically to avoid colliding with each other under `UniqueConstraint("user_id", "type",
+  "value")`. `NONEXISTENT_USER_ID = 999_999_001` is assumed to never exist in the dev database -
+  if a later spec ever seeds a user with that literal id, the `USER_NOT_FOUND` test would start
+  inserting successfully instead of raising, and fail silently confusing. Pick fresh values,
+  don't reuse these ranges, in any new integration test.
+- **Every integration test cleans up via `try/finally`, deleting by the id `save_many` returned.**
+  There is no module- or session-level teardown; each test is responsible for its own rows. A
+  later spec adding a test that raises before `save_many` returns has nothing to clean up (nothing
+  was inserted) - that pattern is safe by construction, keep it.

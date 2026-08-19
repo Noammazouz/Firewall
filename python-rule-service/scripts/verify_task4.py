@@ -9,6 +9,10 @@ Run from python-rule-service/, with the dev database up:
 import sys
 from pathlib import Path
 
+# Not a second, competing mechanism: pyproject.toml's `pythonpath = ["src", "tests"]`
+# only takes effect inside a pytest session. This script runs as a plain
+# `python scripts/verify_task4.py`, outside pytest entirely, so it still needs its
+# own sys.path entry to import the bare `domain.x` / `main.x` module names.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from sqlalchemy import delete

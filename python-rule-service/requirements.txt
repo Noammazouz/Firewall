@@ -3,3 +3,4 @@ psycopg[binary]
 pydantic
 pydantic-settings
 structlog
+pytest

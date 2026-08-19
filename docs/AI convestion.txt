@@ -3194,3 +3194,262 @@ becomes a second competing mechanism once spec 02 adds
 script plus documentation. No dependency, interface or configuration
 change. The audit runs as its own step in spec 05.
 
+
+============================================================
+Session 42 - 2026-08-19
+Ralph spec 02: the pytest suite - 35 unit tests, 6 integration tests, no traps left
+============================================================
+
+**What we did:** Closed all four harness gaps spec 02 named ("`src/` is not
+importable [for pytest]", "pytest is not installed", "`tests/` will vanish on a
+fresh clone") and wrote the actual test suite the brief's four bullets ask for:
+
+- `python-rule-service/pyproject.toml` (new) - `[tool.pytest.ini_options]` with
+  `pythonpath = ["src", "tests"]` and `testpaths = ["tests"]`. `src` stays
+  non-importable-as-a-package (no `src/__init__.py`); `tests` is on the path too
+  so unit/integration tests can `from fixtures.fake_rule_repository import ...`
+  as a bare top-level import, matching `src`'s own convention.
+- `requirements.txt` - added `pytest` (one line, unpinned like its five
+  neighbors). Installed into `venv/`; confirmed with `pytest --version`.
+- `tests/fixtures/fake_rule_repository.py` (new) - `FakeRuleRepository`,
+  structurally matching `RuleRepositoryPort` (a `Protocol`, not an ABC - no
+  inheritance needed). In-memory `find_duplicate`/`save_many`, assigns
+  incrementing ids on save so tests can assert a real-looking id came back.
+- `tests/unit/test_settings.py` (new, 19 tests) - invalid `ENV`; missing
+  `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD` per environment; `DB_PORT` in/out of
+  range; unsafe `DB_HOST` characters; dev vs. production resolve different
+  `database_name`; `DATABASE_URI_REDACTED` excludes the password while
+  `DATABASE_URI` includes it; a password containing `@`/`:`/`/` comes back
+  percent-encoded; `load_settings()` halts via `SystemExit` without killing the
+  pytest process. An autouse `monkeypatch.delenv` fixture strips all `Settings`
+  env vars first, so a shell that has sourced `.env.dev` (per `AGENT.md`) can't
+  leak real values into a "this field is missing" test.
+- `tests/unit/test_ip_address.py` (new, 12 tests) - valid addresses accepted;
+  leading-zero octets and other malformed input rejected with
+  `ApplicationError(code="INVALID_IPV4")` - asserted on `.code`, not `.message`,
+  per the brief.
+- `tests/unit/test_add_ip_rules_use_case.py` (new, 4 tests) - stores a valid
+  rule through `FakeRuleRepository`; skips a duplicate within one batch; skips a
+  duplicate already in storage (repository seeded with an existing rule); raises
+  `ApplicationError(code="INVALID_IPV4")` on a bad IP without the repository
+  ever being asked to save anything.
+- `tests/integration/conftest.py` (new) - `db_session` (calls `bootstrap()` for
+  a real engine/session against the dev database), `repository`
+  (`PostgresRuleRepository(db_session)`), and two id fixtures
+  (`seeded_user_id=1`, `nonexistent_user_id=999_999_001`).
+- `tests/integration/test_postgres_rule_repository.py` (new, 6 tests) -
+  `save_many` inserts and returns real auto-generated ids; `find_duplicate`
+  finds an existing row and returns `None` for one that isn't there; a unique
+  violation surfaces as `ApplicationError(code="DUPLICATE_RULE")`; a rule for a
+  nonexistent `user_id` surfaces as `ApplicationError(code="USER_NOT_FOUND")`;
+  `_to_domain` converts a stored PORT value back to `int`; `save_many([])`
+  returns `[]`. Every test that inserts a row deletes it in `finally`. No
+  `create_all()` anywhere - the warning in the spec about it silently building a
+  wrong `users` table was taken at face value.
+- `scripts/verify_task4.py` - added a comment explaining why its own
+  `sys.path.insert` is *not* a second, competing mechanism now that
+  `pyproject.toml` exists: pytest's `pythonpath` option only applies inside a
+  pytest session, and this script runs as a plain `python
+  scripts/verify_task4.py` outside pytest entirely. Re-ran it end to end after
+  the change - still exit 0.
+
+**Why we did it:** Spec `ralph/specs/02-task5-tests.md` (Project 6 Task 5) - "Install
+and use `pytest` as the Python test runner for the unit and integration tests in this
+phase," with the brief's four required bullets (invalid config prevents startup;
+the use case stores a rule through the port; domain/application tests need no
+Postgres; the database adapter is covered by an integration test against a real
+database).
+
+**Is it best practice?** Yes. Domain/application tests run against a fake that
+only implements the port's structural shape - no mocking framework, no
+database, and independently confirmed to still pass with the container
+stopped. The integration tests exercise the one class with previously zero
+coverage (`PostgresRuleRepository`), against the real schema, cleaning up
+after themselves even on failure (`finally`, not a trailing statement). No
+test was weakened, skipped, or had its scope narrowed to reach green. Known
+gap, written into `ralph/fix_plan.md`: the integration suite depends on the
+caller having sourced both `.env.dev` files into the shell before invoking
+pytest - there is no fixture that does this automatically, so a later spec
+running integration tests in CI must replicate that step or wire it into a
+fixture instead.
+
+**Acceptance criteria - all eleven, run this session, not inspected:**
+
+- [x] **1.** `pytest` is in the dependency file and installed.
+      Command: `./venv/Scripts/python -m pytest --version`
+      Output:
+      ```
+      pytest 9.1.1
+      ```
+
+- [x] **2.** With the database actually stopped, `python -m pytest tests/unit -v` exits 0.
+      Stopped it for real and confirmed:
+      ```
+      $ docker compose --env-file .env.dev -f docker-compose.dev.yml down
+      Container firewall-noammazouz-dev-db-1  Stopping
+      Container firewall-noammazouz-dev-db-1  Stopped
+      Container firewall-noammazouz-dev-db-1  Removing
+      Container firewall-noammazouz-dev-db-1  Removed
+      Network firewall-noammazouz-dev_default Removing
+      Network firewall-noammazouz-dev_default Removed
+
+      $ docker compose --env-file .env.dev -f docker-compose.dev.yml ps
+      NAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS
+      (empty - confirmed down)
+      ```
+      Then, with no database running and no env vars sourced:
+      ```
+      $ python -m pytest tests/unit -v
+      collected 35 items
+      ... (35 lines, all PASSED)
+      ============================= 35 passed in 0.18s ==============================
+      ```
+      Exit code 0. None of the 35 unit tests opened a connection.
+
+- [x] **3.** With the db up, `python -m pytest -v` exits 0, unit and integration both collected.
+      Brought the container back up (`docker compose ... up -d db`; `pg_isready`
+      reported "accepting connections"), sourced both `.env.dev` files, then:
+      ```
+      $ python -m pytest -v
+      collecting ... collected 41 items
+      tests/integration/test_postgres_rule_repository.py::... (6 tests, all PASSED)
+      tests/unit/test_add_ip_rules_use_case.py::... (4 tests, all PASSED)
+      tests/unit/test_ip_address.py::... (12 tests, all PASSED)
+      tests/unit/test_settings.py::... (19 tests, all PASSED)
+      ============================= 41 passed in 0.89s ==============================
+      ```
+      Collection summary shows 41 total = 6 integration + 35 unit, both suites
+      genuinely ran (not just "N passed").
+
+- [x] **4.** Mutation test - the suite must be able to fail.
+      Edited `src/main/settings.py`'s `database_name` property from
+      `return self.POSTGRES_DB_PROD if self.ENV == "production" else self.POSTGRES_DB_DEV`
+      to `return self.POSTGRES_DB_DEV` (same for both environments), then:
+      ```
+      $ python -m pytest tests/unit -v
+      ...
+      tests/unit/test_settings.py::test_dev_and_production_resolve_to_different_database_name FAILED
+      ...
+      FAILED tests/unit/test_settings.py::test_dev_and_production_resolve_to_different_database_name
+      ======================== 1 failed, 34 passed in 0.30s =========================
+      ```
+      Exactly the ENV-selection test failed - 1 failure, as expected; nothing else
+      broke by coincidence. Then:
+      ```
+      $ git checkout src/main/settings.py
+      Updated 1 path from the index
+      $ python -m pytest tests/unit -v
+      ============================= 35 passed in 0.20s ==============================
+      ```
+      Green again, 35 passed - the same 35 as before the mutation.
+
+- [x] **5.** `git status --short python-rule-service` shows the new test files as tracked additions.
+      ```
+      $ git add python-rule-service/pyproject.toml python-rule-service/requirements.txt \
+            python-rule-service/scripts/verify_task4.py python-rule-service/tests
+      $ git status --short python-rule-service
+      A  python-rule-service/pyproject.toml
+      M  python-rule-service/requirements.txt
+      M  python-rule-service/scripts/verify_task4.py
+      A  python-rule-service/tests/fixtures/fake_rule_repository.py
+      A  python-rule-service/tests/integration/conftest.py
+      A  python-rule-service/tests/integration/test_postgres_rule_repository.py
+      A  python-rule-service/tests/unit/test_add_ip_rules_use_case.py
+      A  python-rule-service/tests/unit/test_ip_address.py
+      A  python-rule-service/tests/unit/test_settings.py
+      ```
+      All six new test files show as `A` (staged addition); `tests/unit`,
+      `tests/integration`, `tests/fixtures` now survive a fresh clone.
+
+- [x] **6.** `grep -rE "sqlalchemy|psycopg" src/domain/ src/application/` returns no matches.
+      ```
+      $ grep -rE "sqlalchemy|psycopg" src/domain/ src/application/
+      (no output, exit 1)
+      ```
+
+- [x] **7.** Integration tests leave the database as they found it.
+      ```
+      Before the full run:
+      $ psql -U postgres -d firewall_dev -c "select count(*) from rules;"
+       count
+      -------
+           0
+
+      After the full run (criterion 3 above):
+      $ psql -U postgres -d firewall_dev -c "select count(*) from rules;"
+       count
+      -------
+           0
+      ```
+      0 before, 0 after - matches. Every integration test's cleanup ran in
+      `finally`, including the one (`test_unique_violation_surfaces_as_duplicate_rule_error`)
+      whose second `save_many` call raises.
+
+- [x] **8.** `create_all()` appears nowhere.
+      ```
+      $ grep -rn "create_all" tests/ src/
+      (no output, exit 1)
+      ```
+
+- [x] **9.** No regressions.
+      ```
+      $ python -c "
+        import sys; sys.path.insert(0, 'src')
+        import importlib, pkgutil, domain, application, adapters, main
+        for pkg in [domain, application, adapters, main]:
+            for _, name, _ in pkgutil.walk_packages(pkg.__path__, pkg.__name__ + '.'):
+                importlib.import_module(name)
+        print('All modules imported cleanly')
+        "
+      All modules imported cleanly
+
+      $ python scripts/verify_task4.py
+      Connecting to: postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+      Inserted rule: FirewallRule(id=28, user_id=1, type=<RuleType.IP: 'ip'>, mode=<RuleMode.BLACKLIST: 'blacklist'>, value='203.0.113.77', active=True, expires_at=None)
+      Cleaned up rule id=28
+      Exit: 0
+      ```
+
+- [x] **10.** No trap left for the next spec.
+      Written into `ralph/fix_plan.md` under "Notes for the next iteration": the
+      integration fixtures don't source env vars themselves (must be done by
+      whoever invokes pytest); `db_session` is function-scoped and calls
+      `bootstrap()` fresh per test (fine at 6 tests, reconsider at scale); `tests`
+      is on `pythonpath` alongside `src`, so a subdirectory name collision between
+      the two would shadow; integration fixture values (`203.0.113.21`-`.25`, port
+      `58080`, `nonexistent_user_id=999_999_001`) must stay unique - a later spec
+      needs its own values, not these; cleanup is per-test via `finally`, with no
+      module-level teardown.
+
+- [x] **11.** `docs/AI convestion.txt` has an entry for this work, containing the filled checklist.
+      This entry.
+
+**Security audit (FIREWALL_RULES.md, run as its own explicit step):**
+
+```
+$ pip-audit -r requirements.txt
+No known vulnerabilities found
+```
+
+| Category | Status | Notes |
+|---|---|---|
+| Input Validation | N/A | No new user-facing input path; test code only |
+| ReDoS | ✅ | No new regex |
+| Error Leakage | ✅ | Tests assert on `ApplicationError.code`, never print secrets |
+| Injection | ✅ | No new SQL/command construction; existing parameterized queries unchanged |
+| Path Traversal | N/A | No file-path input |
+| XSS | N/A | No HTTP surface in this service yet |
+| Sensitive Data | ✅ | Test fixture passwords (`"app_password"`, `"s3cret-pw"`, `"p@ss:word/1"`) are synthetic, grepped test files for accidental real-secret logging - none found |
+| Rate Limiting | N/A | No HTTP surface yet |
+| CORS | N/A | No HTTP surface yet |
+| Dependencies | ✅ | `pip-audit -r requirements.txt` - no known vulnerabilities, including the new `pytest` line |
+| Authentication | N/A | Not applicable to this service yet |
+| Logging | ✅ | No test logs a password; `DATABASE_URI` (unredacted) never printed, only asserted against in-memory |
+
+No critical/high/medium/low findings this session.
+
+**Deferred, unchanged from spec 01:** `updated_at` still has no `onupdate`;
+spec 05 rules on it. `verify_task4.py`'s `sys.path.insert` was reconciled this
+session (kept, with a comment explaining why it's not a duplicate mechanism -
+see "What we did" above), not left open.
+
