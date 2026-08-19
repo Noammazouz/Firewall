@@ -100,6 +100,10 @@ Then mark 2c resolved in `docs/plans/pdf-compliance-plan.md`.
 - [ ] **6.** `python -m pytest -v` still exits 0 — writing prose must not have broken anything.
 - [ ] **7.** **No trap left for the next spec.** Spec 04 refactors the very code this trace
       describes, so note in `ralph/fix_plan.md` that the trace will need updating after it.
+- [ ] **8.** The `docs/AI convestion.txt` entry **contains this checklist, reproduced filled in**,
+      with the command output pasted under each item. The preamble above says so, but a requirement
+      that lives only in prose is one that gets skipped — which is exactly what happened on the
+      first run of this spec.
 
 ## If blocked
 

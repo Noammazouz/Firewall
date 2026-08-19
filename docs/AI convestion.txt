@@ -3801,3 +3801,72 @@ pdf-compliance-plan.md` confirmation (no edit needed there, already
 resolved). No application code, dependency, or configuration change - the
 audit runs as its own step in spec 05.
 
+
+============================================================
+Session 45 - 2026-08-19
+Opus review of spec 03; prose-only requirements get skipped
+============================================================
+
+**Review gate after spec 03.** All seven acceptance criteria re-verified
+independently and they pass:
+
+- Criterion 2 was the one to watch, since prose about code is checked by
+  nothing. Extracted every backticked identifier from the Session 44 trace
+  and confirmed each exists: 24 Python names (AddIpRulesUseCase, App,
+  bootstrap, build_engine, build_session_factory, _to_domain,
+  _translate_error, _OCTET, and the rest) all present in `src/`. The two
+  Node-side claims check out too - `IpController.addIps` at
+  `IpController.ts:12`, and `config.DATABASE_URI` at `migrate.ts:9`, which
+  is the load-bearing fact in the 2c answer.
+- The quoted line is accurate: `add_ip_rules_use_case.py:27` really is
+  `id=0,  # Postgres auto-generates this`.
+- Criterion 3 satisfied - the trace uses the post-spec-01 shape, not the
+  pre-spec-01 one.
+- Criterion 5: `git diff --stat cea6969..HEAD -- python-rule-service/src/`
+  is empty. Documentation only, as required.
+- Criterion 6: 41 passed.
+- Criterion 4 needed no diff. 2c was already marked resolved in
+  `pdf-compliance-plan.md` back in Session 40, so "reflects it as resolved"
+  was true without a change - correctly identified rather than skipped.
+- Criterion 7: the spec 04 staleness note is in `fix_plan.md`, and it is
+  more precise than asked, naming the exact quote that will rot.
+
+**The finding: spec 03 did not reproduce its checklist in the docs entry.**
+Session 42 (spec 02) contains all eleven items ticked with pasted output.
+Session 44 contains zero. The work was done correctly - every criterion
+genuinely passes, as re-verified above - but the *record* of it was not
+produced.
+
+The cause is structural and was mine, not the agent's. Spec 02 carried a
+numbered criterion 11, "docs/AI convestion.txt has an entry for this work,
+**containing the filled checklist**". Specs 03, 04 and 05 had no such
+numbered item - the requirement appeared only in the "How to report these"
+preamble and in PROMPT.md step 6. Counted across the specs:
+
+    01: criterion present    02: criterion present
+    03: ABSENT               04: ABSENT              05: ABSENT
+
+Specs 01 and 02 complied. Spec 03 did not. That is about as clean a
+natural experiment as this loop is going to produce, and the conclusion is
+blunt: **a requirement stated in prose is a requirement that gets skipped;
+the same requirement stated as a checkbox gets met.** Fixed - 03, 04 and 05
+now each carry the criterion explicitly.
+
+**The same gap was about to swallow the README.** The user asked whether
+the loop knows it must update the README. It was named in spec 05's prose
+section 3, including the specific defect (`README.md:105` claims every
+service owns a Dockerfile, still false for `python-rule-service`) - but it
+appeared **nowhere in spec 05's checklist**. On the evidence above it would
+have been skipped. Spec 05 now has criterion 11 enumerating every
+documentation target - AI convestion, CHANGELOG, both plan files, and the
+README line - each to be verified by showing the diff rather than by
+asserting it was considered.
+
+Also added spec 04 criterion 11's specifics: the Session 44 trace quotes
+the `id=0` construction that spec 04 deletes, so that quote needs
+correcting or superseding when spec 04 lands.
+
+**Security audit:** not applicable. Spec-file criteria and documentation
+only; no application code, dependency or configuration change. The audit
+runs as its own step in spec 05.
+

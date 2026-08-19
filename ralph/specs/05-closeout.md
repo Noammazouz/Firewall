@@ -96,8 +96,22 @@ The Node service was untouched by this work. Prove it rather than assuming it.
       get read. An unread note is the same as no note.
 - [ ] **10.** The deferred items from spec 01 are ruled on: `updated_at` having no `onupdate`, and
       whether `scripts/verify_task4.py`'s `sys.path.insert` was reconciled in spec 02.
-- [ ] **11.** `git status --short` is clean — everything committed.
-- [ ] **12.** `git log --oneline` shows Conventional Commits messages for the whole run.
+- [ ] **11.** **Every documentation target in section 3 above is actually updated**, each verified by
+      showing the diff — not by asserting it was considered:
+      - `docs/AI convestion.txt` — session summary for the whole Project 6 arc
+      - `CHANGELOG.md` — a version entry in the file's existing format
+      - `docs/plans/pdf-compliance-plan.md` — 6a, 6b, 6c and 8a marked resolved
+      - `docs/plans/project6-ralph-plan.md` — specs marked done, plus how the loop actually went
+      - `README.md` — **specifically `README.md:105`**, which claims every service owns its own
+        Dockerfile. That is still false for `python-rule-service`, which has none and appears in
+        neither compose file. Either correct the sentence or mark it explicitly as known-and-
+        deferred to Phase 7. Do not leave it silently wrong, and do not add a Dockerfile — that is
+        out of scope.
+- [ ] **12.** `git status --short` is clean — everything committed.
+- [ ] **13.** `git log --oneline` shows Conventional Commits messages for the whole run.
+- [ ] **14.** The `docs/AI convestion.txt` entry **contains this checklist, reproduced filled in**,
+      with the command output pasted under each item. A requirement that lives only in prose is one
+      that gets skipped — which is precisely why item 11 exists as a box rather than a paragraph.
 
 ## The one rule that matters here
 

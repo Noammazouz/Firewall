@@ -110,13 +110,18 @@ Run from `python-rule-service/`.
 - [ ] **9.** **No regressions.** Every module under `src/` still imports cleanly.
 - [ ] **10.** `docs/AI convestion.txt` explains what moved, why, and how the validation boundary was
       chosen — plus, if the entity split was taken in its smaller form, why.
-- [ ] **11.** **The spec 03 trace is now stale.** Update it, or record in `ralph/fix_plan.md` that it
-      needs updating, so spec 05 catches it.
+- [ ] **11.** **The spec 03 trace is now stale.** Specifically, `docs/AI convestion.txt` Session 44
+      quotes `FirewallRule(id=0, user_id=user_id, ...)` from `add_ip_rules_use_case.py:27` as
+      current code, and this spec deletes that sentinel. Correct the quote, or append a superseding
+      note — do not leave it standing.
+- [ ] **12.** The `docs/AI convestion.txt` entry **contains this checklist, reproduced filled in**,
+      with the command output pasted under each item. A requirement that lives only in the preamble
+      is one that gets skipped — that is what happened on spec 03's first run.
 
 ## If blocked
 
 If the entity split starts cascading beyond the use case, the repository and the tests, **take the
 smaller change** — `Optional[int]` for the id, non-empty enforcement plus trusted `IPv4Address`
 objects at the boundary — and record the larger refactor as a follow-up in `ralph/fix_plan.md` under
-"Notes". That is a complete outcome, not a blocked one. Only use "Blocked" if criteria 1–11 cannot be
+"Notes". That is a complete outcome, not a blocked one. Only use "Blocked" if criteria 1–12 cannot be
 met at all.
