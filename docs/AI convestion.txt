@@ -3453,3 +3453,68 @@ spec 05 rules on it. `verify_task4.py`'s `sys.path.insert` was reconciled this
 session (kept, with a comment explaining why it's not a duplicate mechanism -
 see "What we did" above), not left open.
 
+
+============================================================
+Session 43 - 2026-08-19
+Opus review of spec 02; one real trap closed before spec 04
+============================================================
+
+**Review gate after spec 02.** Re-ran all eleven acceptance criteria
+independently rather than trusting the loop's report. **All eleven
+genuinely pass**, and two of them in a stronger form than the spec asked:
+
+- Criterion 2 was verified with the database container **removed**
+  (`docker compose down`, confirmed by `ps`) AND every relevant env var
+  stripped from the process. 35 unit tests pass in 0.20s. That is the real
+  proof they need no database and no configuration.
+- The mutation test was re-run from scratch: breaking `database_name` so
+  both environments return the dev name turns
+  `test_dev_and_production_resolve_to_different_database_name` red, 1
+  failed / 34 passed, restored clean afterwards.
+
+Also confirmed the 6 integration tests genuinely execute against real
+Postgres (not silently skipped), the `rules` count is 0 before and after
+the full run, the seeded `users id=1` row survived the down/up cycle, and
+`verify_task4.py` still exits 0.
+
+**Quality worth naming.** The `_clean_environment` autouse fixture in
+`tests/unit/test_settings.py` was not requested by the spec. It strips the
+env vars and passes `_env_file=None`, because a shell that had sourced
+`.env.dev` would otherwise leak real values in and hide a missing-kwarg
+case behind a real one. That is the agent noticing a contamination path on
+its own. Its `fix_plan.md` notes are likewise strong - it independently
+caught a `pythonpath` directory-shadowing risk nobody asked about.
+
+The spec 01 carry-over was also resolved correctly: `verify_task4.py`'s
+`sys.path.insert` was **kept**, with a comment explaining that
+`pyproject.toml`'s `pythonpath` is a pytest ini option that only applies
+inside a pytest session, while that script runs as plain `python`. The
+spec allowed either removing it or keeping it with a stated reason; the
+reason given is right.
+
+**One real finding, closed in the spec before it could bite.**
+`id=0` now exists twice - `add_ip_rules_use_case.py:27` and
+`tests/integration/test_postgres_rule_repository.py:25`. Spec 04's
+criterion 2 was `grep -rn "id=0" src/`, which would have reported success
+while the sentinel survived in the test helper. And it would have survived
+*silently*: once `id` becomes `Optional[int]`, `id=0` still type-checks,
+since `0` is a valid `int`. Nothing fails; you are simply left with a test
+helper asserting the design you just removed. Criterion 2 widened to
+`src/ tests/ scripts/` with the reasoning inline.
+
+This is the same shape as spec 01's `create_all()` trap, and spec 02
+ticked criterion 10 ("no trap left for the next spec") in good faith. The
+trap is invisible unless you read the *next* spec's criteria against *this*
+spec's diff - which is exactly what the review gate is for, and an argument
+for keeping it between every pair of specs rather than only after the first.
+
+**Two smaller notes recorded in `ralph/fix_plan.md`:** only one test guards
+the dev/prod database split (the Node side has five on the equivalent
+property, and the brief states it as an absolute), and there is no
+`__init__.py` under `tests/`, so two test files sharing a basename would
+fail collection - four files today, all unique.
+
+**Security audit:** not applicable. This session widened one grep in a spec
+file and appended notes. No application code, dependency or configuration
+change. The audit runs as its own step in spec 05.
+

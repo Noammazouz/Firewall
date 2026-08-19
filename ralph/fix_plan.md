@@ -138,3 +138,28 @@ finished thinking. The criteria are a floor. If you see something no box asks ab
   There is no module- or session-level teardown; each test is responsible for its own rows. A
   later spec adding a test that raises before `save_many` returns has nothing to clean up (nothing
   was inserted) - that pattern is safe by construction, keep it.
+
+### From the Opus review of spec 02 (2026-08-19)
+
+All eleven criteria independently re-verified and they genuinely pass — including the strongest
+form of criterion 2 (35 unit tests green with the container **removed** and every env var stripped)
+and the mutation test. These three come from what the criteria did not ask about.
+
+- **🔴 `id=0` escaped spec 04's grep — fixed in the spec, not yet in the code.** The sentinel now
+  exists twice: `add_ip_rules_use_case.py:27` and `tests/integration/test_postgres_rule_repository.py:25`
+  (`_new_rule`). Spec 04's criterion 2 was scoped to `src/` and has been widened to
+  `src/ tests/ scripts/`. The reason it mattered: once `id` becomes `Optional[int]`, `id=0` still
+  type-checks — `0` is a valid `int` — so nothing would fail. Spec 04 must update the test helper
+  alongside the entity.
+- **🟡 Exactly one test guards the dev/prod split.** The mutation killed only
+  `test_dev_and_production_resolve_to_different_database_name`. The brief states *"Development must
+  never accidentally connect to production resources"* as an absolute, and the Node service has five
+  tests on the equivalent property. Not a defect — the Python surface really is one property — but
+  thin cover for the most safety-critical thing in the config. Worth widening if a later spec
+  touches `database_name`.
+- **🟡 Two test files with the same basename would break collection.** Distinct from the
+  `tests/domain/` shadowing note above, which is about *directories*. There is no `__init__.py`
+  anywhere under `tests/`, so pytest derives module names from the basename alone: adding both
+  `tests/unit/test_entities.py` and `tests/integration/test_entities.py` fails with a duplicate
+  module name. Four files today, all unique. Either keep basenames globally unique, or add
+  `__init__.py` to each test directory — do not discover this mid-spec.

@@ -85,7 +85,12 @@ Run from `python-rule-service/`.
 
 - [ ] **1.** `grep -n "list\[str\]" src/application/use_cases/add_ip_rules_use_case.py` returns **no
       match** for the `execute` signature — it takes trusted domain objects.
-- [ ] **2.** `grep -rn "id=0" src/` returns **no matches**.
+- [ ] **2.** `grep -rn "id=0" src/ tests/ scripts/` returns **no matches**. **The scope matters.**
+      Spec 02 added a second copy of the sentinel in a test helper
+      (`tests/integration/test_postgres_rule_repository.py`, `_new_rule`), so a grep limited to
+      `src/` would report success while the sentinel survives. Worse, it survives *silently*: once
+      `id` becomes `Optional[int]`, `id=0` still type-checks, because `0` is a valid `int`. Nothing
+      fails — you would simply be left with a test helper asserting the design you just removed.
 - [ ] **3.** Calling the use case with an empty collection **raises** rather than returning `[]`, and
       a test asserts it.
 - [ ] **4.** With the db down, `python -m pytest tests/unit -v` exits 0. With it up,
