@@ -5,16 +5,19 @@ Ordered. Take the **first unchecked item only**, do it fully, check it off, comm
 Order follows the Project 6 brief's own task numbering (4 → 5 → 6), with the trusted-type refactors
 deliberately last — brief page 5, convention 5: *"Refactor only after the behavior is protected."*
 
+Promises must be emitted **wrapped in tags** — `<promise>PHRASE</promise>`. A bare phrase does not
+terminate the loop.
+
 - [ ] **01** — Task 4: finish the PostgreSQL repository → `ralph/specs/01-task4-repository.md`
-      Promise: `TASK4-COMPLETE`
+      Promise: `<promise>TASK4-COMPLETE</promise>`
 - [ ] **02** — Task 5: the pytest suite → `ralph/specs/02-task5-tests.md`
-      Promise: `TASK5-COMPLETE`
+      Promise: `<promise>TASK5-COMPLETE</promise>`
 - [ ] **03** — Task 6: architecture check → `ralph/specs/03-task6-architecture.md`
-      Promise: `TASK6-COMPLETE`
+      Promise: `<promise>TASK6-COMPLETE</promise>`
 - [ ] **04** — Trusted types (6b, 6c) → `ralph/specs/04-trusted-types.md`
-      Promise: `TYPES-COMPLETE`
+      Promise: `<promise>TYPES-COMPLETE</promise>`
 - [ ] **05** — Close-out: security audit, docs, plan updates → `ralph/specs/05-closeout.md`
-      Promise: `CLOSEOUT-COMPLETE`
+      Promise: `<promise>CLOSEOUT-COMPLETE</promise>`
 
 ---
 

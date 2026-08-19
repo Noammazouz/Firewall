@@ -15,7 +15,7 @@ survives in files and git history, not in this conversation — **read the repo,
 7. Commit with a Conventional Commits message.
 8. Check the item off in `ralph/fix_plan.md`.
 9. Emit the completion promise **only** if every acceptance criterion in the spec now verifiably
-   passes.
+   passes. It must be wrapped in tags — `<promise>PHRASE</promise>` — or the loop does not stop.
 
 ## Hard rules
 

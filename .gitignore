@@ -21,3 +21,8 @@ CLAUDE.local.md
 venv/
 __pycache__/
 *.pyc
+
+# Ralph loop state. The plugin writes iteration counters and the active prompt here
+# while a loop runs; it is per-session scratch, not a project artifact. The plan and
+# specs under ralph/ ARE tracked - only the running loop's state is not.
+.claude/ralph-loop.local.md

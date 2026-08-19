@@ -49,17 +49,28 @@ all four Task 5 bullets, the Task 6 trace written, and trusted types replacing t
 
 ## The Ralph setup
 
-**Mechanism:** the official `ralph-wiggum` plugin, run as **one `/ralph-loop` per spec file, each in
-a fresh Claude Code session.** That gives a fresh context per task — state carries in files and git,
-not in the conversation — with in-task iteration until the completion promise.
+**Mechanism:** the official **`ralph-loop`** plugin (`claude-plugins-official` marketplace — the
+name is `ralph-loop`, not `ralph-wiggum`; the latter is the technique's name upstream), run as **one
+`/ralph-loop` per spec file, each in a fresh Claude Code session.** That gives a fresh context per
+task — state carries in files and git, not in the conversation — with in-task iteration until the
+completion promise.
 
 ```
-/plugin install ralph-wiggum
+/plugin install ralph-loop@claude-plugins-official
 ```
 
 This is *not* the plugin's in-session default: its Stop hook refeeds the prompt into the **same**
 context, which accumulates across iterations. Starting a new session per spec is what produces the
-per-task fresh context. `/cancel-ralph` is the escape hatch.
+per-task fresh context.
+
+**Two mechanics that bite if missed:**
+
+- **The promise must be wrapped in tags** — `<promise>TASK4-COMPLETE</promise>`. A bare phrase does
+  not terminate the loop, so a spec whose work is genuinely finished would keep iterating.
+- **There is no manual stop.** Per the plugin's own help: *"Only by reaching `--max-iterations` or
+  detecting `--completion-promise`. No manual stop — Ralph runs infinitely by default!"* Always pass
+  `--max-iterations`. `/cancel-ralph` is the escape hatch, and loop state lives in
+  `.claude/ralph-loop.local.md` — check progress with `grep '^iteration:' .claude/ralph-loop.local.md`.
 
 ### Files — `ralph/` at repo root
 

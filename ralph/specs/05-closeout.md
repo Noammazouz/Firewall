@@ -1,6 +1,7 @@
 # Spec 05 — close-out: security audit, docs, plan updates
 
-**Completion promise:** `CLOSEOUT-COMPLETE` · **Max iterations:** 15
+**Completion promise:** emit literally `<promise>CLOSEOUT-COMPLETE</promise>` — the tags are
+required, a bare phrase does not terminate the loop. · **Max iterations:** 15
 
 **Depends on specs 01–04.** This is the gate that decides whether Project 6 can be called done.
 

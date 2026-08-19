@@ -1,6 +1,7 @@
 # Spec 04 — trusted types (compliance items 6b, 6c)
 
-**Completion promise:** `TYPES-COMPLETE` · **Max iterations:** 25
+**Completion promise:** emit literally `<promise>TYPES-COMPLETE</promise>` — the tags are required,
+a bare phrase does not terminate the loop. · **Max iterations:** 25
 
 **Depends on spec 02.** This is a refactor, and it runs last on purpose — brief page 5, convention
 5: *"Refactor only after the behavior is protected."* The Task 5 suite is that protection. Do not

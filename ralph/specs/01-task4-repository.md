@@ -1,6 +1,7 @@
 # Spec 01 — Project 6 Task 4: finish the PostgreSQL repository
 
-**Completion promise:** `TASK4-COMPLETE` · **Max iterations:** 25
+**Completion promise:** emit literally `<promise>TASK4-COMPLETE</promise>` — the tags are required,
+a bare phrase does not terminate the loop. · **Max iterations:** 25
 
 ## What the brief asks
 

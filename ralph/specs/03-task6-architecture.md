@@ -1,6 +1,7 @@
 # Spec 03 — Project 6 Task 6: architecture check
 
-**Completion promise:** `TASK6-COMPLETE` · **Max iterations:** 10
+**Completion promise:** emit literally `<promise>TASK6-COMPLETE</promise>` — the tags are required,
+a bare phrase does not terminate the loop. · **Max iterations:** 10
 
 **Depends on specs 01 and 02.** The trace must describe code that actually runs and is tested.
 

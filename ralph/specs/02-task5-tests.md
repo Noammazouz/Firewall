@@ -1,6 +1,7 @@
 # Spec 02 — Project 6 Task 5: the pytest suite
 
-**Completion promise:** `TASK5-COMPLETE` · **Max iterations:** 35
+**Completion promise:** emit literally `<promise>TASK5-COMPLETE</promise>` — the tags are required,
+a bare phrase does not terminate the loop. · **Max iterations:** 35
 
 **Depends on spec 01.** Do not start until item 01 is checked off in `ralph/fix_plan.md`.
 
