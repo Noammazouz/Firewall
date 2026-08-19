@@ -18,6 +18,37 @@ survives in files and git history, not in this conversation — **read the repo,
 9. Emit the completion promise **only** if every acceptance criterion in the spec now verifiably
    passes. It must be wrapped in tags — `<promise>PHRASE</promise>` — or the loop does not stop.
 
+## You are authorized to work autonomously
+
+**Do not stop to ask for permission or confirmation.** Nobody is watching this loop, so a question
+asked here is a loop that has stalled, not a loop that is being careful. You have standing
+authorization to:
+
+- run tests, scripts and the Python interpreter
+- install dependencies the specs call for (`pytest`, and anything a spec names)
+- start, stop and query the dev database container
+- create, edit and delete files inside this repository
+- stage and commit with Conventional Commits messages
+
+`.claude/settings.local.json` carries a matching allowlist, so these should not prompt. **If
+something does prompt, that is a signal, not an obstacle** — it means you are about to do something
+outside the anticipated set. Reconsider whether you need it before assuming the allowlist is wrong.
+
+**Autonomy is not authorization to be destructive.** These stay off-limits and are explicitly denied
+in settings:
+
+- `git push` in any form — nothing leaves this machine
+- `git reset --hard`, `git clean`, `rm -rf`
+- `docker compose down -v`, `docker volume rm/prune` — the `-v` destroys `db_data` and with it the
+  seeded `users` row every integration test depends on. Plain `down` is fine and is what the specs
+  mean.
+- Deleting or truncating database rows you did not create
+
+**When you would otherwise ask a question, write it down and keep going.** Put it in
+`ralph/fix_plan.md` under "Questions" and continue with the rest of the spec. The only thing that
+justifies stopping is being genuinely blocked — and then you record it under "Blocked" and stop
+**without** the completion promise, rather than asking.
+
 ## Hard rules
 
 **Verify by execution, never by inspection.** "The code looks correct" is not evidence. An
