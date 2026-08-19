@@ -30,5 +30,26 @@ of the work. Continue with the rest of the spec rather than guessing.
 
 ## Notes for the next iteration
 
-Nothing yet. Use this for findings that outlive one pass — a surprising API, a command that needed
-different flags on Windows, a fixture that had to be shaped a particular way.
+Use this for findings that outlive one pass — a surprising API, a command that needed different
+flags on Windows, a fixture that had to be shaped a particular way.
+
+### Verified environment facts (2026-08-19, before iteration 1)
+
+Checked against the running dev database so you do not have to rediscover them. **Re-verify before
+relying on any of it** — the database is a live system.
+
+- **Docker is running**; the dev db container is **up**:
+  `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db` from the repo root.
+  `pg_isready` reports accepting connections.
+- **Database `firewall_dev` has both tables**, `rules` and `users`.
+- **`rules` is empty (0 rows).** A clean slate — if you find rows in it later, they are yours, and
+  spec 01 requires you to clean them up.
+- **A user with `id = 1` already exists.** Reuse it for the FK rather than creating one, and then
+  **do not delete it** — spec 01 says clean up only what you created.
+- **The `users` table has no `username` column.** It is `id`, `name`, `password`, `created_at`,
+  `usersRoles`. Do not write a query against a `username` column; it will error.
+- **Connect as `psql -U postgres -d firewall_dev`** inside the container.
+- **`pytest` is not installed** in `python-rule-service/venv/`. Confirmed: `No module named pytest`.
+  Spec 02 installs it; spec 01 does not need it.
+- **Python is 3.14.2**, at `python-rule-service/venv/Scripts/python.exe` (Windows layout —
+  `Scripts/`, not `bin/`).
