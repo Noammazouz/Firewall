@@ -14,6 +14,36 @@ Both flags are required every time: `-f` because the compose files are not named
 
 Server starts on `http://localhost:3000`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, tests, logs, and the faster host-side dev loop).
 
+That command brings up **three** containers: `backend` (the API), `db` (Postgres), and
+`python-rule-service`. The Python service publishes no ports and serves no traffic — until Phase 7
+connects RabbitMQ it validates its configuration, confirms Postgres is reachable, logs
+`service.ready` and idles. Seeing nothing happen there is it working:
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml logs python-rule-service
+```
+
+> **On Windows PowerShell 5.1**, `&&` is a parser error — use `;` or separate lines. And call
+> `curl.exe`, not `curl`: bare `curl` is an alias for `Invoke-WebRequest`, which takes different
+> flags and will reject the `-H` below.
+
+> **Do not run `npm run dev` while the `backend` container is up.** Both bind port 3000, so the
+> host copy fails with `EADDRINUSE`. Stop the container first:
+> `docker compose --env-file .env.dev -f docker-compose.dev.yml stop backend`
+
+## Run the tests
+
+All 215, both services, one command — it starts the database if it is down:
+
+```bash
+./scripts/test-all.sh      # Git Bash / Linux / CI
+```
+```powershell
+.\scripts\test-all.ps1     # Windows PowerShell 5.1
+```
+
+See [TESTING.md](./TESTING.md) for the per-service breakdown and which suites need a database.
+
 ## Test the API
 
 Every `/api/firewall/*` endpoint requires an **`x-user-id` header** - rules are scoped per user. Without it you get `{"status":"error","code":"VALIDATION_ERROR","message":"User ID is required"}`. Run `npm run db:seed` to create user `1` used in the examples below.

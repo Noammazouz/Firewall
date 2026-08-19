@@ -20,7 +20,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ CORS configuration (configurable allowed origins)
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
-- ✅ Comprehensive test suite (159 tests, 113 security-focused)
+- ✅ Comprehensive test suite (166 Node + 49 Python = 215 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -46,8 +46,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 /
   README.md                   # Project overview
   CHANGELOG.md                # Version history
-  docker-compose.dev.yml       # orchestrates backend + db + test, builds from node-service/
-  docker-compose.prod.yml      # orchestrates backend + db, builds from node-service/
+  docker-compose.dev.yml       # orchestrates backend + python-rule-service + db (+ test profiles)
+  docker-compose.prod.yml      # orchestrates backend + python-rule-service + db
   .env.dev / .env.prod / .env.example   # shared infra only: POSTGRES_USER/PASSWORD/DB
   docs/                       # Guides and documentation
     QUICK_START.md
@@ -97,8 +97,20 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       unit/                   # Domain & application tests
       integration/            # API integration tests
       fixtures/                # Test helpers & data
-  python-rule-service/         # Python rule-processing service (Phase 6+)
-    requirements.txt
+  scripts/                     # test-all.sh / test-all.ps1 - run both services' suites
+  python-rule-service/         # Python rule-processing service (Phase 6+) - its own container
+    Dockerfile                 # Multi-stage build (builder -> production), non-root
+    .dockerignore
+    requirements.txt           # pinned to audited versions
+    pyproject.toml             # pytest config (pythonpath = src, tests)
+    .env.dev / .env.prod / .env.example   # this service's own ENV/LOG_LEVEL/DB location
+    scripts/verify_task4.py    # inserts one rule end-to-end, then cleans up
+    src/
+      main/                    # settings.py, logger.py, db.py, app.py, __main__.py
+      domain/                  # entities, enums, errors, value_objects
+      application/             # ports/ + use_cases/
+      adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository
+    tests/                     # unit/ (43, no db) + integration/ (6, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -377,7 +389,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **159 comprehensive tests** covering all layers:
+✅ **166 Node tests** covering all layers (plus 49 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 65 tests (use cases including duplicates)
 - **Integration/E2E API tests**: 23 tests (full request/response cycle with 404 behavior)

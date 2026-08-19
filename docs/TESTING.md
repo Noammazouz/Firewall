@@ -2,7 +2,30 @@
 
 ## Test Coverage
 
-✅ **159 tests** across 14 suites, covering all layers of the hexagonal architecture
+**215 tests across two services.** They are separate toolchains with different rules about
+what they need to run — the split matters more than the total.
+
+| Service | Tests | Runner | Needs a database? |
+|---|---|---|---|
+| `node-service/` | **166** across 15 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` |
+| `python-rule-service/` | **43** unit | pytest | ❌ no — nor any environment variable |
+| `python-rule-service/` | **6** integration | pytest | ✅ **yes** — real Postgres, by design |
+
+### Run everything at once
+
+```bash
+./scripts/test-all.sh      # Git Bash / Linux / CI
+```
+```powershell
+.\scripts\test-all.ps1     # Windows PowerShell 5.1
+```
+
+Either one runs both suites, starts the dev database if it is down, waits for `pg_isready`
+rather than sleeping a guessed interval, and exits non-zero if either suite fails. They live
+at the repo root rather than in `package.json` so that running Python tests does not require
+npm.
+
+## Node service — 166 tests, 15 suites
 
 ### Test Structure
 
@@ -28,7 +51,8 @@ node-service/tests/
 │   ├── main/
 │   │   └── env.test.ts              # ENV-keyed database selection, credential handling
 │   └── adapters/database/
-│       └── Database.test.ts         # Singleton guard on the connection handle
+│       ├── Database.test.ts         # Singleton guard on the connection handle
+│       └── connectWithRetry.test.ts # Connection-failure messages are never empty
 │
 └── integration/adapters/in/http/
     └── api.test.ts                  # Full request/response cycle via supertest
@@ -67,6 +91,67 @@ npm run test:coverage
 ```
 
 Coverage reports are generated in the `coverage/` directory.
+
+---
+
+## Python service — 49 tests
+
+```
+python-rule-service/tests/
+├── fixtures/
+│   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
+├── unit/                                # 43 tests - no database, no env vars
+│   ├── test_settings.py                 # Config validation, dev/prod split, redaction
+│   ├── test_ip_address.py               # IPv4 value object
+│   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
+│   ├── test_boundary.py                 # Raw strings -> trusted domain objects
+│   └── test_main_entrypoint.py          # Container entry point's readiness wait
+└── integration/                         # 6 tests - REAL Postgres required
+    ├── conftest.py
+    └── test_postgres_rule_repository.py # The adapter, incl. error translation
+```
+
+### Running them
+
+**Sourcing the env files is not optional** for anything touching `main.settings` — it reads
+`os.environ`, and `model_config` points at a literal `.env` that does not exist here. Skip it
+and you get a configuration validation halt, whose message looks nothing like the database
+problem you would assume:
+
+```bash
+cd python-rule-service
+set -a; source ../.env.dev; source .env.dev; set +a
+./venv/Scripts/python.exe -m pytest -v          # all 49; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 43; needs nothing at all
+```
+
+In a container, against the containerised database:
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test
+```
+
+### ⚠️ With the database down, the full suite hangs
+
+It does not fail — it hangs, with no output. There is no connect timeout on the SQLAlchemy
+engine, so the integration tests sit waiting. Observed at 10+ minutes before being killed.
+Run `pytest tests/unit` when the database is down; that path is verified to pass in 0.3s with
+the container removed entirely.
+
+### The suite is mutation-tested
+
+A green suite that cannot fail proves nothing. Break the ENV selection and the right test must
+die:
+
+```bash
+# in src/main/settings.py, make database_name return POSTGRES_DB_DEV for both environments
+./venv/Scripts/python.exe -m pytest tests/unit    # expect 1 failure:
+                                                  # test_dev_and_production_resolve_to_different_database_name
+git checkout src/main/settings.py
+```
+
+Note only **one** test guards that property, against five on the Node side — thin cover for the
+brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 

@@ -4883,3 +4883,77 @@ section; no application code, dependency or configuration change.
 suites" with no mention of Python (now 208 total), `QUICK_START.md` does
 not know the Python service exists, and Project 6's page-5 pull request
 is still unopened.
+
+============================================================
+Session 53 - 2026-08-19
+Empty connection-error bug fixed; TESTING and QUICK_START updated
+============================================================
+
+**The empty error message was a real bug, and it is fixed.** Yesterday the
+user's `npm run dev` printed ten identical lines reading
+"Database connection attempt N failed: " with nothing after the colon.
+That was traced, reproduced and fixed rather than assumed.
+
+**Root cause.** `connectWithRetry.ts` did the thing that looks exhaustive
+and is not:
+
+    const errorMessage = error instanceof Error ? error.message : String(error);
+
+postgres.js surfaces a refused connection as an **AggregateError**. Probed
+against a port with nothing listening, its shape is:
+
+    instanceof Error : true      <- so the ternary takes the .message branch
+    message          : ""        <- and .message is EMPTY
+    code             : "ECONNREFUSED"
+    String(error)    : "AggregateError"
+    own keys         : ["code"]
+
+Node builds an AggregateError whenever a hostname resolves to several
+addresses and every attempt fails - `localhost` is both 127.0.0.1 and ::1.
+The only useful information lives on `.code` and in `.errors[]`, neither
+of which the code read. So the branch taken was technically correct and
+produced nothing.
+
+**Fix:** an exported `describeConnectionError()` that combines `.message`,
+`.code` and the deduplicated causes from `.errors[]`, and falls back to
+the constructor name rather than ever returning "". Verified against the
+real error, not a mock:
+
+    BEFORE : ""
+    AFTER  : "ECONNREFUSED (connect ECONNREFUSED ::1:5599, connect ECONNREFUSED 127.0.0.1:5599)"
+
+Both addresses appear, which is the AggregateError explanation confirming
+itself.
+
+**`connectWithRetry.ts` had no tests at all** - added 7, including one
+asserting the function never returns an empty string, since that is the
+specific failure. Node suite: 159 -> **166** across 15 suites. Repo total
+**215**.
+
+**Docs.** `docs/TESTING.md` claimed "159 tests across 14 suites" and did
+not mention Python at all, five sessions after a 49-test Python suite
+landed. Rewritten: a per-service table saying which suites need a
+database, the Python layout, the mandatory env-sourcing step, the
+mutation-test procedure, and the hang warning. `docs/QUICK_START.md` did
+not know the Python service existed; it now covers the third container,
+the PowerShell `&&` and `curl.exe` traps, the port-3000 collision between
+the containerised backend and host `npm run dev`, and the combined test
+command.
+
+Stale counts corrected in `AGENT.md` and `README.md`, and README's
+structure block updated - it still described python-rule-service as just
+`requirements.txt` and a venv. `docs/SECURITY_AUDIT.md` deliberately left
+alone: it is a dated snapshot and says so, and rewriting it would falsify
+the record of what was audited.
+
+**Security audit:** the change is a logging-path fix, so error leakage is
+the relevant category and it was checked directly. `describeConnectionError`
+emits only an errno-style code and the driver's own connect-failure text
+(host and port, both already in configuration); it never touches the
+connection string, and the password cannot reach it - the URL is not part
+of any error the driver raises here. No dependency, interface or
+configuration change; `npm audit` unchanged from the last run.
+
+**Still outstanding:** Project 6's page-5 pull request remains unopened,
+and the Python full-suite hang with the database down is documented but
+not fixed - it wants a connect timeout on the engine.

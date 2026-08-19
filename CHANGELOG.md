@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.20.0] - 2026-08-19
+
+### Fixed
+- **Database connection failures logged an empty reason.** `connectWithRetry.ts` used
+  `error instanceof Error ? error.message : String(error)`, but postgres.js throws an
+  `AggregateError` for a refused connection whose own `message` is `""` - so every retry
+  printed "failed: " with nothing after it, making a stopped database indistinguishable
+  from a real bug. New exported `describeConnectionError()` combines `.message`, `.code`
+  and the deduplicated causes in `.errors[]`. Verified against a real failure:
+  `""` becomes `ECONNREFUSED (connect ECONNREFUSED ::1:5599, connect ECONNREFUSED 127.0.0.1:5599)`.
+
+### Added
+- `scripts/test-all.sh` and `scripts/test-all.ps1` - one command for all 215 tests across
+  both services; starts the dev database if down, polls `pg_isready`, exits non-zero if
+  either suite fails.
+- 7 tests for `connectWithRetry.ts`, which previously had none. Node: 159 -> **166**
+  across 15 suites.
+
+### Changed
+- `docs/TESTING.md` rewritten - it claimed "159 tests across 14 suites" with no mention of
+  Python, five sessions after the Python suite landed. Now carries a per-service table of
+  which suites need a database, the env-sourcing requirement, the mutation-test procedure,
+  and the warning that the full Python suite hangs rather than fails with the db down.
+- `docs/QUICK_START.md` - covers the Python container, the PowerShell `&&`/`curl.exe`
+  traps, and the port-3000 collision between the containerised backend and host `npm run dev`.
+
 ## [2.19.0] - 2026-08-19
 
 ### Added - Dockerfile and compose wiring for `python-rule-service`
