@@ -4586,3 +4586,54 @@ Nothing was left unread.
 pinning ruling. Will be clean again after commit, per the terminal
 `git status` check below the commit.)
 
+## Final verification, after both commits (criteria 12 and 13)
+
+```
+$ git status --short
+(nothing printed - clean)
+
+$ git log --oneline d5706aa~1..HEAD
+3495dfa docs: close out Project 6 - security audit, self-check, plan updates
+ee305b3 chore(python): pin requirements.txt to audited versions
+99ed9a7 docs: force a ruling on the value union left by spec 04
+00536b8 refactor(python): trusted types for AddIpRulesUseCase (spec 04)
+07f2784 docs: make the reporting and README requirements checkable
+ccc0123 docs: trace Add IP through the Python layers for Task 6, close 2c
+cea6969 docs: close the id=0 grep gap before spec 04 runs
+55c26af test(python): add the pytest suite for Task 5 (35 unit + 6 integration tests)
+a964839 docs: grant the Ralph loop standing autonomy
+3a19e3c fix: clean up on failure, and make spec criteria evidence-based
+42f7542 feat(python): wire the PostgreSQL repository to a real session and prove it
+36f4f13 docs: fix shell metacharacters in the ralph-loop invocation
+a7ed0ac docs: record Ralph harness prerequisites
+b7af591 docs: correct the Ralph plugin name and promise format
+a57be36 docs: record verified environment facts for the Ralph loop
+d5706aa docs: plan Project 6 close-out as a Ralph loop
+```
+
+Every commit across the whole loop (`d5706aa` through `3495dfa`) carries a
+Conventional Commits type (`docs:`, `test:`, `fix:`, `feat:`, `chore:`,
+`refactor:`). Working tree clean.
+
+## Acceptance criteria checklist (spec 05) - reproduced filled in, per this file's own item 14
+
+- [x] **1.** `pip-audit -r requirements.txt` verbatim output pasted — section 1 above.
+- [x] **2.** `npm audit` verbatim output pasted — section 1 above.
+- [x] **3.** Full FIREWALL_RULES.md security category checklist, per-row status with evidence — section 1 above.
+- [x] **4.** `requirements.txt` pinning ruling, explicit (pin) — section 1 above.
+- [x] **5.** Credentials absent from logs, confirmed by running and grepping captured output for the real `$POSTGRES_PASSWORD` value — section 1 above.
+- [x] **6.** `cd node-service && npx tsc --noEmit && npm test` clean, 159/159 across 14 suites — section 2 above.
+- [x] **7.** `python -m pytest -v` (db up) and `python -m pytest tests/unit -v` (db confirmed down) both exit 0 — section 2 above.
+- [x] **8.** Project 6 Tasks 0-6 self-check table, ✅/⚠️/❌ with follow-ups — section 2 above.
+- [x] **9.** Every "Notes for the next iteration" item resolved or explicitly carried forward — section above, and `ralph/fix_plan.md`.
+- [x] **10.** Every deferred item ruled on (`updated_at` onupdate, `sys.path.insert`, `value: str | int`) — section above.
+- [x] **11.** Every documentation target in section 3 updated, verified by diff — section 3 above; diffs visible via `git show ee305b3`, `git show 3495dfa`.
+- [x] **12.** `git status --short` clean — this section.
+- [x] **13.** `git log --oneline` shows Conventional Commits for the whole run — this section.
+- [x] **14.** This checklist, reproduced filled in with pasted output — this section.
+
+All fourteen acceptance criteria verified by command this pass, not by
+inspection. Project 6 is closed.
+
+<promise>CLOSEOUT-COMPLETE</promise>
+
