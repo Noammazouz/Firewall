@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.18.0] - 2026-08-19
+
+### Added - Project 6 (Python rule-processing service) closed out
+Executed as a five-spec Ralph loop on `featuer/python-task` (`ralph/`), in
+strict brief order: Task 4 (repository) → Task 5 (tests) → Task 6
+(architecture check) → trusted-type refactors → close-out.
+
+- **Task 4:** `main/db.py` (engine + session factory) and `main/app.py`
+  (`bootstrap()` composition root); `load_settings()`'s call moved out of
+  module scope into `main/`. One rule proven inserted, observed and
+  cleaned up against the real dev database (`scripts/verify_task4.py`).
+- **Task 5:** `pyproject.toml` (`pythonpath = ["src", "tests"]`), 39 unit
+  tests (pass with no database running) and 6 integration tests against
+  the real dev Postgres, `FakeRuleRepository` test double, plus a mutation
+  test proving the dev/prod database-name split can actually fail.
+- **Task 6:** Add IP traced from entry point to database (`docs/AI convestion.txt`,
+  Sessions 44/47); the config-table-flexibility question answered in the
+  same trace.
+- **Trusted types:** `AddIpRulesUseCase.execute` now takes
+  `list[IPv4Address]` instead of `list[str]` (validate-then-convert, via
+  the new `main/boundary.py::parse_ip_values`); `FirewallRule.id` is
+  `int | None` instead of an `id=0` sentinel.
+- **Close-out:** `requirements.txt` pinned to the exact versions verified
+  clean by `pip-audit` (previously five unpinned bare names); full
+  FIREWALL_RULES.md security category checklist walked with evidence;
+  `README.md`'s stale "every service owns a Dockerfile" claim corrected
+  for `python-rule-service`.
+
+Node service confirmed untouched throughout: `npx tsc --noEmit && npm test`
+still 159/159 across 14 suites at the end of the loop.
+
+### Known, deferred (ruled on, not left silent)
+- `updated_at` has `server_default` but no `onupdate` - no update path
+  exists yet in the Python service.
+- `domain/entities.py`'s `FirewallRule.value: str | int` cannot
+  distinguish a port from an IP by type - deferred until a second value
+  object (`Domain` or `Port`) is actually built for a real use case;
+  runtime behaviour is already correct via an explicit cast.
+- `node-service`'s `npm audit` still reports 4 moderate `esbuild`
+  advisories via `drizzle-kit` (dev-tooling only, pre-existing, out of
+  scope for this Python-focused loop).
+
 ## [2.17.1] - 2026-08-18
 
 ### Fixed - every documented API example was broken

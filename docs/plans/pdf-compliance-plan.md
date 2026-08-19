@@ -7,13 +7,15 @@ An item is Done only when both are ✅. Commands to re-check everything are at t
 
 **Last updated: 2026-08-19.**
 
-> **The remaining Project 6 work now has its own execution plan:**
-> [`project6-ralph-plan.md`](./project6-ralph-plan.md). It covers Tasks 4–6 plus the trusted-type
-> refactors, to be run as a Ralph loop. Three rulings taken there change this document:
-> **items 2b and 7 are closed as "not a PDF requirement"** (a sweep of all four briefs found no
-> mention of `||` fallbacks or a Python `console.log` override), **2c is downgraded to a written
-> answer only**, and **tutor mode is suspended for all of Project 6** — superseding the note at the
-> end of this file.
+> **Project 6 is now closed (2026-08-19).** Executed via
+> [`project6-ralph-plan.md`](./project6-ralph-plan.md) as a five-spec Ralph loop covering Tasks
+> 4–6 plus the trusted-type refactors and a close-out audit. Three rulings taken there changed
+> this document: **items 2b and 7 are closed as "not a PDF requirement"** (a sweep of all four
+> briefs found no mention of `||` fallbacks or a Python `console.log` override), **2c is
+> downgraded to a written answer only**, and **tutor mode was suspended for all of Project 6** —
+> superseding the note at the end of this file. One item was ruled deferred rather than fixed:
+> `domain/entities.py`'s `value: str | int` union (part of 6c) — see that item below for the
+> reasoning.
 
 ---
 
@@ -52,17 +54,17 @@ The brief's four "crucial points" are all present: spawn order (`depends_on`, ga
 `pg_isready` healthcheck in prod), env files, port/variable forwarding, and the `db_data`
 volume.
 
-### Project 6 — Python service
+### Project 6 — Python service — ✅ CLOSED (2026-08-19, spec 05)
 
 | Task | Status |
 |---|---|
-| 0 — Python 3.11+, venv, deps file | ✅ Python 3.14.2 |
-| 1 — Structure | ✅ all directories present |
+| 0 — Python 3.11+, venv, deps file | ✅ Python 3.14.2, `requirements.txt` pinned |
+| 1 — Structure | ✅ all directories present, `tests/` git-tracked via content |
 | 2 — pydantic-settings, halt on invalid, no `os.environ` after | ✅ `database_name` property + `model_validator` |
 | 3 — structlog + `ApplicationError` | ✅ |
-| 4 — SQLAlchemy port + adapter, insert one rule | ⚠️ code present, end-to-end insert not evidenced |
-| 5 — pytest unit + integration tests | ❌ **entirely missing — the largest gap in the project** |
-| 6 — Architecture check (written) | ❌ not produced |
+| 4 — SQLAlchemy port + adapter, insert one rule | ✅ end-to-end insert proven via `scripts/verify_task4.py`, id=92 inserted/observed/cleaned up |
+| 5 — pytest unit + integration tests | ✅ 39 unit (no db) + 6 integration (db up) = 45, mutation-tested |
+| 6 — Architecture check (written) | ✅ traced in `docs/AI convestion.txt` Sessions 44/47 |
 
 Process requirement (page 5): GitHub Flow — focused branch, small commits, PR. The
 current branch `featuer/python-task` now carries Node config, tests, docs and a file move.
@@ -72,7 +74,11 @@ Worth starting Phase B on its own branch.
 
 ## Remaining work
 
-### 6a. pytest and the Task 5 suite — 🔴 largest gap
+**6a, 6b, 6c and 8a below were resolved 2026-08-19 by the Project 6 Ralph
+loop** (`project6-ralph-plan.md`, specs 01–05) and are kept for the
+historical record.
+
+### 6a. pytest and the Task 5 suite — ✅ RESOLVED 2026-08-19 (spec 02)
 `pytest` is not in `requirements.txt`, not installed, and there are zero test files;
 `tests/unit`, `tests/integration`, `tests/fixtures` exist but are empty. Task 5 requires
 all four of:
@@ -83,7 +89,10 @@ all four of:
 
 The first bullet tests the config work already done, so they pair naturally.
 
-### 6b. Trusted types in the use case — 🔴
+39 unit tests (no database) + 6 integration tests (real dev database) = 45,
+mutation-tested (`docs/AI convestion.txt` Session 42/48).
+
+### 6b. Trusted types in the use case — ✅ RESOLVED 2026-08-19 (spec 04)
 `add_ip_rules_use_case.py:11` is `execute(self, values: list[str], ...)` — verbatim the
 **"Too Loose"** column of Project 6's own table (page 4), against `NonEmptyList<RuleValue>`
 as Expected. Two separate problems:
@@ -93,10 +102,13 @@ as Expected. Two separate problems:
   side effect, drops it, and passes the raw `str` on. The brief says *"After validation,
   convert raw input into trusted domain objects."*
 
-*If `execute` took already-validated `IPv4Address` objects, where would validation move
-to — and is that the boundary the brief means?*
+**Resolved:** `execute` now takes `list[IPv4Address]`. Validation moved to
+`main/boundary.py::parse_ip_values`, the raw-to-trusted conversion point -
+answering the question above: the boundary is `main/`, not the use case
+itself, since a future queue consumer will need the same conversion
+without going through this particular use case's signature.
 
-### 6c. `id=0` sentinel and loose entity typing — 🟡
+### 6c. `id=0` sentinel and loose entity typing — ✅ RESOLVED 2026-08-19 (spec 04 + spec 05), with one deferral
 `add_ip_rules_use_case.py:28` passes `id=0` against `entities.py:9` `id: int`.
 FIREWALL_RULES forbids exactly this: *"a value that may legitimately be absent uses
 `Optional[T]`/`T | None` rather than a sentinel."* Also `entities.py:13` is
@@ -105,17 +117,35 @@ FIREWALL_RULES forbids exactly this: *"a value that may legitimately be absent u
 *What distinguishes a rule that has not been persisted from one that has? Should they be
 the same type?*
 
+**Resolved:** `FirewallRule.id` is now `int | None`; a rule with no id is a
+different state from a persisted one, not a sentinel. The entity-split
+question (separate types for persisted/unpersisted) was considered and
+declined — only two call sites construct an unpersisted rule and no
+repository method reads `rule.id` from its input, so the split had no
+forcing function; `int | None` was sufficient.
+
+**Deferred, ruled on in spec 05:** `value: str | int` is unchanged. No
+`Domain` or `Port` value object exists anywhere in the codebase yet —
+`AddIpRulesUseCase` is the only use case built, so fixing the union now
+would mean inventing two types for features nothing constructs. Runtime
+behaviour is already correct (`_to_domain` casts ports to `int`). Revisit
+when a second value type is built for a real use case.
+
 ### 7. Python equivalent of the `console.log` override — ✅ CLOSED, not required
 `logger.py` has no counterpart to `Logger.ts`'s `console.*` interception — and does not need one.
 Overriding `console.*` is **Project 2 Task 4.2, a Node requirement**. Project 6 Task 3 asks only
 to *"configure structlog … and expose one logger to the application"* plus a structured error type,
 both of which are done. Closed 2026-08-19 as self-imposed scope.
 
-### 8a. Project 6 Task 6 — architecture check (written deliverable) — 🟡
+### 8a. Project 6 Task 6 — architecture check (written deliverable) — ✅ RESOLVED 2026-08-19 (spec 03)
 Trace the Add IP insertion from the Python entry point to the database and explain which
 code is domain / application / adapter / main, why SQLAlchemy does not belong in the
 domain, and what stays in Node until Phase 7. Graded, but prose rather than code — it
 belongs in `docs/AI convestion.txt`.
+
+**Resolved:** written in `docs/AI convestion.txt` Session 44, with a
+superseding note added in Session 47 after spec 04's refactor changed the
+`id=0` construction line the original trace quoted.
 
 ---
 

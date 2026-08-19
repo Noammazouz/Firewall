@@ -20,8 +20,9 @@ terminate the loop.
 - [x] **04** — Trusted types (6b, 6c) → `ralph/specs/04-trusted-types.md`
       Promise: `<promise>TYPES-COMPLETE</promise>` — all twelve acceptance criteria
       verified by command on 2026-08-19; see `docs/AI convestion.txt`, Session 46.
-- [ ] **05** — Close-out: security audit, docs, plan updates → `ralph/specs/05-closeout.md`
-      Promise: `<promise>CLOSEOUT-COMPLETE</promise>`
+- [x] **05** — Close-out: security audit, docs, plan updates → `ralph/specs/05-closeout.md`
+      Promise: `<promise>CLOSEOUT-COMPLETE</promise>` — all fourteen acceptance criteria
+      verified by command on 2026-08-19; see `docs/AI convestion.txt`, Session 48.
 
 ---
 
@@ -220,3 +221,19 @@ and the mutation test. These three come from what the criteria did not ask about
   `tests/unit/test_entities.py` and `tests/integration/test_entities.py` fails with a duplicate
   module name. Four files today, all unique. Either keep basenames globally unique, or add
   `__init__.py` to each test directory — do not discover this mid-spec.
+
+### Spec 05 (close-out, 2026-08-19) — this was the last spec; nothing carries beyond it
+
+All prior notes in this file were walked and resolved-or-carried-forward this pass; see
+`docs/AI convestion.txt` Session 48 for the full accounting. Two things worth keeping for
+any *future* loop in this repo, not for this one:
+
+- **The prose-vs-checkbox failure mode happened three times** (spec 03's checklist format,
+  spec 05's README target nearly, the `value: str | int` union) before being named as a rule
+  in Session 47: *if a spec states a requirement, it needs a numbered box.* If `PROMPT.md`
+  is ever reused as a template, encode this directly rather than relying on each spec's
+  author to remember it.
+- **`node-service`'s `npm audit` carries a pre-existing moderate finding** (`esbuild` via
+  `drizzle-kit`, dev-tooling only) that this loop correctly left untouched — Project 6 never
+  touched `node-service`, and PROMPT.md's Scope forbids it. Still open for whichever future
+  session does own Node dependency maintenance.

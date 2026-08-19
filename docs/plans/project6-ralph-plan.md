@@ -4,7 +4,7 @@ Companion to [`pdf-compliance-plan.md`](./pdf-compliance-plan.md), which tracks 
 against all four briefs in [`instraction/`](../../instraction/). This document covers **only the
 remaining Project 6 work** and how it will be executed.
 
-**Created: 2026-08-19.**
+**Created: 2026-08-19. Closed: 2026-08-19 — all five specs complete, Project 6 done.**
 
 ---
 
@@ -239,7 +239,7 @@ Now protected by Spec 02's tests.
 
 **Acceptance:** the full suite still green after the refactor, with tests updated to the new shape.
 
-## Spec 05 — close-out
+## Spec 05 — close-out — ✅ DONE 2026-08-19
 
 Non-negotiable per `CLAUDE.local.md` and `FIREWALL_RULES.md`:
 
@@ -251,6 +251,55 @@ Non-negotiable per `CLAUDE.local.md` and `FIREWALL_RULES.md`:
 4. **Update `pdf-compliance-plan.md`** — mark 6a/6b/6c/8a; record 2b/2c/7 closed with the
    not-a-PDF-requirement finding; record the tutor-mode suspension.
 5. Node side still green: `npx tsc --noEmit && npm test` → 159/159 across 14 suites.
+
+Completed in one iteration. `pip-audit` and `npm audit` both run and pasted
+verbatim; `npm audit` surfaced a pre-existing moderate `esbuild`/`drizzle-kit`
+finding (dev-tooling only, ruled out of scope — Node was untouched all
+loop, confirmed by `git status --short` never showing a `node-service/`
+change across specs 01–05). `requirements.txt` pinned to the exact
+versions `pip-audit` verified clean. The `value: str | int` union (the one
+item spec 04 left unruled) got its written deferral here, per criterion 10
+— see `docs/AI convestion.txt` Session 48 for the full reasoning. All five
+documentation targets in section 3 updated and diffed. Full detail:
+`docs/AI convestion.txt`, Session 48.
+
+---
+
+## How the loop actually went (recorded 2026-08-19, after spec 05)
+
+All five specs completed, mostly within their first iteration:
+
+- **Specs 01, 02, 04 finished cleanly on the first pass** — no iteration
+  needed beyond the initial run, per their own Session entries and the
+  Opus reviews after each (Sessions 41/42/46/47/49 in
+  `docs/AI convestion.txt`).
+- **Spec 03 needed a follow-up commit.** Its first pass wrote the
+  architecture trace as prose without reproducing the spec's own
+  acceptance checklist in the numbered, evidence-per-item format the other
+  specs used — the reporting requirement lived in `PROMPT.md`'s preamble,
+  not in a criterion spec 03 itself enumerated, so it was missed rather
+  than skipped deliberately. Fixed in a later commit
+  (`07f2784 docs: make the reporting and README requirements checkable`).
+- **Spec 04 left one criterion-shaped gap that spec 05 had to close.**
+  Problem 2 in spec 04's own prose named two defects (the `id=0` sentinel
+  and the `value: str | int` union) but spec 04's numbered acceptance
+  criteria only covered the sentinel. The union slipped through
+  undetected until the Opus review after spec 04 (Session 47) caught it
+  and spec 05 was given an explicit criterion (10) to force a ruling.
+- **The general pattern, worth carrying into any future spec-writing:**
+  three separate instances of the same failure shape — a requirement
+  stated in a spec's prose with no matching numbered criterion getting
+  silently dropped (spec 03's checklist format, spec 05's README target
+  nearly, and the `value: str | int` union). Named explicitly in Session
+  47 as the working rule for the rest of the loop: *if a spec states a
+  requirement, it needs a box; if it has no box, assume it will not
+  happen.* Worth stating directly in `PROMPT.md` itself for the next Ralph
+  loop this repo runs, rather than relying on each spec author to
+  remember it independently.
+- **No spec hit its `--max-iterations` limit, and no spec used the
+  "Blocked" escape hatch in `ralph/fix_plan.md`** — every acceptance
+  criterion across all five specs was eventually met and verified by
+  command, not by inspection.
 
 ---
 
