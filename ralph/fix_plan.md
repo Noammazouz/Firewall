@@ -8,8 +8,9 @@ deliberately last — brief page 5, convention 5: *"Refactor only after the beha
 Promises must be emitted **wrapped in tags** — `<promise>PHRASE</promise>`. A bare phrase does not
 terminate the loop.
 
-- [ ] **01** — Task 4: finish the PostgreSQL repository → `ralph/specs/01-task4-repository.md`
-      Promise: `<promise>TASK4-COMPLETE</promise>`
+- [x] **01** — Task 4: finish the PostgreSQL repository → `ralph/specs/01-task4-repository.md`
+      Promise: `<promise>TASK4-COMPLETE</promise>` — all six acceptance criteria verified by
+      command on 2026-08-19; see `docs/AI convestion.txt`, Session 41.
 - [ ] **02** — Task 5: the pytest suite → `ralph/specs/02-task5-tests.md`
       Promise: `<promise>TASK5-COMPLETE</promise>`
 - [ ] **03** — Task 6: architecture check → `ralph/specs/03-task6-architecture.md`
@@ -56,3 +57,25 @@ relying on any of it** — the database is a live system.
   Spec 02 installs it; spec 01 does not need it.
 - **Python is 3.14.2**, at `python-rule-service/venv/Scripts/python.exe` (Windows layout —
   `Scripts/`, not `bin/`).
+
+### Findings from spec 01 (2026-08-19) that outlive that pass
+
+- **`sqlalchemy`/`psycopg[binary]`/`pydantic`/`pydantic-settings`/`structlog` were already
+  installed** in `venv/` before spec 01 ran — `requirements.txt` did not need a fresh
+  `pip install`. Re-verify with `venv/Scripts/python -m pip show sqlalchemy` if a later spec
+  suggests otherwise.
+- **`models.py`'s `ForeignKey("users.id")` needs `users` registered in `Base.metadata`,
+  not just a string reference.** SQLAlchemy resolves FK target tables when it topologically
+  sorts tables at flush time, even though this service never maps `users` to an ORM entity.
+  Fixed with a bare Core `Table("users", Base.metadata, Column("id", Integer,
+  primary_key=True))` — not a mapped `User` class. If a later spec adds more FK-bearing
+  tables, the same pattern applies rather than a full entity per referenced table.
+- **`created_at`/`updated_at` need `server_default=func.now()`, not just `nullable=False`.**
+  Without it SQLAlchemy sends an explicit `NULL` on insert, which overrides Postgres's own
+  `DEFAULT now()` (from the Drizzle migration) and raises `NotNullViolation`. Any other
+  timestamp column relying on a DB-side default needs the same treatment.
+- **Running any script or import that touches `main.settings` requires real environment
+  variables in the process**, not just the `.env.dev` files on disk — `Settings.model_config`
+  points at a literal `.env` file, which doesn't exist here. Source both `../.env.dev` and
+  `python-rule-service/.env.dev` into the shell (`set -a; source ...; set +a`) before running
+  `python`, the same way Docker's `env_file:` would inject them in a containerized run.

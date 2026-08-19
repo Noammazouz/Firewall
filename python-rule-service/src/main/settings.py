@@ -128,6 +128,3 @@ def load_settings() -> Settings:
             print(f"  - {loc}: {err['msg']}", file=sys.stderr)
         print("\nPlease set the required environment variables and try again.", file=sys.stderr)
         sys.exit(1)
-
-
-settings = load_settings()

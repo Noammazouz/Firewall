@@ -1,12 +1,15 @@
 import logging
 
 import structlog
+from structlog.typing import FilteringBoundLogger
 
-from main.settings import settings
+from main.settings import Settings
 
 # No singleton class needed (unlike the Node service's Logger.ts) - structlog.configure()
 # sets one shared pipeline for the whole process; any structlog.get_logger() call anywhere
-# automatically uses it. `logger` below is the "one logger" this module exposes.
+# automatically uses it. configure_logging() below is called once by the composition root
+# (main/app.py), after settings have been validated, instead of at import time - importing
+# this module must never have a side effect that depends on unvalidated configuration.
 #
 # Callers are responsible for never passing secrets (passwords, DB credentials, tokens) as
 # log fields - the pipeline itself can't distinguish a secret string from any other value.
@@ -20,15 +23,21 @@ _shared_processors = [
     structlog.processors.format_exc_info,
 ]
 
-_renderer = (
-    structlog.dev.ConsoleRenderer() if settings.ENV == "dev" else structlog.processors.JSONRenderer()
-)
 
-structlog.configure(
-    processors=[*_shared_processors, _renderer],
-    wrapper_class=structlog.make_filtering_bound_logger(getattr(logging, settings.LOG_LEVEL)),
-    logger_factory=structlog.PrintLoggerFactory(),  # writes to stdout, never a file
-    cache_logger_on_first_use=True,
-)
+def configure_logging(settings: Settings) -> None:
+    renderer = (
+        structlog.dev.ConsoleRenderer()
+        if settings.ENV == "dev"
+        else structlog.processors.JSONRenderer()
+    )
 
-logger = structlog.get_logger()
+    structlog.configure(
+        processors=[*_shared_processors, renderer],
+        wrapper_class=structlog.make_filtering_bound_logger(getattr(logging, settings.LOG_LEVEL)),
+        logger_factory=structlog.PrintLoggerFactory(),  # writes to stdout, never a file
+        cache_logger_on_first_use=True,
+    )
+
+
+def get_logger(name: str | None = None) -> FilteringBoundLogger:
+    return structlog.get_logger(name)

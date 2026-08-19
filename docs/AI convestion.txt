@@ -3031,3 +3031,89 @@ iteration ran.
 **Security audit:** not applicable. Documentation and a corrected command
 string; no application code, dependency or configuration change.
 
+
+============================================================
+Session 41 - 2026-08-19
+Ralph spec 01: Task 4's PostgreSQL repository actually runs, for the first time
+============================================================
+
+**What we did:** Closed the gap the spec's own header named - "nothing in this
+service can construct a Session, so the code has never run":
+
+- `src/main/settings.py` - deleted the module-level `settings = load_settings()`.
+  Importing the module now only defines `Settings`/`load_settings`; it can no
+  longer call `sys.exit(1)` as a side effect of being imported.
+- `src/main/logger.py` - replaced the import-time `structlog.configure(...)`
+  (which read the now-deleted module-level `settings`) with `configure_logging(settings)`
+  plus `get_logger(name)`. Kept the dev/production renderer split, the `LOG_LEVEL`
+  filtering, and the existing comment on why there is no singleton logger class.
+- `src/main/db.py` (new) - `build_engine(settings)` and `build_session_factory(engine)`.
+  Logs `settings.DATABASE_URI_REDACTED` at connect time, never `DATABASE_URI`.
+- `src/main/app.py` (new) - the composition root. `bootstrap()` loads settings,
+  configures logging, builds the engine and session factory, and returns an `App`
+  whose `add_ip_rules_use_case(session)` wires `PostgresRuleRepository` into
+  `AddIpRulesUseCase`. This is the only place those pieces meet; domain and
+  application code still construct nothing infrastructure-shaped.
+- `scripts/verify_task4.py` (new) - the brief's own proof. Inserts one IP rule for
+  the seeded `user_id=1` via `AddIpRulesUseCase`, prints the redacted URI and the
+  row read back from Postgres (real auto-generated `id`, not the `0` sentinel),
+  deletes that one row, and prints a cleanup confirmation. Uses `203.0.113.77`
+  (RFC 5737 TEST-NET-3) so it can never collide with a real operator rule.
+
+**Two bugs found only because the code was finally executed, not inspected:**
+
+1. `models.py` declared `ForeignKey("users.id")` but never registered a `users`
+   table in `Base`'s `MetaData`. SQLAlchemy doesn't need `users` mapped to insert
+   into `rules`, but it does need the FK's target table resolvable when it
+   topologically sorts tables at flush time - `NoReferencedTableError` before any
+   SQL reached Postgres. Fixed with a bare Core `Table("users", Base.metadata,
+   Column("id", Integer, primary_key=True))` - deliberately not a mapped `User`
+   entity, since this service never owns user data, only needs the FK to resolve.
+2. `created_at`/`updated_at` had no `server_default`, so SQLAlchemy sent explicit
+   `NULL` for both on insert, overriding Postgres's own `DEFAULT now()` (confirmed
+   via `\d rules` against the live dev db) and failing `NotNullViolation`. Fixed by
+   adding `server_default=func.now()` to both columns, which makes SQLAlchemy omit
+   them from the INSERT and let the database default apply - exactly what the
+   spec's "Traps" section said the fix must be ("in the model, not in the script").
+
+**Why we did it:** Spec `ralph/specs/01-task4-repository.md` (Project 6 Task 4).
+The port, adapter class and use case already existed but had never been wired to
+a real database or executed against one.
+
+**Is it best practice?** Yes. `main/` is the only layer touching SQLAlchemy for
+wiring purposes, matching the brief's own definition of that layer
+("configuration, dependency wiring, and startup"); `domain/` and `application/`
+remain framework-free (verified by command, criterion 5 below). The `users` Core
+table is the minimal fix for FK resolution rather than a speculative `User` entity
+this service has no other use for.
+
+**Acceptance criteria - all six run and verified, not inspected:**
+
+| # | Criterion | Command | Result |
+|---|---|---|---|
+| 1 | Importing `main.settings` no longer validates config | `python -c "import main.settings"` | Exit 0, no output |
+| 2 | `verify_task4.py` inserts, reads back, cleans up | `python scripts/verify_task4.py` | Exit 0; printed redacted URI, `FirewallRule(id=4, ...)` with a real Postgres-assigned id, cleanup confirmation |
+| 3 | Password appears nowhere in that output | grepped script stdout for the literal `POSTGRES_PASSWORD` value | Not found |
+| 4 | Row is actually gone after cleanup | `psql ... -c "select count(*) from rules where value = '203.0.113.77';"` | `0` |
+| 5 | Architecture boundary holds | `grep -rE "sqlalchemy|psycopg" src/domain/ src/application/` | No matches |
+| 6 | Docs updated | this entry | Done |
+
+**Security audit (FIREWALL_RULES.md, run as its own step before this summary):**
+`pip-audit -r requirements.txt` → "No known vulnerabilities found" (no dependency
+was added or changed). Category checklist: input validation unchanged (still the
+existing `IPv4Address` value object); no new regex; no raw/string-built SQL
+anywhere in this change (SQLAlchemy Core `delete()`/ORM throughout, fully
+parameterized); no stack traces or DB error text returned past `ApplicationError`;
+`DATABASE_URI` is never logged or printed, only `DATABASE_URI_REDACTED`, and
+criterion 3 above verified that empirically rather than by reading the code; no
+HTTP surface in this service yet, so rate limiting/CORS/XSS/auth are not
+applicable; logging goes through `structlog` with only structured, non-secret
+fields.
+
+**Scope held:** did not touch the loose `values: list[str]` typing in
+`add_ip_rules_use_case.py` or the `id=0`/`value: str | int` looseness in
+`entities.py` - both explicitly deferred to spec 04 in `ralph/PROMPT.md`'s scope
+section, after the Task 5 test suite exists to protect the change.
+
+Checked off in `ralph/fix_plan.md`: item **01**.
+
