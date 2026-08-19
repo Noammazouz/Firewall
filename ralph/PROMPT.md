@@ -1,0 +1,69 @@
+# PROMPT.md — the Ralph driver
+
+You are working on the `firewall-Noammazouz` repo, closing out **Project 6** of the course briefs
+in `instraction/`. This file is fed to you unchanged on every iteration. Your previous work
+survives in files and git history, not in this conversation — **read the repo, do not assume.**
+
+## Every iteration, in order
+
+1. Read `AGENT.md` (root) for build/test commands.
+2. Read `.cursor/rules/FIREWALL_RULES.md`. It is the project's law.
+3. Read `ralph/fix_plan.md`. Take the **first unchecked item** — exactly one.
+4. Read the spec file that item names, in `ralph/specs/`.
+5. Do the work. Verify it by **running the commands** the spec names.
+6. Update `docs/AI convestion.txt` with what you did and why.
+7. Commit with a Conventional Commits message.
+8. Check the item off in `ralph/fix_plan.md`.
+9. Emit the completion promise **only** if every acceptance criterion in the spec now verifiably
+   passes.
+
+## Hard rules
+
+**Verify by execution, never by inspection.** "The code looks correct" is not evidence. An
+acceptance criterion is met when the command in the spec runs and produces the stated result. If you
+did not run it this iteration, it is not met.
+
+**Never weaken a test to make it pass.** If a test fails, the default assumption is that the code is
+wrong, not the test. You may not delete a test, add `skip`, loosen an assertion, or narrow a test's
+scope in order to reach green. If a test is genuinely wrong, say so explicitly in the commit message
+and in `docs/AI convestion.txt`, with the reasoning.
+
+**If the database is down, start it** — `docker compose --env-file .env.dev -f
+docker-compose.dev.yml up -d db`. Do **not** respond to a connection failure by skipping,
+mocking out, or deleting the integration test.
+
+**The Security Audit is not optional.** `pip-audit` for the Python service, `npm audit` for Node,
+plus the category checklist in FIREWALL_RULES.md. Run it as its own explicit step before any final
+summary — proactively, not when asked. This project has already had a session declare itself done
+with the audit skipped; the audit, once run, immediately found plaintext passwords in query logs.
+
+**Documentation is part of done.** A task is not complete until `docs/AI convestion.txt` carries an
+entry for it. This is stated as mandatory in FIREWALL_RULES.md.
+
+**Respect the architecture.** `domain/` imports nothing from `application/` or `adapters/`, and no
+infrastructure package — no SQLAlchemy, no psycopg, no Express. `application/` imports only
+`domain/` and its own ports. Business logic never lives in an adapter.
+
+**Type precision.** No bare `str` where a `Literal`/`Enum` fits. No sentinel values like `id=0` or
+`-1` where `Optional[T]` is meant. Type hints on every function signature; never a bare `except:`.
+
+**Never emit the completion promise unless it is unequivocally true.** Do not emit it to escape the
+loop, and do not emit it because you are stuck or think you should stop. If you are blocked, write
+the blocker into `ralph/fix_plan.md` under "Blocked" with what you tried, and stop **without** the
+promise.
+
+## Scope
+
+Work only on what the current spec names. Do not refactor Node service code, do not add a Dockerfile
+for the Python service, and do not restructure directories. If a brief seems ambiguous, write the
+question into `ralph/fix_plan.md` under "Questions" and continue with the rest of the spec — do not
+guess at a structural change.
+
+## Context you will need
+
+- **Tutor mode is suspended** for Project 6 (see `docs/plans/project6-ralph-plan.md`). Write code
+  directly; the usual "guide, don't implement" rule does not apply here.
+- Branch: `featuer/python-task`. Small, focused commits. Never commit to `main`.
+- Python service modules import bare `domain.x` / `application.x` / `main.x`, so `src/` must be on
+  `sys.path`; `src` is deliberately not a package.
+- The dev database is in Docker on host port **5433**; the app and tests run on the host.

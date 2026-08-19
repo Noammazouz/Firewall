@@ -2855,3 +2855,81 @@ verbose documentation, which is the argument for pruning rather than
 appending.
 
 ------------------------------------------------------------
+
+============================================================
+Session 40 - 2026-08-19
+Project 6 planned as a Ralph loop; three self-imposed items closed
+============================================================
+
+**User request:** scan `docs/plans/pdf-compliance-plan.md` and
+`instraction/`, review the codebase, and build a plan of action. Mid-plan
+the user added two constraints: the work should ultimately run as a Ralph
+loop, and planning should happen on Opus 5 while implementation runs on
+Sonnet 5.
+
+**What we did.** No production code changed this session. Produced
+`docs/plans/project6-ralph-plan.md` plus the loop scaffolding: `AGENT.md`
+at the repo root (build/test commands and the non-negotiable gates),
+`ralph/PROMPT.md` (the stable driver), `ralph/fix_plan.md` (the ordered
+queue), and five spec files under `ralph/specs/` - one per task, each with
+its own completion promise and iteration cap.
+
+**Why.** Project 6 is the only brief still open, and the gap is concrete:
+Task 4's classes exist but nothing in the service can construct a
+SQLAlchemy `Session`, so the code has never run; Task 5 has zero test
+files and pytest is not installed; Task 6 was not produced.
+
+**Three items closed as not-a-requirement.** All four PDFs were read in
+full and searched. Items 2b (`||` fallbacks), 2c (config holds only
+connection values) and 7 (a Python equivalent of the `console.log`
+override) appear in NO brief. They were self-imposed readings recorded in
+our own plan file. 2b and 7 are closed with no action - the `console.*`
+override is Project 2 Task 4.2, a *Node* requirement, and Project 6 Task 3
+asks only for structlog plus a structured error type, both already done.
+2c is downgraded to a written answer, since Project 2 page 2 does pose the
+question in bold; it is now owed as part of Task 6's architecture check.
+
+Worth stating plainly: three items had sat as open work for days on the
+strength of an interpretation nobody had checked against the source text.
+
+**Ordering, and a correction.** The first draft resequenced the brief -
+unit tests ahead of finishing Task 4's end-to-end insert. The user
+challenged it and was right: blocker "no session factory exists" IS the
+unfinished half of Task 4, so running Task 5 first was incoherent.
+Reordered to strict brief order, 4 then 5 then 6. The one remaining
+deviation is deliberate and is the brief's own instruction - the
+trusted-type refactors (6b, 6c) run last, per page 5 convention 5,
+"Refactor only after the behavior is protected."
+
+**Ralph mechanism.** The official `ralph-wiggum` plugin, run as one
+`/ralph-loop` per spec in a FRESH session. This matters: the plugin's Stop
+hook refeeds the prompt into the *same* context, which accumulates across
+iterations. Fresh context per task - the property the user wanted - comes
+from starting a new session per spec, not from the plugin default.
+
+**Model split.** Opus authors the plan and every spec; Sonnet 5 executes
+them. The specs are the handoff boundary, so judgment is decided and
+written down before a weaker model iterates unattended. Consequence: every
+acceptance criterion in a spec is a command with an observable result, not
+a description of intent. "Tests pass" is not a criterion; `python -m pytest
+tests/unit -v` exiting 0 with the database stopped is.
+
+**Best practice? Partial, with an honest risk.** The plan is well grounded
+- the specs name real line numbers, real traps (`ForeignKey("users.id")`
+pointing at a table not on the `Base`, Postgres-only `ENUM` ruling out
+SQLite, `settings.py:133` calling `sys.exit(1)` at import time) and real
+commands. The risk is the loop itself: an unattended agent is more likely
+to skip the security audit or weaken a failing test than a supervised one.
+Both are encoded as hard prohibitions in `PROMPT.md` and as verifiable
+criteria in the specs, but encoding a rule is not the same as enforcing
+it. Spec 05 exists as the gate, and it names the precedent - this repo has
+already had a session declare itself done with the audit skipped.
+
+**Tutor mode suspended** for all of Project 6 at the user's explicit
+choice, superseding the note in `pdf-compliance-plan.md`.
+
+**Security audit:** not applicable to this session. No dependency, code or
+configuration change was made - the diff is documentation and loop
+scaffolding only. The audit runs as its own step in spec 05, against the
+code specs 01-04 will produce.
+

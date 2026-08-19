@@ -5,7 +5,15 @@ Tracks this repo against the four course briefs in [`instraction/`](../../instra
 `Code` = the change is written. `Verified` = it was exercised and observed, not assumed.
 An item is Done only when both are ✅. Commands to re-check everything are at the bottom.
 
-**Last updated: 2026-08-18.**
+**Last updated: 2026-08-19.**
+
+> **The remaining Project 6 work now has its own execution plan:**
+> [`project6-ralph-plan.md`](./project6-ralph-plan.md). It covers Tasks 4–6 plus the trusted-type
+> refactors, to be run as a Ralph loop. Three rulings taken there change this document:
+> **items 2b and 7 are closed as "not a PDF requirement"** (a sweep of all four briefs found no
+> mention of `||` fallbacks or a Python `console.log` override), **2c is downgraded to a written
+> answer only**, and **tutor mode is suspended for all of Project 6** — superseding the note at the
+> end of this file.
 
 ---
 
@@ -27,8 +35,8 @@ An item is Done only when both are ✅. Commands to re-check everything are at t
 | — | Build output untracked | ✅ | ✅ | 30 stale `*.test.js`/`.d.ts`/`.js.map` removed; ignore rule verified against a real file. |
 | — | `tests/fixtures/` exists | ✅ | ✅ | Named in Task 2's structure list. Holds `withEnv`, the isolated-reimport helper. |
 | — | Jest worker exit warning | ⚠️ | ✅ | Investigated and diagnosed, deliberately not fixed — see [known risks](#known-risks). |
-| 2b | `\|\|` fallbacks remain | ⚠️ | — | **Needs a ruling** — see [open decisions](#open-decisions). |
-| 2c | Config holds only connection values | ❌ | — | **Needs a ruling** — see [open decisions](#open-decisions). |
+| 2b | `\|\|` fallbacks remain | — | — | **Closed, no action.** Not a requirement in any brief — see [open decisions](#open-decisions). |
+| 2c | Config holds only connection values | — | — | **Closed as a written answer**, owed in Task 6's architecture check. Not a code change. |
 
 ### Project 4 — Dockerization — ✅ COMPLETE
 
@@ -97,12 +105,11 @@ FIREWALL_RULES forbids exactly this: *"a value that may legitimately be absent u
 *What distinguishes a rule that has not been persisted from one that has? Should they be
 the same type?*
 
-### 7. Python equivalent of the `console.log` override — 🟡
-`logger.py` has no counterpart to `Logger.ts`'s `console.*` interception.
-
-*What is the Python equivalent of "everything printed goes through my logger"? Does
-`PrintLoggerFactory` help or hinder? What about libraries that use stdlib `logging`
-rather than `print`?*
+### 7. Python equivalent of the `console.log` override — ✅ CLOSED, not required
+`logger.py` has no counterpart to `Logger.ts`'s `console.*` interception — and does not need one.
+Overriding `console.*` is **Project 2 Task 4.2, a Node requirement**. Project 6 Task 3 asks only
+to *"configure structlog … and expose one logger to the application"* plus a structured error type,
+both of which are done. Closed 2026-08-19 as self-imposed scope.
 
 ### 8a. Project 6 Task 6 — architecture check (written deliverable) — 🟡
 Trace the Add IP insertion from the Python entry point to the database and explain which
@@ -114,13 +121,20 @@ belongs in `docs/AI convestion.txt`.
 
 ## Open decisions
 
-Four things are blocked on a judgment call rather than on work.
+Two remain open. **2b and 2c were resolved on 2026-08-19** and are kept below for the record.
 
-**2b — the remaining `||` fallbacks.** `PORT`, `DB_CONNECTION_INTERVAL` and
-`DB_MAX_RETRIES` still use `process.env.X || '...'`. Are these safe defaults (unlike a
-database name, which is not) or do they mask misconfiguration? May need no code at all.
+**2b — the remaining `||` fallbacks. ✅ RESOLVED: no action.** A sweep of all four briefs found
+**zero** occurrences of `||`, "fallback", or any instruction about default values — this item was
+self-imposed, derived from reading the Project 2 config task strictly. `PORT`,
+`DB_CONNECTION_INTERVAL` and `DB_MAX_RETRIES` keep their `process.env.X || '...'` defaults. The two
+PDF-backed constraints in this area are *"the server should error and halt"* on invalid variables
+(P2 Task 3) and *"development must never accidentally connect to production resources"* (P6 p7).
+Neither is touched by a default on a port or a retry count — **neither is a production-resource
+selector**, unlike the database name, which correctly has no default.
 
-**2c — the brief's table-flexibility question.** *"What if a table needs to be changed but
+**2c — the brief's table-flexibility question. ✅ RESOLVED: written answer, no code.** Reading 1
+below is adopted; the deliverable moves into Project 6's Task 6 architecture check. Original
+analysis preserved: *"What if a table needs to be changed but
 still preserve the flexibility and selection privilege of the ENV?"* Three readings:
 1. **Migrations** — "changing a table" means a migration, and it must target the
    ENV-selected database. `migrate.ts` already uses `config.DATABASE_URI`, so this is
@@ -217,9 +231,14 @@ rather than a clear failure, so it is worth revisiting if CI is added.
 9. **Sequencing** was Phase A then Phase B, deliberately broken once: the Python config was
    done during Phase A because the root `.env` contract changed underneath it.
 
+10. **Project 6 Tasks 4–6 run in strict brief order, with the trusted-type refactors last.**
+    Deferring 6b/6c past Task 5 is the brief's own instruction, page 5 convention 5:
+    *"Refactor only after the behavior is protected."* The Task 5 suite is that protection.
+
 **Tutor mode** (from `CLAUDE.local.md`) was suspended at the user's request for the
-`[2.13.0]`–`[2.17.0]` work and for the Phase C cleanup loop. It still governs Project 6's
-graded exercises.
+`[2.13.0]`–`[2.17.0]` work and for the Phase C cleanup loop. **As of 2026-08-19 it is also
+suspended for all of Project 6**, which will be executed as a Ralph loop on Sonnet 5 — see
+[`project6-ralph-plan.md`](./project6-ralph-plan.md).
 
 ---
 

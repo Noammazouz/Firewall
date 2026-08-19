@@ -1,0 +1,91 @@
+# Spec 05 — close-out: security audit, docs, plan updates
+
+**Completion promise:** `CLOSEOUT-COMPLETE` · **Max iterations:** 15
+
+**Depends on specs 01–04.** This is the gate that decides whether Project 6 can be called done.
+
+## 1. Security audit — its own explicit step
+
+`FIREWALL_RULES.md` makes this mandatory before marking any feature complete. `CLAUDE.local.md`
+records **why** it is called out so forcefully: a previous session declared an entire body of
+Docker/compose work done with the audit skipped, and when it was finally run — only because the user
+asked — it immediately found a real, previously unnoticed bug, plaintext passwords in query logs.
+
+Run it properly, as a separate step from the functional criteria table. Not a summary of it. The
+actual commands:
+
+```bash
+cd python-rule-service && pip-audit -r requirements.txt
+cd ../node-service && npm audit
+```
+
+Then walk the full category checklist from `FIREWALL_RULES.md` — Input Validation, ReDoS, Error
+Leakage, Injection, Path Traversal, XSS, Sensitive Data, Rate Limiting, CORS, Dependencies,
+Authentication, Logging — and report a status per row with evidence, not assertions.
+
+**Points that deserve real attention in this phase, not a rubber stamp:**
+
+- **`requirements.txt` has zero version pins.** Five bare package names. No audit result is
+  reproducible, and a fresh `pip install` can pull a different tree than the one you audited. Rule
+  on this explicitly: pin, or document why not. Do not silently leave it unexamined.
+- **Sensitive data in logs.** Spec 01 added engine and startup logging. Confirm by reading the code
+  and by inspecting real output that `DATABASE_URI` is never logged, only `DATABASE_URI_REDACTED`.
+  This is exactly the class of bug the last audit caught.
+- **Error leakage.** `_translate_error` in `postgres_rule_repository.py` maps driver exceptions to
+  `ApplicationError` with generic messages. Confirm no raw database text or stack trace escapes.
+- **ReDoS.** `_IPV4_PATTERN` and `_SAFE_HOST_PATTERN` are anchored with no nested quantifiers.
+  Confirm rather than assume.
+- New test files must not contain real credentials.
+
+Record findings in `docs/AI convestion.txt` with severity. Fix critical and high immediately; log
+medium and low.
+
+## 2. Criteria self-check
+
+A table covering **Project 6 Tasks 0 through 6**, using `FIREWALL_RULES.md`'s vocabulary — ✅ Met,
+⚠️ Partial, ❌ Missing — with a note per row. Verify each against the code and a test run, not
+memory. Anything ⚠️ or ❌ needs a stated follow-up.
+
+## 3. Documentation
+
+- `docs/AI convestion.txt` — a session summary covering the whole Project 6 arc.
+- `CHANGELOG.md` — a version entry, following the existing format in that file.
+- `docs/plans/pdf-compliance-plan.md` — update the Project 6 table and the "Remaining work"
+  section: mark 6a, 6b, 6c and 8a resolved. Items 2b, 2c and 7 are already marked closed; leave
+  them.
+- `docs/plans/project6-ralph-plan.md` — mark the specs done and record how the loop actually went,
+  including anything that needed several iterations or a different approach than specified. That is
+  the useful part for the next loop.
+- `README.md` — check whether anything is now stale. Note that `README.md:105` claims every service
+  owns a Dockerfile, which is still not true for `python-rule-service`. Either correct the sentence
+  or record it as known-and-deferred; do not leave it silently wrong.
+
+## 4. Confirm nothing else broke
+
+The Node service was untouched by this work. Prove it rather than assuming it.
+
+## Acceptance criteria — commands
+
+1. `pip-audit -r requirements.txt` has been run and its **actual output** is recorded in
+   `docs/AI convestion.txt`.
+2. `npm audit` likewise, from `node-service/`.
+3. The full FIREWALL_RULES.md security category checklist appears with a per-row status.
+4. The `requirements.txt` pinning question has an explicit written ruling.
+5. `cd node-service && npx tsc --noEmit && npm test` → clean, **159/159 across 14 suites**. If the
+   count differs, investigate and explain; do not just update the number.
+6. `cd python-rule-service && python -m pytest -v` exits 0 with the db up; `python -m pytest tests/unit -v`
+   exits 0 with the db **down**.
+7. A Project 6 Tasks 0–6 self-check table exists in `docs/AI convestion.txt`.
+8. `git status --short` is clean — everything committed.
+9. `git log --oneline` shows Conventional Commits messages for the whole run.
+
+## The one rule that matters here
+
+**Do not emit `CLOSEOUT-COMPLETE` while any criterion is unverified.** This spec exists specifically
+because "declared done without running the audit" has already happened once in this repo. If the
+audit surfaces something you cannot fix, that is a finding to record and report — not a reason to
+skip the step, and not a reason to claim completion.
+
+## If blocked
+
+Record in `ralph/fix_plan.md` under "Blocked" with the failing criteria and stop without the promise.

@@ -1,0 +1,259 @@
+# Project 6 — plan of action, executed as a Ralph loop
+
+Companion to [`pdf-compliance-plan.md`](./pdf-compliance-plan.md), which tracks the whole repo
+against all four briefs in [`instraction/`](../../instraction/). This document covers **only the
+remaining Project 6 work** and how it will be executed.
+
+**Created: 2026-08-19.**
+
+---
+
+## Context
+
+Projects 2, 3 and 4 are effectively closed. Project 6 is not.
+
+| Project 6 task | State |
+|---|---|
+| 0 Environment, 1 Structure, 2 Config, 3 Logger | ✅ done |
+| 4 PostgreSQL repository | ⚠️ classes exist, but **nothing can build a `Session`** — never executed |
+| 5 pytest tests | ❌ **zero test files, pytest not installed** |
+| 6 Architecture check | ❌ not produced |
+
+Two convention violations sit inside Task 4's slice: `AddIpRulesUseCase.execute(values: list[str], …)`
+is verbatim the **"Too Loose"** column of Project 6's own page-4 table, and `FirewallRule` uses an
+`id=0` sentinel with `value: str | int`, which cannot distinguish a port from an IP.
+
+**Outcome:** Project 6 closed — Add IP proven end-to-end against Postgres, a pytest suite covering
+all four Task 5 bullets, the Task 6 trace written, and trusted types replacing the loose ones.
+
+---
+
+## Rulings taken (2026-08-19)
+
+1. **Tutor mode is SUSPENDED for all of Project 6.** Precedent exists — it was suspended for
+   `[2.13.0]`–`[2.17.0]` and the Phase C cleanup. This supersedes the note at the end of
+   `pdf-compliance-plan.md` stating that tutor mode still governs Project 6's graded exercises.
+2. **Strict brief order: Task 4 → 5 → 6, then the type refactors.** Refactors last is the one
+   deliberate deviation from the task numbering, and it is the brief's own instruction — page 5,
+   convention 5: *"Refactor only after the behavior is protected."* The Task 5 suite is that
+   protection.
+3. **Plan items 2b, 2c and 7 are not PDF requirements.** A sweep of all four briefs found no
+   mention of `||` fallbacks, "config holds only connection values", or a Python `console.log`
+   override — that last is a Project 2 *Node* requirement; Project 6 Task 3 asks only for structlog
+   + `ApplicationError`. → **2b and 7 close as "no action, not required."** **2c gets a written
+   answer only**, since Project 2 page 2 does pose it in bold.
+4. **Stay on `featuer/python-task`.** Small, focused commits per Ralph iteration.
+5. **Model split: plan on Opus 5, implement on Sonnet 5.**
+
+---
+
+## The Ralph setup
+
+**Mechanism:** the official `ralph-wiggum` plugin, run as **one `/ralph-loop` per spec file, each in
+a fresh Claude Code session.** That gives a fresh context per task — state carries in files and git,
+not in the conversation — with in-task iteration until the completion promise.
+
+```
+/plugin install ralph-wiggum
+```
+
+This is *not* the plugin's in-session default: its Stop hook refeeds the prompt into the **same**
+context, which accumulates across iterations. Starting a new session per spec is what produces the
+per-task fresh context. `/cancel-ralph` is the escape hatch.
+
+### Files — `ralph/` at repo root
+
+| File | Role |
+|---|---|
+| `ralph/PROMPT.md` | The stable father driver. Never changes between iterations. |
+| `ralph/fix_plan.md` | Ordered queue. Ralph pops **one** unchecked item per pass and checks it off. |
+| `ralph/specs/01-task4-repository.md` | Sub-plan per task |
+| `ralph/specs/02-task5-tests.md` | |
+| `ralph/specs/03-task6-architecture.md` | |
+| `ralph/specs/04-trusted-types.md` | |
+| `ralph/specs/05-closeout.md` | |
+| `AGENT.md` (root) | Build/test/lint commands, so each fresh context verifies without rediscovery. |
+
+### `PROMPT.md` must encode the project's mandatory gates
+
+This repo has already been burned by exactly the failure a Ralph loop makes *more* likely. Per
+`CLAUDE.local.md`: an entire session of Docker work was declared done with the mandatory Security
+Audit skipped — and the audit, once finally run, immediately found plaintext passwords in query
+logs. With no human inside the iteration, the gates become hard completion conditions:
+
+- Read `.cursor/rules/FIREWALL_RULES.md` before acting.
+- **A task is not complete until `docs/AI convestion.txt` is updated** in the same pass.
+- The Security Audit (`pip-audit` + the category checklist) is its own explicit step, run
+  proactively before any final summary — never skipped, never deferred.
+- Hexagonal boundaries hold: `domain/` imports nothing infrastructural; no SQLAlchemy or psycopg in
+  `domain/` or `application/`.
+- Never emit the completion promise unless it is unequivocally true.
+
+### Model policy — Opus plans, Sonnet implements
+
+| Work | Model | Where |
+|---|---|---|
+| This plan; authoring `PROMPT.md`, `fix_plan.md`, all five specs; reviewing Ralph's output between tasks | **Opus 5** | Planning session |
+| Executing each spec — code, tests, docs | **Sonnet 5** | Each fresh Ralph session |
+
+The spec files are the handoff boundary: everything requiring judgment is decided in Opus and
+written down, so the Sonnet loop executes a defined contract rather than making architectural calls.
+Set the model **before** starting the loop in each fresh session:
+
+```
+/model sonnet
+/ralph-loop "Read ralph/PROMPT.md and ralph/specs/01-task4-repository.md. Complete every
+acceptance criterion in that spec. Output <promise>TASK4-COMPLETE</promise> only when all
+criteria verifiably pass." --completion-promise "TASK4-COMPLETE" --max-iterations 25
+```
+
+**This raises the bar on the specs.** A weaker model iterating unattended is likelier to take the
+shortcut — weaken an assertion, skip the audit, mark a bullet done on inspection rather than a run.
+So every acceptance criterion must be a **command with an observable result**, not a description of
+intent. "Tests pass" is not a criterion; `python -m pytest tests/unit -v` exiting 0 with no database
+running is. Opus reviews each task's diff before the next session starts.
+
+`--max-iterations` is the real safety mechanism; the promise is exact-string-matched and cannot
+express a "blocked" outcome. Each spec ends with a fallback: *after N iterations, if not complete,
+write what is blocking into `ralph/fix_plan.md` and stop.*
+
+---
+
+## Spec 01 — Task 4: finish the PostgreSQL repository
+
+Task 4 is the unfinished one, so it goes first. The brief demands more than classes: *"insert one
+rule through the Python application use case, verify it in PostgreSQL, and clean up the test data
+afterwards."*
+
+**Blockers this spec must clear:**
+
+- **No engine or session factory exists.** No `create_engine`, no `sessionmaker`, no entry point
+  anywhere in the service. `PostgresRuleRepository.__init__` demands a `Session` nothing can build.
+  Belongs in `main/` — *"configuration, dependency wiring, and startup"* — never in `domain/` or
+  `application/`.
+- **`settings.py:133` runs `load_settings()` at import time and `sys.exit(1)` on failure.** Move the
+  call into the new `main/` entry point. That is its natural home, and it is also what makes Task
+  5's first bullet testable at all.
+
+**Acceptance:** one rule inserted through `AddIpRulesUseCase` against the dev database, the row
+observed in Postgres, the test data removed, and the run logged through structlog with no
+credentials in the output.
+
+## Spec 02 — Task 5: the pytest suite
+
+**Blockers this spec must clear:**
+
+- **`src/` is not importable.** Modules import bare `domain.x`, `application.x`, `main.x`, so `src/`
+  must be on `sys.path` — and `src` is deliberately not a package. No `pyproject.toml`, `pytest.ini`
+  or `conftest.py` exists anywhere. Use pytest's `pythonpath = src` ini option.
+- **pytest is not a dependency.** `requirements.txt` is 5 unpinned lines with no test runner.
+- **`tests/` will vanish on a fresh clone.** `tests/unit`, `tests/integration` and `tests/fixtures`
+  are completely empty, and git cannot track empty directories — `git ls-files python-rule-service`
+  returns 21 paths, none under `tests/`. Project 6 Task 1 requires that structure.
+
+**Bullets 1–3 — unit tests, no PostgreSQL:**
+
+| Cover | Why it needs no database |
+|---|---|
+| `Settings` rejects bad `ENV`, missing `POSTGRES_DB_DEV`, out-of-range `DB_PORT`, unsafe `DB_HOST` | Constructed with kwargs |
+| `dev` and `production` resolve to **different** `database_name` | This is *"development must never accidentally connect to production resources"* (p7) |
+| `DATABASE_URI_REDACTED` never leaks the password | Redaction by construction |
+| `IPv4Address` rejects leading-zero octets, raises `ApplicationError(code="INVALID_IPV4")` | Pure value object |
+| `AddIpRulesUseCase` stores a valid rule via a **fake** repository | Task 5 bullet 2, without Postgres |
+
+`RuleRepositoryPort` is a structural `Protocol`, not an ABC — the fake needs only matching
+signatures, no inheritance. It belongs in `tests/fixtures/`.
+
+**Bullet 4 — integration test.** Three traps in `models.py` rule out the easy path:
+`ForeignKey("users.id")` targets a table **not declared on this `Base`** (`create_all` raises
+`NoReferencedTableError`); `postgresql.dialects.ENUM` is Postgres-only, so **SQLite is out**; and
+`created_at`/`updated_at` are `nullable=False` with no Python-side default, relying on the Drizzle
+migration's DB defaults. So this runs against the real dev database — which is what the brief asked
+for. The FK also means a rule needs a real `users` row.
+
+**Acceptance:** `pytest tests/unit` passes with **no database running**; the full suite passes with
+the dev db up; and the suite is mutation-tested — break `database_name` so both environments return
+the dev name, and confirm the ENV-selection tests go red. A suite that cannot fail proves nothing.
+
+## Spec 03 — Task 6: architecture check
+
+Trace Add IP from the entry point to the database, into `docs/AI convestion.txt`. Page 8 requires:
+which code is domain / application / adapter / main; **why SQLAlchemy does not belong inside the
+domain**; and what stays in Node.js until Phase 7. The brief says *"be able to explain"* — verbal,
+so writing it down is our interpretation, not a literal demand.
+
+Fold the **2c answer** in here: *"what if a table needs to be changed but still preserve the
+flexibility and selection privilege of the ENV?"* Argue reading 1 — a table change means a
+migration, and it must target the ENV-selected database; `migrate.ts` already uses
+`config.DATABASE_URI`, so this is satisfied and the deliverable is the written answer — then close
+the item.
+
+## Spec 04 — trusted types (compliance items 6b, 6c)
+
+Now protected by Spec 02's tests.
+
+- **`add_ip_rules_use_case.py:11`** — `values: list[str]` is the "Too Loose" column against
+  `NonEmptyList<RuleValue>`. Two distinct defects: no non-empty guarantee (FIREWALL_RULES prescribes
+  `conlist(min_length=1)` or an explicit boundary check), and **validate-then-discard** — line 16
+  builds `IPv4Address(value)` purely for its exception side effect, drops the object, and passes the
+  raw `str` on. The brief: *"After validation, convert raw input into trusted domain objects."*
+- **`entities.py:9,13`** — `id=0` is exactly the sentinel FIREWALL_RULES forbids; `value: str | int`
+  makes a port and an IP indistinguishable by type.
+
+**Acceptance:** the full suite still green after the refactor, with tests updated to the new shape.
+
+## Spec 05 — close-out
+
+Non-negotiable per `CLAUDE.local.md` and `FIREWALL_RULES.md`:
+
+1. **Security audit as its own explicit step** — `pip-audit` (already in the venv) plus the full
+   category checklist. Standing finding to rule on: `requirements.txt` has **zero version pins**, so
+   no audit result is reproducible.
+2. **`docs/AI convestion.txt`** — session entries.
+3. **Criteria self-check table** against Project 6 Tasks 0–6.
+4. **Update `pdf-compliance-plan.md`** — mark 6a/6b/6c/8a; record 2b/2c/7 closed with the
+   not-a-PDF-requirement finding; record the tutor-mode suspension.
+5. Node side still green: `npx tsc --noEmit && npm test` → 159/159 across 14 suites.
+
+---
+
+## Files in play
+
+| Path | Change |
+|---|---|
+| `ralph/` + `AGENT.md` *(new)* | Loop scaffolding |
+| `python-rule-service/src/main/` *(new)* | Engine, session factory, entry point |
+| `python-rule-service/src/main/settings.py:117-133` | Move `load_settings()` out of module scope |
+| `python-rule-service/pyproject.toml` *(new)* | pytest config, `pythonpath = src` |
+| `python-rule-service/tests/{conftest.py,unit,integration,fixtures}` | Spec 02 |
+| `python-rule-service/requirements.txt` | pytest; consider pins |
+| `.../application/use_cases/add_ip_rules_use_case.py:11-16,27` | Spec 04 |
+| `.../domain/entities.py:9,13` | Spec 04 |
+| `docs/AI convestion.txt`, `docs/plans/pdf-compliance-plan.md` | Throughout |
+
+**Out of scope, flagged:** `python-rule-service` has no Dockerfile and appears in neither compose
+file, despite `README.md:105` claiming every service owns one — Project 6 never asks for it, so it
+is Phase 7 territory. Also a stale `src/domain/__pycache__/_scratch_test_module.cpython-314.pyc`
+with no corresponding source file.
+
+## Verification
+
+```bash
+cd python-rule-service
+python -m pytest tests/unit -v            # must pass with NO database running
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db
+python -m pytest -v                       # full suite incl. integration
+pip-audit -r requirements.txt
+cd ../node-service && npx tsc --noEmit && npm test   # expect 159/159, 14 suites
+```
+
+Then prove the suite can fail — break `settings.py` so `database_name` returns the dev name for both
+environments, re-run the unit tests, confirm the ENV-selection tests go red, then `git checkout` it.
+
+## Risks of running this unattended
+
+- **Ralph declares done without the security audit.** Exactly the documented past failure. Mitigated
+  only by encoding it as a completion condition in `PROMPT.md`.
+- **Integration tests need Postgres up.** If the container is down, Ralph may "fix" the failure by
+  weakening or skipping the test. The spec must forbid that explicitly.
+- **`--max-iterations` is the real stop.** The completion promise cannot express "blocked".

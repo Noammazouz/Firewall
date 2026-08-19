@@ -1,0 +1,98 @@
+# Spec 04 — trusted types (compliance items 6b, 6c)
+
+**Completion promise:** `TYPES-COMPLETE` · **Max iterations:** 25
+
+**Depends on spec 02.** This is a refactor, and it runs last on purpose — brief page 5, convention
+5: *"Refactor only after the behavior is protected."* The Task 5 suite is that protection. Do not
+start until item 02 is checked off.
+
+## Why this exists
+
+Project 6 page 4 prints a table of **Expected** vs **Too Loose** types. The current use case
+signature is the Too Loose column, close to verbatim:
+
+| Expected (brief) | Too Loose (brief) | This repo |
+|---|---|---|
+| `values: NonEmptyList<RuleValue>` | `values: RuleValue[]` | `values: list[str]` |
+| `mode: RuleMode` | `mode: string` | ✅ already `RuleMode` |
+
+## Problem 1 — `add_ip_rules_use_case.py:11` — two distinct defects
+
+```python
+def execute(self, values: list[str], mode: RuleMode, user_id: int) -> list[FirewallRule]:
+```
+
+**a. No non-empty guarantee.** `execute([], ...)` returns `[]` silently — an empty command enters
+the domain and does nothing. The brief: *"Arrays that must contain values should be represented as
+`NonEmptyList`."* `FIREWALL_RULES.md` prescribes the Python form: a pydantic
+`conlist(min_length=1)` or an explicit non-empty check at the boundary.
+
+**b. Validate-then-discard.** Line 16 is `IPv4Address(value)` — it constructs a validated value
+object purely for its exception side effect, **throws the object away**, and passes the raw `str`
+onward. The brief: *"After validation, convert raw input into trusted domain objects. Internal
+business logic should not repeatedly revalidate the same data."*
+
+The question this raises, and which you must answer in the code: **where does validation belong?**
+The brief keeps HTTP request-format validation in Node until Phase 7, so Python's boundary is the
+service entry, not an HTTP handler. The use case should receive values that are already trusted
+domain objects, with the conversion happening at the boundary in `main/` — the same place spec 01
+put configuration loading and wiring.
+
+## Problem 2 — `entities.py:9,13` — sentinel and loose union
+
+```python
+id: int          # receives id=0 from the use case
+value: str | int # a port and an IP are indistinguishable by type
+```
+
+`add_ip_rules_use_case.py:27` passes `id=0` with the comment *"Postgres auto-generates this"*.
+`FIREWALL_RULES.md` forbids exactly this: *"a value that may legitimately be absent uses
+`Optional[T]`/`T | None` rather than a sentinel like `-1` or `""`."* The brief agrees: *"Use
+`Option<T>` when a value may legitimately be absent."*
+
+`id=0` is a lie about the data. A rule that has not been persisted **has no id**, and that is a
+different state from having id 0.
+
+Resolve it deliberately. `Optional[int]` with `None` before persistence is the minimum. Consider
+whether an unpersisted rule and a persisted one should be the same type at all — but if you split
+them, the whole call chain including `_to_domain` and `save_many` must stay coherent, and the
+existing tests must be updated rather than weakened. **Prefer the smaller change if the larger one
+starts cascading**; note the reasoning either way in `docs/AI convestion.txt`.
+
+## Constraints
+
+- **`domain/` stays pure.** If you reach for pydantic to express the non-empty rule, it belongs at
+  the boundary in `main/`, not inside `domain/`. Pydantic is not SQLAlchemy, but the domain having
+  no framework dependency is the rule the brief states.
+- **Preserve existing behavior**: in-batch duplicate skipping, storage duplicate skipping, and
+  `ApplicationError(code="INVALID_IPV4")` on a bad address. Error **codes** must not change —
+  the brief says codes are what callers and tests depend on.
+- **Update tests to the new shape; never delete one to avoid updating it.** If a test no longer
+  compiles against the new signature, it needs rewriting, not removing. Test count should go up,
+  not down: add coverage for the empty-list rejection and for the id being absent before persistence.
+- `scripts/verify_task4.py` from spec 01 calls this use case. Keep it working.
+
+## Acceptance criteria — commands
+
+Run from `python-rule-service/`.
+
+1. `grep -n "list\[str\]" src/application/use_cases/add_ip_rules_use_case.py` returns **no match**
+   for the `execute` signature — it takes trusted domain objects.
+2. `grep -n "id=0" src/` returns **no matches**.
+3. Calling the use case with an empty collection **raises** rather than returning `[]`, and a test
+   asserts this.
+4. With the db down, `python -m pytest tests/unit -v` exits 0. With it up, `python -m pytest -v`
+   exits 0.
+5. The test count is **greater than or equal to** the count at the end of spec 02. Record both
+   numbers in `docs/AI convestion.txt`.
+6. `python scripts/verify_task4.py` still exits 0 and still cleans up after itself.
+7. `grep -rE "sqlalchemy|psycopg|pydantic" src/domain/` returns no matches.
+8. `docs/AI convestion.txt` explains the change: what moved, why, and how the boundary was chosen.
+
+## If blocked
+
+If the entity split starts cascading beyond the use case, the repository and the tests, **take the
+smaller change** — `Optional[int]` for the id, non-empty enforcement plus trusted `IPv4Address`
+objects at the boundary — and record the larger refactor as a follow-up in `ralph/fix_plan.md` under
+"Notes". That is a complete outcome, not a blocked one. Only use "Blocked" if criteria 1–8 cannot be
+met at all.
