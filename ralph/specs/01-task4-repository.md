@@ -3,6 +3,30 @@
 **Completion promise:** emit literally `<promise>TASK4-COMPLETE</promise>` — the tags are required,
 a bare phrase does not terminate the loop. · **Max iterations:** 25
 
+> ## ✅ Completed 2026-08-19 — do not re-run
+>
+> Delivered in commit `42f7542`, then independently re-verified on Opus: all original criteria pass,
+> including the stripped-environment form of criterion 1 and a grep of the captured output for the
+> real password value.
+>
+> **The criteria below were expanded *after* that review.** Items 2, 6, 8 and 9 are new. They exist
+> because the original six were all satisfied honestly and four real problems still got through —
+> the criteria were incomplete, not the work. Each new item generalises one of those misses and now
+> applies to every later spec:
+>
+> | Miss | New item |
+> |---|---|
+> | Criterion 1 passed even though it could not distinguish "validation moved" from "validation deleted" | **2** |
+> | Cleanup ran only on the success path | **6** — fixed in `fix: clean up on failure` |
+> | Nothing checked the refactor had not orphaned an import | **8** |
+> | `Base.metadata` gained a `users` table that would make `create_all()` silently build a crippled one — a trap aimed straight at spec 02 | **9** |
+>
+> Still open, deliberately deferred, not defects in this spec:
+> - `updated_at` has `server_default` but no `onupdate`, so it will not refresh on UPDATE. No UPDATE
+>   path exists yet; recorded in `ralph/fix_plan.md` for when one does.
+> - `scripts/verify_task4.py` uses `sys.path.insert`, which spec 02's `pyproject.toml`
+>   (`pythonpath = src`) makes redundant. Spec 02 owns the reconciliation.
+
 ## What the brief asks
 
 > Define a repository port in the application layer and implement it with SQLAlchemy in the
@@ -72,20 +96,44 @@ once, during startup, by code that owns startup.
 Run from `python-rule-service/`. The dev database must be up:
 `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db` (run from repo root).
 
-1. `python -c "import main.settings"` completes and **prints nothing and exits 0** — importing the
-   module no longer loads or validates configuration.
-2. `python scripts/verify_task4.py` exits **0** and its output shows: the redacted URI, the inserted
-   rule read back from Postgres with a real auto-generated `id` (not 0), and a cleanup confirmation.
-3. **The password appears nowhere in that output.** Check explicitly.
-4. Immediately after, query the database directly and confirm the row is gone:
-   ```bash
-   docker compose --env-file .env.dev -f docker-compose.dev.yml exec db \
-     psql -U <user> -d firewall_dev -c "select count(*) from rules where value = '<the test ip>';"
-   ```
-   Expect `0`.
-5. `grep -rE "sqlalchemy|psycopg" src/domain/ src/application/` returns **no matches** — the
-   architecture boundary still holds.
-6. `docs/AI convestion.txt` has an entry for this work.
+> **How to report these.** Reproduce this checklist **filled in** inside your
+> `docs/AI convestion.txt` entry, with the **actual command output pasted** under each item. A tick
+> on its own is a claim, not evidence — the whole point of these criteria is that they are
+> observable. Never tick an item you did not run *this pass*; a result from three iterations ago is
+> not a result. If an item cannot be run, say so and leave it unticked rather than reasoning about
+> what it would have printed.
+>
+> Leave the boxes below unticked — this file is the contract and stays clean for re-runs. The ticked
+> copy lives in the docs entry.
+
+- [ ] **1.** `python -c "import main.settings"` prints nothing and exits 0 — importing the module no
+      longer loads or validates configuration. Strengthen it: run the same command with **every
+      relevant env var stripped** (`env -u ENV -u LOG_LEVEL -u POSTGRES_USER …`) and confirm it
+      *still* exits 0. That is the real proof, since the weak form passes even if validation runs.
+- [ ] **2.** `load_settings()` still halts on bad configuration — with those same vars stripped, it
+      exits **1** and prints a field-by-field report. Criterion 1 without this one would be satisfied
+      by simply deleting the validation.
+- [ ] **3.** `python scripts/verify_task4.py` exits **0**, and its output shows the redacted URI, the
+      rule read back from Postgres with a **real auto-generated `id` (not 0)**, and a cleanup line.
+- [ ] **4.** The password appears **nowhere** in that output. Check by grepping the captured output
+      for the actual value of `$POSTGRES_PASSWORD`, not by eyeballing it.
+- [ ] **5.** Immediately after, confirm the row is gone:
+      ```bash
+      docker compose --env-file .env.dev -f docker-compose.dev.yml exec -T db \
+        psql -U postgres -d firewall_dev -tAc "select count(*) from rules where value = '<test ip>';"
+      ```
+      Expect `0`.
+- [ ] **6.** Cleanup survives failure, not just success — the delete is in a `finally`, so a crash
+      between the insert and the delete cannot leave test data behind.
+- [ ] **7.** `grep -rE "sqlalchemy|psycopg" src/domain/ src/application/` returns **no matches**.
+- [ ] **8.** **No regressions from the refactor.** Every module under `src/` still imports cleanly,
+      and nothing still imports the deleted module-level singletons:
+      `grep -rn "from main.settings import settings\|from main.logger import logger" src/ scripts/`
+      returns nothing.
+- [ ] **9.** **No trap left for the next spec.** Any change to `Base.metadata`, shared fixtures, or
+      import paths that a later spec could misuse is written into `ralph/fix_plan.md` under "Notes
+      for the next iteration".
+- [ ] **10.** `docs/AI convestion.txt` has an entry for this work, containing the filled checklist.
 
 ## Out of scope
 
@@ -95,6 +143,6 @@ tests exist to protect the change.
 
 ## If blocked
 
-After 20 iterations without all six criteria passing, write into `ralph/fix_plan.md` under
+After 20 iterations without all ten criteria passing, write into `ralph/fix_plan.md` under
 "Blocked": which criteria pass, which fail, the exact error, and what you tried. Then stop **without**
 emitting the promise.

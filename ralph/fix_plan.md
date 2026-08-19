@@ -79,3 +79,29 @@ relying on any of it** — the database is a live system.
   points at a literal `.env` file, which doesn't exist here. Source both `../.env.dev` and
   `python-rule-service/.env.dev` into the shell (`set -a; source ...; set +a`) before running
   `python`, the same way Docker's `env_file:` would inject them in a containerized run.
+
+### From the Opus review of spec 01 (2026-08-19)
+
+Spec 01 passed all six of its original criteria — independently re-verified, they really do pass.
+These four came from reviewing what the criteria **did not ask about**. Two were fixed on the spot,
+two are carried forward.
+
+- **🔴 `create_all()` is now a silent trap — spec 02 must not call it.** Spec 01 added
+  `Table("users", Base.metadata, ...)` to make the FK resolve. Correct fix, but it removed the
+  `NoReferencedTableError` that used to stop anyone calling `Base.metadata.create_all()`. That call
+  now **succeeds** and builds a `users` table with only an `id` column, unlike the real one
+  (`id`, `name`, `password`, `created_at`, `usersRoles`). Tests would pass against a schema that
+  disagrees with production. Spec 02 carries an explicit prohibition and a grep for it.
+- **🟡 `updated_at` has `server_default` but no `onupdate`** — it will not refresh on UPDATE.
+  Harmless today: nothing in this service updates a rule. Revisit when an update path exists;
+  spec 05 must rule on it rather than let it lapse.
+- **✅ Fixed — cleanup on the success path only.** `verify_task4.py` committed the row in
+  `save_many`, then deleted it in a trailing statement, so any failure in between leaked test data.
+  Now in a `try/finally`. Generalised into criteria across the later specs: cleanup must survive
+  failure, not just success.
+- **🟡 `scripts/verify_task4.py:12` does its own `sys.path.insert`.** Correct while no declared
+  config existed. Once spec 02 adds `pyproject.toml` with `pythonpath = src`, it becomes a second
+  competing mechanism — reconcile it there, do not leave both.
+
+**The general lesson, now encoded in `PROMPT.md`:** passing every criterion does not mean you are
+finished thinking. The criteria are a floor. If you see something no box asks about, write it here.

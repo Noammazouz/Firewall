@@ -49,11 +49,16 @@ def main() -> int:
             return 1
 
         rule = inserted[0]
-        print(f"Inserted rule: {rule}")
-
-        session.execute(delete(RuleRow).where(RuleRow.id == rule.id))
-        session.commit()
-        print(f"Cleaned up rule id={rule.id}")
+        # save_many() has already committed by this point, so the row outlives any
+        # failure below. Cleanup therefore belongs in `finally`, not after the last
+        # statement - otherwise a crash between here and the delete leaves test data
+        # in the database. Anything added later must stay inside this `try`.
+        try:
+            print(f"Inserted rule: {rule}")
+        finally:
+            session.execute(delete(RuleRow).where(RuleRow.id == rule.id))
+            session.commit()
+            print(f"Cleaned up rule id={rule.id}")
 
     return 0
 

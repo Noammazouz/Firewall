@@ -11,7 +11,8 @@ survives in files and git history, not in this conversation — **read the repo,
 3. Read `ralph/fix_plan.md`. Take the **first unchecked item** — exactly one.
 4. Read the spec file that item names, in `ralph/specs/`.
 5. Do the work. Verify it by **running the commands** the spec names.
-6. Update `docs/AI convestion.txt` with what you did and why.
+6. Update `docs/AI convestion.txt` with what you did and why — **including the spec's verification
+   checklist, reproduced filled in, with the actual command output pasted under each item.**
 7. Commit with a Conventional Commits message.
 8. Check the item off in `ralph/fix_plan.md`.
 9. Emit the completion promise **only** if every acceptance criterion in the spec now verifiably
@@ -22,6 +23,18 @@ survives in files and git history, not in this conversation — **read the repo,
 **Verify by execution, never by inspection.** "The code looks correct" is not evidence. An
 acceptance criterion is met when the command in the spec runs and produces the stated result. If you
 did not run it this iteration, it is not met.
+
+**A tick is not evidence; output is.** Each spec ends in a checklist. Reproduce it filled in inside
+your `docs/AI convestion.txt` entry with the real output pasted under each item. Leave the boxes in
+the spec file itself unticked — the spec is the contract and must stay clean for a re-run. Never
+tick an item you did not run *this pass*; a green result from three iterations ago says nothing
+about the code as it stands now.
+
+**Passing every criterion does not mean you are finished thinking.** The criteria are a floor, not a
+ceiling. Spec 01 satisfied all six of its original criteria honestly, and four real problems still
+got through — because those problems were outside what the criteria asked about. If you notice
+something the checklist does not cover, write it into `ralph/fix_plan.md` under "Notes for the next
+iteration" rather than staying silent because no box demanded it.
 
 **Never weaken a test to make it pass.** If a test fails, the default assumption is that the code is
 wrong, not the test. You may not delete a test, add `skip`, loosen an assertion, or narrow a test's

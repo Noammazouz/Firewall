@@ -78,14 +78,28 @@ Then mark 2c resolved in `docs/plans/pdf-compliance-plan.md`.
 
 ## Acceptance criteria
 
-1. `docs/AI convestion.txt` contains a new section covering all four required points, each
-   identifiable as its own part.
-2. Every file and function named in the trace **exists** — verify each with a `grep` or `Read`, do
-   not write from memory.
-3. The 2c answer is present and `pdf-compliance-plan.md` reflects it as resolved.
-4. `git diff --stat` shows **no changes under `python-rule-service/src/`**. This spec touches docs
-   only.
-5. `python -m pytest -v` still exits 0.
+> **How to report these.** Reproduce this checklist **filled in** inside your
+> `docs/AI convestion.txt` entry, with the **actual command output pasted** under each item. A tick
+> on its own is a claim, not evidence. Never tick an item you did not run *this pass*.
+>
+> Leave the boxes below unticked; this file is the contract and stays clean for re-runs.
+
+- [ ] **1.** `docs/AI convestion.txt` contains a new section covering all four required points, each
+      identifiable as its own part.
+- [ ] **2.** Every file, class and function named in the trace **exists**. Verify each with a real
+      `grep`, and paste the results. This is the item most likely to drift, because prose about code
+      is not checked by anything — a trace naming a function that was renamed in spec 01 reads
+      perfectly and is simply wrong.
+- [ ] **3.** The trace describes the code **as it is now**, including spec 01's `main/app.py`
+      (`bootstrap()`, `App.add_ip_rules_use_case`) and `main/db.py` (`build_engine`,
+      `build_session_factory`) — not the pre-spec-01 shape, and not an idealised one.
+- [ ] **4.** The 2c answer is present, and `docs/plans/pdf-compliance-plan.md` reflects it as
+      resolved.
+- [ ] **5.** `git diff --stat` shows **no changes under `python-rule-service/src/`**. This spec
+      touches documentation only.
+- [ ] **6.** `python -m pytest -v` still exits 0 — writing prose must not have broken anything.
+- [ ] **7.** **No trap left for the next spec.** Spec 04 refactors the very code this trace
+      describes, so note in `ralph/fix_plan.md` that the trace will need updating after it.
 
 ## If blocked
 

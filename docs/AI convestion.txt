@@ -3117,3 +3117,80 @@ section, after the Task 5 test suite exists to protect the change.
 
 Checked off in `ralph/fix_plan.md`: item **01**.
 
+
+============================================================
+Session 42 - 2026-08-19
+Opus review of spec 01; verification checklists added to all specs
+============================================================
+
+**Review gate after spec 01, as the plan requires.** Re-ran all six of
+spec 01's acceptance criteria independently rather than trusting the
+loop's report. **All six genuinely pass** - including the stronger form of
+criterion 1 (import with every env var stripped still exits 0) and a grep
+of the captured output for the real password value, not an eyeball check.
+Inserted id was 8, a real sequence value, not the `id=0` sentinel.
+
+Two regression checks the spec never asked for also pass: nothing still
+imports the deleted `settings`/`logger` module-level singletons, and every
+module under `src/` imports cleanly.
+
+**The important finding is not a bug.** Four problems surfaced that the
+agent's self-report did not mention - and the agent was not being
+dishonest. All six criteria were satisfied exactly as written. The four
+problems were simply **outside what the criteria asked about**. The
+criteria were incomplete, not the work.
+
+That reframes what to fix. A checklist makes compliance visible; it does
+nothing to make criteria complete. So the higher-value change was
+strengthening the criteria themselves, and each of the four misses was
+generalised into a criterion that now applies across the later specs:
+
+| Miss | Now a criterion |
+|---|---|
+| Criterion 1 could not distinguish "validation moved" from "validation deleted" | 01/2 - load_settings() must still exit 1 |
+| Cleanup ran only on the success path | cleanup-in-`finally`, across 01/6, 02/7, 04/7 |
+| Nothing checked the refactor had not orphaned an import | "no regressions", in every spec |
+| `Base.metadata` gained a trap aimed at the next spec | "no trap left for the next spec", in every spec |
+
+**The trap is worth spelling out.** Spec 01 added a bare Core
+`Table("users", Base.metadata, ...)` so the FK could resolve - a correct
+fix, well reasoned in its comment. But it removed the
+`NoReferencedTableError` that used to stop anyone calling
+`Base.metadata.create_all()`. That call now *succeeds* and builds a
+`users` table with a single `id` column, unlike the real one. Spec 02
+writes integration tests, where `create_all()` is the obvious reflex; it
+would have passed while proving nothing. Spec 02 now carries an explicit
+prohibition and greps for it.
+
+Spec 02's stated traps were also **corrected**, not just extended: two of
+its three bullets described `models.py` as it was before spec 01 and were
+now factually wrong.
+
+**Fixed directly:** `verify_task4.py` committed the row in `save_many`,
+then deleted it in a trailing statement, so any failure in between leaked
+test data. Now in `try/finally`. Re-ran end to end: exit 0, row count back
+to 0.
+
+**Checklists.** All five specs now end in a checkbox list. Design point
+worth recording: a tick the agent writes itself is self-report, the exact
+thing these specs were written to avoid. So the boxes stay **unticked in
+the spec files** - the spec is an immutable contract that must stay clean
+for a re-run - and the agent reproduces the checklist filled in, with real
+pasted command output, in its `docs/AI convestion.txt` entry. Evidence,
+not assertion. 51 boxes across the five specs.
+
+`PROMPT.md` gained the rule directly, plus one more: passing every
+criterion does not mean you are finished thinking. The criteria are a
+floor. Anything noticed that no box asks about goes into
+`ralph/fix_plan.md` under "Notes for the next iteration".
+
+**Deferred, deliberately:** `updated_at` has `server_default` but no
+`onupdate`, so it will not refresh on UPDATE - no update path exists yet,
+and spec 05 must rule on it. And `verify_task4.py`'s `sys.path.insert`
+becomes a second competing mechanism once spec 02 adds
+`pyproject.toml`; spec 02 owns that reconciliation.
+
+**Security audit:** not applicable. One `try/finally` in a verification
+script plus documentation. No dependency, interface or configuration
+change. The audit runs as its own step in spec 05.
+

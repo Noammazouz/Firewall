@@ -67,18 +67,37 @@ The Node service was untouched by this work. Prove it rather than assuming it.
 
 ## Acceptance criteria — commands
 
-1. `pip-audit -r requirements.txt` has been run and its **actual output** is recorded in
-   `docs/AI convestion.txt`.
-2. `npm audit` likewise, from `node-service/`.
-3. The full FIREWALL_RULES.md security category checklist appears with a per-row status.
-4. The `requirements.txt` pinning question has an explicit written ruling.
-5. `cd node-service && npx tsc --noEmit && npm test` → clean, **159/159 across 14 suites**. If the
-   count differs, investigate and explain; do not just update the number.
-6. `cd python-rule-service && python -m pytest -v` exits 0 with the db up; `python -m pytest tests/unit -v`
-   exits 0 with the db **down**.
-7. A Project 6 Tasks 0–6 self-check table exists in `docs/AI convestion.txt`.
-8. `git status --short` is clean — everything committed.
-9. `git log --oneline` shows Conventional Commits messages for the whole run.
+> **How to report these.** Reproduce this checklist **filled in** inside your
+> `docs/AI convestion.txt` entry, with the **actual command output pasted** under each item. For this
+> spec in particular, pasted output *is* the deliverable — an audit you describe rather than show is
+> exactly the failure this spec exists to prevent. Never tick an item you did not run *this pass*.
+>
+> Leave the boxes below unticked; this file is the contract and stays clean for re-runs.
+
+- [ ] **1.** `pip-audit -r requirements.txt` has been run and its **verbatim output** is pasted into
+      `docs/AI convestion.txt`. Not summarised — pasted.
+- [ ] **2.** `npm audit` likewise, from `node-service/`, verbatim.
+- [ ] **3.** The full FIREWALL_RULES.md security category checklist appears with a per-row status and
+      the **evidence** for each row, not a bare ✅.
+- [ ] **4.** The `requirements.txt` pinning question has an explicit written ruling — pin, or a
+      stated reason not to.
+- [ ] **5.** **Credentials are absent from logs**, confirmed by running something that logs and
+      grepping the captured output for the real value of `$POSTGRES_PASSWORD`. Reading the code is
+      not sufficient; this is the exact class of bug the last audit caught by looking at output.
+- [ ] **6.** `cd node-service && npx tsc --noEmit && npm test` → clean, **159/159 across 14 suites**.
+      If the count differs, investigate and explain. **Do not simply update the number** — a changed
+      count on a service this work never touched means something else moved.
+- [ ] **7.** `cd python-rule-service && python -m pytest -v` exits 0 with the db up, and
+      `python -m pytest tests/unit -v` exits 0 with the db **actually down**.
+- [ ] **8.** A Project 6 Tasks 0–6 self-check table exists, using ✅ Met / ⚠️ Partial / ❌ Missing,
+      with a follow-up stated for anything not ✅.
+- [ ] **9.** **Every "Notes for the next iteration" item in `ralph/fix_plan.md` has been resolved or
+      explicitly carried forward.** Specs 01–04 were told to record traps there; this is where they
+      get read. An unread note is the same as no note.
+- [ ] **10.** The deferred items from spec 01 are ruled on: `updated_at` having no `onupdate`, and
+      whether `scripts/verify_task4.py`'s `sys.path.insert` was reconciled in spec 02.
+- [ ] **11.** `git status --short` is clean — everything committed.
+- [ ] **12.** `git log --oneline` shows Conventional Commits messages for the whole run.
 
 ## The one rule that matters here
 

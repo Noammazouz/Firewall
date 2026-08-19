@@ -77,23 +77,41 @@ starts cascading**; note the reasoning either way in `docs/AI convestion.txt`.
 
 Run from `python-rule-service/`.
 
-1. `grep -n "list\[str\]" src/application/use_cases/add_ip_rules_use_case.py` returns **no match**
-   for the `execute` signature — it takes trusted domain objects.
-2. `grep -n "id=0" src/` returns **no matches**.
-3. Calling the use case with an empty collection **raises** rather than returning `[]`, and a test
-   asserts this.
-4. With the db down, `python -m pytest tests/unit -v` exits 0. With it up, `python -m pytest -v`
-   exits 0.
-5. The test count is **greater than or equal to** the count at the end of spec 02. Record both
-   numbers in `docs/AI convestion.txt`.
-6. `python scripts/verify_task4.py` still exits 0 and still cleans up after itself.
-7. `grep -rE "sqlalchemy|psycopg|pydantic" src/domain/` returns no matches.
-8. `docs/AI convestion.txt` explains the change: what moved, why, and how the boundary was chosen.
+> **How to report these.** Reproduce this checklist **filled in** inside your
+> `docs/AI convestion.txt` entry, with the **actual command output pasted** under each item. A tick
+> on its own is a claim, not evidence. Never tick an item you did not run *this pass*.
+>
+> Leave the boxes below unticked; this file is the contract and stays clean for re-runs.
+
+- [ ] **1.** `grep -n "list\[str\]" src/application/use_cases/add_ip_rules_use_case.py` returns **no
+      match** for the `execute` signature — it takes trusted domain objects.
+- [ ] **2.** `grep -rn "id=0" src/` returns **no matches**.
+- [ ] **3.** Calling the use case with an empty collection **raises** rather than returning `[]`, and
+      a test asserts it.
+- [ ] **4.** With the db down, `python -m pytest tests/unit -v` exits 0. With it up,
+      `python -m pytest -v` exits 0.
+- [ ] **5.** The test count is **greater than or equal to** the count at the end of spec 02. Paste
+      both numbers. A refactor that shrinks the suite has deleted coverage, whatever the reason
+      given.
+- [ ] **6.** **No test was weakened to fit the new signature.** `git diff` on `tests/` shows no
+      deleted assertions, no new `skip`/`xfail`, and no test narrowed to a smaller input. Rewriting a
+      test for a changed signature is expected; removing what it checked is not.
+- [ ] **7.** `python scripts/verify_task4.py` still exits 0 and still cleans up — spec 01's
+      end-to-end proof must survive the refactor. Confirm `select count(*) from rules;` is unchanged
+      after the run.
+- [ ] **8.** `grep -rE "sqlalchemy|psycopg|pydantic" src/domain/` returns no matches. Note
+      **`pydantic` is included** here: if the non-empty rule is expressed with `conlist`, that lives
+      at the boundary in `main/`, never in the domain.
+- [ ] **9.** **No regressions.** Every module under `src/` still imports cleanly.
+- [ ] **10.** `docs/AI convestion.txt` explains what moved, why, and how the validation boundary was
+      chosen — plus, if the entity split was taken in its smaller form, why.
+- [ ] **11.** **The spec 03 trace is now stale.** Update it, or record in `ralph/fix_plan.md` that it
+      needs updating, so spec 05 catches it.
 
 ## If blocked
 
 If the entity split starts cascading beyond the use case, the repository and the tests, **take the
 smaller change** — `Optional[int]` for the id, non-empty enforcement plus trusted `IPv4Address`
 objects at the boundary — and record the larger refactor as a follow-up in `ralph/fix_plan.md` under
-"Notes". That is a complete outcome, not a blocked one. Only use "Blocked" if criteria 1–8 cannot be
+"Notes". That is a complete outcome, not a blocked one. Only use "Blocked" if criteria 1–11 cannot be
 met at all.

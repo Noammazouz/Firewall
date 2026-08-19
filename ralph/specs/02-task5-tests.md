@@ -23,6 +23,12 @@ All four bullets are required. Bullet 3 is a **constraint on** bullets 1–2, no
    package (no `src/__init__.py`; do not add one). There is no `pyproject.toml`, `pytest.ini` or
    `conftest.py` anywhere in the repo. Use pytest's `pythonpath = src` ini option in a new
    `python-rule-service/pyproject.toml` — a declared, committed config, not a `sys.path` hack.
+
+   **Carried over from spec 01:** `scripts/verify_task4.py:12` currently does its own
+   `sys.path.insert(0, .../src)` because no declared config existed yet. Once `pyproject.toml` lands,
+   that line is a **second, competing mechanism** for the same job. Reconcile it — remove it and
+   confirm the script still runs, or keep it and state why in a comment. Two mechanisms that drift
+   apart is the failure mode; one of them silently winning is worse than either alone.
 2. **pytest is not installed and not a dependency.** `requirements.txt` is 5 unpinned lines with no
    test runner.
 3. **`tests/` will vanish on a fresh clone.** `tests/unit`, `tests/integration` and `tests/fixtures`
@@ -63,14 +69,29 @@ method signatures — no inheritance.
 
 ## Bullet 4 — `tests/integration/`, against the real dev database
 
-Three properties of `models.py` rule out an in-memory shortcut. Do not fight them:
+Properties of `models.py` that rule out an in-memory shortcut. Do not fight them:
 
-- `ForeignKey("users.id")` targets a table **not declared on this `Base`**, so
-  `Base.metadata.create_all()` raises `NoReferencedTableError`. A rule also needs a real `users` row
-  to exist.
-- `postgresql.dialects.ENUM` is Postgres-only. **SQLite is not an option.**
-- `created_at`/`updated_at` are `nullable=False` with no Python-side default, relying on the DB
-  defaults from the Drizzle migration.
+- `postgresql.dialects.ENUM` is Postgres-only. **SQLite is not an option.** This alone settles it.
+- A rule needs a **real `users` row** to satisfy `ForeignKey("users.id")`. User `id = 1` already
+  exists in the dev database — reuse it, never delete it.
+
+> ### ⚠️ Read before you type `create_all()` — spec 01 changed `models.py`
+>
+> Spec 01 added a bare Core `Table("users", Base.metadata, Column("id", Integer, primary_key=True))`
+> so the FK resolves when SQLAlchemy sorts tables for insert. That fixed a real bug — and it
+> **removed the error that used to stop you misusing `create_all()`.**
+>
+> `Base.metadata.create_all()` no longer raises `NoReferencedTableError`. It now **succeeds**, and
+> builds a `users` table with a single `id` column — nothing like the real one (`id`, `name`,
+> `password`, `created_at`, `usersRoles`). Against a scratch database that hands you a schema which
+> quietly disagrees with production, so your tests pass while proving nothing.
+>
+> **Do not call `create_all()` anywhere in this spec.** The schema belongs to node-service's Drizzle
+> migrations. Integration tests run against the existing dev database and create no tables.
+>
+> Related: `created_at`/`updated_at` now carry `server_default=func.now()`, so SQLAlchemy omits them
+> from INSERT and Postgres fills them. Do not set them explicitly in a fixture — you would be testing
+> the fixture instead of the adapter.
 
 This is what the brief meant by *"against the development/test database"*. Start it with
 `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db` from the repo root.
@@ -91,21 +112,43 @@ makes the next run's results depend on the previous one.
 
 Run from `python-rule-service/`.
 
-1. `pytest` is in the dependency file and installed.
-2. **With the database stopped** (`docker compose ... down`), `python -m pytest tests/unit -v` exits
-   **0**. This is bullet 3 and it is the criterion most likely to be faked — if the unit tests need
-   a database, they are not unit tests. Verify with the db actually down, not merely assumed down.
-3. With the db up, `python -m pytest -v` exits **0** with unit and integration tests both collected
-   and passing.
-4. **Mutation test — the suite must be able to fail.** Edit `src/main/settings.py` so
-   `database_name` returns `POSTGRES_DB_DEV` for both environments, run `python -m pytest tests/unit`,
-   and confirm the ENV-selection tests **fail**. Then `git checkout src/main/settings.py` and confirm
-   green again. Record the number of failures in `docs/AI convestion.txt`. A green suite that cannot
-   fail proves nothing.
-5. `git status --short python-rule-service` shows the new test files as tracked additions — the
-   `tests/unit`, `tests/integration`, `tests/fixtures` structure now survives a clone.
-6. `grep -rE "sqlalchemy|psycopg" src/domain/ src/application/` returns no matches.
-7. `docs/AI convestion.txt` has an entry for this work.
+> **How to report these.** Reproduce this checklist **filled in** inside your
+> `docs/AI convestion.txt` entry, with the **actual command output pasted** under each item. A tick
+> on its own is a claim, not evidence. Never tick an item you did not run *this pass* — a result
+> from three iterations ago is not a result. If an item cannot be run, leave it unticked and say
+> why, rather than reasoning about what it would have printed.
+>
+> Leave the boxes below unticked; this file is the contract and stays clean for re-runs.
+
+- [ ] **1.** `pytest` is in the dependency file **and** installed —
+      `./venv/Scripts/python -m pytest --version` succeeds.
+- [ ] **2.** **With the database actually stopped** (`docker compose ... down`, then confirm with
+      `docker compose ps`), `python -m pytest tests/unit -v` exits **0**. This is the brief's third
+      bullet and the item most likely to be faked — if the unit tests need a database they are not
+      unit tests. Stop the container for real; do not assume it is down.
+- [ ] **3.** With the db up, `python -m pytest -v` exits **0**, with unit *and* integration tests
+      both collected. Paste the collection summary — "N passed" alone does not show that the
+      integration tests ran at all.
+- [ ] **4.** **Mutation test — the suite must be able to fail.** Edit `src/main/settings.py` so
+      `database_name` returns `POSTGRES_DB_DEV` for both environments, run
+      `python -m pytest tests/unit`, and confirm the ENV-selection tests **fail**. Then
+      `git checkout src/main/settings.py` and confirm green again. Record the failure count. A green
+      suite that cannot fail proves nothing.
+- [ ] **5.** `git status --short python-rule-service` shows the new test files as tracked additions —
+      the `tests/unit`, `tests/integration`, `tests/fixtures` structure now survives a fresh clone.
+- [ ] **6.** `grep -rE "sqlalchemy|psycopg" src/domain/ src/application/` returns no matches.
+- [ ] **7.** **Integration tests leave the database as they found it.** Record
+      `select count(*) from rules;` before and after the full run — the numbers must match. Cleanup
+      is in `finally`, so a failing test cleans up too.
+- [ ] **8.** **`create_all()` appears nowhere.** `grep -rn "create_all" tests/ src/` returns nothing.
+      See the warning above — it no longer errors, it silently builds a wrong `users` table.
+- [ ] **9.** **No regressions.** Every module under `src/` still imports cleanly, and
+      `python scripts/verify_task4.py` still exits 0 — spec 01's proof must survive spec 02's
+      changes, especially the `sys.path` reconciliation.
+- [ ] **10.** **No trap left for the next spec.** Anything a later spec could misuse — shared
+      fixtures, conftest scope, metadata changes, a helper that only works with the db up — is
+      written into `ralph/fix_plan.md` under "Notes for the next iteration".
+- [ ] **11.** `docs/AI convestion.txt` has an entry for this work, containing the filled checklist.
 
 ## Forbidden
 
