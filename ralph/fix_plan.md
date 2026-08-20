@@ -35,12 +35,15 @@ verifiable without them.
 - [ ] Direct, durable exchange `firewall.commands` exists in CloudAMQP
 - [ ] Durable queue `noammazouz.rules` exists
 - [ ] Queue bound to the exchange with routing key `noammazouz.rule.create`
-- [ ] Real `CLOUDAMQP_URL` present in the **root** `.env.dev` (never in git, never in `.env.example`)
+- [x] Real `CLOUDAMQP_URL` present in the **root** `.env.dev` — **done 2026-08-20**, verified present
+      and correctly gitignored. Never copy it into `.env.example`.
 
-⚠️ The broker at `gerbil.rmq.cloudamqp.com` appears to be **shared with other students**. Confirm the
-`noammazouz` prefix is yours alone before creating the binding — a colliding routing key means you
-consume their commands and they consume yours. Never delete, purge or unbind anything you did not
-create.
+**The vhost is private** (plan ruling 7): the URL's user and vhost are the same string, CloudAMQP's
+per-instance convention, so `gerbil.rmq.cloudamqp.com` is shared *infrastructure* but the vhost is
+yours alone. No other student can see or bind into it, so there is no prefix collision to check for.
+
+Still: never delete, purge or unbind topology you did not create. A queue or binding in there was set
+up by hand through a management UI the loop cannot reach.
 
 ## Blocked
 

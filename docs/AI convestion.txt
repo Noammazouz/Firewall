@@ -5253,3 +5253,141 @@ recorded as a known finding rather than silently passed over.
 No npm audit / pip-audit run this session: no dependency, code or
 configuration changed - planning documents only. Both run as explicit
 criteria in specs 06, 07, 09 and 11.
+
+============================================================
+Session 57 - 2026-08-20
+============================================================
+
+Project 7 plan review against the actual env files. Three corrections to
+the plan, one of them a design change. Still planning only - no service
+code written.
+
+USER REQUEST
+------------
+"Go over the plan again and look at the env files and see if I did things
+that you needed to do."
+
+WHAT THE USER HAD ALREADY DONE
+-------------------------------
+- CLOUDAMQP_URL added to the root .env.dev AND .env.prod. Exactly where
+  plan ruling 6 says it belongs, and correctly gitignored (.env.* with
+  !.env.example). Human prerequisite 4 is therefore complete.
+- amqplib@2.0.1 installed in node-service (noted in Session 56).
+
+STILL OUTSTANDING, UNCHANGED
+-----------------------------
+- RABBITMQ_EXCHANGE / RABBITMQ_QUEUE / RABBITMQ_ROUTING_PREFIX appear in
+  no env file at all. Spec 06's job.
+- No CLOUDAMQP_URL placeholder in the root .env.example. Spec 06's job.
+- aio-pika not installed. Spec 09's job.
+- No code changes in env.ts or settings.py. Spec 06's job.
+- Exchange / queue / binding existence in CloudAMQP: unverified, still a
+  human step before spec 10.
+
+CORRECTION 1 - the vhost is PRIVATE, not shared (plan ruling 7 rewritten)
+--------------------------------------------------------------------------
+The original plan assumed gerbil.rmq.cloudamqp.com was a shared class
+instance and warned repeatedly about colliding with other students'
+routing keys. Reading the real URL shows its user segment and its vhost
+segment are the SAME 8-character string - CloudAMQP's standard
+per-instance convention, where the host is shared infrastructure but the
+vhost is private to the customer. AMQP isolates completely at the vhost
+boundary: no other student can see these exchanges, bind to this queue,
+or receive these messages.
+
+So the brief's conditional - "When a CloudAMQP instance is shared, use a
+student-specific routing prefix" - does not apply. The unconditional half
+still does: "Each student must use one queue whose name is unique to the
+student/project." Names kept (noammazouz.rules, prefix noammazouz); what
+changed is that no cross-student collision check is needed.
+
+The "never delete, purge or unbind" prohibition in PROMPT.md was kept but
+re-justified: not because others share the broker, but because topology
+the loop did not create was set up by hand in a management UI the loop
+cannot reach.
+
+CORRECTION 2 - dev and prod share a queue (new plan ruling 13)
+---------------------------------------------------------------
+.env.dev and .env.prod carry an IDENTICAL CloudAMQP URL - same
+credentials, same vhost. That is not a mistake to undo; the plan provides
+one instance with one vhost, so the two environments genuinely do share a
+broker. But it means environment separation has to come from the queue
+and routing key, and right now there is none at all.
+
+This matters because of how a direct exchange works: two queues bound
+with the SAME routing key each receive their own COPY of every message.
+So a production deploy would publish into a queue the dev consumer is
+also draining. Differentiating only the queue name is not enough - the
+routing prefix must differ too, or production traffic still lands in dev.
+
+Ruled:
+              dev                       production
+  QUEUE       noammazouz.rules          noammazouz.rules.prod
+  PREFIX      noammazouz                noammazouz-prod
+  routing key noammazouz.rule.create    noammazouz-prod.rule.create
+
+This mirrors a property the repo already treats as safety-critical:
+POSTGRES_DB_DEV / POSTGRES_DB_PROD are separate, and BOTH services carry
+a test asserting dev and production resolve to different database names,
+per the brief's "Development must never accidentally connect to
+production resources." Production is not deployed today (.env.prod's
+POSTGRES_PASSWORD is still "changeme"), so this is cheap now and
+expensive to discover later.
+
+CORRECTION 3 - no defaults on the broker settings (spec 06 revised)
+--------------------------------------------------------------------
+The first draft of spec 06 told the loop to give the three non-secret
+settings .default(...) values in Zod, "so a developer who has not
+configured anything still gets a coherent exchange/queue/prefix."
+
+That instruction was wrong, and correction 2 is why: a default is exactly
+the mechanism that lets a production process with a missing
+RABBITMQ_QUEUE fall back SILENTLY to the dev queue. All four settings are
+now optional-at-parse and required-at-use, narrowed by
+requireBrokerSettings - the same pattern env.ts:72-76 already uses for
+the database parts, and for the same reason (tests must run without
+them). Missing configuration now fails loudly at startup instead of
+quietly resolving to the wrong environment.
+
+Python's side is simply required-with-no-default: load_settings() is
+called from main/, not at import time, so it has none of Node's
+test-import problem.
+
+Two new criteria enforce it. Criterion 14 greps both root env files and
+requires dev and prod to differ on BOTH queue and prefix. Criterion 15
+unsets RABBITMQ_QUEUE and requires a loud failure on each side - which a
+.default() would make pass silently, so it is the criterion that actually
+proves the change landed.
+
+Noted as a trade-off in the spec: unlike the database split, this one is
+enforced by configuration rather than by a selectDatabaseName-style
+function in code, because Task 0 names these four variables explicitly
+and renaming them to _DEV/_PROD pairs would deviate from the brief's own
+wording. So it is grep-checked rather than unit-tested.
+
+CREDENTIAL HYGIENE FINDING
+---------------------------
+While auditing the env files this session, the real CLOUDAMQP_URL was
+printed to the terminal twice - a redaction expression that did not match
+the line it was meant to mask. The credential is correctly gitignored and
+was never committed, and no fix is needed in the repo. But the value now
+exists in a session transcript, so rotating it in the CloudAMQP console
+is the cautious move. Spec 06 criterion 7 now instructs the loop to prove
+the setting's presence with "grep -c" on the variable name rather than
+anything that prints the line, so the same mistake is not repeated
+unattended.
+
+FILES CHANGED
+-------------
+docs/plans/project7-ralph-plan.md  ruling 7 rewritten, ruling 13 added,
+                                   human-prerequisites table now shows
+                                   status per row
+ralph/PROMPT.md                    broker prohibition re-justified
+ralph/fix_plan.md                  URL prerequisite ticked, vhost note
+ralph/specs/06-task0-broker-config.md  values table now per-environment,
+                                   defaults removed, criteria 14 and 15
+                                   added (14 criteria -> 16)
+ralph/specs/10-task4-happy-flow.md shared-broker warning corrected
+
+No npm audit / pip-audit this session: no dependency, code or
+configuration changed - planning documents only.

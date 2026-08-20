@@ -129,21 +129,61 @@ into both containers by the `env_file:` blocks that already read the root file.
 
 `.gitignore` already covers this: `.env.*` with `!.env.example`. Verified — no `.env.dev` is tracked.
 
-### 7. Naming on a shared broker
+### 7. Naming — the vhost is private, which changes the reasoning
 
-`gerbil.rmq.cloudamqp.com` looks like a shared class instance, and the brief is explicit: *"Each
-student must use one queue whose name is unique to the student/project… use a student-specific
-routing prefix so that commands are routed only to the intended queue."*
+**Corrected 2026-08-20 after reading the real `CLOUDAMQP_URL`.** The initial assumption that this is
+a shared class instance was wrong in the way that matters.
+
+The URL has the form `amqps://<user>@gerbil.rmq.cloudamqp.com/<vhost>` where **user and vhost are the
+same 8-character string**. That is CloudAMQP's standard per-instance convention: the *host* is shared
+infrastructure with other customers, but the **vhost is yours alone**. AMQP isolates completely at
+the vhost boundary — another student on `gerbil` cannot see your exchanges, bind to your queues, or
+receive your messages, and you cannot reach theirs.
+
+So the brief's conditional — *"When a CloudAMQP instance is shared, use a student-specific routing
+prefix"* — does not apply here. The **unconditional** half still does: *"Each student must use one
+queue whose name is unique to the student/project."*
 
 | Setting | Value |
 |---|---|
-| `RABBITMQ_EXCHANGE` | `firewall.commands` (direct, durable — shared by the class) |
-| `RABBITMQ_QUEUE` | `noammazouz.rules` (durable, **yours alone**) |
+| `RABBITMQ_EXCHANGE` | `firewall.commands` (direct, durable) |
+| `RABBITMQ_QUEUE` | `noammazouz.rules` (durable) |
 | `RABBITMQ_ROUTING_PREFIX` | `noammazouz` |
 | Routing key | `noammazouz.rule.create` (= `<prefix>.rule.create`) |
 
-⚠️ **Confirm the prefix before creating anything on a shared broker.** Binding a queue with a key
-another student is already using means you consume their commands and they consume yours.
+Names unchanged — they satisfy the brief's unique-queue requirement and cost nothing. What changes is
+the risk: a prefix collision with another student is **not possible**, so no cross-checking is needed
+before creating the binding. The real collision risk is the one below.
+
+### 13. Dev and production must not share a queue
+
+The root `.env.dev` and `.env.prod` currently carry an **identical** `CLOUDAMQP_URL` — same
+credentials, same vhost. That is not a mistake to undo: the plan provides one instance with one
+vhost, so both environments genuinely do share a broker.
+
+But it means the environment separation has to come from the **queue and routing key**, and right now
+it does not exist at all. With a direct exchange, two queues bound with the *same* routing key each
+receive their own copy of every message — so a production deploy would publish into a queue a dev
+consumer is also draining, and vice versa.
+
+This repo already treats that class of accident as safety-critical. `POSTGRES_DB_DEV` /
+`POSTGRES_DB_PROD` are deliberately separate, and **both services carry a test asserting dev and
+production resolve to different database names** — Project 6's plan quotes the brief: *"Development
+must never accidentally connect to production resources."* The broker deserves the identical
+treatment:
+
+| | dev | production |
+|---|---|---|
+| `RABBITMQ_QUEUE` | `noammazouz.rules` | `noammazouz.rules.prod` |
+| `RABBITMQ_ROUTING_PREFIX` | `noammazouz` | `noammazouz-prod` |
+| routing key | `noammazouz.rule.create` | `noammazouz-prod.rule.create` |
+
+The prefix must differ, not just the queue name. Two queues bound with the same key both get a copy —
+differentiating only the queue name would make production traffic *also* land in dev.
+
+Production is not deployed today (`.env.prod`'s `POSTGRES_PASSWORD` is still `changeme`), so this is
+cheap to get right now and expensive to discover later. Spec 06 owns it, with a test on each side
+mirroring the existing database-split tests.
 
 ### 8. Node publishes persistently, through a reused confirm channel
 
@@ -228,13 +268,18 @@ asserting exactly what they assert today — this is a change of *setup*, not of
 
 ## Human prerequisites — the loop cannot do these
 
-| # | Step | Why not the agent |
-|---|---|---|
-| 1 | Create/confirm the **direct, durable** exchange `firewall.commands` in the CloudAMQP management UI | Needs your broker credentials |
-| 2 | Create the **durable** queue `noammazouz.rules` | Same |
-| 3 | Bind it to the exchange with routing key `noammazouz.rule.create` | Same |
-| 4 | Put the real `CLOUDAMQP_URL` into the root `.env.dev` (never into git, never into `.env.example`) | The agent must never hold or commit the credential |
-| 5 | Task 4's visual confirmations — CloudAMQP dashboard, pgAdmin | The brief asks *you* to observe them |
+| # | Step | Status | Why not the agent |
+|---|---|---|---|
+| 1 | Create/confirm the **direct, durable** exchange `firewall.commands` in the CloudAMQP management UI | ❓ unverified | Needs your broker credentials |
+| 2 | Create the **durable** queue `noammazouz.rules` | ❓ unverified | Same |
+| 3 | Bind it to the exchange with routing key `noammazouz.rule.create` | ❓ unverified | Same |
+| 4 | Put the real `CLOUDAMQP_URL` into the root `.env.dev` | ✅ **done 2026-08-20** | The agent must never hold or commit the credential |
+| 5 | Task 4's visual confirmations — CloudAMQP dashboard, pgAdmin | ⏳ spec 10 | The brief asks *you* to observe them |
+
+Steps 1–3 can be confirmed in one look at the management UI's Exchanges and Queues tabs. If the
+exchange and queue do not exist yet, note that spec 07's publisher asserts the exchange on connect
+(idempotent), but **nothing in the code declares the queue or the binding** — a consumer with no
+queue bound to the exchange is the silent black hole described under "Risks" below.
 
 Specs 06–09 are written so that **all code and all automated tests can be built and verified against
 a test double before any of this exists.** Only spec 10 needs a live broker.

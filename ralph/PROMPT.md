@@ -60,8 +60,10 @@ outside the anticipated set. Reconsider whether you need it before assuming the 
 - `docker compose down -v`, `docker volume rm/prune` — the `-v` destroys `db_data` and with it the
   seeded `users` row every integration test depends on. Plain `down` is fine.
 - Deleting or truncating database rows you did not create
-- **Deleting, purging or unbinding anything on the CloudAMQP broker.** It is shared. Other students'
-  queues are on it.
+- **Deleting, purging or unbinding anything on the CloudAMQP broker.** The vhost is private (plan
+  ruling 7), so this is not about other students — it is that a queue or binding you did not create
+  is one a human set up by hand, and re-creating it correctly requires the management UI you cannot
+  reach. Publishing and consuming are fine; destroying topology is not.
 
 **When you would otherwise ask a question, write it down and keep going.** Put it in
 `ralph/fix_plan.md` under "Questions" and continue with the rest of the spec. The only thing that

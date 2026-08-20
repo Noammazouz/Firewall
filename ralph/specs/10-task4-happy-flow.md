@@ -9,14 +9,16 @@ required, a bare phrase does not terminate the loop. · **Max iterations:** 25
 >
 > Before starting, confirm the human prerequisites in `ralph/fix_plan.md` are done:
 > exchange `firewall.commands` (direct, durable), queue `noammazouz.rules` (durable), bound with
-> routing key `noammazouz.rule.create`, and a real `CLOUDAMQP_URL` in the **root** `.env.dev`.
+> routing key `noammazouz.rule.create`. **`CLOUDAMQP_URL` is already in the root `.env.dev`** as of
+> 2026-08-20 — you should not need to add it, only to source it.
 >
-> **If `CLOUDAMQP_URL` is absent or the connection is refused: stop, record it under "Blocked" in
-> `ralph/fix_plan.md` with the exact error, and do not emit the promise.** Do not mock the broker to
-> get past this — the entire value of this spec is that it is the first thing that proves the two
-> services actually agree. A mocked version of that proves nothing.
+> **If the connection is refused, or the queue/binding does not exist: stop, record it under
+> "Blocked" in `ralph/fix_plan.md` with the exact error, and do not emit the promise.** Do not mock
+> the broker to get past this — the entire value of this spec is that it is the first thing proving
+> the two services actually agree. A mocked version of that proves nothing.
 >
-> The broker is **shared with other students**. Never delete, purge or unbind anything.
+> The vhost is private, so nothing here can affect another student. But never delete, purge or unbind
+> topology you did not create — it was set up by hand in a UI you cannot reach.
 
 ## Part A — the Python integration test (Task 5, bullet 6)
 
