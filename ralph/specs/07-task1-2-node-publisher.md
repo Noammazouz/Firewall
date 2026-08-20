@@ -78,7 +78,10 @@ untouched — not publish and then throw.
 
 The only file in the Node service permitted to import `amqplib`.
 
-- `npm install amqplib` and `npm install -D @types/amqplib`.
+- **`amqplib@2.0.1` is already installed** — added manually outside the loop on 2026-08-20 and
+  verified present with `npm ls amqplib`. You still need `npm install -D @types/amqplib`.
+  Note 2.x is a modern rewrite whose entry point is promise-based; do not follow 0.x tutorials that
+  tell you to import `amqplib/callback_api`.
 - One connection, one **confirm channel** (`createConfirmChannel`), created once at startup and
   reused. The brief: *"Do not open a new RabbitMQ connection for every HTTP request."*
 - Assert the exchange as `direct`, `durable: true` — cheap, idempotent, and it fails loudly if the

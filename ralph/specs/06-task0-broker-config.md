@@ -126,9 +126,13 @@ constructions, do not give the secret a default value to dodge the failure.**
       returns matches **only** in `node-service/src/main/env.ts` and
       `python-rule-service/src/main/settings.py`. No scattered literals — this is Task 0's explicit
       wording.
-- [ ] **9.** `grep -rn "amqplib\|aio_pika\|aio-pika" node-service/src node-service/package.json python-rule-service/src python-rule-service/requirements.txt`
-      returns **no matches**. This spec adds configuration only; a dependency appearing here means
-      scope leaked in from spec 07 or 09.
+- [ ] **9.** `grep -rn "amqplib\|aio_pika\|aio-pika" node-service/src python-rule-service/src python-rule-service/requirements.txt`
+      returns **no matches** — this spec adds configuration only, and a client library appearing in
+      either service's source means scope leaked in from spec 07 or 09.
+      **Note:** `node-service/package.json` already carries an `amqplib` entry, added manually
+      outside the loop on 2026-08-20. That is expected and is **not** a failure of this criterion —
+      which is why `package.json` is deliberately excluded from the grep above. Leave the entry
+      alone; spec 07 owns pinning it and adding `@types/amqplib`.
 - [ ] **10.** Both compose files pass the four settings into **both** services. Verify by running
       `docker compose --env-file .env.dev -f docker-compose.dev.yml config` and grepping the rendered
       output for `RABBITMQ_QUEUE` under both `backend` and `python-rule-service`, **and** confirm no
