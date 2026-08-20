@@ -38,8 +38,20 @@ key, no correlation ID, no config version.
 | Python adapters | `adapters/outbound/` only. **No `adapters/inbound/` exists.** | — |
 | Tests | Node 166 (15 suites), Python 49 (43 unit + 6 integration) | `AGENT.md` |
 
-**No RabbitMQ anything exists yet**: no `amqplib`, no `aio-pika`, no `CLOUDAMQP_URL`, no messaging
-adapter on either side.
+**No RabbitMQ *code* exists yet**: no messaging adapter on either side, no `aio-pika`, none of
+`RABBITMQ_EXCHANGE` / `RABBITMQ_QUEUE` / `RABBITMQ_ROUTING_PREFIX` in any config.
+
+Two things *do* already exist, both added by hand outside the loop on 2026-08-20 (commit `c64d99c`),
+and both were wrongly described as absent in the first draft of this section:
+
+- **`amqplib@2.0.1`** is in `node-service/package.json` and installed. So spec 07 installs nothing.
+  It also **ships its own TypeScript declarations**, which retires the earlier instruction to add
+  `@types/amqplib` — that DefinitelyTyped package targets the 0.10.x API and would collide with the
+  bundled `index.d.ts`. v2 is a rewrite: the default export is the promise-based `channel_api`, and
+  the callback API moved to the `amqplib/callback_api` subpath. Write against the installed
+  `index.d.ts`, not against 0.x tutorials or the possibly-stale docs the brief links to.
+- **`CLOUDAMQP_URL`** is in the root `.env.dev` and `.env.prod`, gitignored. Spec 06 verifies it
+  rather than adding it.
 
 ---
 
@@ -238,6 +250,19 @@ readable together.
 
 The spec files are the handoff boundary: every judgment call is made here and written down, so the
 Sonnet loop executes a defined contract instead of making architectural decisions unattended.
+
+**How the split is actually operated.** The `ralph-loop` plugin has no model flag — it is a stop hook
+that re-feeds `PROMPT.md` into the *current* session. So the split is manual: open a fresh session,
+`/model sonnet`, then `/ralph-loop` with that spec's promise and `--max-iterations`. One spec per
+session, so no spec inherits another's context. Return to an Opus session to review the diff before
+launching the next.
+
+### 14. The loop's branch is `feature/cloudAMQP-task`
+
+Corrected 2026-08-20. `PROMPT.md` and spec 11's criterion 20 both previously named
+`featuer/python-task`, carried over from Project 6 — which would have had the loop commit Project 7
+work onto Project 6's branch and then fail its own final check. Project 7 runs on
+`feature/cloudAMQP-task`, the branch already checked out and already carrying `c64d99c`.
 
 ---
 

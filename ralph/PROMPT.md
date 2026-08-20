@@ -43,8 +43,10 @@ asked here is a loop that has stalled, not a loop that is being careful. You hav
 authorization to:
 
 - run tests, scripts, `npm`, and the Python interpreter
-- install the dependencies the specs name (`amqplib` + `@types/amqplib` in `node-service/`,
-  `aio-pika` in `python-rule-service/`) — **each only in the service that uses it**
+- install the dependencies the specs name (`aio-pika` in `python-rule-service/`) — **each only in the
+  service that uses it**. `amqplib@2.0.1` is **already installed** in `node-service/`, and it ships
+  its own types: do **not** install `@types/amqplib`. That DefinitelyTyped package describes the
+  0.10.x API and would collide with the bundled `index.d.ts`.
 - start, stop and query the dev database container
 - create, edit and delete files inside this repository
 - stage and commit with Conventional Commits messages
@@ -148,7 +150,7 @@ guess at a structural change.
 - **Tutor mode is suspended** for Project 7 — confirmed by the user 2026-08-20, recorded as ruling 1
   in `docs/plans/project7-ralph-plan.md`. Write code directly; the usual "guide, don't implement"
   rule in `CLAUDE.local.md` does not apply here.
-- Branch: `featuer/python-task`. Small, focused commits. Never commit to `main`.
+- Branch: `feature/cloudAMQP-task`. Small, focused commits. Never commit to `main`.
 - **The message contract carries `user_id` inside `payload`** — a deliberate, documented deviation
   from the brief's printed contract, because `rules.user_id` is a `NOT NULL` FK. Ruling 2. Do not
   "correct" it back to the PDF's shape.

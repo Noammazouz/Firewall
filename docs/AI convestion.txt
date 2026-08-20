@@ -5735,3 +5735,107 @@ README.md                  "Debugging" section rewritten as a runbook: required
                            Python routes, the idle-container caveat, the
                            interpreter check, breakpoint troubleshooting
 CHANGELOG.md               [2.22.1]
+
+================================================================================
+SESSION - 2026-08-20 (cont.) - PROJECT 7 PLAN REVIEW BEFORE THE RALPH LOOP
+================================================================================
+
+USER REQUEST
+------------
+"scan Cyber Security Project 7 - 2026.pdf and lets make a plan of action. I want
+to work in ralph loop. I want to have a father plan -> sub plans -> implition.
+I want that the plans will be in opus and the implation will be in sonnent"
+
+FINDING: THE PLAN ALREADY EXISTED
+---------------------------------
+The requested three-tier structure was already on disk from earlier the same
+day and needed no rebuilding:
+
+  father plan   docs/plans/project7-ralph-plan.md   457 lines, 13 rulings
+  driver        ralph/PROMPT.md
+  queue         ralph/fix_plan.md                   6 items, 0 checked off
+  sub-plans     ralph/specs/06..11                  1097 lines total
+
+The Opus-plans / Sonnet-implements split was already ruling 12. So this session
+became a pre-launch review rather than a planning session.
+
+DRIFT FOUND AND CORRECTED (3 items)
+-----------------------------------
+1. WRONG BRANCH. PROMPT.md:151 and spec 11 criterion 20 both named
+   "featuer/python-task", carried over from Project 6. The checked-out branch
+   for Project 7 is "feature/cloudAMQP-task". Left uncorrected the loop would
+   have committed Project 7 work onto Project 6's branch and then failed its
+   own criterion 20. Fixed in both files; recorded as new plan ruling 14.
+
+2. STALE "NOTHING EXISTS YET" CLAIM. The father plan asserted no amqplib and no
+   CLOUDAMQP_URL existed. Both were added by hand in commit c64d99c earlier the
+   same day. Specs 06 and 07 already knew this; only the father plan was stale.
+   Rewritten to say what genuinely does not exist yet (messaging adapters,
+   aio-pika, the three RABBITMQ_* settings).
+
+3. @types/amqplib MUST NOT BE INSTALLED. PROMPT.md authorized it and specs 06
+   and 07 instructed it. Verified against the installed package:
+
+     node -e "console.log(require('amqplib/package.json').types)"
+     -> ./index.d.ts
+
+   amqplib 2.0.1 ships its own declarations. The DefinitelyTyped package
+   describes the 0.10.x API and would collide with the bundled index.d.ts.
+   Removed the instruction from all three files and inverted spec 07's
+   criterion 14 to assert @types/amqplib is ABSENT from package.json, so this
+   phase adds zero new Node dependencies.
+
+   Related, folded into spec 07: amqplib 2.x is a rewrite. Its default export
+   is the promise-based channel_api and the callback API moved to the
+   amqplib/callback_api subpath. npm confirms 2.0.1 is genuinely latest
+   (dist-tags latest = 2.0.1), so the amqplib docs the brief links to may still
+   describe 0.10.x. Spec 07 now tells the loop to read the installed
+   node_modules/amqplib/index.d.ts for the real signatures of
+   createConfirmChannel / publish / waitForConfirms.
+
+WHY THIS MATTERS
+----------------
+All three would have surfaced mid-loop, unattended, as a confusing failure
+rather than a clear one - a wrong-branch commit, an instruction to install
+something already present, and a TypeScript declaration collision. Catching
+them in an Opus review pass before launch is exactly the handoff boundary
+ruling 12 describes.
+
+OPERATIONAL NOTE ADDED TO THE PLAN
+----------------------------------
+The ralph-loop plugin has no model flag; it is a stop hook that re-feeds
+PROMPT.md into the CURRENT session. So the Opus/Sonnet split is manual: fresh
+session, /model sonnet, then /ralph-loop with that spec's promise and
+--max-iterations, one spec per session. Documented under ruling 12.
+
+VERIFICATION
+------------
+grep -rn "featuer/python-task|@types/amqplib" ralph/ docs/plans/
+  -> remaining hits are only ralph/archive/ (Project 6 record),
+     docs/plans/project6-ralph-plan.md, pdf-compliance-plan.md (historical
+     Project 6 status), and the new prose describing these corrections.
+npm view amqplib version    -> 2.0.1 (latest)
+ls node-service/node_modules/amqplib/package.json  -> present
+grep CLOUDAMQP_URL .env.dev -> present; git check-ignore confirms ignored
+grep RABBITMQ_ .env.dev     -> absent, correct, spec 06 owns adding them
+
+SECURITY AUDIT
+--------------
+Not applicable as a full run: this session changed no code, no dependency and
+no configuration - four markdown files only. No npm audit / pip-audit trigger.
+The dependency-related finding (do not add @types/amqplib) REDUCES the
+dependency surface rather than expanding it. Spec 11 still owns the full
+Project 7 audit, including the standing esbuild-via-drizzle-kit finding
+carried in from Project 6.
+
+FILES CHANGED
+-------------
+ralph/PROMPT.md                        branch name; @types/amqplib removed from
+                                       the standing install authorization
+ralph/specs/06-task0-broker-config.md  criterion 9 note corrected
+ralph/specs/07-task1-2-node-publisher  install instruction and criterion 14
+                                       inverted; v2 API guidance expanded
+ralph/specs/11-task6-closeout.md       criterion 20 branch name
+docs/plans/project7-ralph-plan.md      code-state section corrected; ruling 12
+                                       gains the operating procedure; new
+                                       ruling 14 (branch)

@@ -170,7 +170,7 @@ constructions, do not give the secret a default value to dodge the failure.**
       **Note:** `node-service/package.json` already carries an `amqplib` entry, added manually
       outside the loop on 2026-08-20. That is expected and is **not** a failure of this criterion —
       which is why `package.json` is deliberately excluded from the grep above. Leave the entry
-      alone; spec 07 owns pinning it and adding `@types/amqplib`.
+      alone; spec 07 owns using it. It needs no companion `@types/amqplib` — v2 bundles its own.
 - [ ] **10.** Both compose files pass the four settings into **both** services. Verify by running
       `docker compose --env-file .env.dev -f docker-compose.dev.yml config` and grepping the rendered
       output for `RABBITMQ_QUEUE` under both `backend` and `python-rule-service`, **and** confirm no

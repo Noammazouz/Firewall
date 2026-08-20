@@ -79,9 +79,16 @@ untouched — not publish and then throw.
 The only file in the Node service permitted to import `amqplib`.
 
 - **`amqplib@2.0.1` is already installed** — added manually outside the loop on 2026-08-20 and
-  verified present with `npm ls amqplib`. You still need `npm install -D @types/amqplib`.
-  Note 2.x is a modern rewrite whose entry point is promise-based; do not follow 0.x tutorials that
-  tell you to import `amqplib/callback_api`.
+  verified present with `npm ls amqplib`. **No further install is needed, and you must not install
+  `@types/amqplib`**: v2 ships its own declarations (`"types": "./index.d.ts"` in its
+  `package.json`), while the DefinitelyTyped package describes the 0.10.x API and would collide
+  with them. Verify the bundled types rather than trusting this line —
+  `node -e "console.log(require('amqplib/package.json').types)"` from `node-service/`.
+  Note 2.x is a modern rewrite whose default export is the promise-based `channel_api`, with the
+  old callback API moved to the `amqplib/callback_api` subpath. **Do not follow 0.x tutorials** —
+  and note the `amqplib` docs the brief links to may still describe 0.10.x. Read the installed
+  `node_modules/amqplib/index.d.ts` for the real signatures of `createConfirmChannel`,
+  `publish` and `waitForConfirms` before writing against them.
 - One connection, one **confirm channel** (`createConfirmChannel`), created once at startup and
   reused. The brief: *"Do not open a new RabbitMQ connection for every HTTP request."*
 - Assert the exchange as `direct`, `durable: true` — cheap, idempotent, and it fails loudly if the
@@ -216,8 +223,9 @@ reusable `FakeCommandPublisher` fixture.
 - [ ] **13.** `npm run lint` exits 0 and `npm audit` runs — paste the full output including the
       `amqplib` result. Note any new finding; do not silently accept one.
 - [ ] **14.** `grep -rn "randomUUID" src/` shows the id comes from `node:crypto`, and
-      `grep -n '"uuid"' package.json` returns **no match** — no new dependency beyond `amqplib` and
-      `@types/amqplib`.
+      `grep -n '"uuid"' package.json` returns **no match**. Also `grep -n '@types/amqplib'
+      package.json` returns **no match** — `amqplib` v2 bundles its own types, so this spec adds
+      **zero** new Node dependencies.
 - [ ] **15.** Validation strictly precedes publication: a test sends an array whose **third** element
       is malformed, and asserts 400 **and** zero publish calls. First-element rejection would pass by
       accident; this one cannot.

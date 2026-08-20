@@ -145,7 +145,7 @@ command that was run, not a memory. Anything ⚠️ or ❌ gets a named follow-u
       acted on or explicitly carried forward** — walk them one by one and account for each. Nothing
       may lapse silently.
 - [ ] **20.** `git log --oneline` for this loop shows Conventional Commits throughout, on
-      `featuer/python-task`, **never on `main`**. Paste the log.
+      `feature/cloudAMQP-task`, **never on `main`**. Paste the log.
 - [ ] **21.** `git status --short` is clean at the end — nothing uncommitted, no stray scratch files,
       no `__pycache__` or `.pyc` staged.
 - [ ] **22.** The `docs/AI convestion.txt` entry **contains this checklist, reproduced filled in**,
