@@ -24,6 +24,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
+
+
 ## Stack
 
 - **TypeScript** - Type safety
@@ -39,6 +41,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - **ESLint + Prettier** - Code quality
 - **npm** - Package manager
 - **Docker** - Containerization (multi-stage build)
+
+
 
 ## Project Structure
 
@@ -119,6 +123,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 The Python container publishes no ports and serves no traffic: until Phase 7 connects RabbitMQ it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready` and idles. That is deliberate - Node stays the only public surface, and a misconfigured rule service now fails visibly at startup rather than at Phase 7.
 
 ### Request Flow
+
 ```
 HTTP Request 
   → Middleware (logger)
@@ -129,50 +134,63 @@ HTTP Request
   → Middleware (error handler)
 ```
 
+
+
 ## Getting Started
 
 **Docker Compose is the reference way to run this project**, and the only way anything resembling production runs. Postgres always runs in a container. The application itself can additionally be run directly on the host during development, against that containerised database - see [Running locally](#running-locally-faster-iteration) below.
 
-The Node.js API lives in [`node-service/`](node-service/) (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, migrations - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the repo root, where the compose and shared env files live.
+The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, migrations - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the repo root, where the compose and shared env files live.
 
 ### Prerequisites
+
 - Docker Desktop (or Docker Engine + Compose plugin)
 - Node.js - only for the optional host-side workflow (running the app or the tests directly); the containerised path needs Docker alone
 
+
+
 ### Environment Files
+
 Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **both** locations below and fill in real values. `docker-compose.dev.yml`/`.prod.yml` load both files per service (`env_file:` accepts a list) so the container sees the union of both.
 
-| File | Purpose | Committed? |
-|------|---------|------------|
-| `.env.example` / `node-service/.env.example` | Document every variable with placeholder values, for onboarding | ✅ committed |
-| `.env.dev` | **Shared** database credentials only - `POSTGRES_USER`/`POSTGRES_PASSWORD` plus both database names `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD`, read by the `db` container and by each service's config module. The single copy of the password in the repo | ❌ gitignored |
-| `node-service/.env.dev` | This service's **own** config - `PORT`, retry settings, and its `DB_HOST`/`DB_PORT` | ❌ gitignored |
-| `python-rule-service/.env.dev` | Same idea for the Python service - `LOG_LEVEL` and its own `DB_HOST`/`DB_PORT` | ❌ gitignored |
-| `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists | ❌ gitignored |
+
+| File                                                                     | Purpose                                                                                                                                                                                                                                               | Committed?   |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `.env.example` / `node-service/.env.example`                             | Document every variable with placeholder values, for onboarding                                                                                                                                                                                       | ✅ committed  |
+| `.env.dev`                                                               | **Shared** database credentials only - `POSTGRES_USER`/`POSTGRES_PASSWORD` plus both database names `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD`, read by the `db` container and by each service's config module. The single copy of the password in the repo | ❌ gitignored |
+| `node-service/.env.dev`                                                  | This service's **own** config - `PORT`, retry settings, and its `DB_HOST`/`DB_PORT`                                                                                                                                                                   | ❌ gitignored |
+| `python-rule-service/.env.dev`                                           | Same idea for the Python service - `LOG_LEVEL` and its own `DB_HOST`/`DB_PORT`                                                                                                                                                                        | ❌ gitignored |
+| `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists                                                                                                | ❌ gitignored |
+
+
+
 
 #### Connection strings are assembled, not stored
 
-No `.env` file holds a ready-made connection URI. Each service builds its own at startup from the shared `POSTGRES_*` credentials, its own `DB_HOST`/`DB_PORT`, and **the database name selected by `ENV`**:
+No `.env` file holds a ready-made connection URI. Each service builds its own at startup from the shared `POSTGRES_*` credentials, its own `DB_HOST`/`DB_PORT`, and **the database name selected by** `ENV`:
 
 ```
 postgresql://<POSTGRES_USER>:<POSTGRES_PASSWORD>@<DB_HOST>:<DB_PORT>/<POSTGRES_DB_DEV | POSTGRES_DB_PROD>
 ```
 
-[`node-service/src/main/env.ts`](node-service/src/main/env.ts) does this for Node; [`python-rule-service/src/main/settings.py`](python-rule-service/src/main/settings.py) does the same for Python, differing only in the driver-specific `postgresql+psycopg` scheme (a constant in the code, not a variable - it describes which library the service imports).
+`[node-service/src/main/env.ts](node-service/src/main/env.ts)` does this for Node; `[python-rule-service/src/main/settings.py](python-rule-service/src/main/settings.py)` does the same for Python, differing only in the driver-specific `postgresql+psycopg` scheme (a constant in the code, not a variable - it describes which library the service imports).
 
 #### `ENV` selects the database
 
 Both database names are declared together in the root `.env.*`, and each service picks between them at startup - Node via `selectDatabaseName()`, Python via the `Settings.database_name` property. Credentials, host and port are shared, because both databases live on the same server; the name is the only part that varies. Each compose file passes the matching name to the `db` container as `POSTGRES_DB`, so the database the container creates is always the one the services look for.
 
-Keeping the choice in code rather than in "which `.env` file happened to load" is what makes it testable: [`node-service/tests/unit/main/env.test.ts`](node-service/tests/unit/main/env.test.ts) proves `dev` and `production` resolve to different databases with no Docker and no server running. Only the name for the *current* `ENV` is required, so a dev machine never needs the production database name.
+Keeping the choice in code rather than in "which `.env` file happened to load" is what makes it testable: `[node-service/tests/unit/main/env.test.ts](node-service/tests/unit/main/env.test.ts)` proves `dev` and `production` resolve to different databases with no Docker and no server running. Only the name for the *current* `ENV` is required, so a dev machine never needs the production database name.
 
 If `ENV` is unset it defaults to `dev`, and the service logs a warning at startup - a dev default can never route traffic *to* production, but a production deploy that forgets `ENV` would otherwise write into the dev database silently.
 
 Why parts rather than one URI:
-- **One place to rotate the password.** It previously appeared pre-joined inside three `.env` files *and* twice more in the compose files; now it lives only in the root `.env.*`.
+
+- **One place to rotate the password.** It previously appeared pre-joined inside three `.env` files *and* twice more in the compose files; now it lives only in the root `.env.`*.
 - **Only the differing part varies.** Host/port are the sole values that change between environments, so those are the only per-service entries.
 - **Credentials are escaped, not concatenated.** User, password and database name are percent-encoded, so a password containing `@`, `:` or `/` cannot redraw the URI's boundaries and silently redirect the client. `DB_HOST` is validated against a strict character set for the same reason.
 - **The password stays out of logs.** Both services expose a redacted companion (`DATABASE_URI_REDACTED`) built with the password simply omitted - not by pattern-matching the finished URI, so there is no pattern that can fail to match. Python additionally types the password as `SecretStr`, keeping it out of `repr()` and `model_dump()`.
+
+
 
 ### Development
 
@@ -199,9 +217,11 @@ redirecting it, so `COMPOSE_FILE` stops being read the moment you set it.
 `docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/drizzle config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, etc.) to avoid colliding with a locally-installed Postgres.
 
 Since `node-service/` is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`. The mount is `./node-service:/app`, so `/app` *is* the service directory and the container's `WORKDIR` already points at the `package.json` - no `-w` needed:
+
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run <script>
 ```
+
 e.g. `db:migrate`, `db:seed`, `db:generate`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DB_HOST` inside the container is already `db`, not `localhost`, so the assembled connection string points at the compose service).
 
 ### Running locally (faster iteration)
@@ -213,19 +233,23 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db   # databa
 cd node-service && npm run dev                                          # app on the host
 ```
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same 155 tests, 4x the wall clock. The tests need no database at all (`POSTGRES_*` are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same 155 tests, 4x the wall clock. The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
-How the configuration works in both places: [`src/main/env.ts`](node-service/src/main/env.ts) loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
+How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
 ### Production
+
 ```bash
 docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build   # backend + db on http://localhost:3000
 docker compose --env-file .env.prod -f docker-compose.prod.yml down            # stop and remove, including the db_data volume
 ```
+
 `docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly.
 
 ### Logging
+
 Both environments log structured output to **stdout only** (never to files inside the container) - dev is colorized/readable, prod is JSON. This lets `docker compose logs` capture output uniformly in both environments:
+
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f backend
 docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f backend
@@ -235,34 +259,45 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml logs -f backend
 container** (see the `exec` form above) - project orchestration is the plain
 `docker compose` commands in the sections above, not npm:
 
-| Script | Description |
-|--------|-------------|
-| `npm run dev` | (inside the container) start with hot reload |
-| `npm run build` | (inside the container, build stage) compile TypeScript to `dist/` |
-| `npm start` | (inside the container) run compiled production build |
-| `npm test` | Run all tests |
-| `npm run test:watch` | Run tests in watch mode |
-| `npm run test:coverage` | Run tests with coverage report |
-| `npm run lint` / `lint:fix` | Check/fix code quality with ESLint |
-| `npm run format` / `format:check` | Format/check formatting with Prettier |
-| `npm run db:generate` | Generate Drizzle migration files from schema |
-| `npm run db:migrate` | Apply migrations to the database |
-| `npm run db:seed` | Seed the database |
-| `npm run test:connection` | Test DB connection retry (Stop and Wait + Exponential Backoff) |
+
+| Script                            | Description                                                       |
+| --------------------------------- | ----------------------------------------------------------------- |
+| `npm run dev`                     | (inside the container) start with hot reload                      |
+| `npm run build`                   | (inside the container, build stage) compile TypeScript to `dist/` |
+| `npm start`                       | (inside the container) run compiled production build              |
+| `npm test`                        | Run all tests                                                     |
+| `npm run test:watch`              | Run tests in watch mode                                           |
+| `npm run test:coverage`           | Run tests with coverage report                                    |
+| `npm run lint` / `lint:fix`       | Check/fix code quality with ESLint                                |
+| `npm run format` / `format:check` | Format/check formatting with Prettier                             |
+| `npm run db:generate`             | Generate Drizzle migration files from schema                      |
+| `npm run db:migrate`              | Apply migrations to the database                                  |
+| `npm run db:seed`                 | Seed the database                                                 |
+| `npm run test:connection`         | Test DB connection retry (Stop and Wait + Exponential Backoff)    |
+
+
+
 
 ## API Endpoints
 
+
+
 ### Base URL
+
 ```
 http://localhost:3000/api/firewall
 ```
 
+
+
 ### 1. Add IP Rules
+
 **POST** `/ips`
 
 Add IPv4 addresses to blacklist or whitelist.
 
 **Request:**
+
 ```json
 {
   "values": ["1.1.1.1", "2.2.2.2"],
@@ -271,6 +306,7 @@ Add IPv4 addresses to blacklist or whitelist.
 ```
 
 **Response (201):**
+
 ```json
 {
   "type": "ip",
@@ -283,12 +319,16 @@ Add IPv4 addresses to blacklist or whitelist.
 }
 ```
 
+
+
 ### 2. Add Domain Rules
+
 **POST** `/domains`
 
 Add domain names (no protocol/path/port).
 
 **Request:**
+
 ```json
 {
   "values": ["example.com", "malware.net"],
@@ -296,12 +336,16 @@ Add domain names (no protocol/path/port).
 }
 ```
 
+
+
 ### 3. Add Port Rules
+
 **POST** `/ports`
 
 Add ports (1-65535).
 
 **Request:**
+
 ```json
 {
   "values": [22, 443],
@@ -309,12 +353,16 @@ Add ports (1-65535).
 }
 ```
 
+
+
 ### 4. Get Rules
+
 **GET** `/rules?type={ip|domain|port}`
 
 Get all rules, optionally filtered by type.
 
 **Response (200):**
+
 ```json
 {
   "ips": {
@@ -332,24 +380,32 @@ Get all rules, optionally filtered by type.
 }
 ```
 
+
+
 ### 5. Remove Rules
+
 **DELETE** `/rules`
 
 Remove rules by ID.
 
 **Request:**
+
 ```json
 {
   "ids": [1, 4, 6]
 }
 ```
 
+
+
 ### 6. Update Rule Status
+
 **PATCH** `/rules/status`
 
 Activate or deactivate rules.
 
 **Request:**
+
 ```json
 {
   "ids": [3, 5],
@@ -357,9 +413,14 @@ Activate or deactivate rules.
 }
 ```
 
+
+
 ## Validation & Error Handling
 
+
+
 ### Validation Rules
+
 - **mode**: Must be `"blacklist"` or `"whitelist"`
 - **values**: Non-empty array
 - **IPs**: Valid IPv4 format (e.g., `192.168.1.1`)
@@ -369,16 +430,24 @@ Activate or deactivate rules.
 - **active**: Boolean (`true` or `false`)
 - **Duplicates**: Prevented (same type + mode + value)
 
+
+
 ### HTTP Status Codes
-| Code | Description |
-|------|-------------|
-| 200 | Request processed successfully |
-| 201 | Resources created successfully |
-| 400 | Validation failure or malformed input |
-| 404 | Resource or rule ID not found |
-| 500 | Internal server error |
+
+
+| Code | Description                           |
+| ---- | ------------------------------------- |
+| 200  | Request processed successfully        |
+| 201  | Resources created successfully        |
+| 400  | Validation failure or malformed input |
+| 404  | Resource or rule ID not found         |
+| 500  | Internal server error                 |
+
+
+
 
 ### Error Response Format
+
 ```json
 {
   "status": "error",
@@ -387,9 +456,12 @@ Activate or deactivate rules.
 }
 ```
 
+
+
 ## Testing
 
 ✅ **166 Node tests** covering all layers (plus 49 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 65 tests (use cases including duplicates)
 - **Integration/E2E API tests**: 23 tests (full request/response cycle with 404 behavior)
@@ -403,18 +475,20 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-s
 ```
 
 All tests pass and follow hexagonal architecture principles. Includes tests for:
+
 - ✅ Duplicate rule prevention
 - ✅ 404 responses for missing resources
 - ✅ Domain validation requiring extensions
 - ✅ Comprehensive use-case coverage (IPs, domains, ports, get, update, delete)
 
-See [`docs/TESTING.md`](docs/TESTING.md) for complete testing guide.
+See `[docs/TESTING.md](docs/TESTING.md)` for complete testing guide.
 
 ### Manual API Testing
 
-See [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md) for complete curl examples.
+See `[docs/API_EXAMPLES.md](docs/API_EXAMPLES.md)` for complete curl examples.
 
 Quick test:
+
 ```bash
 # Health check
 curl http://localhost:3000/health
@@ -429,18 +503,28 @@ curl -X POST http://localhost:3000/api/firewall/ips \
 curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 ```
 
+
+
 ## Architecture Principles
 
+
+
 ### Hexagonal Architecture (Ports & Adapters)
+
 - **Domain layer** is framework-agnostic (no Express imports)
 - **Application layer** defines interfaces (ports)
 - **Adapters** implement interfaces (HTTP, persistence)
 - **Dependency injection** at startup (index.ts)
 
+
+
 ### SOLID Principles
+
 - Single Responsibility: Each class has one job
 - Dependency Inversion: Depend on interfaces, not implementations
 - Type safety: Full TypeScript coverage
+
+
 
 ## GitHub Flow
 
@@ -451,19 +535,26 @@ curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 5. Merge after review
 6. Delete feature branch
 
+
+
 ## Documentation
 
-| File | Description |
-|------|-------------|
-| [`docs/QUICK_START.md`](docs/QUICK_START.md) | Fast setup and first requests |
-| [`docs/TESTING.md`](docs/TESTING.md) | Testing guide |
-| [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md) | Curl examples for all endpoints |
-| [`docs/BUILD_PROCESS.md`](docs/BUILD_PROCESS.md) | TypeScript build / `dist/` explained |
-| [`docs/IMPLEMENTATION_SUMMARY.md`](docs/IMPLEMENTATION_SUMMARY.md) | What was built and why |
-| [`docs/AI convestion.txt`](docs/AI%20convestion.txt) | AI session conversation log |
-| [`CHANGELOG.md`](CHANGELOG.md) | Version history |
+
+| File                                                               | Description                          |
+| ------------------------------------------------------------------ | ------------------------------------ |
+| `[docs/QUICK_START.md](docs/QUICK_START.md)`                       | Fast setup and first requests        |
+| `[docs/TESTING.md](docs/TESTING.md)`                               | Testing guide                        |
+| `[docs/API_EXAMPLES.md](docs/API_EXAMPLES.md)`                     | Curl examples for all endpoints      |
+| `[docs/BUILD_PROCESS.md](docs/BUILD_PROCESS.md)`                   | TypeScript build / `dist/` explained |
+| `[docs/IMPLEMENTATION_SUMMARY.md](docs/IMPLEMENTATION_SUMMARY.md)` | What was built and why               |
+| `[docs/AI convestion.txt](docs/AI%20convestion.txt)`               | AI session conversation log          |
+| `[CHANGELOG.md](CHANGELOG.md)`                                     | Version history                      |
+
+
+
 
 ## Notes
 
 - Rules are persisted in PostgreSQL via Drizzle ORM (survive `docker compose down`, not `down -v`)
 - Request logging uses Winston, always to stdout (`docker compose logs`) - colorized in dev, structured JSON in prod
+
