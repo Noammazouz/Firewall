@@ -5097,3 +5097,159 @@ It cannot reach the database URL, since a stack carries no configuration.
 appears in no log line; `DATABASE_URI_REDACTED` remains the only URI ever
 logged. No dependency change, so `npm audit` and `pip-audit` results
 stand from the previous run.
+
+============================================================
+Session 56 - 2026-08-20
+============================================================
+
+Project 7 - "First Queued Firewall Rule" - planned as a Ralph loop.
+Planning session only: no service code was written this session.
+
+USER REQUEST
+------------
+Scan instraction/Cyber Security Project 7 - 2026.pdf and produce a plan
+of action, structured as father plan -> sub plans -> implementation, run
+as a Ralph loop, with the planning done on Opus and the implementation on
+Sonnet. Same shape as the Project 6 loop.
+
+WHAT THE BRIEF ASKS FOR
+-----------------------
+One complete, observable vertical slice: HTTP -> Node validation ->
+RabbitMQ (CloudAMQP) -> Python consumer -> PostgreSQL, for the existing
+Add IP flow, with exactly one IPv4 value. Tasks 0-6: broker/queue setup,
+the message contract, the Node publisher, the Python consumer, the
+end-to-end happy flow, tests, and an architecture check.
+
+THREE QUESTIONS PUT TO THE USER BEFORE PLANNING
+(per FIREWALL_RULES.md's "PDF Requirements Clarification" rule)
+-----------------------------------------------------------------------
+1. The brief's printed message contract has NO user field, but
+   rules.user_id is a NOT NULL foreign key and Node already reads the
+   user from the X-User-Id header. Ruled: user_id goes INSIDE payload.
+   The brief's "do not add" list names idempotency keys, config
+   versions, correlation IDs - cross-cutting envelope metadata, not
+   domain data. Rejected alternative: a configured RULE_OWNER_USER_ID in
+   Python settings, which keeps the contract byte-identical but makes
+   every queued rule belong to one hardcoded owner. This deviation is
+   required to be reported in the Task 6 write-up.
+2. Tutor mode: SUSPENDED for all of Project 7, confirmed by the user.
+   Same precedent as Project 6. An unattended loop cannot ask for
+   per-turn permission.
+3. CloudAMQP: the user has an instance. Exchange/queue/binding creation
+   and the real URL remain human prerequisites; specs 06-09 were written
+   so every line of code and every automated test is verifiable without
+   them.
+
+WHAT THE CODE SURVEY FOUND (verified by reading, not recalled)
+--------------------------------------------------------------
+- IPv4 validation is NOT in the Zod schema. addIpSchema accepts
+  z.array(z.string()); the grammar check is "new IPv4Address(value)"
+  inside AddIpRulesUseCase:16 - the use case being removed from this
+  path. Ruled: it moves to the new publishing use case, not into Zod.
+  Two definitions of "valid IPv4" would drift, and api.test.ts:72
+  asserts the INVALID_IPV4 code.
+- errorHandler.ts has NO 503 branch. One must be added.
+- main/index.ts has NO shutdown handling at all - no SIGTERM, no SIGINT.
+  Task 2 requires graceful channel/connection close.
+- BREAKING, and easy to miss: api.test.ts lines 159, 182, 199 and 231
+  create rules by POSTing to /api/firewall/ips as SETUP for GET, DELETE
+  and PATCH tests. Once that endpoint publishes instead of persisting,
+  the setup silently stores nothing and four tests fail with confusing
+  assertions about empty arrays. The suite already holds the repository
+  instance (api.test.ts:19-22), so the fix is to seed via
+  repository.saveMany directly - a change of setup, with every assertion
+  left intact.
+- Node's AddIpRulesUseCase becomes unreferenced after the refactor. Ruled
+  deleted along with its 11 unit tests - the only permitted test deletion
+  in this phase, and only because the code under test ceases to exist.
+  Duplicate detection and persistence for IP now live in Python's own
+  already-tested use case.
+- python-rule-service has adapters/outbound/ only; no inbound adapter
+  exists yet. main/__main__.py currently idles on a threading.Event with
+  a comment saying Phase 7 replaces it with the consumer loop.
+- main/boundary.py's parse_ip_values is the documented conversion point
+  for raw external input into trusted domain objects. Project 6's own
+  notes anticipated "a future queue consumer" as its caller - so the
+  consumer reuses it rather than reimplementing conversion.
+
+KEY DESIGN RULINGS (full text in docs/plans/project7-ralph-plan.md)
+-------------------------------------------------------------------
+- Broker settings live in the ROOT .env files, not per-service. The
+  credential argument is obvious; the stronger one is agreement - the
+  exchange, queue and routing prefix must be byte-identical in both
+  services, and a mismatch is a SILENT black hole: the publish succeeds,
+  the broker confirms, and nobody ever receives it. Two copies is two
+  chances to drift into that with no error anywhere.
+- Node publishes persistent (delivery mode 2) messages through a reused
+  confirm channel, and awaits broker confirmation before reporting 202. A
+  durable queue alone does not survive a broker restart - the message
+  must be marked persistent too, or the durability is decorative.
+- Python bridges async aio-pika to the sync SQLAlchemy layer with
+  asyncio.to_thread, NOT by converting to AsyncSession. Blocking the
+  event loop means missed AMQP heartbeats and a dropped connection - a
+  failure that looks like a network fault and is not. Converting the
+  tested persistence layer is a large change the brief never asks for.
+- Ack after commit, explicitly. No no_ack=True, no message.process()
+  auto-ack wrapper (it acks on scope exit regardless of whether the row
+  committed). nack(requeue=False) on failure, deliberately provisional -
+  requeueing a deterministically-failing message is an infinite
+  redelivery loop, and the brief says redelivery is Phase 8's topic.
+- operation_id from node:crypto randomUUID - no uuid dependency. Two new
+  dependencies total: amqplib (Node), aio-pika (Python), each only in
+  the service that uses it.
+- Windows trap recorded in spec 09: loop.add_signal_handler raises
+  NotImplementedError on Windows, the dev host. The existing
+  signal.signal approach works on both platforms and must not be
+  casually replaced; verify by actually pressing Ctrl+C.
+
+FILES CREATED
+-------------
+docs/plans/project7-ralph-plan.md   father plan: 12 rulings, the two
+                                    breaking changes, human
+                                    prerequisites, security surface
+ralph/PROMPT.md                     rewritten driver for Project 7
+ralph/fix_plan.md                   new six-item queue
+ralph/specs/06-task0-broker-config.md      14 criteria
+ralph/specs/07-task1-2-node-publisher.md   17 criteria
+ralph/specs/08-task5-node-tests.md         15 criteria
+ralph/specs/09-task3-python-consumer.md    18 criteria
+ralph/specs/10-task4-happy-flow.md         16 criteria
+ralph/specs/11-task6-closeout.md           22 criteria
+
+Project 6's PROMPT.md and fix_plan.md moved to ralph/archive/ as the
+execution record. Spec numbering continues at 06 so git log and the
+archive stay readable together.
+
+LESSONS FROM THE PROJECT 6 LOOP THAT ARE NOW ENCODED, NOT REMEMBERED
+--------------------------------------------------------------------
+Project 6 hit the same failure three times: a requirement stated in a
+spec's PROSE with no matching numbered criterion got silently dropped
+(spec 03's reporting format, spec 05's README target, the value str-or-int
+union). It was named as a working rule late in that loop but left to each
+spec author to remember. It is now stated directly in PROMPT.md - "if a
+spec states a requirement, it has a numbered box, and if something has no
+box, it will not happen" - and every documentation and security target in
+Project 7 has its own numbered criterion rather than a mention in prose.
+
+Also carried forward: npm audit's pre-existing moderate esbuild finding
+(via drizzle-kit) was correctly left alone by Project 6 because that loop
+never touched node-service. Project 7 DOES touch node-service, so the
+"out of scope" exemption lapses - spec 11 criterion 3 forces a ruling.
+
+SECURITY SURFACE THIS PHASE OPENS (to be audited in spec 11)
+-------------------------------------------------------------
+CLOUDAMQP_URL carries user:password@host. Both amqplib and aio-pika can
+embed the connection URL in their own error text, so the leak path is
+forwarding a raw client exception into a log or an HTTP response - not
+just logging the setting directly. Redacted forms are required on both
+sides, mirroring the existing DATABASE_URI_REDACTED discipline, and each
+gets its own test (spec 06 criterion 12) because redaction that nothing
+tests is redaction that silently stops working. Also: the queue is an
+external boundary (Pydantic with extra="forbid"), the 503 body must not
+name the broker or host, and X-User-Id remains an unauthenticated
+client-supplied header whose claim now crosses a queue into the writer -
+recorded as a known finding rather than silently passed over.
+
+No npm audit / pip-audit run this session: no dependency, code or
+configuration changed - planning documents only. Both run as explicit
+criteria in specs 06, 07, 09 and 11.

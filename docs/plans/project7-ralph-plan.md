@@ -1,0 +1,374 @@
+# Project 7 — plan of action, executed as a Ralph loop
+
+**First Queued Firewall Rule** — connect the existing Node.js service to the Python service through
+RabbitMQ (CloudAMQP), so one validated rule travels HTTP → queue → Python → PostgreSQL.
+
+Companion to [`pdf-compliance-plan.md`](./pdf-compliance-plan.md) (whole-repo compliance) and
+successor to [`project6-ralph-plan.md`](./project6-ralph-plan.md), whose loop closed on 2026-08-19.
+
+**Created: 2026-08-20.** Brief: `instraction/Cyber Security Project 7 - 2026.pdf`.
+
+---
+
+## The one thing this phase delivers
+
+> *"The objective is one complete and observable vertical slice: send one firewall rule through an
+> HTTP request, validate it in Node.js, publish it to RabbitMQ, consume it in Python, and persist it
+> in PostgreSQL. Do not expand the scope until this single path is working."* — brief, page 1
+
+Everything below is subordinate to that sentence. No second command type, no domains or ports over
+the queue, no retry/DLQ policy (that is Phase 8's "acknowledgements and redelivery"), no idempotency
+key, no correlation ID, no config version.
+
+---
+
+## Where the code stands today (verified 2026-08-20, not recalled)
+
+| Concern | Current state | File |
+|---|---|---|
+| Add IP HTTP entry | `POST /api/firewall/ips` → Zod shape check → `extractUserId` from `X-User-Id` header | `node-service/src/adapters/in/http/controllers/IpController.ts:12-32` |
+| IPv4 validation | **Not in Zod** — `addIpSchema` accepts `z.array(z.string())`. The grammar check is `new IPv4Address(value)` inside the use case | `.../validation/schemas.ts:3-6`, `AddIpRulesUseCase.ts:16` |
+| Add IP write | Synchronous — `AddIpRulesUseCase` → `PostgresRuleRepository.saveMany` → 201 with DB ids | `AddIpRulesUseCase.ts:11-44` |
+| Node error → status | `ValidationError`→400, `NotFoundError`→404, `ConflictError`→409, else 500. **No 503 path exists.** | `middleware/errorHandler.ts:9-46` |
+| Node shutdown | **None.** No SIGTERM/SIGINT handler; `app.listen` and exit | `main/index.ts:89-96` |
+| Node config | Zod schema, DB parts optional-at-parse and narrowed by `requireDatabaseParts`, `DATABASE_URI_REDACTED` for logs | `main/env.ts:64-107,154-188` |
+| Python entry | `python -m main` → bootstrap → `wait_for_database` → **idles on a `threading.Event`** until "the Phase 7 queue consumer" | `main/__main__.py:86-108` |
+| Python use case | `AddIpRulesUseCase.execute(values: list[IPv4Address], mode, user_id)` — already takes trusted domain objects, already rejects an empty batch | `application/use_cases/add_ip_rules_use_case.py:12-44` |
+| Python boundary | `parse_ip_values(raw) -> list[IPv4Address]` — the documented conversion point for raw external input | `main/boundary.py:4-15` |
+| Python adapters | `adapters/outbound/` only. **No `adapters/inbound/` exists.** | — |
+| Tests | Node 166 (15 suites), Python 49 (43 unit + 6 integration) | `AGENT.md` |
+
+**No RabbitMQ anything exists yet**: no `amqplib`, no `aio-pika`, no `CLOUDAMQP_URL`, no messaging
+adapter on either side.
+
+---
+
+## Rulings taken (2026-08-20) — decided here so the loop never has to guess
+
+### 1. Tutor mode is SUSPENDED for all of Project 7
+
+Confirmed by the user on 2026-08-20, same as the Project 6 ruling (`project6-ralph-plan.md`, ruling
+1), which was itself precedented by `[2.13.0]`–`[2.17.0]`. An unattended Sonnet loop cannot ask for
+per-turn permission, so this is a precondition for the loop existing at all.
+
+### 2. The message contract carries `user_id` inside `payload`
+
+The brief's printed contract has no user field. It cannot be used as printed: `rules.user_id` is a
+`NOT NULL` foreign key to `users`, and Node already extracts the user from the `X-User-Id` header at
+`requestHelpers.ts:4-10`. Python has no other way to learn it.
+
+**Decided contract** — the brief's shape, plus one field:
+
+```json
+{
+  "operation_id": "<uuid>",
+  "command_type": "create_rules",
+  "payload": {
+    "type": "ip",
+    "mode": "blacklist",
+    "values": ["1.1.1.1"],
+    "user_id": 1
+  }
+}
+```
+
+**Why this deviation is defensible:** the brief's "do not add" list names an idempotency key, a
+configuration version, a correlation ID, a binary format and kernel-specific fields — all
+*cross-cutting envelope metadata*. `user_id` is none of those; it is domain data that the rule row
+cannot exist without. The alternative considered and rejected was a configured `RULE_OWNER_USER_ID`
+in Python settings: it keeps the contract byte-identical to the PDF but makes every queued rule
+belong to one hardcoded owner, discarding information Node already holds. **This deviation must be
+stated explicitly in the Task 6 architecture write-up** — it is exactly the kind of thing the brief's
+own "significant deviation" language expects to be reported.
+
+### 3. Node keeps IPv4 validation in the domain value object, not in Zod
+
+Task 2 requires *"Every value must be a valid IPv4 address for this first flow"* to produce 400.
+Today that check is `new IPv4Address(value)` inside `AddIpRulesUseCase` — which is being removed from
+this path. It does **not** move into `addIpSchema`.
+
+- Zod keeps owning **request shape**: `values` is a non-empty array of strings, `mode` is
+  `blacklist | whitelist`.
+- `IPv4Address` keeps owning **the IPv4 grammar**, invoked from the new publishing use case before
+  anything is published.
+
+Both raise `ValidationError` and reach 400 through the existing `errorHandler`. Duplicating the IPv4
+grammar into a Zod regex would mean two definitions of "valid IPv4" drifting apart, and would break
+`api.test.ts:72`, which asserts the error code is `INVALID_IPV4`.
+
+### 4. Node's `AddIpRulesUseCase` is deleted, not left dangling
+
+After the refactor it has exactly one caller left: nothing. `IpController` and `main/index.ts` both
+stop constructing it, and duplicate detection plus persistence for IP now live in Python's own
+`AddIpRulesUseCase`, which already has unit and integration coverage.
+
+Deleting it removes its 11 unit tests. **This is the one permitted test deletion in this plan**, and
+only because the code under test ceases to exist. The rule "never weaken a test to make it pass"
+still holds for everything else. Spec 07 must report exact before/after counts with the arithmetic
+shown, rather than a blanket "the count went up".
+
+`AddRulesPort`, `AddDomainRulesUseCase`, `AddPortRulesUseCase` and `PostgresRuleRepository` all stay —
+domains, ports, GET, DELETE and PATCH remain synchronous. Only Add IP goes through the queue.
+
+### 5. `randomUUID` from `node:crypto` — no new UUID dependency
+
+`FIREWALL_RULES.md` → *"Keep dependencies minimal… Prefer standard library when possible."*
+Node ships `crypto.randomUUID()`. Two new dependencies total for this phase: `amqplib` (Node),
+`aio-pika` (Python), each installed only in the service that uses it, exactly as the brief says.
+
+### 6. Broker settings live in the **root** env files, not per-service
+
+`CLOUDAMQP_URL`, `RABBITMQ_EXCHANGE`, `RABBITMQ_QUEUE`, `RABBITMQ_ROUTING_PREFIX` all go in the root
+`.env.dev` / `.env.prod`, alongside `POSTGRES_*`.
+
+The reason is not just that the URL is a credential. **The exchange, queue and routing prefix must be
+byte-identical in both services** — a producer publishing to `firewall.commands` with key
+`noammazouz.rule.create` and a consumer bound to anything else produces a silent black hole, not an
+error. Two copies in two service env files is two chances to drift. One source of truth, injected
+into both containers by the `env_file:` blocks that already read the root file.
+
+`.gitignore` already covers this: `.env.*` with `!.env.example`. Verified — no `.env.dev` is tracked.
+
+### 7. Naming on a shared broker
+
+`gerbil.rmq.cloudamqp.com` looks like a shared class instance, and the brief is explicit: *"Each
+student must use one queue whose name is unique to the student/project… use a student-specific
+routing prefix so that commands are routed only to the intended queue."*
+
+| Setting | Value |
+|---|---|
+| `RABBITMQ_EXCHANGE` | `firewall.commands` (direct, durable — shared by the class) |
+| `RABBITMQ_QUEUE` | `noammazouz.rules` (durable, **yours alone**) |
+| `RABBITMQ_ROUTING_PREFIX` | `noammazouz` |
+| Routing key | `noammazouz.rule.create` (= `<prefix>.rule.create`) |
+
+⚠️ **Confirm the prefix before creating anything on a shared broker.** Binding a queue with a key
+another student is already using means you consume their commands and they consume yours.
+
+### 8. Node publishes persistently, through a reused confirm channel
+
+A durable queue does not survive a broker restart on its own — the *message* must be marked
+persistent too (`persistent: true`, delivery mode 2). Both, or the durability is decorative.
+
+One connection and one confirm channel, created during startup and reused; the brief forbids a
+connection per HTTP request, and a TCP+TLS+AMQP handshake per request against a hosted broker would
+be the dominant cost of the endpoint. Acceptance is reported **only after the broker confirms**.
+
+### 9. Python bridges async→sync with `asyncio.to_thread`, not async SQLAlchemy
+
+`aio-pika` is asynchronous; the entire persistence layer (`sessionmaker[Session]`,
+`PostgresRuleRepository`, `AddIpRulesUseCase`) is synchronous, tested, and Project 6 signed off on it.
+Rewriting it onto `AsyncSession` is a large, untested change the brief never asks for.
+
+The consumer awaits `asyncio.to_thread(...)` around the session-plus-use-case call, so the event loop
+keeps serving heartbeats while Postgres works. Blocking the loop directly would eventually make the
+broker drop the connection for a missed heartbeat — a failure that looks like a network fault.
+
+### 10. Acknowledge after commit; `nack(requeue=False)` on failure, provisionally
+
+The brief: *"Acknowledge the message only after the database operation succeeds."* So: no
+`no_ack=True`, and no `message.process()` auto-ack wrapper that acks on scope exit regardless.
+Explicit `ack()` after the `to_thread` call returns.
+
+On failure, `nack(requeue=False)` plus a structured error log — deliberately provisional, because
+requeueing a message that fails deterministically produces an infinite redelivery loop, and the brief
+says *"the detailed behavior of acknowledgements and redelivery is explored in the next phase."*
+Record it as a Phase 8 follow-up rather than designing a DLQ now.
+
+### 11. Ralph layout continues in place
+
+Project 6's queue moves to `ralph/archive/project6-fix_plan.md` as the execution record; `PROMPT.md`
+is rewritten for Project 7; spec numbering continues at **06** so `git log` and the archive stay
+readable together.
+
+### 12. Model split, unchanged: Opus plans, Sonnet implements
+
+| Work | Model |
+|---|---|
+| This plan; `PROMPT.md`; all six specs; reviewing each spec's diff before the next loop starts | **Opus 5** |
+| Executing each spec — code, tests, docs | **Sonnet 5**, one fresh `/ralph-loop` session per spec |
+
+The spec files are the handoff boundary: every judgment call is made here and written down, so the
+Sonnet loop executes a defined contract instead of making architectural decisions unattended.
+
+---
+
+## The breaking changes this phase forces
+
+Both were found by reading the code, and both will bite silently if the loop is not warned.
+
+### A. The Add IP write contract changes: 201 → 202
+
+The brief states this outright: *"This refactor intentionally changes the Add IP write contract…
+A successful publication therefore returns 202 Accepted together with `operation_id`."* Node cannot
+know the database-generated ids any more, because it is no longer the writer.
+
+| Status | Meaning |
+|---|---|
+| **400** | Request validation failed — bad shape, bad mode, or a malformed IPv4. **Nothing is published.** |
+| **202** | Validated *and* confirmed by the broker. Body carries `operation_id`. Does **not** mean Python has committed anything. |
+| **503** | RabbitMQ unreachable, or the publication could not be confirmed. |
+| **500** | Anything else unexpected. |
+
+`sendAddRulesResponse` (the 200/201/partial_success helper) no longer applies to IP. It stays for
+domains and ports.
+
+### B. Four existing integration tests seed their data by POSTing to `/ips`
+
+`api.test.ts` lines 159, 182, 199 and 231 create rules through `POST /api/firewall/ips` and then
+assert on GET / DELETE / PATCH results. Once that endpoint publishes instead of persisting, those
+tests break **structurally** — the setup silently stores nothing, and the failure surfaces as an
+unrelated assertion about `ips.blacklist` being empty.
+
+The fix is available and clean: the suite already holds the repository instance
+(`api.test.ts:19-22`), so those tests seed via `repository.saveMany([...])` directly. They must keep
+asserting exactly what they assert today — this is a change of *setup*, not of coverage.
+
+---
+
+## Human prerequisites — the loop cannot do these
+
+| # | Step | Why not the agent |
+|---|---|---|
+| 1 | Create/confirm the **direct, durable** exchange `firewall.commands` in the CloudAMQP management UI | Needs your broker credentials |
+| 2 | Create the **durable** queue `noammazouz.rules` | Same |
+| 3 | Bind it to the exchange with routing key `noammazouz.rule.create` | Same |
+| 4 | Put the real `CLOUDAMQP_URL` into the root `.env.dev` (never into git, never into `.env.example`) | The agent must never hold or commit the credential |
+| 5 | Task 4's visual confirmations — CloudAMQP dashboard, pgAdmin | The brief asks *you* to observe them |
+
+Specs 06–09 are written so that **all code and all automated tests can be built and verified against
+a test double before any of this exists.** Only spec 10 needs a live broker.
+
+---
+
+## The specs
+
+Six, ordered by dependency and by the brief's own task numbering.
+
+| # | Spec | Brief task | Needs live CloudAMQP? |
+|---|---|---|---|
+| 06 | `06-task0-broker-config.md` | Task 0 | No — schema and wiring only |
+| 07 | `07-task1-2-node-publisher.md` | Tasks 1 + 2 | No — test double |
+| 08 | `08-task5-node-tests.md` | Task 5, Node half | No — explicitly forbidden |
+| 09 | `09-task3-python-consumer.md` | Task 3 | No — test double |
+| 10 | `10-task4-happy-flow.md` | Tasks 4 + 5, Python half | **Yes** |
+| 11 | `11-task6-closeout.md` | Task 6 + mandatory gates | No |
+
+### Spec 06 — Task 0: broker configuration in both services
+
+Four settings into both validated configs, following each service's existing pattern exactly: Zod
+optional-at-parse plus a `requireBrokerSettings` narrowing in `env.ts` (so `npm test` still runs on a
+machine with no broker credentials, the same reason the DB parts are optional there), and
+`SecretStr` plus a redacted property in `settings.py` (mirroring `DATABASE_URI_REDACTED`).
+Both `.env.example` files, both compose files, no secret in git.
+
+**The trap:** `env.ts` is imported transitively by every Node test through `server.ts`. Making
+`CLOUDAMQP_URL` required at parse time turns all 166 tests red on any machine without it.
+
+### Spec 07 — Tasks 1 + 2: the Node producer
+
+The largest spec. New `CommandPublisherPort` (out), `RabbitMqCommandPublisher` adapter over
+`amqplib`, a publishing use case behind a new in-port, `ServiceUnavailableError` → 503 in the error
+handler, connection and confirm channel opened at startup and closed on SIGTERM/SIGINT, injected
+through `main/index.ts` so nothing outside the adapter imports `amqplib`.
+Deletes `AddIpRulesUseCase` (ruling 4) and repairs the four seeding tests (breaking change B).
+Ends with `npm test` green.
+
+### Spec 08 — Task 5, Node half
+
+The brief's five Node bullets, each as its own test, with a `FakeCommandPublisher` test double:
+malformed IP → 400 **and nothing published**; bad mode → 400 **and nothing published**; success →
+202 with `operation_id`; publish failure → 503. "Nothing published" is the assertion that actually
+proves validation happens before publication, and it is the one most easily faked — the double must
+record calls, and the test must assert the recorded count is zero.
+
+### Spec 09 — Task 3: the Python consumer
+
+`adapters/inbound/rabbitmq/` — the service's first inbound adapter. Pydantic message models
+(`Literal` for `command_type` and `type`, the domain `RuleMode` enum for mode, `conlist(min_length=1)`
+for values), `aio-pika` connection and consumer, `main/__main__.py` converted to `asyncio.run`,
+reusing `parse_ip_values` from `main/boundary.py` and the existing `AddIpRulesUseCase` untouched.
+
+**The trap:** `loop.add_signal_handler` raises `NotImplementedError` on Windows, which is the dev
+host. The existing `signal.signal` handler works there and must not be casually replaced.
+
+### Spec 10 — Task 4 + Task 5's Python bullet
+
+The integration test — a valid message through the consumer's handler creates the expected row, run
+against the real dev database, cleaning up after itself in `try/finally` like every other integration
+test in this repo. Then the observable end-to-end run: 202 + `operation_id`, the CloudAMQP dashboard,
+`operation_id` in Python's structured logs, the row in pgAdmin.
+
+**`operation_id` must appear in the Python logs** — that is what makes the trace followable across
+the queue, and it is a Task 4 acceptance step, not a nicety.
+
+### Spec 11 — Task 6 + the mandatory gates
+
+The architecture trace, answering the brief's specific question — *why Node validates the request but
+Python remains the single writer of firewall configuration changes* — plus the ruling-2 deviation,
+stated plainly. Then `npm audit` / `pip-audit` and the full `FIREWALL_RULES.md` category checklist as
+its own explicit step, `docs/AI convestion.txt`, `CHANGELOG.md`, `README.md`, `AGENT.md` command
+updates, and `pdf-compliance-plan.md`.
+
+---
+
+## Security surface this phase opens
+
+To be worked through properly in spec 11, flagged here so no spec treats it as someone else's job:
+
+| Risk | Where it bites |
+|---|---|
+| **Broker credential in logs** | `CLOUDAMQP_URL` carries `user:password@host`. Never log it raw — redacted form only, same discipline as `DATABASE_URI_REDACTED`. A connection *error* from `amqplib`/`aio-pika` can embed the URL in its message; forwarding that to a client or a log is the leak. |
+| **Credential in git** | `.gitignore` covers `.env.*`. `.env.example` gets a placeholder, never the real URL. |
+| **Untrusted queue input** | The brief is explicit: *"RabbitMQ is still an external system boundary… must not deserialize arbitrary JSON and pass it directly into the domain."* Pydantic at the adapter, then trusted domain objects inward. |
+| **Error leakage on 503** | The 503 body must say the service is unavailable — not what the broker said, which can name the host. |
+| **Two new dependencies** | `npm audit` and `pip-audit` after adding `amqplib` and `aio-pika`, with `requirements.txt` pinned (it already is). |
+| **Unbounded consumption** | A `prefetch_count` on the consumer channel, so one Python process cannot be handed the entire queue at once. |
+
+Standing finding carried in from Project 6: `npm audit` reports a pre-existing moderate `esbuild` via
+`drizzle-kit` (dev tooling). Spec 11 owns the ruling on it — Project 7 does touch `node-service`, so
+"out of scope, we never touch Node" no longer applies.
+
+---
+
+## Verification, end to end
+
+```bash
+# Node
+cd node-service && npm install && npx tsc --noEmit && npm test && npm audit
+
+# Python — unit tests must pass with NO database and NO broker
+cd python-rule-service
+set -a; source ../.env.dev; source .env.dev; set +a
+python -m pytest tests/unit -v
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db
+python -m pytest -v
+pip-audit -r requirements.txt
+
+# Everything
+./scripts/test-all.sh
+```
+
+Then the happy flow, with the consumer running:
+
+```bash
+curl -i -X POST http://localhost:3000/api/firewall/ips \
+  -H 'Content-Type: application/json' -H 'X-User-Id: 1' \
+  -d '{"values":["1.1.1.1"],"mode":"blacklist"}'
+# expect: 202, body carries operation_id
+```
+
+---
+
+## Risks of running this unattended
+
+- **A silent black hole.** A routing-key or exchange mismatch publishes successfully, confirms
+  successfully, and delivers to nobody. The publish path cannot detect it — only the consumer's
+  absence of messages can. Spec 10's end-to-end run is the only real check.
+- **Ralph "fixes" a broker failure by mocking it away.** Same shape as Project 6's database risk.
+  `PROMPT.md` forbids it explicitly.
+- **The four seeding tests get repaired by weakening assertions** instead of by changing setup. Spec
+  07 names the file, the line numbers and the permitted fix.
+- **The security audit gets skipped.** The documented past failure in this repo. Encoded as a
+  completion condition, not a reminder.
+- **`--max-iterations` is the real stop.** The completion promise cannot express "blocked".
