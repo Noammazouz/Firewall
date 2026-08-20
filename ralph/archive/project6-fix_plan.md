@@ -1,4 +1,8 @@
-# fix_plan.md — the work queue
+# fix_plan.md — the work queue (Project 6, archived)
+
+> **The `ralph/specs/01-…` – `05-…` paths below no longer resolve.** Those five spec files were
+> deleted on 2026-08-20 once the loop was complete; they remain in git history. Recover one with
+> `git log --diff-filter=D --name-only -- ralph/specs/` then `git show <commit>^:<path>`.
 
 > **✅ Loop complete — all five specs done, 2026-08-19.** Kept as the execution record of
 > how Project 6 was built, not as live work. Every item below is checked off and every

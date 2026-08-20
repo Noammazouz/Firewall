@@ -86,16 +86,22 @@ per-task fresh context.
 
 ### Files — `ralph/` at repo root
 
-| File | Role |
-|---|---|
-| `ralph/PROMPT.md` | The stable father driver. Never changes between iterations. |
-| `ralph/fix_plan.md` | Ordered queue. Ralph pops **one** unchecked item per pass and checks it off. |
-| `ralph/specs/01-task4-repository.md` | Sub-plan per task |
-| `ralph/specs/02-task5-tests.md` | |
-| `ralph/specs/03-task6-architecture.md` | |
-| `ralph/specs/04-trusted-types.md` | |
-| `ralph/specs/05-closeout.md` | |
-| `AGENT.md` (root) | Build/test/lint commands, so each fresh context verifies without rediscovery. |
+> **Paths as they were during the loop (2026-08-19).** They no longer resolve. When Project 7's loop
+> was set up on 2026-08-20, `PROMPT.md` and `fix_plan.md` moved to `ralph/archive/project6-*.md` and
+> `ralph/PROMPT.md` / `ralph/fix_plan.md` were rewritten for Project 7; the five spec files were
+> deleted once every item was complete. All of it remains in git history — recover any of them with
+> `git log --diff-filter=D --name-only -- ralph/specs/` and `git show <commit>^:<path>`.
+
+| File | Role | Now |
+|---|---|---|
+| `ralph/PROMPT.md` | The stable father driver. Never changes between iterations. | `ralph/archive/project6-PROMPT.md` |
+| `ralph/fix_plan.md` | Ordered queue. Ralph pops **one** unchecked item per pass and checks it off. | `ralph/archive/project6-fix_plan.md` |
+| `ralph/specs/01-task4-repository.md` | Sub-plan per task | deleted 2026-08-20 |
+| `ralph/specs/02-task5-tests.md` | | deleted 2026-08-20 |
+| `ralph/specs/03-task6-architecture.md` | | deleted 2026-08-20 |
+| `ralph/specs/04-trusted-types.md` | | deleted 2026-08-20 |
+| `ralph/specs/05-closeout.md` | | deleted 2026-08-20 |
+| `AGENT.md` (root) | Build/test/lint commands, so each fresh context verifies without rediscovery. | unchanged |
 
 ### `PROMPT.md` must encode the project's mandatory gates
 
