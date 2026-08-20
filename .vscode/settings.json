@@ -1,0 +1,40 @@
+{
+  // ---- Python: interpreter ----
+  // The virtualenv lives in python-rule-service/, one level below the workspace root, so
+  // VS Code's automatic venv discovery (which looks at the root) never finds it. Naming it
+  // here is what makes "Python: Select Interpreter" default to the right one instead of
+  // falling back to the system C:\Python314 install, which has none of the project's
+  // dependencies installed.
+  "python.defaultInterpreterPath": "${workspaceFolder}/python-rule-service/venv/Scripts/python.exe",
+
+  // ---- Python: tests ----
+  // pytest, not unittest - pyproject.toml already configures it.
+  "python.testing.pytestEnabled": true,
+  "python.testing.unittestEnabled": false,
+  // cwd must be python-rule-service/, NOT the workspace root: pyproject.toml lives there,
+  // and it carries both `testpaths = ["tests"]` and `pythonpath = ["src", "tests"]`. Point
+  // this at the root and discovery finds no tests and cannot resolve `domain.x` imports.
+  "python.testing.cwd": "${workspaceFolder}/python-rule-service",
+
+  // ---- Python: static analysis ----
+  // Same contract as pyproject.toml's `pythonpath` and the Dockerfile's PYTHONPATH=/app/src:
+  // src/ is a path root, not a package, so every module imports bare `domain.x` / `main.x`.
+  // Without these two entries Pylance flags every one of those imports as unresolved.
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/python-rule-service/src",
+    "${workspaceFolder}/python-rule-service/tests"
+  ],
+
+  // ---- Search / explorer noise ----
+  // Excluded from search only - these stay visible in the Explorer. venv/ in particular is
+  // by far the largest directory in the repo and swamps any text search that includes it.
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/venv": true,
+    "**/__pycache__": true,
+    "**/.pytest_cache": true,
+    "**/coverage": true,
+    "**/package-lock.json": true
+  }
+}

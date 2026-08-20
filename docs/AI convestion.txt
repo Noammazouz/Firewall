@@ -5633,3 +5633,105 @@ ralph/specs/10-task4-happy-flow.md preamble rewritten for the live
 
 No npm audit / pip-audit this session: no dependency, code or
 configuration changed - planning documents only.
+
+
+================================================================================
+SESSION - 2026-08-20 (cont.) - EDITOR CONFIG AND A DEBUG RUNBOOK
+================================================================================
+
+USER REQUESTS
+-------------
+Follow-up questions after the debugger wiring landed in c775b10:
+  "which extension?"                        -> ms-python.python + ms-python.debugpy
+  "I don't have python-rule-service/venv"   -> it exists; it is gitignored AND sits
+                                               one level below the workspace root, so
+                                               VS Code's venv auto-discovery misses it
+  "requirements.txt or with the dev?"       -> requirements.txt on the host; the dev
+                                               file is container-only
+  "how can I know if I am on venv or not?"  -> sys.prefix != sys.base_prefix
+  "how to run the python debug?"            -> the idle container has nothing to break on
+  "add a section on how to run debug in the
+   readme, and make the json files"         -> this entry
+
+WHAT THE QUESTIONS REVEALED
+---------------------------
+Every one of them was a gap in the documentation, not a misunderstanding by the
+user. c775b10 wired the debuggers correctly and then documented them as a
+reference table, which answers "what exists" but not "what do I type". Four
+specific things were missing:
+
+1. Which extensions are required. The two Python attach configurations use
+   "type": "debugpy", which resolves to nothing at all without
+   ms-python.debugpy installed - and the failure is an unhelpful one.
+
+2. That python-rule-service/venv exists. It is gitignored (correctly), and VS
+   Code's automatic venv discovery only looks at the workspace root, so the
+   interpreter picker never offers it. It has to be selected by hand once.
+   Confirmed present and complete: all six requirements.txt packages, Python
+   3.14.2.
+
+3. That attaching to the running python-rule-service container shows nothing.
+   This is the important one and it looks exactly like a broken setup. main()
+   finishes in milliseconds and the process parks on shutdown.wait(); until the
+   Phase 7 consumer exists there is no live code path to break on. The README
+   now states this outright and gives the two routes that do work.
+
+4. How to tell which interpreter is active. Worth writing down because the
+   obvious checks lie: a venv reuses the base interpreter's standard library,
+   so C:\Python314\Lib\... shows up in tracebacks from INSIDE the venv. Only
+   sys.prefix != sys.base_prefix distinguishes them.
+
+FILES ADDED
+-----------
+.vscode/settings.json     interpreter path, pytest enabled, testing.cwd set to
+                          python-rule-service/ (where pyproject.toml lives, with
+                          its testpaths and pythonpath), and analysis.extraPaths
+                          so Pylance resolves the bare `domain.x` imports.
+                          Verified: 49 tests collected.
+.vscode/extensions.json   ms-python.python, ms-python.debugpy, Pylance, ESLint,
+                          Prettier.
+
+GITIGNORE CHANGE
+----------------
+.gitignore ignored .vscode/ wholesale. That made every debug configuration local
+to one machine, and the README section written this session would have pointed a
+new contributor at three files they do not have. Changed to `.vscode/*` plus
+negations for launch.json, settings.json and extensions.json: project
+configuration is tracked, machine-specific editor state still is not.
+
+Note this also brings launch.json under version control for the first time -
+including the localRoot fix from c775b10, which until now existed only on this
+machine.
+
+SECURITY AUDIT
+--------------
+No dependency, application code or container configuration changed in this
+follow-up - the diff is two editor JSON files, .gitignore and README prose. No
+new npm audit / pip-audit run; the results recorded earlier this session still
+stand (npm: 4 moderate pre-existing in drizzle-kit's esbuild chain; pip-audit:
+clean on both requirements files).
+
+Checklist categories: none newly in scope. The one security-relevant statement in
+the new README prose - that all debugger ports are bound to 127.0.0.1 and that
+prod publishes none - restates what c775b10 actually implemented; re-verified
+against docker-compose.dev.yml and docker-compose.prod.yml rather than from
+memory.
+
+VERIFICATION
+------------
+All three .vscode JSON files parse (comments stripped, json.loads)
+launch.json still lists all 5 configurations by name
+pytest --collect-only from python-rule-service/: 49 tests collected in 1.51s
+git check-ignore / git status: the three .vscode files are now untracked-and-
+  visible rather than ignored
+
+FILES CHANGED
+-------------
+.vscode/settings.json      new
+.vscode/extensions.json    new
+.gitignore                 .vscode/ -> .vscode/* with three negations
+README.md                  "Debugging" section rewritten as a runbook: required
+                           extensions, per-configuration commands, the two
+                           Python routes, the idle-container caveat, the
+                           interpreter check, breakpoint troubleshooting
+CHANGELOG.md               [2.22.1]

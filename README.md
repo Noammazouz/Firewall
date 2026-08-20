@@ -239,7 +239,15 @@ How the configuration works in both places: `[src/main/env.ts](node-service/src/
 
 ### Debugging (breakpoints and variable inspection)
 
-Both services can be stepped through in VS Code / Cursor. `[.vscode/launch.json](.vscode/launch.json)` carries five configurations; the dev stack already publishes the debugger ports they attach to.
+Both services can be stepped through in VS Code / Cursor. The editor configuration is checked in under `.vscode/`:
+
+| File | What it does |
+|---|---|
+| `launch.json` | The five debug configurations listed below |
+| `settings.json` | Points the Python extension at `python-rule-service/venv`, enables pytest discovery, fixes Pylance's import resolution |
+| `extensions.json` | Recommends the extensions the configurations need |
+
+**Required extensions** (both Microsoft; the first installs the second as a dependency): **Python** (`ms-python.python`) gives you the Testing panel and interpreter selection, and **Python Debugger** (`ms-python.debugpy`) is what `"type": "debugpy"` in `launch.json` resolves to. It bundles its own copy of debugpy, which is why nothing needs installing for host-side debugging. Nothing extra is needed for the Node side — VS Code debugs Node out of the box.
 
 | Configuration | Attaches to | Port | Blocks until you attach? |
 |---|---|---|---|
@@ -249,34 +257,65 @@ Both services can be stepped through in VS Code / Cursor. `[.vscode/launch.json]
 | Docker: Attach to python-rule-service | `python-rule-service` container (`debugpy --listen`) | 5678 | No |
 | Docker: Attach to python-rule-service (startup) | `python-rule-service-debug` (`debugpy --wait-for-client`) | 5679 | **Yes** |
 
-**Node backend:**
+#### Node backend
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
-# then F5 -> "Docker: Attach to backend", set a breakpoint, send a request
 ```
 
-**Jest tests** — `--inspect-brk` pauses before the first test, so nothing can finish before you connect. `--service-ports` is required, because `docker compose run` ignores `ports:` without it:
+Set a breakpoint in `node-service/src/...`, press **F5 → "Docker: Attach to backend"**, then send a request (`curl http://localhost:3000/health`). Nodemon restarts the process on every save and the config has `"restart": true`, so the debugger reattaches by itself.
+
+To debug on the host instead — no container, no `npm run dev` to type, since the configuration launches the process itself:
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db   # database only
+```
+
+Then **F5 → "Local: backend (ts-node)"**. Stop the `backend` container first or the two collide on port 3000.
+
+#### Jest tests
+
+`--inspect-brk` pauses before the first test, so nothing can finish before you connect. `--service-ports` is required, because `docker compose run` ignores `ports:` without it:
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm --service-ports test-debug
 ```
 
-**Python service** — the container runs under `debugpy` by default, exactly as the backend runs under `--inspect`, so you can attach at any time while it idles. That listener starts too late to breakpoint `bootstrap()` or `wait_for_database()`, which are over in milliseconds; for those use the `debug` profile, whose `--wait-for-client` blocks before `main()` executes a single line:
+Then **F5 → "Docker: Attach to tests"**. On the host, which is roughly 4x faster: `cd node-service && node --inspect-brk node_modules/.bin/jest --runInBand`.
+
+#### Python service
+
+> **Attaching to the idle container shows you nothing, and that is not a bug.** Until the Phase 7 consumer exists, `main()` runs to completion in milliseconds and the process then parks on `shutdown.wait()` forever. There is no live code path left to break on. Use one of the two routes below instead.
+
+**Route A — step through startup.** Reaches `bootstrap()`, settings validation and `wait_for_database()`, which a late attach can never catch:
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug up -d python-rule-service-debug
-# the container logs NOTHING until "Docker: Attach to python-rule-service (startup)" connects
 ```
 
-For the 39 Python unit tests, the VS Code Python extension's test runner on the host is far faster than the container; `pyproject.toml`'s `pythonpath = ["src", "tests"]` already makes the imports resolve.
+The container now logs nothing at all and executes nothing — `--wait-for-client` blocks before the first line of `main()`. Set a breakpoint in `src/main/__main__.py`, press **F5 → "Docker: Attach to python-rule-service (startup)"**, and it fires immediately. Clean up when finished:
 
-**Two things that silently break breakpoints, both already handled here:**
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm -sf python-rule-service-debug
+```
 
-- **Path mapping.** Compose bind-mounts `./node-service` to `/app`, so a Node attach config needs `"localRoot": "${workspaceFolder}/node-service"` — pointing it at the repo root maps `/app/src/...` to a path that does not exist, and every breakpoint stays a hollow grey circle. The Python configs map `python-rule-service/src` to `/app/src` for the same reason (`PYTHONPATH=/app/src`).
+**Route B — step through the domain logic under a test.** This is where the interesting variable flow lives today (`domain/entities.py`, `domain/enums.py`, `main/boundary.py`), and it needs no containers except the database:
+
+1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
+2. Open the **Testing** panel (flask icon). 49 tests appear under `tests/unit` and `tests/integration`.
+3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
+
+The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
+
+#### Three things that silently break breakpoints
+
+- **Path mapping.** Compose bind-mounts `./node-service` to `/app`, so a Node attach config needs `"localRoot": "${workspaceFolder}/node-service"` — pointing it at the repo root maps `/app/src/...` to a path that does not exist, and every breakpoint stays a hollow grey circle with no error printed anywhere. The Python configs map `python-rule-service/src` to `/app/src` for the same reason (`PYTHONPATH=/app/src`). **A solid red dot means bound; hollow grey means the debugger could not find your file.**
 - **Frozen modules.** CPython 3.11+ ships a precompiled stdlib that `pydevd` cannot instrument, and debugpy warns at startup that it may miss breakpoints. The compose command passes `-Xfrozen_modules=off`.
+- **Wrong interpreter.** The system `C:\Python314` install has none of this project's dependencies. To check which one a shell is using: `python -c "import sys; print(sys.prefix != sys.base_prefix)"` — `True` means a virtualenv is active. Do not judge by `sys.executable` or by paths in a stack trace: a venv reuses the base interpreter's standard library, so `C:\Python314\Lib\...` appears in tracebacks *from inside the venv too*.
 
-**Security note:** every debugger port is published as `127.0.0.1:<port>:<port>`, not `<port>:<port>`. An open inspector or DAP port is unauthenticated arbitrary code execution for anyone who can reach it, and the short form binds `0.0.0.0` — the whole LAN. `docker-compose.prod.yml` publishes no debugger port at all, and `debugpy` lives in `python-rule-service/requirements-dev.txt`, installed only by the Dockerfile's `development` stage, so it never reaches the production image.
+#### Security note
+
+Every debugger port is published as `127.0.0.1:<port>:<port>`, not `<port>:<port>`. An open inspector or DAP port is unauthenticated arbitrary code execution for anyone who can reach it, and the short form binds `0.0.0.0` — the whole LAN. `docker-compose.prod.yml` publishes no debugger port at all, and `debugpy` lives in `python-rule-service/requirements-dev.txt`, installed only by the Dockerfile's `development` stage, so it never reaches the production image.
 
 ### Production
 

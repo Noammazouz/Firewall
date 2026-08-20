@@ -7,7 +7,15 @@ dist/
 .DS_Store
 coverage/
 .idea/
-.vscode/
+# .vscode/ is ignored by default - it collects machine-specific state - but the three
+# files below are project configuration, not personal preference: they carry the debug
+# configurations, the interpreter/pytest wiring and the extension recommendations that
+# README's "Debugging" section tells a new contributor to use. Ignoring them would
+# leave that section pointing at files nobody else has.
+.vscode/*
+!.vscode/launch.json
+!.vscode/settings.json
+!.vscode/extensions.json
 *.tsbuildinfo
 
 # Compiled output from TypeScript test sources. Tests run straight from .ts through

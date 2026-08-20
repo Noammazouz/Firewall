@@ -2,6 +2,43 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.22.1] - 2026-08-20
+
+Follow-up to `[2.22.0]`, which wired the debuggers but left the editor side undocumented
+and untracked.
+
+### Added
+- **`.vscode/settings.json`** (new) — points the Python extension at
+  `python-rule-service/venv/Scripts/python.exe`, enables pytest discovery with
+  `python.testing.cwd` set to `python-rule-service/` (the directory holding `pyproject.toml`,
+  which carries `testpaths` and `pythonpath`), and adds `python.analysis.extraPaths` so
+  Pylance resolves the bare `domain.x` / `main.x` imports instead of flagging every one.
+  Verified: 49 tests collected.
+- **`.vscode/extensions.json`** (new) — recommends `ms-python.python` and
+  `ms-python.debugpy`, without which the two `"type": "debugpy"` configurations in
+  `launch.json` do not resolve at all, plus Pylance, ESLint and Prettier.
+- **README** — the "Debugging" section is now a runbook rather than a reference: which
+  extensions are required and why, the exact command for each of the five configurations,
+  and the two distinct routes for the Python service.
+
+### Changed
+- **`.gitignore`** — `.vscode/` was ignored wholesale, so every debug configuration was
+  local to one machine and the README documented files nobody else would have. Now
+  `.vscode/*` is ignored with negations for `launch.json`, `settings.json` and
+  `extensions.json` — project configuration is tracked, machine-specific state still is not.
+
+### Documented
+- **Attaching to the idle `python-rule-service` container shows nothing, and that is not a
+  bug.** Until the Phase 7 consumer exists, `main()` completes in milliseconds and the
+  process parks on `shutdown.wait()`, so there is no live code path left to break on. The
+  README now says so explicitly and points at the two routes that do work: the
+  `--wait-for-client` startup variant, or debugging under a test.
+- **How to tell which interpreter a shell is using** —
+  `python -c "import sys; print(sys.prefix != sys.base_prefix)"`, with the reason
+  `sys.executable` and stack-trace paths are misleading: a venv reuses the base
+  interpreter's standard library, so `C:\Python314\Lib\...` appears in tracebacks from
+  inside the venv too.
+
 ## [2.22.0] - 2026-08-20
 
 ### Fixed
