@@ -7,10 +7,15 @@ required, a bare phrase does not terminate the loop. · **Max iterations:** 25
 
 > ## ⚠️ This is the only spec that needs a live broker
 >
-> Before starting, confirm the human prerequisites in `ralph/fix_plan.md` are done:
-> exchange `firewall.commands` (direct, durable), queue `noammazouz.rules` (durable), bound with
-> routing key `noammazouz.rule.create`. **`CLOUDAMQP_URL` is already in the root `.env.dev`** as of
-> 2026-08-20 — you should not need to add it, only to source it.
+> **All four human prerequisites in `ralph/fix_plan.md` were completed on 2026-08-20** and verified
+> in the management UI: exchange `firewall.commands` (direct, durable), queue `noammazouz.rules`
+> (classic, durable), bound on `noammazouz.rule.create`, and `CLOUDAMQP_URL` in the root `.env.dev`.
+> You should not need to create or add anything — only to source the env files.
+>
+> **Two facts about the live broker you must know before interpreting results.** A stray
+> `{"test": 1}` message is already queued from setup (criterion 8a below), and CloudAMQP's operator
+> policy expires the queue after 28 days idle — if the queue or its binding has vanished, publishes
+> will still succeed and confirm while nothing is delivered. Check the UI before debugging code.
 >
 > **If the connection is refused, or the queue/binding does not exist: stop, record it under
 > "Blocked" in `ralph/fix_plan.md` with the exact error, and do not emit the promise.** Do not mock
@@ -124,6 +129,18 @@ exchange name character by character before assuming a code fault.
 - [ ] **7.** `grep -rn "create_all" tests/` returns **no match**.
 - [ ] **8.** **The end-to-end run happened.** Paste the full `curl -i` output showing `202 Accepted`
       and the `operation_id`.
+- [ ] **8a.** **The pre-existing `{"test": 1}` message was handled, not tripped over.** It was
+      hand-published into `noammazouz.rules` during setup on 2026-08-20 and is still `Ready`, so it
+      reaches the consumer **before** your real command. It must fail Pydantic validation
+      (`extra="forbid"`, no `command_type`, no `operation_id`, no `payload`) and be dropped with
+      `nack(requeue=False)` per ruling 10 — **the consumer must not crash, and must go on to process
+      the next message normally.**
+      Treat this as a free negative test of the real broker path rather than purging it: it proves
+      malformed queue input is rejected at the boundary, which is precisely what the brief means by
+      *"must not deserialize arbitrary JSON and pass it directly into the domain."* Paste the
+      rejection log line, then the successful processing of the real message that follows it.
+      Only if it blocks progress, purge the queue in the UI — and say so explicitly, because that
+      converts a passing negative test into an untested path.
 - [ ] **9.** Paste the Python consumer log lines for that run, showing **the same `operation_id`**.
       Put the two id strings next to each other in the log entry so the match is visible, not
       asserted.

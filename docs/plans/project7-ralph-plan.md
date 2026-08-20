@@ -185,6 +185,14 @@ Production is not deployed today (`.env.prod`'s `POSTGRES_PASSWORD` is still `ch
 cheap to get right now and expensive to discover later. Spec 06 owns it, with a test on each side
 mirroring the existing database-split tests.
 
+⚠️ **The prod queue does not exist on the broker** — the UI shows exactly one queue as of
+2026-08-20. So spec 06 writes `.env.prod` values pointing at topology that has never been created.
+That is acceptable while production is undeployed, and deliberately so: creating an idle second queue
+would just start its own 28-day expiry clock for no benefit. But it means **a production deploy needs
+`noammazouz.rules.prod` created and bound to `noammazouz-prod.rule.create` first**, or it publishes
+into a routing key with no binding and loses every message silently. Spec 06 must record this in
+`docs/AI convestion.txt` rather than leave it as folklore.
+
 ### 8. Node publishes persistently, through a reused confirm channel
 
 A durable queue does not survive a broker restart on its own — the *message* must be marked
@@ -270,16 +278,45 @@ asserting exactly what they assert today — this is a change of *setup*, not of
 
 | # | Step | Status | Why not the agent |
 |---|---|---|---|
-| 1 | Create/confirm the **direct, durable** exchange `firewall.commands` in the CloudAMQP management UI | ❓ unverified | Needs your broker credentials |
-| 2 | Create the **durable** queue `noammazouz.rules` | ❓ unverified | Same |
-| 3 | Bind it to the exchange with routing key `noammazouz.rule.create` | ❓ unverified | Same |
+| 1 | Create/confirm the **direct, durable** exchange `firewall.commands` in the CloudAMQP management UI | ✅ **done 2026-08-20** | Needs your broker credentials |
+| 2 | Create the **durable** queue `noammazouz.rules` | ✅ **done 2026-08-20** | Same |
+| 3 | Bind it to the exchange with routing key `noammazouz.rule.create` | ✅ **done 2026-08-20** | Same |
 | 4 | Put the real `CLOUDAMQP_URL` into the root `.env.dev` | ✅ **done 2026-08-20** | The agent must never hold or commit the credential |
 | 5 | Task 4's visual confirmations — CloudAMQP dashboard, pgAdmin | ⏳ spec 10 | The brief asks *you* to observe them |
 
-Steps 1–3 can be confirmed in one look at the management UI's Exchanges and Queues tabs. If the
-exchange and queue do not exist yet, note that spec 07's publisher asserts the exchange on connect
-(idempotent), but **nothing in the code declares the queue or the binding** — a consumer with no
-queue bound to the exchange is the silent black hole described under "Risks" below.
+### Broker state as observed in the management UI, 2026-08-20
+
+Verified from screenshots, not assumed. **Every string below must match the configuration byte for
+byte** — a one-character difference is the silent black hole, not an error.
+
+| | Observed |
+|---|---|
+| vhost | `zmwpncyb` — contains **1 queue and 8 exchanges**, 7 of which are the stock `amq.*` set. Confirms ruling 7: this vhost is yours alone. |
+| exchange | `firewall.commands`, type `direct`, `durable: true` |
+| queue | `noammazouz.rules`, type `classic`, `durable: true`, consumers `0` |
+| bindings | **2** — `firewall.commands` → `noammazouz.rule.create`, plus the automatic default-exchange binding keyed on the queue's own name |
+| RabbitMQ | 4.2.7 / Erlang 28.4.2 |
+
+Three consequences the specs have to account for:
+
+**a. A stray test message is already queued.** A hand-published `{"test": 1}` sits at
+`Ready 1 / Total 1` with nothing consuming it. It will therefore be the **first message the Python
+consumer ever receives** — ahead of the real one. It fails Pydantic (`extra="forbid"`, no
+`command_type`, no `operation_id`, no `payload`), so ruling 10 drops it with
+`nack(requeue=False)`. That is correct behaviour, but it emits an error log line on the very first
+end-to-end run, where it reads as a failure. Spec 10 owns the decision; see its criterion 8a.
+
+**b. The queue expires after 28 days idle.** CloudAMQP applies an operator policy
+`zmwpncyb-max-length` with `expires: 2419200000` ms (28 days), `max-length: 10000`,
+`max-length-bytes: 1073741824`. **Nothing in this codebase declares the queue or the binding** —
+spec 07's publisher asserts only the *exchange*. So if the project sits unused past 28 days, the
+queue and its binding vanish, publishes keep succeeding and confirming, and nothing is ever
+delivered. Re-create both in the UI if the end-to-end flow stops working after a break.
+
+**c. The default-exchange binding is a second way in.** Every queue is automatically bound to the
+default exchange under its own name, which is how the UI's "Publish message" panel reaches it. Not a
+problem — but a publish to the *default* exchange with routing key `noammazouz.rules` bypasses
+`firewall.commands` entirely and still lands in the queue.
 
 Specs 06–09 are written so that **all code and all automated tests can be built and verified against
 a test double before any of this exists.** Only spec 10 needs a live broker.

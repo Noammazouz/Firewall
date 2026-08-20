@@ -5391,3 +5391,245 @@ ralph/specs/10-task4-happy-flow.md shared-broker warning corrected
 
 No npm audit / pip-audit this session: no dependency, code or
 configuration changed - planning documents only.
+
+
+================================================================================
+SESSION - 2026-08-20 - DEBUGGER WIRING FOR BOTH SERVICES
+================================================================================
+
+USER REQUEST
+------------
+"how can I run this project in debug so I can do debug and see the flow of
+the variables?" - answered in tutor mode first (pointers plus questions),
+then the user said "leave the tutor mode and give me an answer", and then
+"yes" to applying the fixes. So this session ran in implement mode by
+explicit request.
+
+THE BUG THAT WAS ALREADY THERE
+------------------------------
+.vscode/launch.json existed with two Node attach configurations, and
+docker-compose.dev.yml already ran the backend under
+--inspect=0.0.0.0:9229 and published the port. So debugging looked wired
+up. It was not: both configs had
+
+    "localRoot": "${workspaceFolder}"
+
+while compose bind-mounts ./node-service to /app. The debugger therefore
+mapped the container's /app/src/main/index.ts onto <repo>/src/main/index.ts,
+which does not exist. The failure mode is silent - breakpoints render as
+hollow grey circles and simply never fire, with no error printed anywhere.
+Fixed to ${workspaceFolder}/node-service.
+
+Confirmed rather than assumed: curl 127.0.0.1:9229/json/list on the running
+container reports its script url as file:///app/src/main/index.ts, which is
+exactly the path the old mapping got wrong.
+
+WHAT WAS ADDED FOR PYTHON
+-------------------------
+python-rule-service had no debugging story whatsoever - no debugger in
+requirements.txt, no port, no launch configuration. It now mirrors the
+backend one-for-one:
+
+  requirements-dev.txt (new)   debugpy==1.8.21, pinned. Deliberately NOT in
+                               requirements.txt - a DAP listener in the
+                               production image is unauthenticated remote
+                               code execution.
+  Dockerfile                   new "development" stage, FROM production (not
+                               FROM builder) so the debugged image is the
+                               shipped image plus one package. Last stage, so
+                               a bare "docker build" picks it; both compose
+                               files name their target explicitly so neither
+                               changes behaviour.
+  docker-compose.dev.yml       python-rule-service builds target: development
+                               and runs under debugpy --listen on 5678.
+  docker-compose.dev.yml       new python-rule-service-debug under a "debug"
+                               profile, YAML-merged from the main service
+                               rather than copy-pasted, running
+                               --wait-for-client on 5679.
+  .vscode/launch.json          attach configs for both, pathMappings
+                               python-rule-service/src -> /app/src (the
+                               Dockerfile sets PYTHONPATH=/app/src).
+
+KEY DECISIONS
+-------------
+1. --listen without --wait-for-client on the DEFAULT python service, and a
+   separate profile'd service for --wait-for-client. This is the same split
+   the Node side already has (backend uses --inspect, test-debug uses
+   --inspect-brk). Rationale: a dev stack that will not boot until somebody
+   opens an IDE is a broken dev stack. But bootstrap() and
+   wait_for_database() finish in milliseconds and are unreachable with a
+   late attach, so the blocking variant has to exist too.
+
+2. Its own port (5679), not 5678. The two can then run side by side instead
+   of colliding on a published port.
+
+3. -Xfrozen_modules=off in the compose command. debugpy warns at startup
+   that CPython 3.11+ ships a precompiled stdlib that pydevd cannot
+   instrument and that breakpoints may be missed. Costs a few ms of import
+   time; free in a dev container. The warning is gone from the logs, verified.
+
+4. A "development" Dockerfile stage rather than adding debugpy to
+   requirements.txt. Noted in passing: pytest IS currently in
+   requirements.txt and therefore ships to production. That is pre-existing
+   and was left alone this session, but it is the same category of thing and
+   is worth a follow-up.
+
+5. Also added a "Local: backend (ts-node)" LAUNCH configuration. The file
+   previously had only attach configs, so there was no supported way to debug
+   the backend outside Docker at all.
+
+VERIFICATION
+------------
+docker compose config                        parses, both profiles
+docker compose up -d --build                 both services start
+GET 127.0.0.1:9229/json/list                 live Node target returned
+TCP 127.0.0.1:5678                           connect OK
+TCP 127.0.0.1:5679 (debug profile)           connect OK
+python-rule-service-debug logs               EMPTY until a client connects,
+                                             which is the whole point of
+                                             --wait-for-client
+python-rule-service logs                     still reaches service.ready
+debugpy frozen-modules warning               gone
+
+SECURITY AUDIT
+--------------
+npm audit (node-service): 4 moderate, all pre-existing, all the same
+  esbuild <=0.24.2 advisory (GHSA-67mh-4wv8-2f99) reached through
+  @esbuild-kit/* from drizzle-kit. devDependency, not in the production
+  image, and the only offered fix is a downgrade to drizzle-kit@0.18.1, a
+  breaking change. Unchanged by this session. Left as-is, logged.
+pip-audit -r requirements.txt:      No known vulnerabilities found
+pip-audit -r requirements-dev.txt:  No known vulnerabilities found (debugpy)
+
+Checklist categories relevant to this change:
+  Sensitive Data / Network exposure  FIXED THIS SESSION. All four debugger
+    ports were published in Docker's short form ("9229:9229"), which binds
+    0.0.0.0 and hands an unauthenticated arbitrary-code-execution channel to
+    anything that can route to the host - an inspector/DAP port is not a
+    read-only diagnostic. All four are now 127.0.0.1:<port>:<port>.
+  Dependencies  One new dev-only dependency (debugpy), pinned, clean audit,
+    confined to a Dockerfile stage prod never builds.
+  Error Leakage / Injection / Path Traversal / XSS / Rate Limiting / CORS /
+  Input Validation / Auth  Not touched. No application code changed this
+    session - the diff is launch.json, a Dockerfile stage, a requirements
+    file, compose, and docs.
+
+CREDENTIAL HYGIENE - REPEAT OF THE PREVIOUS SESSION'S FINDING
+-------------------------------------------------------------
+Running "docker compose config" to verify the YAML merge printed the fully
+resolved environment, which includes the real CLOUDAMQP_URL and
+POSTGRES_PASSWORD. The previous session already recorded this exposure and
+recommended rotating the CloudAMQP credential; it has now happened a second
+time, in a second transcript, so ROTATE IT. Both values remain correctly
+gitignored and uncommitted.
+
+Lesson for future sessions: "docker compose config" is not a safe
+verification command in this repo. To check that a service block resolves,
+use "docker compose config --services", or pipe the full output through a
+redaction filter - do not print it raw.
+
+INCIDENTAL
+----------
+pip-audit was not installed on the host, so it was pip-installed into the
+host interpreter (C:\Python314) to satisfy the mandatory audit step. Not a
+project file and not committed; uninstall with "pip uninstall pip-audit" if
+that footprint is unwanted.
+
+FILES CHANGED
+-------------
+.vscode/launch.json                    localRoot fixed on both Node attach
+                                       configs; 3 configurations added
+                                       (2 Python attach, 1 local Node launch)
+python-rule-service/requirements-dev.txt  new - debugpy==1.8.21
+python-rule-service/Dockerfile         new "development" stage
+docker-compose.dev.yml                 python service on target: development
+                                       under debugpy; new
+                                       python-rule-service-debug service;
+                                       all four debugger ports bound to
+                                       127.0.0.1
+README.md                              new "Debugging (breakpoints and
+                                       variable inspection)" section
+CHANGELOG.md                           [2.22.0]
+
+============================================================
+Session 58 - 2026-08-20
+============================================================
+
+Project 7 plan reconciled against the live CloudAMQP broker, from
+management-UI screenshots. Planning only; no service code written.
+
+WHAT WAS VERIFIED (previously assumed)
+---------------------------------------
+vhost zmwpncyb holds 1 queue and 8 exchanges, 7 of which are the stock
+amq.* set. That confirms ruling 7 empirically: the vhost is private, and
+the earlier "shared class instance" reading really was wrong.
+
+  exchange  firewall.commands   direct, durable: true
+  queue     noammazouz.rules    classic, durable: true, consumers 0
+  bindings  2 - firewall.commands -> noammazouz.rule.create, plus the
+            automatic default-exchange binding on the queue's own name
+  broker    RabbitMQ 4.2.7 / Erlang 28.4.2
+
+All four human prerequisites are now complete, so specs 06-09 no longer
+have a downstream blocker and spec 10 can run as soon as the code exists.
+
+THREE THINGS THE PLAN DID NOT ACCOUNT FOR
+-------------------------------------------
+1. A stray {"test": 1} message is already queued (Ready 1), published by
+   hand during setup with nothing consuming it. It will therefore be the
+   FIRST message the Python consumer ever sees, ahead of any real
+   command. It fails Pydantic (extra="forbid", no command_type, no
+   operation_id, no payload) and gets nack(requeue=False) per ruling 10.
+   Correct behaviour - but on the first end-to-end run it emits an error
+   log line that reads like a failure, and an unattended loop could
+   "fix" a consumer that is working exactly as designed.
+
+   Ruled: keep it rather than purge it. It is a free negative test
+   against the real broker path, proving malformed queue input is
+   rejected at the boundary - the brief's own "must not deserialize
+   arbitrary JSON and pass it directly into the domain". Spec 10 gains
+   criterion 8a requiring the rejection log line AND the successful
+   processing of the message after it, so "did not crash, kept going" is
+   proven rather than assumed.
+
+2. CloudAMQP applies operator policy zmwpncyb-max-length with
+   expires: 2419200000 (28 days), max-length: 10000, max-length-bytes:
+   1073741824. The queue AUTO-DELETES after 28 days idle, taking its
+   binding with it. This matters more than it looks: nothing in this
+   codebase declares the queue or the binding - spec 07's publisher
+   asserts only the exchange - so after the expiry, publishing keeps
+   succeeding and confirming while nothing is ever delivered. Exactly
+   the silent black hole the plan's risk section describes, arriving on
+   a timer rather than from a typo. Recorded in the father plan,
+   fix_plan.md and spec 10's preamble.
+
+3. The prod queue does not exist. Ruling 13 has spec 06 writing
+   RABBITMQ_QUEUE=noammazouz.rules.prod into .env.prod, but the UI shows
+   exactly one queue. Ruled acceptable while production is undeployed,
+   and deliberately so - an idle second queue would just start its own
+   28-day expiry clock for nothing. But a production deploy must create
+   noammazouz.rules.prod bound to noammazouz-prod.rule.create first, or
+   it loses every message silently. Spec 06 now has to record that in
+   this log rather than leave it as folklore.
+
+ALSO NOTED
+----------
+The queue has two bindings, not one. The second is the automatic
+default-exchange binding every queue gets under its own name - which is
+how the UI's "Publish message" panel reaches it. Harmless, but it means a
+publish to the DEFAULT exchange with routing key noammazouz.rules
+bypasses firewall.commands entirely and still lands in the queue.
+
+FILES CHANGED
+-------------
+docs/plans/project7-ralph-plan.md  prerequisites table all done; new
+                                   "Broker state as observed" section
+                                   with consequences a/b/c; ruling 13
+                                   gains the missing-prod-queue warning
+ralph/fix_plan.md                  four prerequisites ticked, two
+                                   warnings added
+ralph/specs/10-task4-happy-flow.md preamble rewritten for the live
+                                   state; criterion 8a added
+
+No npm audit / pip-audit this session: no dependency, code or
+configuration changed - planning documents only.

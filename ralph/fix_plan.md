@@ -32,11 +32,21 @@ terminate the loop.
 Spec 10 **cannot run** until these are done by a person. Specs 06–09 are written to be fully
 verifiable without them.
 
-- [ ] Direct, durable exchange `firewall.commands` exists in CloudAMQP
-- [ ] Durable queue `noammazouz.rules` exists
-- [ ] Queue bound to the exchange with routing key `noammazouz.rule.create`
-- [x] Real `CLOUDAMQP_URL` present in the **root** `.env.dev` — **done 2026-08-20**, verified present
-      and correctly gitignored. Never copy it into `.env.example`.
+**All four are done as of 2026-08-20**, verified in the management UI:
+
+- [x] Direct, durable exchange `firewall.commands` exists in CloudAMQP — `direct`, `durable: true`
+- [x] Durable queue `noammazouz.rules` exists — `classic`, `durable: true`
+- [x] Queue bound to the exchange with routing key `noammazouz.rule.create`
+- [x] Real `CLOUDAMQP_URL` present in the **root** `.env.dev` — verified present and correctly
+      gitignored. Never copy it into `.env.example`.
+
+⚠️ **A stray `{"test": 1}` message is already sitting in the queue** (`Ready 1`), hand-published
+during setup. It will reach the consumer *before* any real command and will fail validation. Expected
+and correct — see spec 10, criterion 8a. Do not treat it as a bug in the consumer.
+
+⚠️ **The queue expires after 28 days idle** (CloudAMQP operator policy `zmwpncyb-max-length`,
+`expires: 2419200000`). Nothing in the code declares the queue or the binding, so if they vanish,
+publishing still succeeds and confirms while nothing is delivered. Re-create both in the UI.
 
 **The vhost is private** (plan ruling 7): the URL's user and vhost are the same string, CloudAMQP's
 per-instance convention, so `gerbil.rmq.cloudamqp.com` is shared *infrastructure* but the vhost is
