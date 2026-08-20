@@ -45,3 +45,30 @@ USER appuser
 # No EXPOSE: this service listens on nothing. It is a queue consumer in waiting - Phase 7
 # gives it a RabbitMQ connection, not an HTTP port. Node remains the only public surface.
 CMD ["python", "-m", "main"]
+
+# ---- Development stage: production plus a debugger, nothing else ----
+# FROM production, not FROM builder: the point is to debug the *same* image layout that
+# ships - same interpreter, same venv, same PYTHONPATH - with one extra package on top.
+# Keeping it as a separate stage is what keeps debugpy out of production; adding it to
+# requirements.txt instead would ship a remote-code-execution listener to prod.
+#
+# This stage is deliberately LAST, so a bare `docker build` with no --target picks it up.
+# Both compose files name their target explicitly (`production` in prod), so neither is
+# affected by the ordering.
+FROM production AS development
+
+# pip needs to write into /opt/venv, which is root-owned; drop back to appuser after.
+USER root
+COPY requirements-dev.txt ./
+RUN /opt/venv/bin/pip install --no-cache-dir -r requirements-dev.txt \
+    && chown -R appuser:appuser /app
+USER appuser
+
+# Unlike production, this stage does listen - see docker-compose.dev.yml for the
+# --listen flag and the published port. 5678 is debugpy's conventional port.
+EXPOSE 5678
+
+# No CMD override: the inherited `python -m main` stays the default, and
+# docker-compose.dev.yml wraps it in debugpy exactly the way it wraps the backend's
+# entry point in `node --inspect`. Keeping both wrappers in compose means the debug
+# flags are readable in one file instead of split across two.

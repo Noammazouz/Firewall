@@ -2,6 +2,59 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.22.0] - 2026-08-20
+
+### Fixed
+- **Every Docker breakpoint in the Node backend was unbindable.** `.vscode/launch.json`
+  set `"localRoot": "${workspaceFolder}"` on both attach configurations, but
+  `docker-compose.dev.yml` bind-mounts `./node-service` to `/app` — so the debugger
+  mapped the container's `/app/src/main/index.ts` to `<repo>/src/main/index.ts`, a path
+  that has never existed. Breakpoints stayed hollow grey and never hit, with no error
+  message anywhere. Both configs now use `${workspaceFolder}/node-service`. Confirmed
+  against the live inspector, which reports its script as `file:///app/src/main/index.ts`.
+
+### Added - debugger support for `python-rule-service`
+The Python service had no debugging story at all: no debugger in `requirements.txt`, no
+port, no launch configuration. It now mirrors the backend's arrangement exactly.
+
+- **`python-rule-service/requirements-dev.txt`** (new) — `debugpy==1.8.21`, pinned like
+  everything else. Kept out of `requirements.txt` deliberately: shipping a DAP listener to
+  production would ship unauthenticated remote code execution.
+- **`python-rule-service/Dockerfile`** — new `development` stage, `FROM production` rather
+  than `FROM builder`, so the debugged image is the shipped image plus one package (same
+  interpreter, same venv, same `PYTHONPATH`). It is the last stage, so a bare `docker build`
+  picks it up; both compose files name their target explicitly, so neither is affected.
+- **`docker-compose.dev.yml`** — `python-rule-service` now builds `target: development` and
+  runs under `python -Xfrozen_modules=off -m debugpy --listen 0.0.0.0:5678 -m main`. No
+  `--wait-for-client`, for the same reason the backend uses `--inspect` and not
+  `--inspect-brk`: a dev stack that refuses to boot until someone opens an IDE is a broken
+  dev stack. `-Xfrozen_modules=off` silences debugpy's "may miss breakpoints" warning about
+  CPython 3.11+'s precompiled stdlib, which `pydevd` cannot instrument.
+- **`docker-compose.dev.yml`** — new `python-rule-service-debug` service under a `debug`
+  profile (YAML-merged from the main service, not copy-pasted). It runs
+  `--wait-for-client` on its own port 5679, so `bootstrap()`, settings validation and
+  `wait_for_database()` are reachable with a breakpoint. Verified: the container logs
+  nothing at all until a client connects. Separate port so it can coexist with the
+  always-on listener rather than fighting it for 5678.
+- **`.vscode/launch.json`** — attach configurations for both Python listeners, with
+  `pathMappings` from `python-rule-service/src` to `/app/src`, plus a
+  `Local: backend (ts-node)` launch configuration, which the file previously lacked
+  entirely (it had only attach configs, so there was no way to debug outside Docker).
+
+### Security
+- **All four debugger ports are now bound to loopback.** `"9229:9229"`, `"9230:9230"` and
+  the two new Python ports publish on `0.0.0.0` in Docker's short form — an open inspector
+  or DAP port is unauthenticated arbitrary code execution for anyone who can route to the
+  host. Now `127.0.0.1:9229:9229` and so on. `docker-compose.prod.yml` is untouched and
+  publishes no debugger port.
+
+### Verified
+`docker compose config` parses; the stack builds and starts; `GET 127.0.0.1:9229/json/list`
+returns the live Node target; TCP connects succeed on 5678 and 5679; the Python service
+still reaches `service.ready` with the debugger attached in front of it.
+`npm audit`: 4 moderate, all pre-existing and all in `drizzle-kit`'s `esbuild` chain
+(dev-only, unchanged this session). `pip-audit` on both requirements files: clean.
+
 ## [2.21.0] - 2026-08-19
 
 ### Fixed

@@ -237,6 +237,47 @@ Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` al
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
+### Debugging (breakpoints and variable inspection)
+
+Both services can be stepped through in VS Code / Cursor. `[.vscode/launch.json](.vscode/launch.json)` carries five configurations; the dev stack already publishes the debugger ports they attach to.
+
+| Configuration | Attaches to | Port | Blocks until you attach? |
+|---|---|---|---|
+| Docker: Attach to backend | `backend` container (`node --inspect`) | 9229 | No |
+| Docker: Attach to tests | `test-debug` service (`node --inspect-brk` + Jest) | 9230 | **Yes** |
+| Local: backend (ts-node) | a host process it launches itself | — | n/a |
+| Docker: Attach to python-rule-service | `python-rule-service` container (`debugpy --listen`) | 5678 | No |
+| Docker: Attach to python-rule-service (startup) | `python-rule-service-debug` (`debugpy --wait-for-client`) | 5679 | **Yes** |
+
+**Node backend:**
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
+# then F5 -> "Docker: Attach to backend", set a breakpoint, send a request
+```
+
+**Jest tests** — `--inspect-brk` pauses before the first test, so nothing can finish before you connect. `--service-ports` is required, because `docker compose run` ignores `ports:` without it:
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm --service-ports test-debug
+```
+
+**Python service** — the container runs under `debugpy` by default, exactly as the backend runs under `--inspect`, so you can attach at any time while it idles. That listener starts too late to breakpoint `bootstrap()` or `wait_for_database()`, which are over in milliseconds; for those use the `debug` profile, whose `--wait-for-client` blocks before `main()` executes a single line:
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug up -d python-rule-service-debug
+# the container logs NOTHING until "Docker: Attach to python-rule-service (startup)" connects
+```
+
+For the 39 Python unit tests, the VS Code Python extension's test runner on the host is far faster than the container; `pyproject.toml`'s `pythonpath = ["src", "tests"]` already makes the imports resolve.
+
+**Two things that silently break breakpoints, both already handled here:**
+
+- **Path mapping.** Compose bind-mounts `./node-service` to `/app`, so a Node attach config needs `"localRoot": "${workspaceFolder}/node-service"` — pointing it at the repo root maps `/app/src/...` to a path that does not exist, and every breakpoint stays a hollow grey circle. The Python configs map `python-rule-service/src` to `/app/src` for the same reason (`PYTHONPATH=/app/src`).
+- **Frozen modules.** CPython 3.11+ ships a precompiled stdlib that `pydevd` cannot instrument, and debugpy warns at startup that it may miss breakpoints. The compose command passes `-Xfrozen_modules=off`.
+
+**Security note:** every debugger port is published as `127.0.0.1:<port>:<port>`, not `<port>:<port>`. An open inspector or DAP port is unauthenticated arbitrary code execution for anyone who can reach it, and the short form binds `0.0.0.0` — the whole LAN. `docker-compose.prod.yml` publishes no debugger port at all, and `debugpy` lives in `python-rule-service/requirements-dev.txt`, installed only by the Dockerfile's `development` stage, so it never reaches the production image.
+
 ### Production
 
 ```bash
