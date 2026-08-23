@@ -1,7 +1,7 @@
 import re
 import sys
 from typing import Literal
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,6 +18,12 @@ _DB_SCHEME = "postgresql+psycopg"
 # component boundaries and silently point the client somewhere else. One anchored
 # character class, no nesting or alternation, so it matches in linear time (no ReDoS).
 _SAFE_HOST_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
+
+# Stand-in for a CLOUDAMQP_URL that could not be parsed into a host. Deliberately
+# carries nothing from the input - see CLOUDAMQP_URL_REDACTED for why an unparseable
+# URL must never be echoed even partially. Kept byte-identical to
+# UNPARSEABLE_AMQP_URL in node-service/src/main/env.ts.
+_UNPARSEABLE_AMQP_URL = "<unparseable CLOUDAMQP_URL>"
 
 
 class Settings(BaseSettings):
@@ -142,20 +148,51 @@ class Settings(BaseSettings):
         DATABASE_URI_REDACTED above: a computed_field is serialized by model_dump(),
         which is exactly where a secret must not reappear.
 
-        Built by masking the userinfo segment of the URL that urlsplit parses, not by
-        running a pattern over the whole string - same principle as the raw-string
-        construction above: the password is never placed into the output, so no
-        pattern can fail to match it and leak the secret.
+        Reassembled from the individually named components urlsplit identified, never
+        by handing its parse result back to urlunsplit. That distinction is the whole
+        safeguard, and the earlier urlunsplit form did not have it: urlsplit only
+        recognises a userinfo section after a "//" authority, so a single-character typo
+        like "amqps:/user:pw@host/vhost" leaves the whole credential sitting in .path,
+        where urlunsplit faithfully reproduced it - from the one value on this model
+        documented as safe to log.
+
+        Hence the two rules here, matching DATABASE_URI_REDACTED above: only ever emit
+        components that were positively identified, and if the parse did not yield a
+        host, emit a fixed placeholder rather than any part of the input. A password can
+        then only appear in the output if urlsplit identified it as the password - in
+        which case it is masked.
+
+        The path is kept: it carries the vhost, which is the point of logging this at
+        all. Query and fragment are dropped - CloudAMQP puts connection options there,
+        and none of them are worth the risk of forwarding an unexamined component.
+
+        Mirrors buildRedactedAmqpUrl in node-service/src/main/env.ts, including the
+        placeholder text; the two services log the same shape for the same input.
         """
-        parsed = urlsplit(self.CLOUDAMQP_URL.get_secret_value())
-        userinfo = parsed.username or ""
-        if parsed.password is not None:
-            userinfo = f"{userinfo}:****"
-        host = parsed.hostname or ""
-        if parsed.port is not None:
-            host = f"{host}:{parsed.port}"
-        netloc = f"{userinfo}@{host}" if userinfo else host
-        return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+        raw = self.CLOUDAMQP_URL.get_secret_value()
+        try:
+            parsed = urlsplit(raw)
+            hostname = parsed.hostname
+            port = parsed.port
+        except ValueError:
+            # urlsplit itself, and .hostname/.port on its result, raise ValueError on
+            # malformed authorities (an unclosed IPv6 bracket, a non-numeric port).
+            # Caught narrowly rather than as a bare except: the caller wants a loggable
+            # string, and the failure is already reported by whatever tries to connect.
+            return _UNPARSEABLE_AMQP_URL
+
+        if not hostname:
+            return _UNPARSEABLE_AMQP_URL
+
+        credentials = ""
+        if parsed.username:
+            credentials = parsed.username
+            if parsed.password:
+                credentials = f"{credentials}:****"
+            credentials = f"{credentials}@"
+
+        host = hostname if port is None else f"{hostname}:{port}"
+        return f"{parsed.scheme}://{credentials}{host}{parsed.path}"
 
 
 def load_settings() -> Settings:

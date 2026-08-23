@@ -6159,3 +6159,155 @@ committed - noted for completeness)            ROUTING_PREFIX added per
                                                 (value unchanged) so the
                                                 documented `source` recipe
                                                 works
+
+================================================================================
+SESSION - 2026-08-23 - SECURITY FIX: REDACTED BROKER URL LEAKED ON A TYPO
+================================================================================
+
+USER REQUEST
+------------
+Reviewing spec 06's output, the user asked whether the hardcoded CLOUDAMQP_URL
+in node-service/tests/fixtures/env.ts:31 was a security issue, then asked for a
+full review of commit e24096b.
+
+THE FIXTURE: NOT AN ISSUE
+-------------------------
+"amqps://test_user:test_password@localhost/test_vhost" in tests/fixtures/env.ts
+is a test-only dummy. Not reachable from src/ (git grep for imports of
+fixtures/env under node-service/src returns nothing), values self-evidently
+fake, and it follows the pre-existing POSTGRES_PASSWORD "test_password" pattern
+on line 13 of the same file. It is what lets npm test pass with NO real
+credential in the environment - spec 06 criteria 1 and 2. Removing it would
+require a live credential on every dev machine and in CI, which is strictly
+worse.
+
+THE REVIEW: 15 OF 16 CRITERIA GENUINELY PASS
+--------------------------------------------
+Re-verified independently by re-running each, not by trusting the spec 06 log
+entry:
+  C1  tsc clean; 172 tests pass with zero CLOUDAMQP vars in the environment
+  C4  50 Python unit tests, no db and no broker
+  C8  firewall.commands / noammazouz.rules / rule.create appear ONLY in
+      env.ts and settings.py - no scattered literals
+  C9  zero amqplib/aio_pika in either src/ - no scope leak from 07/09
+  C10 docker compose config renders the settings into BOTH backend and
+      python-rule-service
+  C11 git show, filtered to deleted lines, on test_settings.py -> none
+  C14 dev/prod differ on BOTH queue and prefix, per ruling 13
+  C15 Node throws naming RABBITMQ_QUEUE; Python exits with
+      "RABBITMQ_QUEUE: Field required". No silent dev fallback.
+
+THE DEFECT: CLOUDAMQP_URL_REDACTED ECHOED THE PASSWORD  [MEDIUM]
+----------------------------------------------------------------
+Both services built the redacted form by parsing the URL and reassembling the
+parse result - Node by setting .password then calling toString(), Python via
+urlunsplit. Both parsers only recognise a userinfo section after a "//"
+authority. So a URL with a ONE-CHARACTER typo:
+
+    amqps:/user:SECRET@host/vhost     (one slash, not two)
+
+parses with the whole credential sitting in .path. No password field is found
+to mask, and the "redacted" value - the one thing in both modules documented
+"Safe to log" - hands back the password verbatim.
+
+Verified before the fix:
+  Node    amqps:/user:SUPERSECRET@host/vh  -> amqps:/user:SUPERSECRET@host/vh
+  Python  amqps:/user:SUPERSECRET@host/vh  -> amqps:/user:SUPERSECRET@host/vh
+  Python  amqps//user:SUPERSECRET@host/vh  -> amqps//user:SUPERSECRET@host/vh
+
+Why this rated a fix rather than a shrug: spec 06 stated the defence as "the
+password is never placed into the output, so no pattern can fail to match it
+and leak the secret". Both implementations violated that stated principle -
+they DID place input into the output, via .path. The model the spec pointed at,
+buildRedactedDatabaseUrl, is genuinely immune because it builds from
+COMPONENTS and never touches a URL string; that property did not survive the
+port, because CLOUDAMQP_URL arrives pre-joined. This repo has already had this
+exact class of failure once (plaintext passwords in query logs), which is why
+the standing rule in CLAUDE.local.md exists.
+
+SECONDARY: THE TWO SERVICES DISAGREED
+-------------------------------------
+Same input, different output. Node invented credentials that did not exist:
+  amqps://useronly@host/vh  Node: amqps://useronly:****@host/vh  Python: ok
+  amqps://host/vh           Node: amqps://:****@host/vh          Python: ok
+Not a leak, but a redacted line reading ":****" says "a password was masked"
+when there is no password. Python's version was already correct.
+
+THE FIX
+-------
+Both rewritten to reassemble from INDIVIDUALLY NAMED components, never from
+the parse result as a whole. Two rules, now identical on both sides:
+  1. Only emit components the parser positively identified. A password can
+     then only reach the output if it was identified AS the password - in
+     which case it is masked.
+  2. If the parse yields no host, return a fixed placeholder carrying nothing
+     from the input: "<unparseable CLOUDAMQP_URL>" (byte-identical in both
+     services). Whatever could not be parsed might itself be the credential.
+Path kept (it carries the vhost, the point of logging this). Query and
+fragment dropped - CloudAMQP puts connection options there and none are worth
+forwarding unexamined. Node additionally try/catches the URL constructor,
+which threw TypeError on unparseable input; Python catches ValueError from
+urlsplit and .hostname/.port narrowly, never a bare except.
+
+VERIFICATION - both services, same nine inputs, BYTE-IDENTICAL output
+--------------------------------------------------------------------
+  amqps://user:SUPERSECRET@gerbil.rmq.cloudamqp.com/zmwpncyb
+      -> amqps://user:****@gerbil.rmq.cloudamqp.com/zmwpncyb
+  amqps:/user:SUPERSECRET@host/vh        -> <unparseable CLOUDAMQP_URL>
+  amqps//user:SUPERSECRET@host/vh        -> <unparseable CLOUDAMQP_URL>
+  amqps://useronly@host/vh               -> amqps://useronly@host/vh
+  amqps://host/vh                        -> amqps://host/vh
+  amqps://user:SUPERSECRET@host:5671/vh  -> amqps://user:****@host:5671/vh
+  amqps://                               -> <unparseable CLOUDAMQP_URL>
+  not-a-url-at-all                       -> <unparseable CLOUDAMQP_URL>
+  amqps://user:SUPERSECRET@host/vh?heartbeat=30
+      -> amqps://user:****@host/vh
+No input containing SUPERSECRET produced output containing it.
+
+REGRESSION TESTS
+----------------
+Node    172 -> 179 (+7)   npx tsc --noEmit clean; npm test 15/15 suites green
+                          with zero CLOUDAMQP vars in the environment
+Python   50 ->  57 (+7)   pytest tests/unit -> 57 passed, no db, no broker
+Both suites now cover: the five malformed shapes (asserting the output EQUALS
+the placeholder, not merely that it lacks the password - a weaker assertion
+would pass on a partial echo), user-without-password, no-userinfo-at-all, and
+port-kept/query-dropped. Nothing deleted or weakened on either side.
+
+Note: this run of npm test emitted jest's "a worker process has failed to exit
+gracefully" warning, which the previous run did not. The change is pure
+synchronous string building and opens no handle or timer; the run also took
+266s against 133s earlier, so this reads as jest's known force-exit flake under
+load. Recorded rather than omitted; worth a second look if it recurs.
+
+SECURITY AUDIT
+--------------
+npm audit    4 moderate, ALL pre-existing: esbuild <=0.24.2 via @esbuild-kit
+             -> drizzle-kit (dev tooling only, not shipped). Unchanged by this
+             work - no dependency added. Still spec 11's standing ruling.
+pip-audit    No known vulnerabilities found.
+
+Checklist categories touched:
+  Sensitive Data   THE POINT OF THIS SESSION. A malformed CLOUDAMQP_URL can no
+                   longer surface its password through the redacted getter, on
+                   either side.
+  Logging          CLOUDAMQP_URL_REDACTED is the value both services will log
+                   in specs 07/09. Fixed before either starts logging it.
+  Error Leakage    Unchanged here, but note the related risk spec 11 owns:
+                   amqplib/aio-pika connection errors can embed the raw URL in
+                   their message text. This fix does NOT cover that path -
+                   specs 07 and 09 must not forward raw client exception text.
+  Input Validation Unchanged. Dependencies: none added.
+
+FILES CHANGED
+-------------
+node-service/src/main/env.ts                    buildRedactedAmqpUrl rebuilt
+                                                from named components;
+                                                UNPARSEABLE_AMQP_URL constant
+node-service/tests/unit/main/env.test.ts        +7 regression tests
+python-rule-service/src/main/settings.py        CLOUDAMQP_URL_REDACTED rebuilt
+                                                to match; _UNPARSEABLE_AMQP_URL
+                                                constant; urlunsplit import
+                                                dropped
+python-rule-service/tests/unit/test_settings.py +7 regression tests
+ralph/fix_plan.md                               note for specs 07/09

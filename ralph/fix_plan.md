@@ -71,6 +71,27 @@ the work. Continue with the rest of the spec rather than guessing.
 Use this for findings that outlive one pass — a surprising API, a command that needed different flags
 on Windows, a fixture that had to be shaped a particular way.
 
+### From the spec 06 review (2026-08-23) — read before specs 07 and 09
+
+- **`CLOUDAMQP_URL_REDACTED` is safe to log again; it was not.** Spec 06's first
+  implementation reassembled the *parse result* (Node `toString()`, Python `urlunsplit`).
+  Both parsers only see a userinfo section after a `//` authority, so a one-character typo
+  — `amqps:/user:pw@host/vhost` — left the credential in `.path` and the "redacted" value
+  printed the password verbatim. Now rebuilt from **individually named components** on both
+  sides, returning the fixed placeholder `<unparseable CLOUDAMQP_URL>` when no host is
+  parsed. **Use `CLOUDAMQP_URL_REDACTED` for every log line; never construct your own.**
+- **The related risk is still open and is spec 11's to close.** `amqplib` and `aio-pika`
+  connection errors can embed the raw URL in their message text. The fix above does *not*
+  cover that path. Specs 07 and 09 must not forward raw client exception text into a log
+  line or an HTTP response — log the redacted value plus your own message instead.
+- **A redaction test that only feeds a well-formed URL proves almost nothing.** Spec 06's
+  criterion 12 asked exactly that and passed while the leak was live. Assert the output
+  **equals** the expected string, not merely that it lacks the password — a weaker
+  assertion passes on a partial echo. Both suites now cover the malformed shapes.
+- **When both services implement the same thing, diff their behaviour on the same inputs.**
+  Node and Python disagreed on a passwordless URL (Node invented `:****`) and nothing
+  caught it, because each suite only tested its own side. They are byte-identical now.
+
 ### Carried in from the Project 6 loop (2026-08-19)
 
 - **The prose-vs-checkbox failure mode happened three times** before being named as a rule: *if a

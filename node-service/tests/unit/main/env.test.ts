@@ -150,6 +150,68 @@ describe('env', () => {
       expect(config.CLOUDAMQP_URL_REDACTED).toContain('/v');
     });
 
+    /**
+     * The regression that motivated rebuilding CLOUDAMQP_URL_REDACTED from named
+     * components. WHATWG only recognises a userinfo section after a `//` authority, so
+     * each of these parses as an opaque path or not at all - and the earlier
+     * `parsed.password = '****'; return parsed.toString()` implementation found no
+     * password field to overwrite and handed the credential straight back, from the one
+     * value in env.ts documented as safe to log. A one-character typo in .env.dev was
+     * enough. The getter must never echo input it could not parse.
+     */
+    it.each([
+      ['a single slash after the scheme', 'amqps:/user:supersecret@host/vhost'],
+      ['no colon after the scheme', 'amqps//user:supersecret@host/vhost'],
+      ['no scheme at all', 'user:supersecret@host/vhost'],
+      ['a scheme and nothing else', 'amqps://'],
+      ['not a URL in any form', 'not-a-url-at-all'],
+    ])('never echoes an unparseable CLOUDAMQP_URL - %s', (_label, malformedUrl) => {
+      const { config } = withEnv({
+        ENV: 'dev',
+        ...VALID_DB_ENV,
+        ...VALID_BROKER_ENV,
+        CLOUDAMQP_URL: malformedUrl,
+      });
+
+      expect(config.CLOUDAMQP_URL_REDACTED).not.toContain('supersecret');
+      // Stronger than checking for the password alone: nothing from the input may
+      // survive, because whatever could not be parsed might itself be the credential.
+      expect(config.CLOUDAMQP_URL_REDACTED).toBe('<unparseable CLOUDAMQP_URL>');
+    });
+
+    it('does not invent a password that was never there', () => {
+      // A URL with a user but no password must not gain a ':****', which would read as
+      // "the password was masked" when there is no password to mask. Python's
+      // CLOUDAMQP_URL_REDACTED is held to the same behaviour by its own suite.
+      const withUserOnly = withEnv({
+        ENV: 'dev',
+        ...VALID_DB_ENV,
+        ...VALID_BROKER_ENV,
+        CLOUDAMQP_URL: 'amqps://useronly@host/vhost',
+      });
+      expect(withUserOnly.config.CLOUDAMQP_URL_REDACTED).toBe('amqps://useronly@host/vhost');
+
+      const withNoUserinfo = withEnv({
+        ENV: 'dev',
+        ...VALID_DB_ENV,
+        ...VALID_BROKER_ENV,
+        CLOUDAMQP_URL: 'amqps://host/vhost',
+      });
+      expect(withNoUserinfo.config.CLOUDAMQP_URL_REDACTED).toBe('amqps://host/vhost');
+    });
+
+    it('keeps the port and drops the query', () => {
+      // The port is diagnostic; the query carries CloudAMQP connection options that are
+      // not worth forwarding unexamined into a log line.
+      const { config } = withEnv({
+        ENV: 'dev',
+        ...VALID_DB_ENV,
+        ...VALID_BROKER_ENV,
+        CLOUDAMQP_URL: 'amqps://user:supersecret@host:5671/vhost?heartbeat=30',
+      });
+      expect(config.CLOUDAMQP_URL_REDACTED).toBe('amqps://user:****@host:5671/vhost');
+    });
+
     it('throws a named error, not process.exit, when CLOUDAMQP_URL is read but unset', () => {
       const { CLOUDAMQP_URL: _omitted, ...withoutUrl } = VALID_BROKER_ENV;
       const { config } = withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...withoutUrl });

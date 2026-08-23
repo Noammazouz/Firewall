@@ -140,6 +140,50 @@ def test_cloudamqp_url_redacted_excludes_password_but_keeps_host_and_vhost() -> 
     assert "/vhost" in settings.CLOUDAMQP_URL_REDACTED
 
 
+# The regression that motivated rebuilding CLOUDAMQP_URL_REDACTED from named
+# components. urlsplit only recognises a userinfo section after a "//" authority, so
+# each of these leaves the whole credential in .path - and the earlier urlunsplit
+# implementation reproduced it faithfully, printing the password from the one value
+# on this model documented as safe to log. A one-character typo in .env.dev was
+# enough. The property must never echo input it could not parse.
+@pytest.mark.parametrize(
+    "malformed_url",
+    [
+        pytest.param("amqps:/user:supersecret@host/vhost", id="single-slash"),
+        pytest.param("amqps//user:supersecret@host/vhost", id="no-colon"),
+        pytest.param("user:supersecret@host/vhost", id="no-scheme"),
+        pytest.param("amqps://", id="scheme-only"),
+        pytest.param("not-a-url-at-all", id="not-a-url"),
+    ],
+)
+def test_cloudamqp_url_redacted_never_echoes_an_unparseable_url(malformed_url: str) -> None:
+    settings = _build(CLOUDAMQP_URL=malformed_url)
+    redacted = settings.CLOUDAMQP_URL_REDACTED
+    assert "supersecret" not in redacted
+    # Stronger than checking for the password alone: nothing from the input may
+    # survive, because whatever could not be parsed might itself be the credential.
+    assert redacted == "<unparseable CLOUDAMQP_URL>"
+
+
+def test_cloudamqp_url_redacted_does_not_invent_a_password_that_was_never_there() -> None:
+    # A URL with a user but no password must not gain a ":****", which would read as
+    # "the password was masked" when there is no password to mask. Node's
+    # buildRedactedAmqpUrl is held to the same behaviour by its own suite.
+    assert _build(CLOUDAMQP_URL="amqps://useronly@host/vhost").CLOUDAMQP_URL_REDACTED == (
+        "amqps://useronly@host/vhost"
+    )
+    assert _build(CLOUDAMQP_URL="amqps://host/vhost").CLOUDAMQP_URL_REDACTED == (
+        "amqps://host/vhost"
+    )
+
+
+def test_cloudamqp_url_redacted_keeps_the_port_and_drops_the_query() -> None:
+    # The port is diagnostic; the query carries CloudAMQP connection options that are
+    # not worth forwarding unexamined into a log line.
+    settings = _build(CLOUDAMQP_URL="amqps://user:supersecret@host:5671/vhost?heartbeat=30")
+    assert settings.CLOUDAMQP_URL_REDACTED == "amqps://user:****@host:5671/vhost"
+
+
 @pytest.mark.parametrize(
     "missing_field",
     ["RABBITMQ_EXCHANGE", "RABBITMQ_QUEUE", "RABBITMQ_ROUTING_PREFIX", "CLOUDAMQP_URL"],

@@ -286,17 +286,55 @@ function requireBrokerSettings(parsed: ParsedEnv): BrokerSettings {
 }
 
 /**
+ * Stand-in for a CLOUDAMQP_URL that could not be parsed into a host.
+ *
+ * Deliberately carries nothing from the input. See buildRedactedAmqpUrl for why an
+ * unparseable URL must never be echoed even partially.
+ */
+const UNPARSEABLE_AMQP_URL = '<unparseable CLOUDAMQP_URL>';
+
+/**
  * The CloudAMQP URL with its password masked, for logging and diagnostics.
  *
- * Built by masking the userinfo segment of the URL that Node's own URL class parses,
- * not by running a regex over the whole string - same principle as
- * buildRedactedDatabaseUrl above: the password is never placed into the output, so no
- * pattern can fail to match it and leak the secret.
+ * Reassembled from the individually named components Node's URL class parsed, never by
+ * mutating the parsed URL and calling toString(). That distinction is the whole
+ * safeguard, and the earlier `parsed.password = '****'; return parsed.toString()` form
+ * did not have it: WHATWG only recognises a userinfo section after a `//` authority, so
+ * a single-character typo like `amqps:/user:pw@host/vhost` parses as an opaque path, no
+ * password field is found to overwrite, and toString() hands back the credential intact
+ * - from the one value in this module documented as safe to log.
+ *
+ * Hence the two rules here, matching buildRedactedDatabaseUrl above: only ever emit
+ * components that were positively identified, and if the parse did not yield a host,
+ * emit a fixed placeholder rather than any part of the input. A password can then only
+ * appear in the output if URL identified it as the password - in which case it is
+ * masked.
+ *
+ * The path is kept: it carries the vhost, which is the point of logging this at all.
+ * Query and fragment are dropped - CloudAMQP puts connection options there, and none of
+ * them are worth the risk of forwarding an unexamined component.
  */
 function buildRedactedAmqpUrl(rawUrl: string): string {
-  const parsed = new URL(rawUrl);
-  parsed.password = '****';
-  return parsed.toString();
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    // Thrown by the URL constructor on input it cannot parse at all. Swallowed
+    // deliberately and narrowly: the caller wants a loggable string, and the failure is
+    // already reported by whatever tries to connect with the real URL.
+    return UNPARSEABLE_AMQP_URL;
+  }
+
+  if (!parsed.hostname) {
+    return UNPARSEABLE_AMQP_URL;
+  }
+
+  const credentials = parsed.username
+    ? `${parsed.username}${parsed.password ? ':****' : ''}@`
+    : '';
+  const port = parsed.port ? `:${parsed.port}` : '';
+
+  return `${parsed.protocol}//${credentials}${parsed.hostname}${port}${parsed.pathname}`;
 }
 
 // Parse and validate environment variables
