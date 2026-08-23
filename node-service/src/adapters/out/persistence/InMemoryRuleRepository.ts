@@ -1,7 +1,6 @@
 import { RuleRepositoryPort } from '../../../application/ports/out/RuleRepositoryPort';
 import { FirewallRule } from '../../../domain/entities/FirewallRule';
 import { RuleType } from '../../../domain/enums/RuleType';
-import { RuleMode } from '../../../domain/enums/RuleMode';
 
 export class InMemoryRuleRepository implements RuleRepositoryPort {
   private rules: Map<number, FirewallRule> = new Map();
@@ -28,7 +27,7 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
   async findById(id: number, userId: number): Promise<FirewallRule | null> {
     const rule = this.rules.get(id);
     // Filter by userId for per-user isolation
-    return (rule && rule.userId === userId) ? rule : null;
+    return rule && rule.userId === userId ? rule : null;
   }
 
   async findAll(userId: number): Promise<FirewallRule[]> {
@@ -36,8 +35,9 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
   }
 
   async findByType(type: RuleType, userId: number): Promise<FirewallRule[]> {
-    return Array.from(this.rules.values())
-      .filter(rule => rule.type === type && rule.userId === userId);
+    return Array.from(this.rules.values()).filter(
+      rule => rule.type === type && rule.userId === userId
+    );
   }
 
   async findDuplicate(
@@ -49,7 +49,7 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
 
     for (const rule of this.rules.values()) {
       if (rule.userId !== userId) continue; // Skip other users' rules
-      
+
       const ruleValue = typeof rule.value === 'string' ? rule.value.toLowerCase() : rule.value;
 
       // Match on userId, type, and value (not mode, as per new uniqueness constraint)
@@ -93,7 +93,11 @@ export class InMemoryRuleRepository implements RuleRepositoryPort {
     return null;
   }
 
-  async updateManyStatuses(ids: number[], active: boolean, userId: number): Promise<FirewallRule[]> {
+  async updateManyStatuses(
+    ids: number[],
+    active: boolean,
+    userId: number
+  ): Promise<FirewallRule[]> {
     const updated: FirewallRule[] = [];
     for (const id of ids) {
       const rule = await this.updateStatus(id, active, userId);

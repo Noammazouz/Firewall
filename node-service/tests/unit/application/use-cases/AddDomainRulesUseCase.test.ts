@@ -48,7 +48,11 @@ describe('AddDomainRulesUseCase', () => {
     });
 
     it('should accept domains with multiple levels', async () => {
-      const result = await useCase.execute(['deep.nested.sub.domain.com'], RuleMode.BLACKLIST, TEST_USER_ID);
+      const result = await useCase.execute(
+        ['deep.nested.sub.domain.com'],
+        RuleMode.BLACKLIST,
+        TEST_USER_ID
+      );
 
       expect(result).toHaveLength(1);
       expect(result[0].value).toBe('deep.nested.sub.domain.com');
@@ -57,7 +61,9 @@ describe('AddDomainRulesUseCase', () => {
 
   describe('Invalid domain rules', () => {
     it('should reject empty domain', async () => {
-      await expect(useCase.execute([''], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(ValidationError);
+      await expect(useCase.execute([''], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
+        ValidationError
+      );
     });
 
     it('should reject domain without extension', async () => {
@@ -67,27 +73,27 @@ describe('AddDomainRulesUseCase', () => {
     });
 
     it('should reject domain with spaces', async () => {
-      await expect(useCase.execute(['bad domain.com'], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
-        ValidationError
-      );
+      await expect(
+        useCase.execute(['bad domain.com'], RuleMode.BLACKLIST, TEST_USER_ID)
+      ).rejects.toThrow(ValidationError);
     });
 
     it('should reject domain with invalid characters', async () => {
-      await expect(useCase.execute(['bad@domain.com'], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
-        ValidationError
-      );
+      await expect(
+        useCase.execute(['bad@domain.com'], RuleMode.BLACKLIST, TEST_USER_ID)
+      ).rejects.toThrow(ValidationError);
     });
 
     it('should reject domain starting with dot', async () => {
-      await expect(useCase.execute(['.example.com'], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
-        ValidationError
-      );
+      await expect(
+        useCase.execute(['.example.com'], RuleMode.BLACKLIST, TEST_USER_ID)
+      ).rejects.toThrow(ValidationError);
     });
 
     it('should reject domain ending with dot', async () => {
-      await expect(useCase.execute(['example.com.'], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
-        ValidationError
-      );
+      await expect(
+        useCase.execute(['example.com.'], RuleMode.BLACKLIST, TEST_USER_ID)
+      ).rejects.toThrow(ValidationError);
     });
   });
 
@@ -101,7 +107,11 @@ describe('AddDomainRulesUseCase', () => {
     });
 
     it('should generate unique IDs for multiple rules', async () => {
-      const result = await useCase.execute(['first.com', 'second.com'], RuleMode.BLACKLIST, TEST_USER_ID);
+      const result = await useCase.execute(
+        ['first.com', 'second.com'],
+        RuleMode.BLACKLIST,
+        TEST_USER_ID
+      );
 
       expect(result[0].id).not.toBe(result[1].id);
     });
@@ -146,7 +156,7 @@ describe('AddDomainRulesUseCase', () => {
       expect(result).toHaveLength(2); // Only 2 rules, not 3
       expect(result[0].value).toBe('example.com');
       expect(result[1].value).toBe('test.org');
-      
+
       const allRules = await repository.findAll(TEST_USER_ID);
       expect(allRules).toHaveLength(2);
     });

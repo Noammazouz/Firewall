@@ -97,13 +97,22 @@ const envSchema = z.object({
       message: 'DB_PORT must be an integer between 1 and 65535',
     })
     .optional(),
-  DB_CONNECTION_INTERVAL: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1000 && val <= 10000, {
-    message: 'DB_CONNECTION_INTERVAL must be between 1000 and 10000 milliseconds',
-  }),
-  DB_MAX_RETRIES: z.string().transform(val => parseInt(val, 10)).refine(val => val >= 1 && val <= 20, {
-    message: 'DB_MAX_RETRIES must be between 1 and 20',
-  }),
-  DB_USE_EXPONENTIAL_BACKOFF: z.enum(['true', 'false']).default('false').transform(val => val === 'true'),
+  DB_CONNECTION_INTERVAL: z
+    .string()
+    .transform(val => parseInt(val, 10))
+    .refine(val => val >= 1000 && val <= 10000, {
+      message: 'DB_CONNECTION_INTERVAL must be between 1000 and 10000 milliseconds',
+    }),
+  DB_MAX_RETRIES: z
+    .string()
+    .transform(val => parseInt(val, 10))
+    .refine(val => val >= 1 && val <= 20, {
+      message: 'DB_MAX_RETRIES must be between 1 and 20',
+    }),
+  DB_USE_EXPONENTIAL_BACKOFF: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform(val => val === 'true'),
   // Broker settings. Optional at parse time for the same reason as the database parts
   // above: every test imports this module transitively via server.ts, so making these
   // mandatory here would fail `npm test` on a machine with no broker configured at all.
@@ -329,9 +338,7 @@ function buildRedactedAmqpUrl(rawUrl: string): string {
     return UNPARSEABLE_AMQP_URL;
   }
 
-  const credentials = parsed.username
-    ? `${parsed.username}${parsed.password ? ':****' : ''}@`
-    : '';
+  const credentials = parsed.username ? `${parsed.username}${parsed.password ? ':****' : ''}@` : '';
   const port = parsed.port ? `:${parsed.port}` : '';
 
   return `${parsed.protocol}//${credentials}${parsed.hostname}${port}${parsed.pathname}`;

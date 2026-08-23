@@ -11,7 +11,7 @@ describe('CheckHealthUseCase', () => {
 
   it('should always return ok status', () => {
     const useCase = new CheckHealthUseCase();
-    
+
     // Call multiple times to verify consistency
     for (let i = 0; i < 3; i++) {
       const result = useCase.execute();

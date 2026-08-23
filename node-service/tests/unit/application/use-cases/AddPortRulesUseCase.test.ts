@@ -63,19 +63,27 @@ describe('AddPortRulesUseCase', () => {
 
   describe('Invalid port rules', () => {
     it('should reject port 0', async () => {
-      await expect(useCase.execute([0], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(ValidationError);
+      await expect(useCase.execute([0], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
+        ValidationError
+      );
     });
 
     it('should reject negative port', async () => {
-      await expect(useCase.execute([-1], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(ValidationError);
+      await expect(useCase.execute([-1], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
+        ValidationError
+      );
     });
 
     it('should reject port above 65535', async () => {
-      await expect(useCase.execute([65536], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(ValidationError);
+      await expect(useCase.execute([65536], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
+        ValidationError
+      );
     });
 
     it('should reject port far above valid range', async () => {
-      await expect(useCase.execute([100000], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(ValidationError);
+      await expect(useCase.execute([100000], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
+        ValidationError
+      );
     });
   });
 
@@ -131,7 +139,7 @@ describe('AddPortRulesUseCase', () => {
       expect(result).toHaveLength(2); // Only 2 rules, not 3
       expect(result[0].value).toBe(8080);
       expect(result[1].value).toBe(443);
-      
+
       const allRules = await repository.findAll(TEST_USER_ID);
       expect(allRules).toHaveLength(2);
     });

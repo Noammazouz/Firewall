@@ -47,11 +47,7 @@ export interface EnvModule {
     CLOUDAMQP_URL: string;
     CLOUDAMQP_URL_REDACTED: string;
   };
-  selectDatabaseName: (
-    env: 'dev' | 'production',
-    devName: string,
-    prodName: string
-  ) => string;
+  selectDatabaseName: (env: 'dev' | 'production', devName: string, prodName: string) => string;
   ENV_WAS_DEFAULTED: boolean;
 }
 

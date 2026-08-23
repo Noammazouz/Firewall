@@ -1,7 +1,7 @@
-import { drizzle } from "drizzle-orm/postgres-js";
-import * as schema from "./schema";
-import { connectDatabaseWithRetry } from "./connectWithRetry";
-import { QueryLogger } from "./QueryLogger";
+import { drizzle } from 'drizzle-orm/postgres-js';
+import * as schema from './schema';
+import { connectDatabaseWithRetry } from './connectWithRetry';
+import { QueryLogger } from './QueryLogger';
 
 /** The Drizzle handle, bound to this project's schema. */
 export type DrizzleDb = ReturnType<typeof drizzle<typeof schema>>;

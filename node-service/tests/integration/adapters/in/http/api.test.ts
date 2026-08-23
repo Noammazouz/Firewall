@@ -206,7 +206,15 @@ describe('Firewall API E2E Tests', () => {
   describe('GET /api/firewall/rules', () => {
     it('should return all rules', async () => {
       await repository.saveMany([
-        { id: 0, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true, userId: 1, expiresAt: null },
+        {
+          id: 0,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '1.1.1.1',
+          active: true,
+          userId: 1,
+          expiresAt: null,
+        },
       ]);
 
       await request(app)
@@ -228,7 +236,15 @@ describe('Firewall API E2E Tests', () => {
 
     it('should filter by type', async () => {
       await repository.saveMany([
-        { id: 0, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true, userId: 1, expiresAt: null },
+        {
+          id: 0,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '1.1.1.1',
+          active: true,
+          userId: 1,
+          expiresAt: null,
+        },
       ]);
 
       const response = await request(app)
@@ -244,8 +260,24 @@ describe('Firewall API E2E Tests', () => {
   describe('DELETE /api/firewall/rules', () => {
     it('should delete rules by ID', async () => {
       const savedRules = await repository.saveMany([
-        { id: 0, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true, userId: 1, expiresAt: null },
-        { id: 0, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '8.8.8.8', active: true, userId: 1, expiresAt: null },
+        {
+          id: 0,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '1.1.1.1',
+          active: true,
+          userId: 1,
+          expiresAt: null,
+        },
+        {
+          id: 0,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '8.8.8.8',
+          active: true,
+          userId: 1,
+          expiresAt: null,
+        },
       ]);
 
       const ids = savedRules.map(r => r.id);
@@ -276,7 +308,15 @@ describe('Firewall API E2E Tests', () => {
   describe('PATCH /api/firewall/rules/status', () => {
     it('should update rule status', async () => {
       const savedRules = await repository.saveMany([
-        { id: 0, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true, userId: 1, expiresAt: null },
+        {
+          id: 0,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '1.1.1.1',
+          active: true,
+          userId: 1,
+          expiresAt: null,
+        },
       ]);
 
       const id = savedRules[0].id;
@@ -318,8 +358,8 @@ describe('Firewall API E2E Tests', () => {
         .post('/api/firewall/ips')
         .set('Content-Type', 'application/json')
         .set('X-User-Id', '1')
-        .send('{"invalid": json}')  // Malformed JSON
-        .expect(500);  // Express catches JSON parse error, returns 500
+        .send('{"invalid": json}') // Malformed JSON
+        .expect(500); // Express catches JSON parse error, returns 500
 
       expect(response.body.status).toBe('error');
       expect(response.body.code).toBe('INTERNAL_SERVER_ERROR');
@@ -370,17 +410,13 @@ describe('Firewall API E2E Tests', () => {
 
     it('should allow requests with no origin', async () => {
       // No Origin header (e.g., curl, mobile apps)
-      const response = await request(app)
-        .get('/health')
-        .expect(200);
+      const response = await request(app).get('/health').expect(200);
 
       expect(response.body).toEqual({ status: 'ok' });
     });
 
     it('should include CORS credentials header', async () => {
-      const response = await request(app)
-        .get('/health')
-        .set('Origin', 'http://localhost:3000');
+      const response = await request(app).get('/health').set('Origin', 'http://localhost:3000');
 
       expect(response.headers['access-control-allow-credentials']).toBe('true');
     });

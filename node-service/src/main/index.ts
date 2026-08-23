@@ -34,9 +34,9 @@ const logger = Logger.getInstance();
  * the entire value of the report.
  */
 function reportFatal(label: string, error: unknown): never {
-    const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
-    process.stderr.write(`${label}: ${detail}\n`);
-    process.exit(1);
+  const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  process.stderr.write(`${label}: ${detail}\n`);
+  process.exit(1);
 }
 
 // Installed before main() runs, so a failure during wiring is covered too.

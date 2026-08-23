@@ -38,8 +38,24 @@ describe('RemoveRulesUseCase', () => {
 
   it('should remove multiple rules', async () => {
     await repository.saveMany([
-      { id: 1, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true, userId: TEST_USER_ID, expiresAt: null },
-      { id: 2, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '8.8.8.8', active: true, userId: TEST_USER_ID, expiresAt: null },
+      {
+        id: 1,
+        type: RuleType.IP,
+        mode: RuleMode.BLACKLIST,
+        value: '1.1.1.1',
+        active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
+      },
+      {
+        id: 2,
+        type: RuleType.IP,
+        mode: RuleMode.BLACKLIST,
+        value: '8.8.8.8',
+        active: true,
+        userId: TEST_USER_ID,
+        expiresAt: null,
+      },
       {
         id: 3,
         type: RuleType.DOMAIN,

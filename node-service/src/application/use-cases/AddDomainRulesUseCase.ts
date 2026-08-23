@@ -22,7 +22,11 @@ export class AddDomainRulesUseCase implements AddRulesPort {
       }
 
       // Check for duplicate in repository
-      const existing = await this.repository.findDuplicate(RuleType.DOMAIN, normalizedValue, userId);
+      const existing = await this.repository.findDuplicate(
+        RuleType.DOMAIN,
+        normalizedValue,
+        userId
+      );
       if (existing) {
         continue; // Skip duplicate already in storage
       }

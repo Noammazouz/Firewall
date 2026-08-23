@@ -189,12 +189,60 @@ describe('GetRulesUseCase', () => {
   describe('Mixed modes and types', () => {
     it('should organize complex rule sets correctly', async () => {
       const rules: FirewallRule[] = [
-        { id: 1, userId: TEST_USER_ID, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true, expiresAt: null },
-        { id: 2, userId: TEST_USER_ID, type: RuleType.IP, mode: RuleMode.WHITELIST, value: '8.8.8.8', active: true, expiresAt: null },
-        { id: 3, userId: TEST_USER_ID, type: RuleType.DOMAIN, mode: RuleMode.BLACKLIST, value: 'bad.com', active: true, expiresAt: null },
-        { id: 4, userId: TEST_USER_ID, type: RuleType.DOMAIN, mode: RuleMode.WHITELIST, value: 'good.com', active: true, expiresAt: null },
-        { id: 5, userId: TEST_USER_ID, type: RuleType.PORT, mode: RuleMode.BLACKLIST, value: '23', active: true, expiresAt: null },
-        { id: 6, userId: TEST_USER_ID, type: RuleType.PORT, mode: RuleMode.WHITELIST, value: '443', active: true, expiresAt: null },
+        {
+          id: 1,
+          userId: TEST_USER_ID,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '1.1.1.1',
+          active: true,
+          expiresAt: null,
+        },
+        {
+          id: 2,
+          userId: TEST_USER_ID,
+          type: RuleType.IP,
+          mode: RuleMode.WHITELIST,
+          value: '8.8.8.8',
+          active: true,
+          expiresAt: null,
+        },
+        {
+          id: 3,
+          userId: TEST_USER_ID,
+          type: RuleType.DOMAIN,
+          mode: RuleMode.BLACKLIST,
+          value: 'bad.com',
+          active: true,
+          expiresAt: null,
+        },
+        {
+          id: 4,
+          userId: TEST_USER_ID,
+          type: RuleType.DOMAIN,
+          mode: RuleMode.WHITELIST,
+          value: 'good.com',
+          active: true,
+          expiresAt: null,
+        },
+        {
+          id: 5,
+          userId: TEST_USER_ID,
+          type: RuleType.PORT,
+          mode: RuleMode.BLACKLIST,
+          value: '23',
+          active: true,
+          expiresAt: null,
+        },
+        {
+          id: 6,
+          userId: TEST_USER_ID,
+          type: RuleType.PORT,
+          mode: RuleMode.WHITELIST,
+          value: '443',
+          active: true,
+          expiresAt: null,
+        },
       ];
 
       for (const rule of rules) {

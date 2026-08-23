@@ -7,7 +7,8 @@ async function seed() {
 
   const db = await Database.init(config.DATABASE_URI, false);
 
-  const [user] = await db.insert(usersTable)
+  const [user] = await db
+    .insert(usersTable)
     .values({
       name: 'Test User',
       password: 'password123', // In real app, hash this!

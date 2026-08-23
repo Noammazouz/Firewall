@@ -1,5 +1,8 @@
 import { PublishIpRulesUseCase } from '../../../../src/application/use-cases/PublishIpRulesUseCase';
-import { CommandPublisherPort, CreateRulesCommand } from '../../../../src/application/ports/out/CommandPublisherPort';
+import {
+  CommandPublisherPort,
+  CreateRulesCommand,
+} from '../../../../src/application/ports/out/CommandPublisherPort';
 import { RuleMode } from '../../../../src/domain/enums/RuleMode';
 import { ValidationError } from '../../../../src/domain/errors/ValidationError';
 
@@ -46,16 +49,18 @@ describe('PublishIpRulesUseCase', () => {
   });
 
   it('rejects an invalid IP address without publishing', async () => {
-    await expect(useCase.execute(['999.999.999.999'], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
-      ValidationError
-    );
+    await expect(
+      useCase.execute(['999.999.999.999'], RuleMode.BLACKLIST, TEST_USER_ID)
+    ).rejects.toThrow(ValidationError);
     expect(publisher.calls).toHaveLength(0);
   });
 
   it('validates every value before publishing anything - a malformed third element leaves the publisher untouched', async () => {
     const values = ['1.1.1.1', '2.2.2.2', 'not-an-ip', '4.4.4.4', '5.5.5.5'];
 
-    await expect(useCase.execute(values, RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(ValidationError);
+    await expect(useCase.execute(values, RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
+      ValidationError
+    );
     expect(publisher.calls).toHaveLength(0);
   });
 
@@ -65,8 +70,8 @@ describe('PublishIpRulesUseCase', () => {
     };
     const failingUseCase = new PublishIpRulesUseCase(failingPublisher);
 
-    await expect(failingUseCase.execute(['1.1.1.1'], RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
-      'broker unreachable'
-    );
+    await expect(
+      failingUseCase.execute(['1.1.1.1'], RuleMode.BLACKLIST, TEST_USER_ID)
+    ).rejects.toThrow('broker unreachable');
   });
 });

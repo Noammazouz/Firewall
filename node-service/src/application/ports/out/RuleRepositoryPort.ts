@@ -1,6 +1,5 @@
 import { FirewallRule } from '../../../domain/entities/FirewallRule';
 import { RuleType } from '../../../domain/enums/RuleType';
-import { RuleMode } from '../../../domain/enums/RuleMode';
 
 export interface RuleRepositoryPort {
   save(rule: FirewallRule): Promise<FirewallRule>;
