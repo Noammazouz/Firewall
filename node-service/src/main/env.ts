@@ -104,6 +104,19 @@ const envSchema = z.object({
     message: 'DB_MAX_RETRIES must be between 1 and 20',
   }),
   DB_USE_EXPONENTIAL_BACKOFF: z.enum(['true', 'false']).default('false').transform(val => val === 'true'),
+  // Broker settings. Optional at parse time for the same reason as the database parts
+  // above: every test imports this module transitively via server.ts, so making these
+  // mandatory here would fail `npm test` on a machine with no broker configured at all.
+  // Narrowed to required at use time by requireCloudAmqpUrl / requireBrokerSettings.
+  //
+  // Deliberately no `.default(...)` on any of the three below - unlike the database
+  // parts, a default here is exactly the mechanism that would let a production process
+  // with a missing RABBITMQ_QUEUE fall back to the dev queue silently. Missing
+  // configuration must fail loudly instead.
+  CLOUDAMQP_URL: z.string().min(1).optional(),
+  RABBITMQ_EXCHANGE: z.string().min(1).optional(),
+  RABBITMQ_QUEUE: z.string().min(1).optional(),
+  RABBITMQ_ROUTING_PREFIX: z.string().min(1).optional(),
 });
 
 type ParsedEnv = z.infer<typeof envSchema>;
@@ -216,6 +229,76 @@ function buildRedactedDatabaseUrl(parts: DatabaseParts): string {
   return `${DB_SCHEME}://${user}:****@${parts.host}:${parts.port}/${database}`;
 }
 
+/** The three non-secret broker settings, narrowed to required. */
+interface BrokerSettings {
+  exchange: string;
+  queue: string;
+  routingPrefix: string;
+}
+
+/**
+ * Narrows the optional CLOUDAMQP_URL to a required string, or throws.
+ *
+ * Kept separate from requireBrokerSettings below: CLOUDAMQP_URL_REDACTED must be
+ * readable with only the URL set, independent of whether RABBITMQ_EXCHANGE/QUEUE/
+ * ROUTING_PREFIX are present, so it cannot share a single all-or-nothing narrowing
+ * function with them.
+ */
+function requireCloudAmqpUrl(parsed: ParsedEnv): string {
+  if (!parsed.CLOUDAMQP_URL) {
+    throw new Error(
+      'Cannot resolve CLOUDAMQP_URL - it is not set. Please set this environment variable and try again.'
+    );
+  }
+  return parsed.CLOUDAMQP_URL;
+}
+
+/**
+ * Narrows the three optional broker settings to a complete set, or throws.
+ *
+ * Throws rather than calling process.exit, for the same reason as requireDatabaseParts
+ * above - exiting from inside a property getter would make reading a field able to
+ * terminate the process.
+ */
+function requireBrokerSettings(parsed: ParsedEnv): BrokerSettings {
+  const missing = (
+    [
+      ['RABBITMQ_EXCHANGE', parsed.RABBITMQ_EXCHANGE],
+      ['RABBITMQ_QUEUE', parsed.RABBITMQ_QUEUE],
+      ['RABBITMQ_ROUTING_PREFIX', parsed.RABBITMQ_ROUTING_PREFIX],
+    ] as const
+  )
+    .filter(([, value]) => value === undefined)
+    .map(([name]) => name);
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Cannot resolve broker settings - missing: ${missing.join(', ')}. Please set these ` +
+        'environment variables and try again.'
+    );
+  }
+
+  return {
+    exchange: parsed.RABBITMQ_EXCHANGE!,
+    queue: parsed.RABBITMQ_QUEUE!,
+    routingPrefix: parsed.RABBITMQ_ROUTING_PREFIX!,
+  };
+}
+
+/**
+ * The CloudAMQP URL with its password masked, for logging and diagnostics.
+ *
+ * Built by masking the userinfo segment of the URL that Node's own URL class parses,
+ * not by running a regex over the whole string - same principle as
+ * buildRedactedDatabaseUrl above: the password is never placed into the output, so no
+ * pattern can fail to match it and leak the secret.
+ */
+function buildRedactedAmqpUrl(rawUrl: string): string {
+  const parsed = new URL(rawUrl);
+  parsed.password = '****';
+  return parsed.toString();
+}
+
 // Parse and validate environment variables
 function loadEnv(): ParsedEnv {
   try {
@@ -231,6 +314,10 @@ function loadEnv(): ParsedEnv {
       DB_CONNECTION_INTERVAL: process.env.DB_CONNECTION_INTERVAL || '1000',
       DB_MAX_RETRIES: process.env.DB_MAX_RETRIES || '10',
       DB_USE_EXPONENTIAL_BACKOFF: process.env.DB_USE_EXPONENTIAL_BACKOFF,
+      CLOUDAMQP_URL: process.env.CLOUDAMQP_URL,
+      RABBITMQ_EXCHANGE: process.env.RABBITMQ_EXCHANGE,
+      RABBITMQ_QUEUE: process.env.RABBITMQ_QUEUE,
+      RABBITMQ_ROUTING_PREFIX: process.env.RABBITMQ_ROUTING_PREFIX,
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -266,6 +353,18 @@ export interface AppConfig {
   readonly DATABASE_URI: string;
   /** Same string with the password masked. Safe to log. */
   readonly DATABASE_URI_REDACTED: string;
+  /** The exchange the Node publisher publishes to and the Python consumer binds to. */
+  readonly RABBITMQ_EXCHANGE: string;
+  /** The queue the Python consumer reads from. */
+  readonly RABBITMQ_QUEUE: string;
+  /** The prefix RABBITMQ_ROUTING_KEY is derived from. */
+  readonly RABBITMQ_ROUTING_PREFIX: string;
+  /** Derived, not a fifth env var: `<RABBITMQ_ROUTING_PREFIX>.rule.create`. */
+  readonly RABBITMQ_ROUTING_KEY: string;
+  /** The CloudAMQP connection string, credentials included. Never log this. */
+  readonly CLOUDAMQP_URL: string;
+  /** Same string with the password masked. Safe to log. */
+  readonly CLOUDAMQP_URL_REDACTED: string;
 }
 
 // Export validated config. The two URI members are getters so the database parts are
@@ -283,6 +382,24 @@ export const config: AppConfig = {
   },
   get DATABASE_URI_REDACTED(): string {
     return buildRedactedDatabaseUrl(requireDatabaseParts(parsedEnv));
+  },
+  get RABBITMQ_EXCHANGE(): string {
+    return requireBrokerSettings(parsedEnv).exchange;
+  },
+  get RABBITMQ_QUEUE(): string {
+    return requireBrokerSettings(parsedEnv).queue;
+  },
+  get RABBITMQ_ROUTING_PREFIX(): string {
+    return requireBrokerSettings(parsedEnv).routingPrefix;
+  },
+  get RABBITMQ_ROUTING_KEY(): string {
+    return `${requireBrokerSettings(parsedEnv).routingPrefix}.rule.create`;
+  },
+  get CLOUDAMQP_URL(): string {
+    return requireCloudAmqpUrl(parsedEnv);
+  },
+  get CLOUDAMQP_URL_REDACTED(): string {
+    return buildRedactedAmqpUrl(requireCloudAmqpUrl(parsedEnv));
   },
 };
 

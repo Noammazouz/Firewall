@@ -1,4 +1,4 @@
-import { VALID_DB_ENV, HOSTILE_PASSWORD, withEnv } from '../../fixtures/env';
+import { VALID_DB_ENV, VALID_BROKER_ENV, HOSTILE_PASSWORD, withEnv } from '../../fixtures/env';
 
 /**
  * Project 2, Task 3.3b: "There should be 2 databases - one for dev and one for
@@ -113,6 +113,59 @@ describe('env', () => {
       expect(ENV_WAS_DEFAULTED).toBe(true);
       expect(config.ENV).toBe('dev');
       expect(config.DATABASE_URI).toMatch(/\/firewall_dev$/);
+    });
+  });
+
+  /**
+   * Spec 06 (Project 7, Task 0): "Add CLOUDAMQP_URL, RABBITMQ_EXCHANGE, RABBITMQ_QUEUE
+   * and RABBITMQ_ROUTING_PREFIX to the validated configuration." These are the standing
+   * proof that the settings are optional at parse time, required at use time, and that
+   * a missing one fails loudly rather than falling back to another environment's queue.
+   */
+  describe('broker configuration', () => {
+    it('exposes the four documented values, deriving the routing key from the prefix', () => {
+      const { config } = withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...VALID_BROKER_ENV });
+      expect(config.RABBITMQ_EXCHANGE).toBe('firewall.commands');
+      expect(config.RABBITMQ_QUEUE).toBe('test.queue');
+      expect(config.RABBITMQ_ROUTING_PREFIX).toBe('test');
+      expect(config.RABBITMQ_ROUTING_KEY).toBe('test.rule.create');
+    });
+
+    it('parses with no CLOUDAMQP_URL set at all, same as the database parts', () => {
+      const { CLOUDAMQP_URL: _omitted, ...withoutUrl } = VALID_BROKER_ENV;
+      expect(() => withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...withoutUrl })).not.toThrow();
+    });
+
+    it('keeps the password out of the redacted CloudAMQP URL', () => {
+      const { config } = withEnv({
+        ENV: 'dev',
+        ...VALID_DB_ENV,
+        ...VALID_BROKER_ENV,
+        CLOUDAMQP_URL: 'amqps://u:p@h/v',
+      });
+
+      expect(config.CLOUDAMQP_URL_REDACTED).not.toMatch(/:p@/);
+      expect(config.CLOUDAMQP_URL_REDACTED).toContain('****');
+      expect(config.CLOUDAMQP_URL_REDACTED).toContain('h');
+      expect(config.CLOUDAMQP_URL_REDACTED).toContain('/v');
+    });
+
+    it('throws a named error, not process.exit, when CLOUDAMQP_URL is read but unset', () => {
+      const { CLOUDAMQP_URL: _omitted, ...withoutUrl } = VALID_BROKER_ENV;
+      const { config } = withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...withoutUrl });
+      expect(() => config.CLOUDAMQP_URL_REDACTED).toThrow(/CLOUDAMQP_URL/);
+    });
+
+    it('throws a named error, not process.exit, when a broker setting is missing', () => {
+      const { RABBITMQ_QUEUE: _omitted, ...withoutQueue } = VALID_BROKER_ENV;
+      const { config } = withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...withoutQueue });
+      expect(() => config.RABBITMQ_QUEUE).toThrow(/RABBITMQ_QUEUE/);
+    });
+
+    it('never falls back to a default queue - there is none to fall back to', () => {
+      const { RABBITMQ_QUEUE: _omitted, ...withoutQueue } = VALID_BROKER_ENV;
+      const { config } = withEnv({ ENV: 'production', ...VALID_DB_ENV, ...withoutQueue });
+      expect(() => config.RABBITMQ_QUEUE).toThrow();
     });
   });
 });

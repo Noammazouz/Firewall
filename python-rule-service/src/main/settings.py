@@ -1,7 +1,7 @@
 import re
 import sys
 from typing import Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -48,6 +48,21 @@ class Settings(BaseSettings):
     POSTGRES_DB_PROD: str | None = None
     DB_HOST: str = Field(min_length=1)
     DB_PORT: int = Field(ge=1, le=65535)
+
+    # SecretStr, matching POSTGRES_PASSWORD above, so its repr is "**********" and it
+    # cannot leak through a logged settings object, a traceback frame, or model_dump().
+    # Required, unlike Node's env.ts - load_settings() is called from main/, not at
+    # import time, so this service has no test-import problem to dodge by deferring the
+    # requirement (see Node's requireBrokerSettings for that half of the story).
+    CLOUDAMQP_URL: SecretStr
+    # The exchange, queue and routing prefix must be byte-identical with node-service's
+    # env.ts - a producer and consumer disagreeing on either is a silent black hole, not
+    # an error. No default value on any of the three: a default is exactly the
+    # mechanism that would let a misconfigured process fall back to another
+    # environment's queue silently.
+    RABBITMQ_EXCHANGE: str = Field(min_length=1)
+    RABBITMQ_QUEUE: str = Field(min_length=1)
+    RABBITMQ_ROUTING_PREFIX: str = Field(min_length=1)
 
     @field_validator("DB_HOST")
     @classmethod
@@ -112,6 +127,35 @@ class Settings(BaseSettings):
         user = quote(self.POSTGRES_USER, safe="")
         database = quote(self.database_name or "", safe="")
         return f"{_DB_SCHEME}://{user}:****@{self.DB_HOST}:{self.DB_PORT}/{database}"
+
+    @property
+    def RABBITMQ_ROUTING_KEY(self) -> str:
+        """Derived from the prefix, not a fifth env var - one source of truth."""
+        return f"{self.RABBITMQ_ROUTING_PREFIX}.rule.create"
+
+    @property
+    def CLOUDAMQP_URL_REDACTED(self) -> str:
+        """
+        The CloudAMQP URL with its password masked, for logging and diagnostics.
+
+        Plain @property, not computed_field, for the same reason as
+        DATABASE_URI_REDACTED above: a computed_field is serialized by model_dump(),
+        which is exactly where a secret must not reappear.
+
+        Built by masking the userinfo segment of the URL that urlsplit parses, not by
+        running a pattern over the whole string - same principle as the raw-string
+        construction above: the password is never placed into the output, so no
+        pattern can fail to match it and leak the secret.
+        """
+        parsed = urlsplit(self.CLOUDAMQP_URL.get_secret_value())
+        userinfo = parsed.username or ""
+        if parsed.password is not None:
+            userinfo = f"{userinfo}:****"
+        host = parsed.hostname or ""
+        if parsed.port is not None:
+            host = f"{host}:{parsed.port}"
+        netloc = f"{userinfo}@{host}" if userinfo else host
+        return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
 
 
 def load_settings() -> Settings:

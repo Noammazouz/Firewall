@@ -26,12 +26,26 @@ export const VALID_DB_ENV: Readonly<Record<string, string>> = {
  */
 export const HOSTILE_PASSWORD = 'p@ss:w/rd#1';
 
+/** A complete, valid set of broker settings. Values are fake - nothing connects. */
+export const VALID_BROKER_ENV: Readonly<Record<string, string>> = {
+  CLOUDAMQP_URL: 'amqps://test_user:test_password@localhost/test_vhost',
+  RABBITMQ_EXCHANGE: 'firewall.commands',
+  RABBITMQ_QUEUE: 'test.queue',
+  RABBITMQ_ROUTING_PREFIX: 'test',
+};
+
 /** The module shape `src/main/env.ts` exports, for the isolated re-imports below. */
 export interface EnvModule {
   config: {
     ENV: 'dev' | 'production';
     DATABASE_URI: string;
     DATABASE_URI_REDACTED: string;
+    RABBITMQ_EXCHANGE: string;
+    RABBITMQ_QUEUE: string;
+    RABBITMQ_ROUTING_PREFIX: string;
+    RABBITMQ_ROUTING_KEY: string;
+    CLOUDAMQP_URL: string;
+    CLOUDAMQP_URL_REDACTED: string;
   };
   selectDatabaseName: (
     env: 'dev' | 'production',

@@ -14,6 +14,10 @@ _ENV_KEYS = [
     "POSTGRES_DB_PROD",
     "DB_HOST",
     "DB_PORT",
+    "CLOUDAMQP_URL",
+    "RABBITMQ_EXCHANGE",
+    "RABBITMQ_QUEUE",
+    "RABBITMQ_ROUTING_PREFIX",
 ]
 
 _VALID_KWARGS = {
@@ -25,6 +29,10 @@ _VALID_KWARGS = {
     "POSTGRES_DB_PROD": None,
     "DB_HOST": "localhost",
     "DB_PORT": 5433,
+    "CLOUDAMQP_URL": "amqps://test_user:test_password@localhost/test_vhost",
+    "RABBITMQ_EXCHANGE": "firewall.commands",
+    "RABBITMQ_QUEUE": "test.queue",
+    "RABBITMQ_ROUTING_PREFIX": "test",
 }
 
 
@@ -111,6 +119,35 @@ def test_password_with_url_breaking_characters_is_percent_encoded() -> None:
     # The raw password would redraw the URL's component boundaries if it
     # survived unescaped - it must not appear verbatim in the built URI.
     assert raw_password not in settings.DATABASE_URI
+
+
+def test_rabbitmq_routing_key_is_derived_from_prefix() -> None:
+    settings = _build(RABBITMQ_ROUTING_PREFIX="noammazouz")
+    assert settings.RABBITMQ_ROUTING_KEY == "noammazouz.rule.create"
+
+
+def test_cloudamqp_url_is_masked_in_repr_and_model_dump() -> None:
+    settings = _build(CLOUDAMQP_URL="amqps://user:supersecret@host/vhost")
+    assert "supersecret" not in repr(settings)
+    assert "supersecret" not in str(settings.model_dump())
+
+
+def test_cloudamqp_url_redacted_excludes_password_but_keeps_host_and_vhost() -> None:
+    settings = _build(CLOUDAMQP_URL="amqps://user:supersecret@host/vhost")
+    assert "supersecret" not in settings.CLOUDAMQP_URL_REDACTED
+    assert "****" in settings.CLOUDAMQP_URL_REDACTED
+    assert "host" in settings.CLOUDAMQP_URL_REDACTED
+    assert "/vhost" in settings.CLOUDAMQP_URL_REDACTED
+
+
+@pytest.mark.parametrize(
+    "missing_field",
+    ["RABBITMQ_EXCHANGE", "RABBITMQ_QUEUE", "RABBITMQ_ROUTING_PREFIX", "CLOUDAMQP_URL"],
+)
+def test_missing_broker_setting_fails_validation_naming_the_field(missing_field: str) -> None:
+    kwargs = {key: value for key, value in _VALID_KWARGS.items() if key != missing_field}
+    with pytest.raises(ValidationError, match=missing_field):
+        Settings(_env_file=None, **kwargs)  # type: ignore[call-arg]
 
 
 def test_load_settings_halts_on_invalid_configuration_without_killing_pytest() -> None:

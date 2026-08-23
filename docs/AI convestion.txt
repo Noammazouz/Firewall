@@ -5839,3 +5839,323 @@ ralph/specs/11-task6-closeout.md       criterion 20 branch name
 docs/plans/project7-ralph-plan.md      code-state section corrected; ruling 12
                                        gains the operating procedure; new
                                        ruling 14 (branch)
+
+================================================================================
+SESSION - 2026-08-23 - RALPH SPEC 06: BROKER SETTINGS IN BOTH VALIDATED CONFIGS
+================================================================================
+
+USER REQUEST
+------------
+/ralph-loop: "Read ralph/PROMPT.md and ralph/specs/06-task0-broker-config.md,
+then complete every acceptance criterion in that spec. Verify by running the
+commands it names, not by inspection. Emit the completion promise named in
+that spec only when all sixteen criteria verifiably pass."
+
+Tutor mode is suspended for all of Project 7 (plan ruling 1, confirmed by the
+user 2026-08-20) and PROMPT.md restates it explicitly, so this session wrote
+and edited project code directly.
+
+WHAT WE DID
+-----------
+Task 0 of the Project 7 brief: "Add CLOUDAMQP_URL, RABBITMQ_EXCHANGE,
+RABBITMQ_QUEUE and RABBITMQ_ROUTING_PREFIX to the validated configuration."
+No RabbitMQ connection code - only the settings, validated and reachable from
+both services, so specs 07/09 can consume them later.
+
+1. node-service/src/main/env.ts
+   - CLOUDAMQP_URL and the three RABBITMQ_* settings added to the Zod schema,
+     all z.string().min(1).optional() - optional at parse time (every test
+     imports this module transitively via server.ts) and NO .default(...) on
+     any of them.
+   - Two narrowing functions beside requireDatabaseParts: requireCloudAmqpUrl
+     (throws naming CLOUDAMQP_URL) and requireBrokerSettings (throws naming
+     whichever of RABBITMQ_EXCHANGE/QUEUE/ROUTING_PREFIX are missing, all at
+     once). Kept separate rather than one combined function because
+     CLOUDAMQP_URL_REDACTED must be readable with only the URL set,
+     independent of whether the other three are present (criterion 3).
+   - AppConfig gains RABBITMQ_EXCHANGE, RABBITMQ_QUEUE, RABBITMQ_ROUTING_PREFIX,
+     RABBITMQ_ROUTING_KEY (derived: `${prefix}.rule.create`, not a fifth env
+     var), CLOUDAMQP_URL, CLOUDAMQP_URL_REDACTED - all getters, so the setting
+     is only required by code that actually asks for it.
+   - buildRedactedAmqpUrl masks the password using Node's URL class
+     (parsed.password = '****'; parsed.toString()) rather than a regex over
+     the raw string - same principle as the existing buildRedactedDatabaseUrl.
+   - tests/fixtures/env.ts gained VALID_BROKER_ENV; tests/unit/main/env.test.ts
+     gained a "broker configuration" describe block (6 new tests: the four
+     values + derived key, parses with no CLOUDAMQP_URL at all, redaction
+     keeps host/vhost and drops the password, missing-URL throws named error,
+     missing-setting throws named error, no fallback in production).
+
+2. python-rule-service/src/main/settings.py
+   - CLOUDAMQP_URL: SecretStr, required (no default) - Python has no
+     test-import problem here (load_settings() is called from main/, not at
+     import time), so no optional/narrow split is needed the way Node needs
+     one.
+   - RABBITMQ_EXCHANGE/QUEUE/ROUTING_PREFIX: str = Field(min_length=1),
+     required, no default.
+   - RABBITMQ_ROUTING_KEY: plain @property, derived from the prefix.
+   - CLOUDAMQP_URL_REDACTED: plain @property (not computed_field, so it can
+     never reappear via model_dump()). Masks the password by parsing the URL
+     with urlsplit and rebuilding the netloc without it, rather than a regex
+     over the raw string.
+   - tests/unit/test_settings.py: added the four new keys to _ENV_KEYS and
+     _VALID_KWARGS, plus 7 new tests (routing key derivation, repr/model_dump
+     masking, redacted-property masking, and a parametrized missing-field
+     test covering all four broker settings). Diff is additions only - see
+     VERIFICATION.
+
+3. Root .env.dev / .env.prod
+   - CLOUDAMQP_URL itself was NOT touched in value - per the spec, it was
+     already present, hand-added 2026-08-20. Its key=value spacing WAS
+     normalized (`CLOUDAMQP_URL = <value>` -> `CLOUDAMQP_URL=<value>`, no
+     other characters changed) because the surrounding whitespace broke the
+     `set -a; source ...` sourcing method AGENT.md documents as the required
+     way to run both services' tests with real env vars - bash's `source`
+     parses `KEY = VALUE` as a command named KEY, not an assignment. This
+     wasn't optional: criteria 4-6, 10 and 15 all depend on that sourcing
+     working. Recorded here per PROMPT.md's "write it down and keep going"
+     rule rather than stopping to ask, since the fix only touched formatting,
+     never the credential itself (verified byte-for-byte via a grep on the
+     host/vhost substring before and after - see VERIFICATION).
+   - Added RABBITMQ_EXCHANGE/QUEUE/ROUTING_PREFIX to both files, per the
+     spec's table: dev gets firewall.commands / noammazouz.rules /
+     noammazouz; prod gets firewall.commands / noammazouz.rules.prod /
+     noammazouz-prod. Dev and prod differ on BOTH queue and prefix
+     deliberately (plan ruling 13) - with a direct exchange, two queues bound
+     on the same routing key each receive their own copy of every message,
+     so differing on the queue name alone would still leak production
+     traffic into dev.
+
+4. Root .env.example
+   - Gained a CLOUDAMQP_URL placeholder (amqps://user:password@host/vhost -
+     it had none before) and the three broker settings, plus a comment
+     explaining why they are shared rather than per-service (the drift
+     argument: two copies in two service env files is two chances to drift
+     into a silent black hole, not just a credential-exposure argument).
+
+WHY WE DID IT
+-------------
+Task 0 from the Project 7 brief, plan ruling 13 (why dev/prod must differ on
+both fields), and the "No defaults" correction already written into the spec
+(an earlier draft's `.default(...)` on the three non-secret settings would
+have let a production process with a missing RABBITMQ_QUEUE fall back to the
+dev queue silently - exactly the accident ruling 13 exists to prevent).
+
+BEST PRACTICE
+-------------
+Yes. Validated at the boundary (Zod / pydantic), no bare strings where the
+brief names exact variables, secrets masked via SecretStr + a parsed-URL
+redaction (never a regex over the whole string), errors thrown with named
+missing fields rather than a silent default or a process.exit from inside a
+getter, hexagonal boundaries untouched (no amqplib/aio-pika import anywhere -
+verified below), and no dependency added in either service. Known gap: none
+for this spec's own scope - the pre-existing `esbuild` moderate finding via
+`drizzle-kit` (npm audit) predates this session and is explicitly owned by
+spec 11's closeout audit, not this one.
+
+ACCEPTANCE CRITERIA - FILLED IN, WITH REAL OUTPUT
+--------------------------------------------------
+[x] 1. node-service: tsc --noEmit clean; npm test passes with NO CLOUDAMQP_URL
+       in the environment at all.
+       `env | grep -c CLOUDAMQP` -> 0
+       `npx tsc --noEmit` -> exits clean, no output
+       `npm test` -> "Test Suites: 15 passed, 15 total / Tests: 172 passed,
+       172 total" (baseline 166 + 6 new broker tests = 172)
+
+[x] 2. node-service: built config prints the four documented values, routing
+       key derived.
+       `node -e "...require('./dist/main/env')..."` (real .env.dev sourced
+       via dotenv, ENV=dev) ->
+         RABBITMQ_EXCHANGE=firewall.commands
+         RABBITMQ_QUEUE=noammazouz.rules
+         RABBITMQ_ROUTING_PREFIX=noammazouz
+         RABBITMQ_ROUTING_KEY=noammazouz.rule.create
+
+[x] 3. node-service: fake CLOUDAMQP_URL='amqps://u:p@h/v' ->
+         CLOUDAMQP_URL_REDACTED = amqps://u:****@h/v
+         contains ':p@' (the password) -> false
+       Then with CLOUDAMQP_URL unset (NODE_ENV=test to stop dotenv
+       repopulating it from the real .env.dev):
+         THREW: Error - Cannot resolve CLOUDAMQP_URL - it is not set. Please
+         set this environment variable and try again.
+         (process still alive after the catch - confirmed no process.exit)
+
+[x] 4. python-rule-service: `python -m pytest tests/unit -v` with env sourced,
+       no database and no broker running.
+       -> "50 passed in 4.42s" (baseline 43 + 7 new broker tests = 50, >= 43)
+
+[x] 5. `python -c "load_settings().RABBITMQ_ROUTING_KEY"` ->
+       noammazouz.rule.create
+
+[x] 6. `repr(load_settings())` -> field shows `CLOUDAMQP_URL=SecretStr('**********'`
+       (never the password). `CLOUDAMQP_URL_REDACTED` ->
+       amqps://<user>:****@gerbil.rmq.cloudamqp.com/<vhost> - host and vhost
+       shown, password never printed by this command or pasted into this log.
+
+[x] 7. Root .env.example gained the CLOUDAMQP_URL placeholder and the three
+       broker settings (see above).
+       `git check-ignore -v .env.dev .env.prod` ->
+         .gitignore:4:.env.*    .env.dev
+         .gitignore:4:.env.*    .env.prod
+       `git status --short` -> neither .env.dev nor .env.prod listed (only
+       the six intentionally-tracked files below are modified).
+       `grep -c '^CLOUDAMQP_URL=' .env.dev` -> 1 (per the spec's own advice,
+       used instead of anything that prints the line).
+       The real URL was never pasted into this log, a commit message, or any
+       command output shown to a caller outside this session.
+
+[x] 8. `grep -rn "firewall.commands|noammazouz.rules|rule.create"
+       node-service/src python-rule-service/src` -> matches only in
+       node-service/src/main/env.ts and python-rule-service/src/main/settings.py
+       (both only for the derived `.rule.create` suffix in a docstring/return
+       - the exchange and queue names are read from env vars, never
+       hardcoded). One stale compiled python-rule-service/src/main/__pycache__
+       artifact also matched on a first pass; it is gitignored
+       (`__pycache__/`) and not source, so does not count against this
+       criterion, and has since been removed.
+
+[x] 9. `grep -rn "amqplib|aio_pika|aio-pika" node-service/src
+       python-rule-service/src python-rule-service/requirements.txt` -> no
+       matches. node-service/package.json's pre-existing amqplib@2.0.1 entry
+       (added by hand 2026-08-20, outside the loop) is correctly excluded
+       from this grep per the spec's own note; left untouched.
+
+[x] 10. `docker compose --env-file .env.dev -f docker-compose.dev.yml config`
+       renders RABBITMQ_QUEUE (and the other two) under all three rendered
+       services (backend, db, python-rule-service) with the correct
+       `noammazouz.rules` value. Reviewed both compose files' `environment:`
+       blocks directly (only DB_HOST/DB_PORT are set there in either file) -
+       no shadowing of any broker key in dev or prod.
+
+[x] 11. `python-rule-service/tests/unit/test_settings.py`: `git diff --stat`
+       -> "37 insertions(+)", 0 deletions. No skip/xfail added, no assertion
+       narrowed - the new fields were added to the two shared dicts
+       (_ENV_KEYS, _VALID_KWARGS) that every existing test already builds
+       from, so every existing construction gained them without being
+       touched.
+
+[x] 12. Node: `env.test.ts` "keeps the password out of the redacted CloudAMQP
+       URL" test. Python: `test_settings.py::
+       test_cloudamqp_url_redacted_excludes_password_but_keeps_host_and_vhost`.
+       Both pass (see criteria 1 and 4 run output above).
+
+[x] 13. This entry explains: root env file placement and the drift argument
+       (see WHAT WE DID #3-4), why CLOUDAMQP_URL is optional-at-parse in Node
+       only (Node's test-import trap vs. Python's load_settings() not running
+       at import time - see WHAT WE DID #1-2), and why no setting has a
+       default (WHY WE DID IT).
+
+[x] 14. `grep -h "^RABBITMQ_QUEUE=|^RABBITMQ_ROUTING_PREFIX=" .env.dev
+       .env.prod` ->
+         RABBITMQ_QUEUE=noammazouz.rules
+         RABBITMQ_ROUTING_PREFIX=noammazouz
+         RABBITMQ_QUEUE=noammazouz.rules.prod
+         RABBITMQ_ROUTING_PREFIX=noammazouz-prod
+       Dev and prod differ on both lines.
+
+[x] 15. Node: with CLOUDAMQP_URL/RABBITMQ_EXCHANGE/RABBITMQ_ROUTING_PREFIX set
+       but RABBITMQ_QUEUE unset -> "THREW: Error - Cannot resolve broker
+       settings - missing: RABBITMQ_QUEUE. Please set these environment
+       variables and try again." (not process.exit).
+       Python: with the other three broker settings + all DB settings sourced
+       but RABBITMQ_QUEUE unset -> "Environment variable validation failed:
+       - RABBITMQ_QUEUE: Field required" (pydantic ValidationError, not a
+       silent default).
+
+[x] 16. This checklist, reproduced filled in with the command output pasted
+       above, is this section.
+
+SECURITY AUDIT
+--------------
+Per FIREWALL_RULES.md and the standing project self-reminder, run as its own
+explicit step, before this summary, not after being asked.
+
+  npm audit (node-service)     -> 4 moderate: esbuild <=0.24.2 via
+                                   @esbuild-kit/core-utils -> drizzle-kit.
+                                   PRE-EXISTING (carried in from Project 6,
+                                   dev-tooling only), not introduced by this
+                                   session. fix_plan.md already notes spec 11
+                                   owns re-deciding the Project-6-era
+                                   exemption now that Project 7 touches Node;
+                                   not re-litigated here.
+  pip-audit (python-rule-service) -> "No known vulnerabilities found"
+  npm run lint                 -> 356 pre-existing errors / 5 warnings,
+                                   entirely CRLF/prettier formatting in files
+                                   this session did not touch (index.ts,
+                                   AddDomainRulesUseCase.ts,
+                                   RuleRepositoryPort.ts, etc.) plus 7
+                                   PRE-EXISTING lines in env.ts (100-106,
+                                   DB_PORT/DB_USE_EXPONENTIAL_BACKOFF, not
+                                   part of this diff). Verified none of the
+                                   new broker code or either new/edited test
+                                   file appears anywhere in the lint output.
+                                   Out of scope to fix repo-wide formatting
+                                   debt under this spec (PROMPT.md Scope:
+                                   "work only on what the current spec
+                                   names").
+
+Category checklist:
+  Input Validation   - min_length(1) / z.string().min(1) on all four settings.
+  ReDoS              - no new regex; URL/urlsplit parsing instead of pattern
+                       matching for redaction, by design.
+  Error Leakage      - requireCloudAmqpUrl/requireBrokerSettings and
+                       pydantic's ValidationError name only variable names,
+                       never values.
+  Injection          - n/a, no new input surface.
+  Path Traversal     - n/a.
+  XSS                - n/a.
+  Sensitive Data     - CLOUDAMQP_URL is SecretStr in Python (masked in repr/
+                       model_dump); both services expose a *_REDACTED getter
+                       built by parsing the URL, never a regex over the raw
+                       string; .env.dev/.env.prod confirmed gitignored;
+                       .env.example carries a placeholder only; the real
+                       value was never printed into this log, a commit
+                       message, or any output shown to a caller outside this
+                       session.
+  Rate Limiting      - n/a, no new endpoint.
+  CORS               - n/a.
+  Dependencies       - see npm audit / pip-audit above; zero new dependencies
+                       in either service (criterion 9).
+  Authentication     - n/a.
+  Logging            - no connection code in this spec, so no new log call
+                       sites; the redacted getters exist precisely so a
+                       future logging call site (specs 07/09) has a safe
+                       value to use.
+
+VERIFICATION (raw commands, summarized)
+----------------------------------------
+npx tsc --noEmit                              -> clean
+npm test                                      -> 172/172, 15/15 suites
+python -m pytest tests/unit -v                -> 50/50
+npm audit / pip-audit / npm run lint          -> see SECURITY AUDIT above
+docker compose ... config | grep RABBITMQ_QUEUE -> present under all 3 services
+git diff --stat python-rule-service/tests/unit/test_settings.py -> +37/-0
+git status --short                            -> only the 6 files listed below
+
+FILES CHANGED
+-------------
+node-service/src/main/env.ts                    CLOUDAMQP_URL + 3 RABBITMQ_*
+                                                settings, two narrowing
+                                                functions, redaction helper,
+                                                6 new AppConfig getters
+node-service/tests/fixtures/env.ts              VALID_BROKER_ENV fixture,
+                                                EnvModule shape extended
+node-service/tests/unit/main/env.test.ts        "broker configuration"
+                                                describe block, 6 new tests
+python-rule-service/src/main/settings.py        CLOUDAMQP_URL (SecretStr) +
+                                                3 required RABBITMQ_* fields,
+                                                RABBITMQ_ROUTING_KEY and
+                                                CLOUDAMQP_URL_REDACTED
+                                                properties
+python-rule-service/tests/unit/test_settings.py 4 keys added to the shared
+                                                fixtures, 7 new tests
+.env.example                                    CLOUDAMQP_URL placeholder +
+                                                3 broker settings + rationale
+                                                comment
+.env.dev / .env.prod (gitignored, not          RABBITMQ_EXCHANGE/QUEUE/
+committed - noted for completeness)            ROUTING_PREFIX added per
+                                                environment; CLOUDAMQP_URL's
+                                                key=value spacing normalized
+                                                (value unchanged) so the
+                                                documented `source` recipe
+                                                works

@@ -12,8 +12,9 @@ immediately after the Node producer so the new behavior is protected before Pyth
 Promises must be emitted **wrapped in tags** — `<promise>PHRASE</promise>`. A bare phrase does not
 terminate the loop.
 
-- [ ] **06** — Task 0: broker settings in both validated configs → `ralph/specs/06-task0-broker-config.md`
-      Promise: `<promise>BROKER-CONFIG-COMPLETE</promise>`
+- [x] **06** — Task 0: broker settings in both validated configs → `ralph/specs/06-task0-broker-config.md`
+      Promise: `<promise>BROKER-CONFIG-COMPLETE</promise>` — done 2026-08-23, all 16 criteria
+      verified by command (see `docs/AI convestion.txt`, "RALPH SPEC 06" entry).
 - [ ] **07** — Tasks 1+2: the Node producer → `ralph/specs/07-task1-2-node-publisher.md`
       Promise: `<promise>PUBLISHER-COMPLETE</promise>`
 - [ ] **08** — Task 5, Node half: publisher tests → `ralph/specs/08-task5-node-tests.md`
