@@ -4,7 +4,8 @@ import { createServer } from '../adapters/in/http/server';
 import { createFirewallRoutes } from '../adapters/in/http/routes/firewallRoutes';
 //import { InMemoryRuleRepository } from '../adapters/out/persistence/InMemoryRuleRepository';
 import { PostgresRuleRepository } from '../adapters/out/persistence/PostgresRuleRepository';
-import { AddIpRulesUseCase } from '../application/use-cases/AddIpRulesUseCase';
+import { RabbitMqCommandPublisher } from '../adapters/out/messaging/RabbitMqCommandPublisher';
+import { PublishIpRulesUseCase } from '../application/use-cases/PublishIpRulesUseCase';
 import { AddDomainRulesUseCase } from '../application/use-cases/AddDomainRulesUseCase';
 import { AddPortRulesUseCase } from '../application/use-cases/AddPortRulesUseCase';
 import { RemoveRulesUseCase } from '../application/use-cases/RemoveRulesUseCase';
@@ -15,6 +16,7 @@ import { DomainController } from '../adapters/in/http/controllers/DomainControll
 import { PortController } from '../adapters/in/http/controllers/PortController';
 import { RulesController } from '../adapters/in/http/controllers/RulesController';
 import { Database } from '../adapters/database/db';
+import type { Server } from 'http';
 
 // Get logger singleton instance
 const logger = Logger.getInstance();
@@ -65,14 +67,22 @@ async function main(): Promise<void> {
   //const repository = new InMemoryRuleRepository();
   const repository = new PostgresRuleRepository();
 
-  const addIpRules = new AddIpRulesUseCase(repository);
+  const commandPublisher = new RabbitMqCommandPublisher(
+    config.CLOUDAMQP_URL,
+    config.CLOUDAMQP_URL_REDACTED,
+    config.RABBITMQ_EXCHANGE,
+    config.RABBITMQ_ROUTING_KEY
+  );
+  await commandPublisher.connect();
+
+  const publishIpRules = new PublishIpRulesUseCase(commandPublisher);
   const addDomainRules = new AddDomainRulesUseCase(repository);
   const addPortRules = new AddPortRulesUseCase(repository);
   const removeRules = new RemoveRulesUseCase(repository);
   const getRules = new GetRulesUseCase(repository);
   const updateRuleStatus = new UpdateRuleStatusUseCase(repository);
 
-  const ipController = new IpController(addIpRules);
+  const ipController = new IpController(publishIpRules);
   const domainController = new DomainController(addDomainRules);
   const portController = new PortController(addPortRules);
   const rulesController = new RulesController(removeRules, getRules, updateRuleStatus);
@@ -86,14 +96,28 @@ async function main(): Promise<void> {
 
   const app = createServer(firewallRoutes);
 
-  app.listen(config.PORT, () => {
+  const server: Server = app.listen(config.PORT, () => {
     logger.info(`${CONSTANTS.APP_NAME} listening on port ${config.PORT}`, {
       port: config.PORT,
       environment: config.ENV,
       // Redacted form - the assembled URI carries the database password.
       database: config.DATABASE_URI_REDACTED,
+      broker: config.CLOUDAMQP_URL_REDACTED,
     });
   });
+
+  const shutdown = (signal: NodeJS.Signals): void => {
+    logger.info(`${signal} received, shutting down gracefully`);
+    server.close(() => {
+      commandPublisher
+        .close()
+        .catch(() => undefined)
+        .finally(() => process.exit(0));
+    });
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 main().catch(error => {

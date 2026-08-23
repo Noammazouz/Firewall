@@ -15,8 +15,9 @@ terminate the loop.
 - [x] **06** — Task 0: broker settings in both validated configs → `ralph/specs/06-task0-broker-config.md`
       Promise: `<promise>BROKER-CONFIG-COMPLETE</promise>` — done 2026-08-23, all 16 criteria
       verified by command (see `docs/AI convestion.txt`, "RALPH SPEC 06" entry).
-- [ ] **07** — Tasks 1+2: the Node producer → `ralph/specs/07-task1-2-node-publisher.md`
-      Promise: `<promise>PUBLISHER-COMPLETE</promise>`
+- [x] **07** — Tasks 1+2: the Node producer → `ralph/specs/07-task1-2-node-publisher.md`
+      Promise: `<promise>PUBLISHER-COMPLETE</promise>` — done 2026-08-23, all 17 criteria
+      verified by command (see `docs/AI convestion.txt`, "RALPH SPEC 07" entry).
 - [ ] **08** — Task 5, Node half: publisher tests → `ralph/specs/08-task5-node-tests.md`
       Promise: `<promise>NODE-TESTS-COMPLETE</promise>`
 - [ ] **09** — Task 3: the Python consumer → `ralph/specs/09-task3-python-consumer.md`

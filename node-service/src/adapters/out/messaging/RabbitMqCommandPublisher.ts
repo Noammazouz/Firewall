@@ -1,0 +1,82 @@
+import { connect, ChannelModel, ConfirmChannel } from 'amqplib';
+import {
+  CommandPublisherPort,
+  CreateRulesCommand,
+} from '../../../application/ports/out/CommandPublisherPort';
+import { ServiceUnavailableError } from '../../../domain/errors/ServiceUnavailableError';
+import { Logger } from '../../../main/Logger';
+
+const logger = Logger.getInstance();
+
+/**
+ * The only file in this service permitted to import `amqplib`. One connection and one
+ * confirm channel, created once at `connect()` and reused for every `publish()` - Task 2:
+ * "do not open a new RabbitMQ connection for every HTTP request."
+ *
+ * `amqplib`'s own error text is never forwarded to a log line or thrown message: it can
+ * embed the connection URL, credentials included. Only the pre-redacted URL supplied by
+ * the caller is ever logged.
+ */
+export class RabbitMqCommandPublisher implements CommandPublisherPort {
+  private connection: ChannelModel | null = null;
+  private channel: ConfirmChannel | null = null;
+
+  constructor(
+    private readonly url: string,
+    private readonly urlRedacted: string,
+    private readonly exchange: string,
+    private readonly routingKey: string
+  ) {}
+
+  async connect(): Promise<void> {
+    try {
+      this.connection = await connect(this.url);
+      this.channel = await this.connection.createConfirmChannel();
+      await this.channel.assertExchange(this.exchange, 'direct', { durable: true });
+    } catch {
+      this.connection = null;
+      this.channel = null;
+      logger.error('Failed to connect to the message broker', { broker: this.urlRedacted });
+      throw new ServiceUnavailableError('Unable to connect to the message broker');
+    }
+  }
+
+  async publish(command: CreateRulesCommand): Promise<void> {
+    if (!this.channel) {
+      throw new ServiceUnavailableError('Message broker channel is not open');
+    }
+
+    try {
+      const content = Buffer.from(JSON.stringify(command));
+      this.channel.publish(this.exchange, this.routingKey, content, {
+        persistent: true,
+        contentType: 'application/json',
+      });
+      // channel.publish's boolean return is local flow control, not delivery -
+      // waitForConfirms is what "wait for broker confirmation" means (Task 2), and it
+      // rejects on a negative confirm.
+      await this.channel.waitForConfirms();
+    } catch {
+      logger.error('Failed to publish command to the message broker', {
+        broker: this.urlRedacted,
+        operationId: command.operation_id,
+      });
+      throw new ServiceUnavailableError('Unable to publish command to the message broker');
+    }
+  }
+
+  /** Closes the channel then the connection, in that order. Safe to call when never connected. */
+  async close(): Promise<void> {
+    try {
+      if (this.channel) {
+        await this.channel.close();
+      }
+      if (this.connection) {
+        await this.connection.close();
+      }
+    } finally {
+      this.channel = null;
+      this.connection = null;
+    }
+  }
+}

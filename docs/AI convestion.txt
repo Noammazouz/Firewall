@@ -6311,3 +6311,358 @@ python-rule-service/src/main/settings.py        CLOUDAMQP_URL_REDACTED rebuilt
                                                 dropped
 python-rule-service/tests/unit/test_settings.py +7 regression tests
 ralph/fix_plan.md                               note for specs 07/09
+
+
+================================================================================
+SESSION - 2026-08-23 - RALPH SPEC 07: TASKS 1+2, THE NODE PRODUCER
+================================================================================
+
+USER REQUEST
+------------
+/ralph-loop: "Read ralph/PROMPT.md and ralph/specs/07-task1-2-node-publisher.md,
+then complete every acceptance criterion in that spec. Verify by running the
+commands it names, not by inspection. Emit the completion promise named in
+that spec only when all seventeen criteria verifiably pass."
+
+Tutor mode is suspended for all of Project 7 (plan ruling 1, confirmed by the
+user 2026-08-20) and PROMPT.md restates it explicitly, so this session wrote
+and edited project code directly.
+
+WHAT WE DID
+-----------
+Task 2 of the Project 7 brief: refactor POST /api/firewall/ips so Node no
+longer writes to Postgres directly. It now validates, then publishes a
+`create_rules` command to RabbitMQ (CloudAMQP) over a confirm channel and
+responds 202 with an `operation_id`, instead of writing the row itself.
+
+1. src/application/ports/out/CommandPublisherPort.ts (new)
+   - `NonEmptyList<T> = [T, ...T[]]`, `CreateRulesCommand` (the exact wire
+     shape: operation_id, command_type: 'create_rules' literal, payload with
+     type: 'ip' literal, mode: RuleMode, values: NonEmptyList<string>,
+     user_id: number - ruling 2's deliberate deviation from the brief's
+     printed contract), and `CommandPublisherPort.publish()`. Command and
+     port share one file, per the spec's own reasoning: the command is the
+     port's contract.
+
+2. src/application/ports/in/PublishIpRulesPort.ts (new) +
+   src/application/use-cases/PublishIpRulesUseCase.ts (new)
+   - `execute(values, mode, userId): Promise<string>` (returns operation_id).
+   - Validates every value via `new IPv4Address(value)` BEFORE generating the
+     id or touching the publisher (ruling 3) - a malformed value anywhere in
+     the array leaves the publisher untouched. Verified by criterion 15
+     (third-element case, not first-element, so first-element-only rejection
+     could not pass by accident).
+   - `operation_id` from `node:crypto`'s `randomUUID()` - no `uuid` dependency
+     added (criterion 14).
+   - No import of amqplib, express, or anything infrastructural.
+
+3. src/domain/errors/ServiceUnavailableError.ts (new), wired into
+   src/adapters/in/http/middleware/errorHandler.ts
+   - New 503 branch, code MESSAGE_BROKER_UNAVAILABLE, same
+     `{status, code, message}` shape as the three existing error classes.
+     Placed in domain/errors/ alongside them for consistency with where
+     errorHandler already imports from, even though broker unavailability is
+     infrastructural, not domain - the spec names this trade-off explicitly
+     rather than asking for a new application/errors/ directory for one class.
+
+4. src/adapters/out/messaging/RabbitMqCommandPublisher.ts (new)
+   - The only file in the service that imports `amqplib` (criterion 3).
+     `amqplib@2.0.1`'s bundled types were verified directly from
+     node_modules/amqplib/package.json: `"types": "./index.d.ts"`, with a
+     separate `./callback_api` export for the old callback API - confirming
+     the spec's warning that this is the promise-based `channel_api` rewrite,
+     not the 0.10.x API most tutorials describe. (The spec's suggested
+     `node -e "require('amqplib/package.json').types"` itself fails on this
+     Node 22 install with ERR_PACKAGE_PATH_NOT_EXPORTED, because amqplib's
+     `exports` map does not expose `./package.json` to `require()` - a Node
+     module-resolution detail, not a project bug. Verified the same fact by
+     reading the file directly instead; pasted below under criterion 14.)
+   - `connect()`: one `amqplib.connect()`, one `createConfirmChannel()`,
+     asserts the exchange `direct`/`durable: true`. Both stored on the
+     instance and reused - never re-created per publish (criterion 9).
+   - `publish()`: `Buffer.from(JSON.stringify(command))`, published with
+     `persistent: true, contentType: 'application/json'`, then
+     `await channel.waitForConfirms()` - the spec's own recommended path over
+     the per-publish callback, and it rejects on a negative confirm
+     (criterion 10). Any failure - connect, publish, or a rejected
+     waitForConfirms - is caught and rethrown as ServiceUnavailableError with
+     a fixed message; the original amqplib error (which can embed the
+     connection URL, credentials included) is never read into the thrown
+     message or a log line, only the pre-redacted URL the caller supplies.
+   - `close()`: channel first, then connection, in that order; safe to call
+     when connect() never succeeded (both fields start and stay null; the
+     method is a no-op past a null check either way). Both verified by unit
+     test (criterion 12).
+
+5. src/adapters/in/http/controllers/IpController.ts
+   - Now takes `PublishIpRulesPort` instead of `AddRulesPort`. On success:
+     `202 { status: 'accepted', operation_id }`. No longer calls
+     `sendAddRulesResponse` (that helper is untouched, still used by
+     Domain/Port controllers).
+
+6. src/main/index.ts
+   - Constructs `RabbitMqCommandPublisher` from `config.CLOUDAMQP_URL` /
+     `CLOUDAMQP_URL_REDACTED` / `RABBITMQ_EXCHANGE` / `RABBITMQ_ROUTING_KEY`
+     (all from spec 06's validated config) and `await`s `.connect()` before
+     `app.listen` - a broker outage now fails startup loudly instead of
+     surfacing as the first request's 503.
+   - Graceful shutdown, which did not exist at all before this spec: SIGTERM
+     and SIGINT handlers close the HTTP server, then the publisher, then
+     `process.exit(0)` (criterion 12). The pre-existing
+     uncaughtException/unhandledRejection handlers are untouched - a
+     different concern, as the spec notes.
+
+7. Deletions (ruling 4, the one permitted test deletion in Project 7):
+   src/application/use-cases/AddIpRulesUseCase.ts and
+   tests/unit/application/use-cases/AddIpRulesUseCase.test.ts. Its only
+   callers (IpController, main/index.ts) were both already changed above.
+   `AddRulesPort`, `AddDomainRulesUseCase`, `AddPortRulesUseCase` and
+   `PostgresRuleRepository` are untouched - Domain/Port stay synchronous.
+
+8. tests/integration/adapters/in/http/api.test.ts
+   - The four tests that used `POST /api/firewall/ips` only as setup (GET all,
+     GET filter by type, DELETE, PATCH status) now seed via
+     `repository.saveMany([...])` directly - the repository instance the
+     suite already held. Every original assertion in all four is untouched;
+     see the pasted diff under criterion 8.
+   - A small in-file `FakeCommandPublisher` (spec 08 builds the reusable
+     fixture; this one only needs to record calls and optionally throw).
+   - The three POST /ips tests and the "not leak stack traces" /
+     "unexpected 500" Error Handling tests that genuinely exercise the
+     changed endpoint were rewritten for the 202/operation_id contract, plus
+     two tests added beyond the spec's checklist wording: a third-element-
+     malformed case (criterion 15) and a publisher-throws-503 case
+     (criterion 7) in Error Handling, next to the existing leak checks.
+
+9. New unit tests: tests/unit/application/use-cases/PublishIpRulesUseCase.test.ts
+   (5 tests) and tests/unit/adapters/out/messaging/RabbitMqCommandPublisher.test.ts
+   (8 tests, amqplib fully mocked via jest.mock - no live broker anywhere in
+   this spec's test suite, per the spec's own constraint).
+
+WHY WE DID IT
+-------------
+Task 2, brief page: "Refactor the selected Add IP endpoint so Node.js no
+longer writes the new rule directly to PostgreSQL... after validation it
+publishes a command through a RabbitMQ outbound adapter." Confirm-channel
+publishing with `waitForConfirms()` is what "wait for broker confirmation
+before reporting acceptance" requires; `persistent: true` is what makes a
+durable queue's durability real across a broker restart, per the brief.
+
+BEST PRACTICE
+-------------
+Yes. Hexagonal boundaries held: amqplib importable from exactly one adapter
+file (criterion 3, verified by grep); application/ imports only domain/ and
+its own ports; the use case has no infrastructure imports. Type precision:
+`command_type` and `payload.type` are literal types, `values` is
+`NonEmptyList<string>`, no bare `string`/`any` introduced. Validate-once
+respected: the use case validates before publishing, but the HTTP boundary
+(Zod) still owns rejecting a non-array/empty-array shape before the use case
+ever runs. No new dependency (criterion 14). Known gap, stated in the spec
+itself rather than solved here: `ServiceUnavailableError` lives in
+domain/errors/ despite being an infrastructural concern, for consistency with
+where errorHandler already imports from - the spec explicitly asks this be
+reported, not fixed, in this pass.
+
+ACCEPTANCE CRITERIA - FILLED IN, WITH REAL OUTPUT
+--------------------------------------------------
+[x] 1. `npx tsc --noEmit` (from node-service/) -> no output, exit 0.
+
+[x] 2. `npm test` -> "Test Suites: 16 passed, 16 total / Tests: 183 passed,
+       183 total". Arithmetic: this session's actual starting point,
+       verified by running the full suite BEFORE any edit, was 179 tests /
+       15 suites - not the 166 the spec text and fix_plan.md's baseline note
+       carry, which was the pre-Project-7 baseline recorded 2026-08-20,
+       before spec 06 added 6 Node tests (166 -> 172) and a follow-up fix
+       commit (20d569c) added more redaction-malformed-URL coverage on top
+       of that (172 -> 179; both confirmed by the actual 179/15 measurement,
+       not by re-deriving the intermediate number). Taking the verified
+       179 as "before" (per PROMPT.md: "read the repo, do not assume"):
+         179 before, -11 (deleted AddIpRulesUseCase.test.ts), +15 new
+         (5 PublishIpRulesUseCase.test.ts + 8 RabbitMqCommandPublisher.test.ts
+         + 2 new api.test.ts cases: third-element-malformed, publisher-503)
+         = 183. Suites: 15 - 1 (AddIpRulesUseCase.test.ts deleted)
+         + 2 (two new unit test files) = 16. Both match the measured output.
+
+[x] 3. `grep -rn "amqplib" src/` ->
+         src/adapters/out/messaging/RabbitMqCommandPublisher.ts:1:import { connect, ChannelModel, ConfirmChannel } from 'amqplib';
+         src/adapters/out/messaging/RabbitMqCommandPublisher.ts:12: * ... permitted to import `amqplib`.
+         src/adapters/out/messaging/RabbitMqCommandPublisher.ts:16: * `amqplib`'s own error text ...
+       All three matches are in this one file (code + its own doc comment).
+       No match in application/, domain/, or main/index.ts.
+
+[x] 4. `grep -rn "AddIpRulesUseCase" src/ tests/` -> no matches.
+
+[x] 5. Supertest: "Firewall API E2E Tests POST /api/firewall/ips should
+       accept a valid request, publish it and return 202" -> PASS. Asserts
+       202, `response.body.operation_id` matches a UUIDv4 regex, and the
+       fake publisher recorded exactly one call carrying that same
+       operation_id in the command.
+
+[x] 6. Supertest: "... should reject invalid IP and publish nothing" -> PASS.
+       Asserts 400, code INVALID_IPV4, and `fakePublisher.calls` has length 0
+       - both halves in the same test.
+
+[x] 7. Supertest: "... Error Handling should return 503 when the publisher
+       fails, without leaking broker details" -> PASS. Actual response body
+       (captured via a throwaway script running the same wiring as the test,
+       deleted immediately after use - not committed):
+         STATUS: 503
+         BODY: {
+           "status": "error",
+           "code": "MESSAGE_BROKER_UNAVAILABLE",
+           "message": "Unable to publish command to the message broker"
+         }
+       No broker URL, no "amqp", no stack frame in the body.
+
+[x] 8. `git diff` on api.test.ts, the "should return all rules" case (one of
+       the four seeding tests; all four are the same shape):
+         -      await request(app)
+         -        .post('/api/firewall/ips')
+         -        .set('X-User-Id', '1')
+         -        .send({ values: ['1.1.1.1'], mode: 'blacklist' });
+         +      await repository.saveMany([
+         +        { id: 0, type: RuleType.IP, mode: RuleMode.BLACKLIST, value: '1.1.1.1', active: true, userId: 1, expiresAt: null },
+         +      ]);
+       Setup only; every original assertion in the test body below this hunk
+       is byte-identical to before.
+
+[x] 9. Unit test "RabbitMqCommandPublisher reuses the same connection and
+       channel across many publishes (N >= 3)" -> PASS. Against a fully
+       mocked amqplib: `connect()` once, `createConfirmChannel()` once,
+       `channel.publish()` three times, after `.connect()` + 3x `.publish()`
+       on the adapter.
+
+[x] 10. `grep -n "createConfirmChannel\|waitForConfirms"
+        src/adapters/out/messaging/RabbitMqCommandPublisher.ts` ->
+          34:      this.channel = await this.connection.createConfirmChannel();
+          56:      // waitForConfirms is what "wait for broker confirmation" means (Task 2), and it
+          58:      await this.channel.waitForConfirms();
+        Unit test "... throws ServiceUnavailableError on a negative confirm,
+        never leaking the broker error text" -> PASS: `waitForConfirms()`
+        mocked to reject, publish() throws ServiceUnavailableError /
+        MESSAGE_BROKER_UNAVAILABLE (not a resolved/202 path), and the thrown
+        message contains neither the broker URL nor "amqp".
+
+[x] 11. `grep -n "persistent" src/adapters/out/messaging/RabbitMqCommandPublisher.ts`
+        -> `52:        persistent: true,` on the publish() call's options.
+
+[x] 12. `grep -n "SIGTERM\|SIGINT" src/main/index.ts` ->
+          119:  process.on('SIGTERM', () => shutdown('SIGTERM'));
+          120:  process.on('SIGINT', () => shutdown('SIGINT'));
+        Unit test "RabbitMqCommandPublisher close() is safe to call when
+        connect() never succeeded" -> PASS (resolves, does not throw, on a
+        publisher that never had connect() called).
+
+[x] 13. `npm run lint` -> 363 problems (358 errors, 5 warnings), exit 1. Every
+        one is either (a) pre-existing Windows CRLF line endings clashing
+        with prettier's LF expectation, or (b) a pre-existing unused-import
+        warning, in files this spec did not touch or only appended to at the
+        end (PostgresRuleRepository.ts, RuleRepositoryPort.ts,
+        AddDomainRulesUseCase.ts, InMemoryRuleRepository.ts, env.ts, plus the
+        CRLF-native parts of errorHandler.ts/IpController.ts/main/index.ts
+        this session edited near the end of). Confirmed pre-existing, not
+        introduced here: `git stash` back to the pre-session tree and
+        re-running `npm run lint` gives 593 problems - MORE than the 363
+        now, because this session deleted one CRLF-heavy file
+        (AddIpRulesUseCase.ts) and added none. The one genuinely new issue,
+        in this session's own RabbitMqCommandPublisher.ts (a multi-line
+        import prettier wanted reformatted), was fixed in-session; the file
+        no longer appears in `npm run lint` output at all, nor do any of the
+        other four wholly-new files (CommandPublisherPort.ts,
+        PublishIpRulesPort.ts, PublishIpRulesUseCase.ts,
+        ServiceUnavailableError.ts). Not fixing the repo-wide CRLF/prettier
+        mismatch here deliberately - it is not this spec's scope and touches
+        files across the whole service; left for a dedicated pass.
+
+        `npm audit` -> exit 1, 4 moderate: esbuild <=0.24.2 via
+        @esbuild-kit/core-utils -> drizzle-kit (dev tooling only).
+        Pre-existing (same finding spec 06 and the Project 6 loop already
+        recorded); unchanged by this session, since this spec adds zero new
+        Node dependencies. Per fix_plan.md's carried-in note, the earlier
+        "Project 6 never touched Node so the exemption held" reasoning no
+        longer applies now that Project 7 does touch Node - but the note
+        also says spec 11's closeout owns that ruling, not this spec.
+        Recorded here, not silently accepted, per criterion 13's own wording.
+
+[x] 14. `grep -rn "randomUUID" src/` ->
+          src/application/use-cases/PublishIpRulesUseCase.ts:1:import { randomUUID } from 'node:crypto';
+          src/application/use-cases/PublishIpRulesUseCase.ts:23:    const operationId = randomUUID();
+        `grep -n '"uuid"' package.json` -> no match.
+        `grep -n '@types/amqplib' package.json` -> no match.
+        amqplib's bundled types, read directly from
+        node_modules/amqplib/package.json (the spec's suggested `node -e`
+        one-liner fails under this Node 22 install with
+        ERR_PACKAGE_PATH_NOT_EXPORTED, since amqplib's `exports` map does not
+        expose `./package.json` to `require()` at all - a Node
+        module-resolution detail unrelated to this project):
+          "types": "./index.d.ts"
+        Zero new Node dependencies added by this spec (package.json's
+        `dependencies` unchanged; the pre-existing amqplib@2.0.1 entry from
+        2026-08-20 is the only one this spec relies on).
+
+[x] 15. Integration: "... should reject a batch whose third value is
+        malformed and publish nothing" -> PASS (400, INVALID_IPV4, zero
+        publish calls). Unit:
+        "PublishIpRulesUseCase validates every value before publishing
+        anything - a malformed third element leaves the publisher untouched"
+        -> PASS. Both use a 5-element array with the malformed value at
+        index 2, so first-element-only rejection could not pass by accident.
+
+[x] 16. This entry: the 201->202 contract change (WHAT WE DID #5), why
+        user_id lives inside payload (WHAT WE DID #2, ruling 2), how the four
+        seeding tests were repaired (WHAT WE DID #8, criterion 8), and the
+        domain/errors/ placement trade-off for ServiceUnavailableError
+        (WHAT WE DID #3, BEST PRACTICE).
+
+[x] 17. This checklist, reproduced filled in with the command output pasted
+        above, is this section.
+
+SECURITY AUDIT
+--------------
+Per FIREWALL_RULES.md and the standing project self-reminder, run as its own
+explicit step before this summary, not after being asked (see criterion 13
+above for the full `npm audit` / `npm run lint` output and analysis).
+
+  Input Validation    -> Zod at the HTTP boundary (shape/array/enum), domain
+                          value object (IPv4Address) for grammar, unchanged
+                          from before this spec except the use case that
+                          calls it.
+  ReDoS               -> IPv4Address's regex is unchanged (anchored digit-
+                          class alternation, no nested quantifiers).
+  Error Leakage       -> New: ServiceUnavailableError never carries amqplib's
+                          own error text (see WHAT WE DID #4); verified by
+                          criteria 7 and 10's "never leaking" tests, which
+                          assert on the actual thrown/response message, not
+                          merely its absence of one substring.
+  Injection           -> No SQL/command paths touched by this spec; Node no
+                          longer writes to Postgres for IPs at all now.
+  Sensitive Data       -> CLOUDAMQP_URL / CLOUDAMQP_URL_REDACTED used exactly
+                          as spec 06 built them; the adapter only ever logs
+                          the pre-redacted value, never the raw one, and
+                          never amqplib's own exception text (which can embed
+                          the URL with credentials).
+  Rate Limiting/CORS   -> Untouched by this spec; existing middleware order
+                          unchanged.
+  Dependencies         -> `npm audit`: 4 moderate, pre-existing (esbuild via
+                          drizzle-kit dev tooling), unchanged by this spec.
+                          Zero new dependencies added (criterion 14).
+  Logging              -> No password, credential or raw broker URL logged
+                          anywhere in the new adapter code (see WHAT WE DID
+                          #4's connect()/publish() catch blocks).
+
+FILES CHANGED
+-------------
+node-service/src/application/ports/out/CommandPublisherPort.ts      new
+node-service/src/application/ports/in/PublishIpRulesPort.ts         new
+node-service/src/application/use-cases/PublishIpRulesUseCase.ts     new
+node-service/src/application/use-cases/AddIpRulesUseCase.ts         deleted (ruling 4)
+node-service/src/domain/errors/ServiceUnavailableError.ts           new
+node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts new
+node-service/src/adapters/in/http/controllers/IpController.ts       modified
+node-service/src/adapters/in/http/middleware/errorHandler.ts        modified (503 branch)
+node-service/src/main/index.ts                                      modified (publisher wiring, graceful shutdown)
+node-service/tests/integration/adapters/in/http/api.test.ts         modified
+node-service/tests/unit/application/use-cases/AddIpRulesUseCase.test.ts    deleted (ruling 4)
+node-service/tests/unit/application/use-cases/PublishIpRulesUseCase.test.ts new
+node-service/tests/unit/adapters/out/messaging/RabbitMqCommandPublisher.test.ts new
+ralph/fix_plan.md                                                   item 07 checked off

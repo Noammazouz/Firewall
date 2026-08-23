@@ -1,13 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import { AddRulesPort } from '../../../../application/ports/in/AddRulesPort';
+import { PublishIpRulesPort } from '../../../../application/ports/in/PublishIpRulesPort';
 import { RuleMode } from '../../../../domain/enums/RuleMode';
 import { addIpSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
-import { sendAddRulesResponse } from '../utils/responseHelpers';
 import { extractUserId } from '../utils/requestHelpers';
 
 export class IpController {
-  constructor(private readonly addIpRules: AddRulesPort) {}
+  constructor(private readonly publishIpRules: PublishIpRulesPort) {}
 
   async addIps(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -23,9 +22,12 @@ export class IpController {
       const { values, mode } = parsed.data;
       const userId = extractUserId(req);
 
-      const rules = await this.addIpRules.execute(values, mode as RuleMode, userId);
+      const operationId = await this.publishIpRules.execute(values, mode as RuleMode, userId);
 
-      sendAddRulesResponse(res, 'ip', mode, rules, values.length);
+      res.status(202).json({
+        status: 'accepted',
+        operation_id: operationId,
+      });
     } catch (error) {
       next(error);
     }

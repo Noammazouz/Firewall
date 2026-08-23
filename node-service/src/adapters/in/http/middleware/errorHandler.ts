@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { NotFoundError } from '../../../../domain/errors/NotFoundError';
 import { ConflictError } from '../../../../domain/errors/ConflictError';
+import { ServiceUnavailableError } from '../../../../domain/errors/ServiceUnavailableError';
 import { Logger } from '../../../../main/Logger';
 
 const logger = Logger.getInstance();
@@ -30,6 +31,16 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
   if (err instanceof ConflictError) {
     logger.warn('Conflict error', { code: err.code, message: err.message });
     res.status(409).json({
+      status: 'error',
+      code: err.code,
+      message: err.message,
+    });
+    return;
+  }
+
+  if (err instanceof ServiceUnavailableError) {
+    logger.error('Service unavailable', { code: err.code, message: err.message });
+    res.status(503).json({
       status: 'error',
       code: err.code,
       message: err.message,
