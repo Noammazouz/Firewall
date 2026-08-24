@@ -93,6 +93,36 @@ on Windows, a fixture that had to be shaped a particular way.
   Node and Python disagreed on a passwordless URL (Node invented `:****`) and nothing
   caught it, because each suite only tested its own side. They are byte-identical now.
 
+### From the spec 07 review (2026-08-24)
+
+- **`npm run lint` exits 0 again — keep it that way.** It had been failing for two specs
+  (584 problems) because `core.autocrlf=true` + no `.gitattributes` + prettier's
+  `endOfLine: "lf"` are mutually incompatible on Windows. Fixed in `e191f00` with a
+  committed `.gitattributes` (`* text=auto eol=lf`) plus a one-time format pass.
+  **Criterion 13 is now a real signal, not noise** — if lint fails in specs 08–11,
+  something actually broke. 5 warnings remain and do not fail the build.
+- **`RabbitMqCommandPublisher.close()` now converts its own errors** to
+  `ServiceUnavailableError`, like `connect()` and `publish()` already did. Before, it
+  propagated amqplib's raw error and the only thing preventing a credential leak was
+  that its single caller discarded it. Do not "simplify" that `catch` away.
+- **⚠️ Residual leak path for spec 11: `reportFatal` in `main/index.ts` writes a full
+  stack to stderr** for any `uncaughtException` / `unhandledRejection`. If a raw amqplib
+  error ever reaches it, whatever that error's text contains goes to the log. Not
+  introduced by spec 07 and not reachable through any handled path today — but it is the
+  one place raw error text still escapes, so spec 11's Sensitive Data row should check
+  it deliberately rather than assume the adapter's conversions cover everything.
+- **⚠️ The adapter never listens for connection-level `error` / `close` events.** If
+  CloudAMQP drops the connection mid-life, `this.connection` and `this.channel` stay
+  non-null, later publishes fail in a confusing place, and an unhandled `error` event
+  can take the process down through the path above. Reconnection behaviour is Phase 8's
+  subject; flagging it here so it is a known gap rather than a surprise.
+- **`waitForConfirms()` waits for every outstanding confirm on the shared channel**, not
+  just the caller's message. Under concurrent requests one nacked message can reject an
+  unrelated in-flight publish, turning it into a 503 whose own message was fine. It fails
+  safe (never a false 202) and spec 07 explicitly permitted this form, so it was left
+  alone — but if spec 08 wants per-request precision, the per-publish callback form of
+  `channel.publish` is the fix.
+
 ### Carried in from the Project 6 loop (2026-08-19)
 
 - **The prose-vs-checkbox failure mode happened three times** before being named as a rule: *if a

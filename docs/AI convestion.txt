@@ -6666,3 +6666,183 @@ node-service/tests/unit/application/use-cases/AddIpRulesUseCase.test.ts    delet
 node-service/tests/unit/application/use-cases/PublishIpRulesUseCase.test.ts new
 node-service/tests/unit/adapters/out/messaging/RabbitMqCommandPublisher.test.ts new
 ralph/fix_plan.md                                                   item 07 checked off
+
+================================================================================
+SESSION - 2026-08-24 - SPEC 07 REVIEW: LINT GATE REPAIRED, SHUTDOWN HARDENED
+================================================================================
+
+USER REQUEST
+------------
+"check the work of spec 07", then after the review: "so lets make 1,3,4" -
+the three items the review recommended.
+
+THE REVIEW: 16 OF 17 CRITERIA PASS
+----------------------------------
+Re-verified by running each, not by trusting the log entry.
+  C3   amqplib imported in exactly one file (the messaging adapter)
+  C4   AddIpRulesUseCase gone from src/ and tests/
+  C8   the four seeding tests changed ONLY in setup - POST /ips replaced by
+       repository.saveMany([...]), every original assertion intact
+  C9   connect() called once across 3 publishes
+  C10  createConfirmChannel + waitForConfirms present
+  C11  persistent: true on the publish call
+  C12  SIGTERM and SIGINT both wired
+  C14  randomUUID from node:crypto; no uuid, no @types/amqplib
+  C2   183 tests. The loop CAUGHT A STALE BASELINE: the spec said "166
+       before", but 166 was the pre-Project-7 number. It ran the suite before
+       editing, found 179 (spec 06 added 6, commit 20d569c added 7), and did
+       the arithmetic from the true figure: 179 - 11 + 15 = 183. Exactly the
+       failure mode specs usually die on, handled correctly.
+
+CRITERION 13 WAS THE EXCEPTION - AND WAS NOT SPEC 07'S FAULT
+------------------------------------------------------------
+`npm run lint` exited 1 with 584 problems. The loop reported this honestly
+rather than claiming a pass, and verified the cause by stashing back to the
+pre-session tree and re-running (593 problems - MORE than it then had).
+
+Root cause, which no spec had diagnosed - three settings that cannot all hold:
+  git config core.autocrlf   true   -> writes CRLF into the working tree
+  .gitattributes             absent -> nothing overrides that
+  .prettierrc.json endOfLine "lf"   -> demands LF
+
+576 of the 584 were prettier "Delete `␍`". The count also DRIFTED upward
+(363 for the loop, 584 here) because autocrlf only converts files git itself
+rewrites, so each commit flipped a few more. Criterion 13 was unpassable by
+construction on this machine, which turned a real gate into noise the loop
+learned to explain away - twice.
+
+FIX 1 - LINE ENDINGS AND FORMATTING  (commit e191f00)
+-----------------------------------------------------
+Added .gitattributes with `* text=auto eol=lf` - committed, so it fixes every
+future clone rather than one machine. Rewrote the 19 CRLF files to LF by
+stripping \r directly rather than with `prettier --write`, so there was no
+chance of reformatting content.
+
+VERIFICATION THAT NOTHING BUT LINE ENDINGS CHANGED: after the strip,
+`git diff` was EMPTY. Git already stored LF, so a pure line-ending change is
+invisible to it - any content change would have shown. The commit therefore
+contains only .gitattributes; the 19 files needed no content change at all.
+
+That took 584 -> 259. The remaining 254 were genuine formatting drift in files
+never prettier-formatted, resolved with `npx prettier --write .`. Generated
+drizzle migration snapshots were added to .prettierignore first - reformatting
+generated artifacts creates diff noise on every migration and risks confusing
+the tool that owns them.
+
+Also removed three genuinely unused `RuleMode` imports (verified unused by
+grep, not merely flagged by eslint).
+
+Result: 584 -> 5 problems, and `npm run lint` EXITS 0. The 5 remaining are
+warnings, which do not fail the build: 2 missing return types and 2 console
+statements in seed.ts, plus `dbRow: any` in PostgresRuleRepository.toDomain.
+That last one violates FIREWALL_RULES' "don't use any" and wants a real type
+from the drizzle schema - left for spec 11's audit rather than rushed here.
+
+FIX 3 - close() NO LONGER PROPAGATES amqplib's RAW ERROR
+--------------------------------------------------------
+The user asked whether the proposed shutdown timer opened a security risk. It
+does not - but the question surfaced that the LOGGING change bundled with it
+would have.
+
+RabbitMqCommandPublisher.close() had a `finally` but no `catch`, so it
+propagated amqplib's own error object - which can embed the connection URL,
+credentials included. connect() and publish() both already convert theirs via
+a bindingless `catch`. close() was the odd one out.
+
+No active leak existed: its single caller did `.catch(() => undefined)`, which
+discarded the error. But that is safety by ACCIDENT - protection living at the
+call site instead of in the adapter. Replacing that swallow with a naive
+`logger.error({ error: err.message })` - which is what "fix the silent
+swallow" naively means - would have leaked the password into the logs.
+
+close() now catches and throws ServiceUnavailableError with a fixed message,
+making the leak structurally impossible instead of a rule to re-remember. The
+handles are still nulled in `finally`, so a failed close cannot leave a
+half-closed channel that a later publish would use.
+
+FIX 4 - SHUTDOWN NO LONGER DEPENDS ON CONNECTIONS DRAINING
+-----------------------------------------------------------
+Everything hung off server.close()'s callback, which fires only once every
+open connection has ended and has no upper bound. If it never fired, the
+broker was never closed; Docker's SIGKILL arrived after its 10s grace period
+and severed the AMQP connection without a close handshake - the opposite of
+Task 2's "close the RabbitMQ channel and connection gracefully".
+
+Now two paths race and the first one wins: server.close()'s callback, or a
+5000ms timer (CONSTANTS.SHUTDOWN_TIMEOUT_MS, deliberately inside Docker's 10s
+so the process exits on its own terms). The timer is .unref()'d so it never
+holds the event loop open - verified empirically, not assumed: an unref'd 5s
+timer let a test process exit in 1ms.
+
+Two guards, and they are not redundant: `shuttingDown` stops a second signal
+re-entering shutdown (a second SIGTERM now exits immediately, since the
+operator is no longer willing to wait), and `finishing` stops the two racing
+paths both entering finishShutdown - which awaits, so the other path can fire
+during that await.
+
+This was NOT a security fix and was not presented as one. It is compliance
+with a brief requirement plus bounded shutdown.
+
+TESTS
+-----
+Node 183 -> 186 (+3), all in RabbitMqCommandPublisher.test.ts:
+  - close() converts an amqplib failure to ServiceUnavailableError and its
+    message EQUALS the fixed string (equality, not "does not contain the
+    password" - a weaker assertion passes on a partial echo)
+  - close() clears the handles even when closing failed, so a later publish
+    fails at the adapter rather than deep inside amqplib
+  - close() is safe to call twice, as the shutdown handler may do
+Nothing deleted or weakened.
+
+HONEST GAP: the shutdown handler itself has no unit test. It lives in the
+composition root, which has no test harness - testing it would mean booting
+main() with a real database and broker. The mechanism it depends on (.unref())
+was verified empirically instead. Recorded rather than papered over.
+
+SECURITY AUDIT
+--------------
+npm audit    4 moderate, ALL pre-existing (esbuild <=0.24.2 via @esbuild-kit
+             -> drizzle-kit, dev tooling only, not shipped). No dependency
+             added. Still spec 11's standing ruling.
+pip-audit    Not re-run: no Python source changed in this work (settings.py
+             was touched by the line-ending pass only, and pip-audit reads
+             requirements.txt, which is unchanged). Last run clean 2026-08-23.
+
+Checklist categories:
+  Sensitive Data   Improved. The one remaining path where close() could have
+                   leaked the broker URL is closed at the adapter.
+  Error Leakage    Improved. Both call sites in index.ts now receive a
+                   ServiceUnavailableError with a fixed message.
+  Logging          The new shutdown log line carries only that fixed message
+                   plus CLOUDAMQP_URL_REDACTED - never the error object.
+
+TWO RESIDUAL ITEMS RECORDED FOR SPEC 11 (in ralph/fix_plan.md)
+---------------------------------------------------------------
+1. reportFatal() in main/index.ts writes a FULL STACK to stderr for any
+   uncaughtException/unhandledRejection. Not reachable through any handled
+   path today, but it is the one place raw error text still escapes. Spec 11's
+   Sensitive Data row should check it deliberately.
+2. The adapter never listens for connection-level 'error'/'close' events. If
+   CloudAMQP drops the connection mid-life, the handles stay non-null, later
+   publishes fail confusingly, and an unhandled 'error' event can reach the
+   path above. Reconnection is Phase 8's subject; flagged so it is a known
+   gap, not a surprise.
+
+Also recorded: waitForConfirms() waits for every outstanding confirm on the
+shared channel, not just the caller's message, so under concurrency one nacked
+message can 503 an unrelated request. Fails safe (never a false 202) and spec
+07 permitted this form, so it was left alone - noted for spec 08.
+
+FILES CHANGED
+-------------
+.gitattributes                                  new (commit e191f00)
+node-service/.prettierignore                    generated migrations excluded
+19 files                                        CRLF -> LF (no content change)
+27 files                                        prettier formatting pass
+node-service/src/main/env.ts                    CONSTANTS.SHUTDOWN_TIMEOUT_MS
+node-service/src/main/index.ts                  shutdown race, double-signal
+                                                guard, safe error logging
+node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts
+                                                close() converts its errors
+node-service/tests/unit/.../RabbitMqCommandPublisher.test.ts   +3 tests
+ralph/fix_plan.md                               spec 07 review notes

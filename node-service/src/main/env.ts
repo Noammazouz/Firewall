@@ -459,6 +459,11 @@ export const CONSTANTS = {
     WINDOW_MS: 15 * 60 * 1000, // 15 minutes
     MAX_REQUESTS: 100, // Max requests per window per IP
   },
+  // How long a graceful shutdown waits for open connections to drain before exiting
+  // anyway. Deliberately inside Docker's default 10s stop grace period, so the process
+  // closes the broker connection and exits on its own terms rather than being SIGKILLed
+  // mid-handshake. See the shutdown handler in main/index.ts.
+  SHUTDOWN_TIMEOUT_MS: 5000,
 } as const;
 
 // Rule-related constants

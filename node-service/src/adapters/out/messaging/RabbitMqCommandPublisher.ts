@@ -65,7 +65,17 @@ export class RabbitMqCommandPublisher implements CommandPublisherPort {
     }
   }
 
-  /** Closes the channel then the connection, in that order. Safe to call when never connected. */
+  /**
+   * Closes the channel then the connection, in that order. Safe to call when never
+   * connected, and safe to call twice.
+   *
+   * The bindingless `catch` matters as much here as in connect() and publish(): amqplib's
+   * error object can embed the connection URL, credentials and all. Letting it propagate
+   * would leave every caller responsible for remembering not to log it - and the caller
+   * in main/index.ts previously discarded it entirely, which was safe only by accident.
+   * Converting it here makes the leak structurally impossible rather than a rule someone
+   * has to re-remember at each call site.
+   */
   async close(): Promise<void> {
     try {
       if (this.channel) {
@@ -74,7 +84,12 @@ export class RabbitMqCommandPublisher implements CommandPublisherPort {
       if (this.connection) {
         await this.connection.close();
       }
+    } catch {
+      throw new ServiceUnavailableError('Unable to close the message broker connection');
     } finally {
+      // In `finally` so a failed close still clears the handles: a half-closed channel
+      // must not be reused by a later publish, which would fail in a far more confusing
+      // place than here.
       this.channel = null;
       this.connection = null;
     }

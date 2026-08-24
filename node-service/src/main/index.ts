@@ -106,14 +106,72 @@ async function main(): Promise<void> {
     });
   });
 
+  let shuttingDown = false;
+  let finishing = false;
+
+  /**
+   * Closes the broker connection and exits. Runs at most once, whichever of the two
+   * paths in `shutdown` reaches it first.
+   *
+   * The `finishing` guard is not redundant with the `shuttingDown` one below. This
+   * function awaits, and during that await the other path can still fire - so without
+   * it, a slow close() would be entered twice.
+   */
+  const finishShutdown = async (): Promise<void> => {
+    if (finishing) {
+      return;
+    }
+    finishing = true;
+
+    try {
+      await commandPublisher.close();
+    } catch (error) {
+      // The adapter converts amqplib's own error - which can embed the connection URL,
+      // credentials included - into a ServiceUnavailableError carrying a fixed message.
+      // Even so, only that message and the pre-redacted URL are logged here; the error
+      // object itself is never spread into the log line.
+      const message = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to close the message broker connection during shutdown', {
+        reason: message,
+        broker: config.CLOUDAMQP_URL_REDACTED,
+      });
+    }
+    process.exit(0);
+  };
+
   const shutdown = (signal: NodeJS.Signals): void => {
+    if (shuttingDown) {
+      // A second signal means the operator is no longer willing to wait.
+      logger.warn(`${signal} received again, exiting immediately`);
+      process.exit(1);
+    }
+    shuttingDown = true;
     logger.info(`${signal} received, shutting down gracefully`);
+
+    // Two paths race, and whichever arrives first wins.
+    //
+    // server.close() only fires once every open connection has ended - it waits for
+    // in-flight requests rather than cutting them off, which is the point of a graceful
+    // shutdown. But it has no upper bound: one slow request or a busy keep-alive socket
+    // and the callback simply never comes. Everything below it, including closing the
+    // broker, would then never run, and Docker's SIGKILL would arrive after its grace
+    // period and sever the AMQP connection without a close handshake - the exact
+    // opposite of what Task 2 asks for.
+    //
+    // So the timer bounds the wait. Five seconds sits inside Docker's default ten, so
+    // the process exits on its own terms rather than being killed.
     server.close(() => {
-      commandPublisher
-        .close()
-        .catch(() => undefined)
-        .finally(() => process.exit(0));
+      void finishShutdown();
     });
+
+    // unref() so the timer itself never holds the event loop open - without it, this
+    // guard against a hang would become a five-second delay on every clean exit.
+    setTimeout(() => {
+      logger.warn('Connections did not close within the shutdown timeout, exiting anyway', {
+        timeoutMs: CONSTANTS.SHUTDOWN_TIMEOUT_MS,
+      });
+      void finishShutdown();
+    }, CONSTANTS.SHUTDOWN_TIMEOUT_MS).unref();
   };
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));
