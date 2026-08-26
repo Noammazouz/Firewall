@@ -1,0 +1,13 @@
+# Linux kernel module build artifacts
+*.o
+*.o.d
+*.ko
+*.mod
+*.mod.c
+*.mod.o
+*.symvers
+*.order
+.*.cmd
+.tmp_versions/
+.cache.mk
+Module.markers
