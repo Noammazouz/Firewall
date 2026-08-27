@@ -1,3 +1,9 @@
+/* Prefix every message in this file with the module name, so the whole
+ * firewall's output is greppable as `dmesg | grep firewall_module`.
+ * Must be defined before any header that pulls in printk.
+ */
+#define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+
 #include <linux/module.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
@@ -36,19 +42,19 @@ static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb, const st
 
     for (source_index = 0; source_index < num_blocked_sources; source_index++) {
         if (iph->saddr == blocked_sources[source_index]) {
-            printk_ratelimited(KERN_INFO "dropped packet from %pI4\n", &iph->saddr);
+            pr_info_ratelimited("dropped packet from %pI4\n", &iph->saddr);
             return NF_DROP;
         }
     }
 
     for (destination_index = 0; destination_index < num_blocked_destinations; destination_index++) {
         if (iph->daddr == blocked_destinations[destination_index]) {
-            printk_ratelimited(KERN_INFO "dropped packet to %pI4\n", &iph->daddr);
+            pr_info_ratelimited("dropped packet to %pI4\n", &iph->daddr);
             return NF_DROP;
         }
     }
 
-    printk_ratelimited(KERN_INFO "src=%pI4 dst=%pI4\n", &iph->saddr, &iph->daddr);
+    pr_info_ratelimited("src=%pI4 dst=%pI4\n", &iph->saddr, &iph->daddr);
 
     return NF_ACCEPT;
 }
@@ -80,19 +86,19 @@ static int __init firewall_module_init(void)
     firewall_hook.priority = NF_IP_PRI_FIRST;
     ret = nf_register_net_hook(&init_net, &firewall_hook);
     if (ret) {
-        printk(KERN_ERR "Failed to register firewall hook\n");
+        pr_err("failed to register netfilter hook: %d\n", ret);
         return ret;
     }
 
-    printk(KERN_INFO "hello world\n");
-    printk(KERN_INFO "firewall_module loaded\n");
+    pr_info("hello world\n");
+    pr_info("loaded\n");
     return 0;
 }
 
 static void __exit firewall_module_exit(void)
 {
     nf_unregister_net_hook(&init_net, &firewall_hook);
-    printk(KERN_INFO "firewall_module unloaded\n");
+    pr_info("unloaded\n");
 }
 
 module_init(firewall_module_init);
