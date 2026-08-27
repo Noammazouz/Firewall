@@ -1,5 +1,7 @@
 obj-m += firewall_module.o
 
+.PHONY: all clean
+
 all:
 	make -C /lib/modules/$(shell uname -r)/build M=$(PWD) modules
 

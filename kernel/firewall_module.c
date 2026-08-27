@@ -13,14 +13,17 @@
 #include <linux/ip.h>
 #include <linux/inet.h>
 
-static struct nf_hook_ops firewall_hook;
 #define MAX_BLOCKED_IPS 16
 
-static const char *blocked_source_strs[] = { "8.8.8.8" };
+/* Human-readable rules, parsed into __be32 once at load time so the hot path
+ * only ever compares integers. Each list is capped at MAX_BLOCKED_IPS, which
+ * firewall_module_init() enforces at build time.
+ */
+static const char * const blocked_source_strs[] = { "8.8.8.8" };
 static __be32 blocked_sources[MAX_BLOCKED_IPS];
 static int num_blocked_sources;
 
-static const char *blocked_dest_strs[] = { "192.168.56.101" };
+static const char * const blocked_dest_strs[] = { "192.168.56.101" };
 static __be32 blocked_destinations[MAX_BLOCKED_IPS];
 static int num_blocked_destinations;
 
@@ -72,6 +75,17 @@ static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb, const st
     return NF_ACCEPT;
 }
 
+/* NF_IP_PRI_FIRST places this hook ahead of connection tracking and the nat
+ * and mangle tables, so packets are inspected as they arrive rather than after
+ * another subsystem has rewritten their addresses.
+ */
+static struct nf_hook_ops firewall_hook = {
+    .hook     = firewall_hook_func,
+    .pf       = NFPROTO_IPV4,
+    .hooknum  = NF_INET_PRE_ROUTING,
+    .priority = NF_IP_PRI_FIRST,
+};
+
 static int __init firewall_module_init(void)
 {
     int ret;
@@ -93,10 +107,6 @@ static int __init firewall_module_init(void)
         blocked_destinations[index] = in_aton(blocked_dest_strs[index]);
     }
 
-    firewall_hook.hook = firewall_hook_func;
-    firewall_hook.pf = NFPROTO_IPV4;
-    firewall_hook.hooknum = NF_INET_PRE_ROUTING;
-    firewall_hook.priority = NF_IP_PRI_FIRST;
     ret = nf_register_net_hook(&init_net, &firewall_hook);
     if (ret) {
         pr_err("failed to register netfilter hook: %d\n", ret);
@@ -119,3 +129,4 @@ module_exit(firewall_module_exit);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Noam Mazouz");
 MODULE_DESCRIPTION("A simple firewall module");
+MODULE_VERSION("0.3");
