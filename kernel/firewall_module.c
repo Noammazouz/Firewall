@@ -24,10 +24,27 @@ static const char *blocked_dest_strs[] = { "192.168.56.101" };
 static __be32 blocked_destinations[MAX_BLOCKED_IPS];
 static int num_blocked_destinations;
 
+/* Both addresses are compared in network byte order, so no conversion is
+ * needed here. An empty list (count of zero) never enters the loop and so
+ * matches nothing, which is what makes a blocklist of zero addresses accept
+ * everything rather than reject it.
+ */
+static bool ip_in_list(__be32 addr, const __be32 *list, int count)
+{
+    int index;
+
+    for (index = 0; index < count; index++) {
+        if (list[index] == addr) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
 {
     struct iphdr *iph;
-    int source_index, destination_index;
 
     /* Make sure a full IPv4 header is readable at skb->data before touching
      * any of its fields. A truncated or non-linear packet may report a large
@@ -40,18 +57,14 @@ static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb, const st
 
     iph = ip_hdr(skb);
 
-    for (source_index = 0; source_index < num_blocked_sources; source_index++) {
-        if (iph->saddr == blocked_sources[source_index]) {
-            pr_info_ratelimited("dropped packet from %pI4\n", &iph->saddr);
-            return NF_DROP;
-        }
+    if (ip_in_list(iph->saddr, blocked_sources, num_blocked_sources)) {
+        pr_info_ratelimited("dropped packet from %pI4\n", &iph->saddr);
+        return NF_DROP;
     }
 
-    for (destination_index = 0; destination_index < num_blocked_destinations; destination_index++) {
-        if (iph->daddr == blocked_destinations[destination_index]) {
-            pr_info_ratelimited("dropped packet to %pI4\n", &iph->daddr);
-            return NF_DROP;
-        }
+    if (ip_in_list(iph->daddr, blocked_destinations, num_blocked_destinations)) {
+        pr_info_ratelimited("dropped packet to %pI4\n", &iph->daddr);
+        return NF_DROP;
     }
 
     pr_info_ratelimited("src=%pI4 dst=%pI4\n", &iph->saddr, &iph->daddr);
