@@ -1,10 +1,77 @@
 #include <linux/module.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
+#include <linux/netfilter.h>
+#include <linux/netfilter_ipv4.h>
+#include <linux/ip.h>
+#include <linux/inet.h>
 
+static struct nf_hook_ops firewall_hook;
+#define MAX_BLOCKED_IPS 16
+
+static const char *blocked_source_strs[] = { "8.8.8.8" };
+static __be32 blocked_sources[MAX_BLOCKED_IPS];
+static int num_blocked_sources;
+
+static const char *blocked_dest_strs[] = { "192.168.56.101" };
+static __be32 blocked_destinations[MAX_BLOCKED_IPS];
+static int num_blocked_destinations;
+
+static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
+{
+    
+    if (skb->len < sizeof(struct iphdr)) {
+        return NF_ACCEPT;
+    }
+
+    struct iphdr *iph = ip_hdr(skb);
+
+    int source_index, destination_index;
+
+    for (source_index = 0; source_index < num_blocked_sources; source_index++) {
+        if (iph->saddr == blocked_sources[source_index]) {
+            printk_ratelimited(KERN_INFO "dropped packet from %pI4\n", &iph->saddr);
+            return NF_DROP;
+        }
+    }
+
+    for (destination_index = 0; destination_index < num_blocked_destinations; destination_index++) {
+        if (iph->daddr == blocked_destinations[destination_index]) {
+            printk_ratelimited(KERN_INFO "dropped packet to %pI4\n", &iph->daddr);
+            return NF_DROP;
+        }
+    }
+
+    printk_ratelimited(KERN_INFO "src=%pI4 dst=%pI4\n", &iph->saddr, &iph->daddr);
+
+    return NF_ACCEPT;
+}
 
 static int __init firewall_module_init(void)
 {
+    int ret;
+    int index;
+
+    num_blocked_sources = ARRAY_SIZE(blocked_source_strs);
+    for (index = 0; index < num_blocked_sources; index++) {
+        blocked_sources[index] = in_aton(blocked_source_strs[index]);
+    }
+
+    num_blocked_destinations = ARRAY_SIZE(blocked_dest_strs);
+    for (index = 0; index < num_blocked_destinations; index++) {
+        blocked_destinations[index] = in_aton(blocked_dest_strs[index]);
+    }
+
+    firewall_hook.hook = firewall_hook_func;
+    firewall_hook.pf = NFPROTO_IPV4;
+    firewall_hook.hooknum = NF_INET_PRE_ROUTING;
+    firewall_hook.priority = NF_IP_PRI_FIRST;
+    ret = nf_register_net_hook(&init_net, &firewall_hook);
+    if (ret) {
+        printk(KERN_ERR "Failed to register firewall hook\n");
+        return ret;
+    }
+
     printk(KERN_INFO "hello world\n");
     printk(KERN_INFO "firewall_module loaded\n");
     return 0;
@@ -12,6 +79,7 @@ static int __init firewall_module_init(void)
 
 static void __exit firewall_module_exit(void)
 {
+    nf_unregister_net_hook(&init_net, &firewall_hook);
     printk(KERN_INFO "firewall_module unloaded\n");
 }
 
