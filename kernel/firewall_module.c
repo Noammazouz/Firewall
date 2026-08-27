@@ -3,6 +3,7 @@
 #include <linux/kernel.h>
 #include <linux/netfilter.h>
 #include <linux/netfilter_ipv4.h>
+#include <linux/skbuff.h>
 #include <linux/ip.h>
 #include <linux/inet.h>
 
@@ -19,14 +20,19 @@ static int num_blocked_destinations;
 
 static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
 {
-    
-    if (skb->len < sizeof(struct iphdr)) {
+    struct iphdr *iph;
+    int source_index, destination_index;
+
+    /* Make sure a full IPv4 header is readable at skb->data before touching
+     * any of its fields. A truncated or non-linear packet may report a large
+     * skb->len while holding fewer bytes in its linear area, so length alone
+     * is not enough. If the header cannot be read safely, accept and move on.
+     */
+    if (!pskb_may_pull(skb, sizeof(struct iphdr))) {
         return NF_ACCEPT;
     }
 
-    struct iphdr *iph = ip_hdr(skb);
-
-    int source_index, destination_index;
+    iph = ip_hdr(skb);
 
     for (source_index = 0; source_index < num_blocked_sources; source_index++) {
         if (iph->saddr == blocked_sources[source_index]) {
@@ -51,6 +57,12 @@ static int __init firewall_module_init(void)
 {
     int ret;
     int index;
+
+    /* Fail the build, not a packet, if either hardcoded list outgrows the
+     * fixed arrays it is parsed into.
+     */
+    BUILD_BUG_ON(ARRAY_SIZE(blocked_source_strs) > MAX_BLOCKED_IPS);
+    BUILD_BUG_ON(ARRAY_SIZE(blocked_dest_strs) > MAX_BLOCKED_IPS);
 
     num_blocked_sources = ARRAY_SIZE(blocked_source_strs);
     for (index = 0; index < num_blocked_sources; index++) {
