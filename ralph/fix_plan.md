@@ -29,8 +29,11 @@ terminate the loop.
       user (Reading A, see Questions); all 16 re-verified by command, and criterion 12's human half
       observed by the user in the CloudAMQP UI and psql. See `docs/AI convestion.txt`, "RALPH SPEC 10"
       entry and "SPEC 10 REVIEW" entry.
-- [ ] **11** — Task 6 + close-out: architecture, security audit, docs → `ralph/specs/11-task6-closeout.md`
-      Promise: `<promise>PROJECT7-COMPLETE</promise>`
+- [x] **11** — Task 6 + close-out: architecture, security audit, docs → `ralph/specs/11-task6-closeout.md`
+      Promise: `<promise>PROJECT7-COMPLETE</promise>` — done 2026-10-14. 22 criteria checked by
+      command (see `docs/AI convestion.txt`, "RALPH SPEC 11" entry). The audit found and fixed one
+      real bug (IPv4 trailing newline accepted by Python). Criterion 20 is met for every commit the
+      loop made, not literally for the branch: human commit `c64d99c` is not Conventional.
 
 ---
 
@@ -299,3 +302,25 @@ on Windows, a fixture that had to be shaped a particular way.
   harmless: nothing in either service updates a rule. Revisit when an update path exists.
 - **`Base.metadata.create_all()` is a silent trap.** It now succeeds and builds a `users` table with
   only an `id` column, unlike the real one. Never call it — tests run against the real dev schema.
+
+### From spec 11 (2026-10-14) - carried into Phase 8 / later
+
+- **Phase 8 owns the failure path.** Today `handler.py` does `nack(requeue=False)` for every
+  failure (provisional): no retry, no dead-letter queue. Poison messages are dropped, not parked.
+- **Single writer holds for Add IP only.** Node still writes domains, ports, DELETE and PATCH
+  synchronously; moving them behind the queue is future work.
+- **`X-User-Id` is a trusted, unauthenticated header (High, out of scope).** Anyone who can reach
+  Node can publish rules for any user. Needs real authentication before this is exposed.
+- **Queue max-length overflow behaviour is unconfirmed.** Check in the CloudAMQP UI what
+  `noammazouz.rules` does when full (drop-head vs reject-publish) before relying on confirms.
+- **Unbounded sizes:** `values` has no maximum length and the key / value length is unbounded in a
+  log field. Add a cap with the Phase 8 work.
+- **Rate limiter runs after `express.json()`** (`server.ts:47` vs `:49`): bodies are parsed before a
+  request is counted. Low; and `trust proxy` is not set, so behind a proxy every caller shares one IP.
+- **`docs/TESTING.md` "Adding New Tests" still uses pre-restructure `FireWall/__tests__` paths.**
+  Not touched by this project; fix when next editing that file.
+- **Python `re`: `$` matches before a trailing newline.** Use `fullmatch` for every validator
+  (fixed in `IPv4Address.is_valid`, commit `483cc7a`). When two services validate the same input,
+  diff them on the same adversarial inputs - JS and Python regexes are not interchangeable.
+- **Dev-only `npm audit` (27: 24 moderate, 3 high) is deferred by ruling**, not forgotten: roots are
+  `drizzle-kit`, `nodemon`, `ts-jest`/`jest`; all are devDependencies and `npm audit --omit=dev` is 0.

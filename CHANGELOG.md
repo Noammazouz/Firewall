@@ -2,6 +2,78 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.0.0] - 2026-10-14
+
+**Project 7 - the first queued firewall rule.** `POST /api/firewall/ips` no longer writes to
+PostgreSQL: it validates, publishes a command to RabbitMQ (CloudAMQP), and the Python service
+consumes it and is the only writer. Major version because the Add IP response contract changed.
+
+### BREAKING - `POST /api/firewall/ips` now returns `202 Accepted`, not `201 Created`
+
+| | Before (`2.x`) | Now (`3.0.0`) |
+|---|---|---|
+| Success status | `201` (or `200` / partial success for duplicates) | **`202`** |
+| Success body | `{ type, mode, values: [{ id, value, active }], status: "success" }` | **`{ "status": "accepted", "operation_id": "<uuid>" }`** |
+| Rule ids in the response | yes | **no** - Node is no longer the writer and cannot know the database-generated ids |
+| Meaning of success | the rows are committed | **validated and confirmed by the broker - NOT committed.** Python writes them afterwards |
+| Duplicates | reported to the caller | skipped by Python, **not reported back** |
+| New failure | - | **`503` `MESSAGE_BROKER_UNAVAILABLE`** when the broker is unreachable or does not confirm |
+
+Any client that reads ids from the Add IP response, or treats `201` as "written", must change: read
+the rules back with `GET /rules?type=ip`. `400` is unchanged and now **guarantees nothing was
+published**. Domains and ports are **not** affected - they are still synchronous and still `201`.
+
+### Added
+- **Node producer** - `RabbitMqCommandPublisher` (the only file that imports `amqplib`): one
+  connection and one confirm channel opened at start-up and reused, persistent messages, publish
+  acknowledged only after the broker confirms, closed cleanly on SIGTERM / SIGINT.
+  `CommandPublisherPort`, `PublishIpRulesPort` and `PublishIpRulesUseCase` (validates *every* value
+  before generating an id or publishing anything), `ServiceUnavailableError` -> 503.
+- **Python consumer** - `adapters/inbound/rabbitmq/` (the only place that imports `aio-pika`):
+  strict Pydantic message contract (`extra="forbid"`, `Literal`, non-empty `values`), `prefetch=10`,
+  **ack only after the database commit**, `nack(requeue=False)` on any failure, graceful stop,
+  `operation_id` on every log line. `main/__main__.py` now runs the consumer under `asyncio.run`.
+- **Broker settings** in both validated configs - `CLOUDAMQP_URL`, `RABBITMQ_EXCHANGE`,
+  `RABBITMQ_QUEUE`, `RABBITMQ_ROUTING_PREFIX` (routing key derived: `<prefix>.rule.create`) - with a
+  password-redacted form for logs. Dev and production use **different queues and prefixes** (set in
+  the root `.env.dev` / `.env.prod`). There are deliberately no defaults, and a test on each side
+  asserts that a missing value fails loudly instead of falling back to another environment's queue.
+- **Tests: Node 166 -> 218 (17 suites), Python 49 -> 120 (113 unit + 7 integration).** A recording
+  `FakeCommandPublisher` proves "malformed input publishes nothing"; a real-Postgres integration test
+  proves a valid message creates the expected row. Neither suite needs a broker.
+- `.gitattributes` (`* text=auto eol=lf`) so `npm run lint` can pass on Windows.
+- `docs/AI convestion.txt` - the Task 6 architecture trace (why Node validates but Python is the
+  single writer) and the Project 7 security audit.
+
+### Changed
+- Node's `AddIpRulesUseCase` and its 11 unit tests were **deleted** - the code under test no longer
+  exists; Python's own `AddIpRulesUseCase` carries duplicate detection. Four API tests that seeded
+  data by POSTing to `/ips` now seed through the repository, with their assertions unchanged.
+- **Message contract deviation, deliberate:** `user_id` travels inside `payload`. The brief's printed
+  contract has no user field, but `rules.user_id` is a `NOT NULL` foreign key and Node already holds
+  the value from `X-User-Id`. Recorded in `docs/plans/pdf-compliance-plan.md`.
+- `docs/TESTING.md` "Test Categories" rewritten from measured counts (it still documented the deleted
+  Node use case); README, `docs/API_EXAMPLES.md`, `docs/QUICK_START.md`, `AGENT.md` updated.
+
+### Fixed
+- **Python accepted `"1.1.1.1\n"` as a valid IPv4 address.** The pattern's `$` also matches before a
+  trailing newline in Python, so `match()` let it through while Node's regex rejected it. A message
+  published straight to the queue could store `"9.9.9.9\n"` as a *different* rule from `"9.9.9.9"`,
+  slipping past the unique constraint. Now `fullmatch`, with a regression test. Found by the audit.
+- `CLOUDAMQP_URL_REDACTED` echoed the password for a malformed URL (`amqps:/user:pw@host/vhost`);
+  rebuilt from individually named components in both services.
+- A deeply nested message body escaped the handler un-nacked and held a prefetch slot.
+- `npm audit fix` (no `--force`) cleared the three production advisories (`proxy-addr`, `qs`,
+  `ip-address`): `npm audit --omit=dev` -> 0.
+
+### Security (audit of 2026-10-14)
+- `npm audit --omit=dev`: **0**. `npm audit` (all): 27 (24 moderate, 3 high), **all dev-only** -
+  deferred with a severity and reason; see `docs/AI convestion.txt`. `pip-audit`: none.
+- **Known, not fixed: `X-User-Id` is unauthenticated** and now crosses a queue into the single
+  writer. Severity High for a real deployment; out of scope for Project 7. Recorded, not buried.
+- `requeue=False` is provisional: a *transient* failure (database briefly down) drops the message.
+  Redelivery and dead-lettering are Phase 8.
+
 ## [2.22.1] - 2026-08-20
 
 Follow-up to `[2.22.0]`, which wired the debuggers but left the editor side undocumented

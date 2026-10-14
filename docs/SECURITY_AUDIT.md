@@ -9,6 +9,9 @@
 > regex, `SecretStr` on the Python side), and a real plaintext-password leak was found and
 > fixed in `seed.ts`, where a bare `.returning()` fetched the password column and logged it.
 
+> The **Project 7 audit** (RabbitMQ producer and consumer, 2026-10-14) is recorded in
+> `docs/AI convestion.txt`, "RALPH SPEC 11" - this file is not rewritten for it.
+
 **Date:** 2026-08-07  
 **Auditor:** AI Assistant  
 **Project:** firewall-Noammazouz v2.0.1  

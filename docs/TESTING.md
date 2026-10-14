@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**332 tests across two services.** They are separate toolchains with different rules about
+**338 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **218** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **107** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `python-rule-service/` | **113** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **7** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -99,13 +99,13 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 114 tests
+## Python service — 120 tests
 
 ```
 python-rule-service/tests/
 ├── fixtures/
 │   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
-├── unit/                                # 107 tests - no database, no broker
+├── unit/                                # 113 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split, redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -130,8 +130,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 114; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 107; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 120; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 113; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -164,69 +164,66 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
-### 1. Domain Layer Tests (Pure Logic)
+Counts below were **measured with `jest --json` and `pytest --collect-only` on 2026-10-14**, not
+copied from an older version of this file. Re-measure rather than edit by hand when they change.
 
-**IPv4Address Tests (10 tests)**
-- ✅ Valid IPv4 addresses (0.0.0.0, 127.0.0.1, 192.168.1.1, 255.255.255.255)
-- ✅ Invalid IPs (> 255, negative, wrong format)
-- ✅ Equality comparison
-- ✅ Static validation method
+### 1. Domain layer - 54 tests (pure logic, no mocks)
 
-**Domain Tests (10 tests)**
-- ✅ Valid domains (example.com, sub.example.com)
-- ✅ Case insensitivity
-- ✅ Invalid domains (protocol, path, port)
-- ✅ Hyphens validation
+| File | Tests | What it covers |
+|---|---|---|
+| `IPv4Address.test.ts` | 20 | Valid addresses, every octet bound, leading-zero rejection (octal injection), equality, `isValid` |
+| `Domain.test.ts` | 21 | Valid domains, case handling, protocol / path / port rejection, hyphen rules |
+| `Domain.ReDoS.test.ts` | 2 | The domain regex does not backtrack catastrophically on hostile input |
+| `Port.test.ts` | 11 | 1-65535, 0 / negative / > 65535 / non-integer rejection |
 
-**Port Tests (8 tests)**
-- ✅ Valid ports (1-65535)
-- ✅ Invalid ports (0, > 65535, negative, non-integer)
-- ✅ Common ports (80, 443, 22, 3000)
+### 2. Application layer - 59 tests (use cases against test doubles, no HTTP)
 
-### 2. Application Layer Tests (Business Logic)
+| File | Tests | What it covers |
+|---|---|---|
+| `PublishIpRulesUseCase.test.ts` | 5 | UUID `operation_id`; the exact message contract (`user_id` inside `payload`); **an invalid IP - even a malformed third element - publishes nothing**; a publisher failure propagates |
+| `AddDomainRulesUseCase.test.ts` | 17 | Valid and invalid domains; persistence; unique ids; duplicates (case-insensitive, within one request, same value in the other mode) |
+| `AddPortRulesUseCase.test.ts` | 16 | Port bounds (1, 65535, 0, negative, far above range); persistence; unique ids; duplicates |
+| `GetRulesUseCase.test.ts` | 8 | Empty structure; organised by mode; filtering by type; inactive rules included |
+| `UpdateRuleStatusUseCase.test.ts` | 7 | Activate / deactivate; several at once; non-existent ids; other properties untouched |
+| `RemoveRulesUseCase.test.ts` | 4 | Remove one / many / missing ids |
+| `CheckHealthUseCase.test.ts` | 2 | Health check |
 
-**AddIpRulesUseCase Tests (7 tests)**
-- ✅ Add IPs to blacklist/whitelist
-- ✅ Unique ID generation
-- ✅ Active status default
-- ✅ Invalid IP rejection
-- ✅ Repository storage
+There is no `AddIpRulesUseCase` test in Node any more: Add IP no longer writes to the database
+from Node, so that use case was deleted with its tests (Python's `AddIpRulesUseCase` has its own).
 
-**RemoveRulesUseCase Tests (6 tests)**
-- ✅ Remove single rule
-- ✅ Remove multiple rules
-- ✅ Non-existent IDs handling
-- ✅ Mixed valid/invalid IDs
+### 3. Adapters and configuration - 48 tests
 
-### 3. E2E API Tests (Complete Workflows)
+| File | Tests | What it covers |
+|---|---|---|
+| `RabbitMqCommandPublisher.test.ts` | 11 | `amqplib` replaced by `jest.mock` - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice |
+| `connectWithRetry.test.ts` | 7 | Connection-failure message formatting: never empty (postgres.js leaves it blank), `AggregateError` causes, de-duplication |
+| `Database.test.ts` | 4 | Using the handle before `init()` fails by name; the constructor is private |
+| `env.test.ts` | 26 | `ENV`-keyed database selection, broker settings, `CLOUDAMQP_URL_REDACTED` (malformed shapes included), missing-variable errors |
 
-**POST /api/firewall/ips (4 tests)**
-- ✅ Add IPs to blacklist
-- ✅ Reject invalid IP
-- ✅ Reject invalid mode
-- ✅ Reject empty array
+### 4. HTTP / E2E - 57 tests (real Express app, supertest, in-memory repository)
 
-**POST /api/firewall/domains (2 tests)**
-- ✅ Add domains to blacklist
-- ✅ Reject domain with protocol
+| File | Tests | What it covers |
+|---|---|---|
+| `api.test.ts` | 25 | Domains, ports, GET / DELETE / PATCH, health, error handling, CORS, rate limiting; and `POST /ips` shape (5). The GET / DELETE / PATCH tests **seed through the repository**, not through `POST /ips`, because that endpoint no longer persists |
+| `ipPublishing.test.ts` | 32 | The Add IP contract against a recording `FakeCommandPublisher`: **202** with a UUID `operation_id` (6); **400 and nothing published** for a malformed IP (8), an unsupported mode (5) and a malformed request shape (9); **503** when publishing fails, with no broker text in the body (4) |
 
-**POST /api/firewall/ports (3 tests)**
-- ✅ Add ports to blacklist
-- ✅ Reject port out of range
-- ✅ Reject port 0
+The "nothing published" tests are only meaningful because the 202 test asserts the same recorder saw
+exactly one command - without that positive control a recorder that was never wired in would pass
+every negative test.
 
-**GET /api/firewall/rules (2 tests)**
-- ✅ Return all rules
-- ✅ Filter by type
+### 5. Python service - 120 tests
 
-**DELETE /api/firewall/rules (1 test)**
-- ✅ Delete rules by ID
-
-**PATCH /api/firewall/rules/status (1 test)**
-- ✅ Update rule status
-
-**GET /health (1 test)**
-- ✅ Health check endpoint
+| Group | Tests | Needs |
+|---|---|---|
+| `test_settings.py` | 33 | nothing |
+| `test_rabbitmq_handler.py` | 29 | nothing - fake message, no broker |
+| `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
+| `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
+| `test_add_ip_rules_use_case.py` | 5 | nothing - fake repository |
+| `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 4 / 4 | nothing - dead or silent socket, no broker |
+| `test_boundary.py` | 3 | nothing |
+| `test_postgres_rule_repository.py` | 6 | **real Postgres** |
+| `test_rabbitmq_handler_integration.py` | 1 | **real Postgres**, no broker: a valid message through `handle_message` creates the expected row |
 
 ## Test Principles
 
@@ -256,16 +253,17 @@ Each test follows **AAA pattern**:
 
 Example:
 ```typescript
-it('should add IPs to blacklist', async () => {
+it('rejects an invalid IP without publishing anything', async () => {
   // Arrange
-  const values = ['1.1.1.1', '8.8.8.8'];
-  
+  const publisher = new FakeCommandPublisher();
+  const useCase = new PublishIpRulesUseCase(publisher);
+
   // Act
-  const result = await useCase.execute(values, RuleMode.BLACKLIST);
-  
+  const attempt = useCase.execute(['1.1.1.1', '999.1.1.1'], RuleMode.BLACKLIST, 1);
+
   // Assert
-  expect(result).toHaveLength(2);
-  expect(result[0].value).toBe('1.1.1.1');
+  await expect(attempt).rejects.toThrow(ValidationError);
+  expect(publisher.calls).toHaveLength(0);
 });
 ```
 
@@ -286,7 +284,7 @@ it('should add IPs to blacklist', async () => {
 - Rule removal
 
 ### ✅ HTTP Layer
-- Status codes (200, 201, 400, 404)
+- Status codes (200, 201, 202, 400, 404, 503)
 - Request payload validation
 - Response format consistency
 - Error message structure

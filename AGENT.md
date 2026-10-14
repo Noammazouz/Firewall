@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 332 (218 Node + 114 Python). Starts the dev database if it is not already
+One command for all 338 (218 Node + 120 Python). Starts the dev database if it is not already
 up — 7 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -26,6 +26,9 @@ fails.
 ```powershell
 .\scripts\test-all.ps1           # Windows PowerShell 5.1
 ```
+
+On Windows the `bash` on `PATH` can be the WSL stub, which fails ("WSL 1 is not supported") and has
+no `docker`: run the `.sh` with `C:\Program Files\Git\bin\bash.exe`, or just use the `.ps1`.
 
 Both are kept in step deliberately rather than one shelling out to the other, so neither requires
 the other's shell to be installed. They live at the repo root, not in `node-service/package.json`,
@@ -52,8 +55,8 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 ```bash
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
-python -m pytest tests/unit -v     # 107 tests; MUST pass with no database or broker running
-python -m pytest -v                # 114; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 113 tests; MUST pass with no database or broker running
+python -m pytest -v                # 120; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
 python scripts/verify_task4.py     # inserts one rule, reads it back, deletes it
 ```
@@ -71,7 +74,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 218 | not needed (nor a broker) |
-| Python unit, 107 | not needed (nor a broker, nor any env var) |
+| Python unit, 113 | not needed (nor a broker, nor any env var) |
 | Python integration, 7 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite **hangs** rather than failing — no connect
@@ -82,7 +85,7 @@ timeout on the engine. Run `pytest tests/unit` when the db is down.
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 114 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 120 tests
 ```
 
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue
@@ -94,6 +97,29 @@ Python 3.14.2 in `python-rule-service/venv/`. Effective floor is 3.11 (`StrEnum`
 
 Modules import bare `domain.x`, `application.x`, `adapters.x`, `main.x`, so **`src/` must be on
 `sys.path`** and `src` is deliberately *not* a package.
+
+### On the host: running the consumer
+
+```bash
+cd python-rule-service
+set -a; source ../.env.dev; source .env.dev; set +a
+PYTHONPATH=src venv/Scripts/python -m main     # venv/bin/python elsewhere; Ctrl+C stops it, exit 0
+```
+
+`PYTHONPATH=src` is needed here (pytest gets it from `pyproject.toml`, the Dockerfile sets it).
+⚠️ **With the real `.env.dev` this connects to CloudAMQP and consumes whatever is in
+`noammazouz.rules`, writing rows** — check the queue's *Ready* count in the management UI first.
+To check that the command *starts* without touching the broker, point it at a dead address (it
+logs `service.ready`, then fails with `BROKER_UNAVAILABLE` and a non-zero exit — no queue is read):
+
+```bash
+CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none PYTHONPATH=src venv/Scripts/python -m main
+```
+
+To exercise the whole path: start the consumer, then
+`curl -i -X POST localhost:3000/api/firewall/ips -H 'Content-Type: application/json' -H 'X-User-Id: 1' -d '{"values":["1.1.1.1"],"mode":"blacklist"}'`
+→ **202** with an `operation_id`, which then appears in the consumer's `message.received` and
+`message.persisted` log lines. The 202 means *published and confirmed*, not *written*.
 
 ## Database
 
@@ -113,6 +139,17 @@ Credentials live in the **root** `.env.dev` / `.env.prod`, shared with the `db` 
 service's own `.env.dev` holds only its location settings (`DB_HOST`, `DB_PORT`, `ENV`,
 `LOG_LEVEL`). Never duplicate `POSTGRES_USER` / `POSTGRES_PASSWORD` into a service env file — the
 password must have one source of truth.
+
+**The broker settings are required too, in the root files, for both services:** `CLOUDAMQP_URL`
+(a credential — `amqps://user:password@host/vhost`), `RABBITMQ_EXCHANGE`, `RABBITMQ_QUEUE`,
+`RABBITMQ_ROUTING_PREFIX`. The routing key is derived, `<prefix>.rule.create`. They are identical
+in both services by design (one copy, injected into both containers), and **dev and production use
+different queues and prefixes** (`noammazouz.rules` / `noammazouz-prod`) so neither can drain the
+other's messages. The Python service halts at start-up without them. Node *parses* them as
+optional - so `npm test` needs no broker settings - but its getters throw when `main/index.ts`
+reads them, so the running service refuses to start without them. `.env.example`
+carries a placeholder URL only — never put the real one in a tracked file or a log line (use
+`CLOUDAMQP_URL_REDACTED`).
 
 ## Non-negotiable gates
 

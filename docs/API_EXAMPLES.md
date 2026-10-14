@@ -22,6 +22,14 @@ curl -X POST http://localhost:3000/api/firewall/ips \
     "mode": "blacklist"
   }'
 ```
+Response — **202 Accepted** (the command was validated and confirmed by the message broker; it has **not** been written to the database yet, so there are no rule ids):
+```json
+{
+  "status": "accepted",
+  "operation_id": "877ceaea-0b1c-4d35-9a1e-4f2f3e6a9c10"
+}
+```
+> **Breaking change:** this endpoint used to return `201` with the created rules and their ids. The `operation_id` is the same id the Python service logs as `message.received` / `message.persisted`. To see the result, read the rules back (`GET /rules?type=ip`) once the consumer has processed the message. If the message broker is down the response is `503` with code `MESSAGE_BROKER_UNAVAILABLE`.
 
 ### Add IPs to Whitelist
 ```bash
@@ -33,6 +41,7 @@ curl -X POST http://localhost:3000/api/firewall/ips \
     "mode": "whitelist"
   }'
 ```
+Response: **202 Accepted**, same shape as above (`{ "status": "accepted", "operation_id": "<uuid>" }`).
 
 ## 2. Add Domains
 
@@ -204,7 +213,7 @@ Response:
 {
   "status": "error",
   "code": "VALIDATION_ERROR",
-  "message": "Invalid enum value. Expected 'blacklist' | 'whitelist', received 'invalid'"
+  "message": "Invalid option: expected one of \"blacklist\"|\"whitelist\""
 }
 ```
 
@@ -214,7 +223,9 @@ Response:
 # 1. Start with health check
 curl http://localhost:3000/health
 
-# 2. Add some IPs
+# 2. Add some IPs  -> 202 Accepted + operation_id. The rows are written by the Python
+#    service a moment later, so the consumer must be running, and the ids used in steps 6
+#    and 8 below are whatever GET /rules returns - not the ones shown here.
 curl -X POST http://localhost:3000/api/firewall/ips \
   -H "x-user-id: 1" \
   -H "Content-Type: application/json" \

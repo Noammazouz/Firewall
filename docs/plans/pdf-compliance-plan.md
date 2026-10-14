@@ -5,7 +5,12 @@ Tracks this repo against the four course briefs in [`instraction/`](../../instra
 `Code` = the change is written. `Verified` = it was exercised and observed, not assumed.
 An item is Done only when both are ✅. Commands to re-check everything are at the bottom.
 
-**Last updated: 2026-08-19.**
+**Last updated: 2026-10-14.**
+
+> **Project 7 Tasks 0–6 are complete (2026-10-14)** — see the Project 7 section below. It changed
+> the Add IP write contract (**201 → 202**) and carries one deliberate deviation from the brief's
+> printed message contract (`user_id` inside `payload`). Executed via
+> [`project7-ralph-plan.md`](./project7-ralph-plan.md).
 
 > **Project 6 Tasks 0–6 are complete (2026-08-19); the brief's page-5 process requirement is
 > not** — no pull request has been opened, and the branch has 17 unpushed commits. See the
@@ -92,6 +97,40 @@ of them mine rather than the loop's:
    step by design.
 
 **Next action:** push `featuer/python-task` and open the PR against `main`.
+
+### Project 7 — First queued firewall rule — Tasks 0–6 ✅ COMPLETE
+
+Brief: `instraction/Cyber Security Project 7 - 2026.pdf` (four pages; unlike Project 6 it states **no**
+branch / pull-request process requirement). Measured 2026-10-14: Node **218** (17 suites) and Python
+**120** (113 unit + 7 integration) = **338**, no broker needed by any automated test.
+
+| Task | Status | Where |
+|---|---|---|
+| 0 — CloudAMQP exchange, queue, binding; four validated settings; no credential in Git | ✅ | Exchange / queue / binding created by hand in the management UI (human prerequisite); settings in both services; `CLOUDAMQP_URL_REDACTED` for logs |
+| 1 — Message contract | ✅ ⚠️ | `CommandPublisherPort.ts`, `messages.py`. **One deviation: `user_id` inside `payload`** — see below |
+| 2 — Node publisher, 400 / 202 / 503 / 500, confirm channel, graceful close | ✅ | `RabbitMqCommandPublisher.ts`, `PublishIpRulesUseCase.ts`, `errorHandler.ts` |
+| 3 — Python consumer, Pydantic, ack only after commit | ✅ | `adapters/inbound/rabbitmq/` |
+| 4 — Happy flow through every boundary | ✅ | 202 + `operation_id` → CloudAMQP UI → Python logs → row in Postgres; the CloudAMQP and database boundaries were observed **by the user** |
+| 5 — Tests | ✅ | Node: `ipPublishing.test.ts` (32) with a recording `FakeCommandPublisher`; Python: `test_rabbitmq_handler_integration.py` against real Postgres |
+| 6 — Architecture check (written) | ✅ | `docs/AI convestion.txt`, "RALPH SPEC 11" |
+
+**⚠️ Deviation from the brief — `user_id` is carried inside `payload`.** The brief prints a contract with
+no user field. It cannot be used as printed: `rules.user_id` is a `NOT NULL` foreign key to `users`,
+and Node already extracts the user from the `X-User-Id` header, so Python has no other way to learn
+it. The contract is the brief's shape plus one field:
+`{ operation_id, command_type: "create_rules", payload: { type, mode, values, user_id } }`.
+*Why defensible:* the brief's "do not add" list (idempotency key, configuration version, correlation
+ID, binary format, kernel-specific fields) names cross-cutting **envelope metadata**; `user_id` is
+domain data the row cannot exist without. *Rejected alternative:* a `RULE_OWNER_USER_ID` in Python's
+settings — it keeps the contract byte-identical to the PDF but makes every queued rule belong to one
+hardcoded owner, discarding who actually asked.
+
+**⚠️ Contract change, required by the brief:** `POST /api/firewall/ips` returns **202** with
+`operation_id`, not **201** with rule ids. `CHANGELOG.md` `[3.0.0]` calls it out as breaking.
+
+**Follow-ups carried to Phase 8** (none is a Project 7 requirement): `requeue=False` drops a message on
+a *transient* failure; no dead-letter exchange; no cap on message size or `len(values)` on the
+consumer side; `X-User-Id` is unauthenticated (High, pre-existing); Node logs carry no `operation_id`.
 
 ---
 
@@ -299,7 +338,7 @@ suspended for all of Project 6**, which will be executed as a Ralph loop on Sonn
 
 ```bash
 cd node-service
-npx tsc --noEmit && npm test        # expect clean, 159/159 across 14 suites
+npx tsc --noEmit && npm test        # expect clean, 218/218 across 17 suites
 npm run db:generate                 # expect "No schema changes"
 docker compose --env-file .env.dev -f docker-compose.dev.yml config | grep POSTGRES_DB
 ```

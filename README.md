@@ -20,7 +20,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ CORS configuration (configurable allowed origins)
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
-- ✅ Comprehensive test suite (218 Node + 114 Python = 332 tests)
+- ✅ **Add IP is asynchronous (Project 7):** `POST /ips` validates, publishes a command to RabbitMQ (CloudAMQP) and returns **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
+- ✅ Comprehensive test suite (218 Node + 120 Python = 338 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -34,6 +35,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - **PostgreSQL** - Relational database
 - **Drizzle ORM** - Type-safe database access & migrations
 - **Zod** - Schema validation
+- **RabbitMQ (CloudAMQP)** - Message broker between the two services; **amqplib** (Node producer) and **aio-pika** (Python consumer)
+- **Python 3.11+ / SQLAlchemy / Pydantic / structlog** - the rule service (`python-rule-service/`)
 - **Winston** - Structured logging
 - **CORS** - Cross-origin resource sharing
 - **express-rate-limit** - DoS protection
@@ -52,7 +55,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
   CHANGELOG.md                # Version history
   docker-compose.dev.yml       # orchestrates backend + python-rule-service + db (+ test profiles)
   docker-compose.prod.yml      # orchestrates backend + python-rule-service + db
-  .env.dev / .env.prod / .env.example   # shared infra only: POSTGRES_USER/PASSWORD/DB
+  .env.dev / .env.prod / .env.example   # shared infra only: POSTGRES_USER/PASSWORD/DB and the broker (CLOUDAMQP_URL, RABBITMQ_EXCHANGE/QUEUE/ROUTING_PREFIX)
   docs/                       # Guides and documentation
     QUICK_START.md
     TESTING.md
@@ -82,7 +85,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/            # Use cases & ports
         ports/
           in/                 # Driving ports (use-case interfaces)
-          out/                # Driven ports (repository interface)
+          out/                # Driven ports (repository, CommandPublisherPort)
         use-cases/            # Business logic implementations
       adapters/
         in/http/              # HTTP layer
@@ -92,6 +95,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
           validation/         # Zod schemas
         out/
           persistence/        # PostgresRuleRepository (Drizzle-based)
+          messaging/          # RabbitMqCommandPublisher - the only place amqplib is imported
         database/              # DB connection, retry logic, schema, migrations
           db.ts                # Database singleton - guarded access to the Drizzle handle
           connectWithRetry.ts   # Stop and Wait / Exponential Backoff retry
@@ -113,8 +117,9 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       main/                    # settings.py, logger.py, db.py, app.py, __main__.py
       domain/                  # entities, enums, errors, value_objects
       application/             # ports/ + use_cases/
+      adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository
-    tests/                     # unit/ (107, no db, no broker) + integration/ (7, real Postgres) + fixtures/
+    tests/                     # unit/ (113, no db, no broker) + integration/ (7, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -133,6 +138,28 @@ HTTP Request
   → Response
   → Middleware (error handler)
 ```
+
+That is the flow for domains, ports, GET, DELETE and PATCH, which still write to PostgreSQL
+synchronously. **Add IP is different** - it crosses a queue, and Python is its only writer:
+
+```
+POST /api/firewall/ips                                     node-service (the public gateway)
+  → Zod (request shape) → IPv4Address (grammar)            400, and nothing is published, if invalid
+  → PublishIpRulesUseCase → CommandPublisherPort
+  → RabbitMqCommandPublisher → exchange firewall.commands  persistent message, broker confirm awaited
+  → 202 Accepted { status, operation_id }                  "accepted for processing" - NOT "written"
+                │
+      routing key <prefix>.rule.create → queue <RABBITMQ_QUEUE>
+                │
+                ▼                                          python-rule-service (the single writer)
+  aio-pika consumer → Pydantic (strict, extra=forbid)      a bad message is nacked, never requeued
+  → parse_ip_values → AddIpRulesUseCase                    duplicate detection lives here
+  → PostgresRuleRepository → INSERT → commit → ack         acked only AFTER the commit
+```
+
+A failed publish returns **503** (`MESSAGE_BROKER_UNAVAILABLE`); the response never contains broker
+text. The `operation_id` in the 202 body is the same id logged by the consumer
+(`message.received` / `message.persisted`), which is how one request is followed across the queue.
 
 
 
@@ -157,7 +184,7 @@ Each service manages its own config - copy each `.env.example` to `.env.dev` (an
 | File                                                                     | Purpose                                                                                                                                                                                                                                               | Committed?   |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | `.env.example` / `node-service/.env.example`                             | Document every variable with placeholder values, for onboarding                                                                                                                                                                                       | ✅ committed  |
-| `.env.dev`                                                               | **Shared** database credentials only - `POSTGRES_USER`/`POSTGRES_PASSWORD` plus both database names `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD`, read by the `db` container and by each service's config module. The single copy of the password in the repo | ❌ gitignored |
+| `.env.dev`                                                               | **Shared** credentials and broker settings - `POSTGRES_USER`/`POSTGRES_PASSWORD` plus both database names `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD`, and `CLOUDAMQP_URL` (a credential) with `RABBITMQ_EXCHANGE`/`RABBITMQ_QUEUE`/`RABBITMQ_ROUTING_PREFIX`, read by the `db` container and by **both** services' config modules. Dev and production use different queues and prefixes. The single copy of each secret in the repo | ❌ gitignored |
 | `node-service/.env.dev`                                                  | This service's **own** config - `PORT`, retry settings, and its `DB_HOST`/`DB_PORT`                                                                                                                                                                   | ❌ gitignored |
 | `python-rule-service/.env.dev`                                           | Same idea for the Python service - `LOG_LEVEL` and its own `DB_HOST`/`DB_PORT`                                                                                                                                                                        | ❌ gitignored |
 | `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists                                                                                                | ❌ gitignored |
@@ -233,7 +260,17 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db   # databa
 cd node-service && npm run dev                                          # app on the host
 ```
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same 155 tests, 4x the wall clock. The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+The Python consumer can run on the host the same way (Git Bash; `venv/bin/python` outside Windows). `PYTHONPATH=src` is required here - pytest gets it from `pyproject.toml` and the Dockerfile sets it, but a bare `python -m main` does not:
+
+```bash
+cd python-rule-service
+set -a; source ../.env.dev; source .env.dev; set +a
+PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 0
+```
+
+⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them.
+
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 218 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
@@ -302,7 +339,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 114 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 120 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -374,9 +411,9 @@ http://localhost:3000/api/firewall
 
 **POST** `/ips`
 
-Add IPv4 addresses to blacklist or whitelist.
+Queue IPv4 addresses for the blacklist or whitelist. The request is validated, published to RabbitMQ and **accepted**; the Python service writes the rows afterwards.
 
-**Request:**
+**Request:** (header `X-User-Id` is required)
 
 ```json
 {
@@ -385,19 +422,22 @@ Add IPv4 addresses to blacklist or whitelist.
 }
 ```
 
-**Response (201):**
+**Response (202 Accepted):**
 
 ```json
 {
-  "type": "ip",
-  "mode": "blacklist",
-  "values": [
-    { "id": 1, "value": "1.1.1.1", "active": true },
-    { "id": 2, "value": "2.2.2.2", "active": true }
-  ],
-  "status": "success"
+  "status": "accepted",
+  "operation_id": "877ceaea-0b1c-4d35-9a1e-4f2f3e6a9c10"
 }
 ```
+
+> ⚠️ **Breaking change from `[2.x]`:** this endpoint used to answer **201** with the created rules and their database ids. It cannot any more - Node is no longer the writer and does not know the ids. **202 means "validated and confirmed by the broker", not "committed".** Read the result back with `GET /rules?type=ip`; a duplicate of an existing rule is skipped by Python and is no longer reported back to the caller (the old 200 / 201 `partial_success` answers are gone for IPs).
+
+| Status | Meaning |
+| ------ | ------- |
+| 202 | Validated and confirmed by the broker; body carries `operation_id` |
+| 400 | Bad request shape, bad `mode`, or a malformed IPv4 - **nothing is published** |
+| 503 | The broker is unreachable or did not confirm the publish (`MESSAGE_BROKER_UNAVAILABLE`) |
 
 
 
@@ -518,10 +558,12 @@ Activate or deactivate rules.
 | Code | Description                           |
 | ---- | ------------------------------------- |
 | 200  | Request processed successfully        |
-| 201  | Resources created successfully        |
+| 201  | Resources created (domains and ports - **not** IPs) |
+| 202  | Accepted for processing (Add IP only - published, not yet written) |
 | 400  | Validation failure or malformed input |
 | 404  | Resource or rule ID not found         |
 | 500  | Internal server error                 |
+| 503  | Message broker unavailable (Add IP only) |
 
 
 
@@ -540,7 +582,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **218 Node tests** covering all layers (plus 114 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **218 Node tests** covering all layers (plus 120 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)

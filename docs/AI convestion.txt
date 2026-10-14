@@ -8158,3 +8158,749 @@ STILL OPEN (spec 11)
   alone - only from the 202 body onward.
 - No cap on message body size / len(values).
 - 27 dev-only npm advisories.
+
+
+
+
+================================================================================
+SESSION - 2026-10-14 - RALPH SPEC 11: TASK 6 + CLOSE-OUT - ARCHITECTURE, SECURITY AUDIT, DOCS
+================================================================================
+
+USER REQUEST
+------------
+"implement spec 11". Tutor mode is suspended for Project 7 (plan ruling 1; ralph/ work
+underway). Preflight read before the first edit: AGENT.md (the Security Audit is a separate
+explicit step), FIREWALL_RULES.md ("Criteria Self-Check" table required; nothing is done
+without this log), ralph/PROMPT.md (never emit the promise unless every criterion verifiably
+passes; never print a credential), ralph/specs/11-task6-closeout.md.
+
+WHAT WAS DONE
+-------------
+1. Ran everything first (test-all, tsc, lint, npm audit, pip-audit) - before touching a doc.
+2. Task 6: the architecture trace below, quoted against the code as it stands today.
+3. Security audit, as its own step. It FOUND A REAL BUG: Python's IPv4 pattern accepted
+   "1.1.1.1\n" (see Part B). Fixed test-first in commit 483cc7a, red before / green after,
+   mutation-checked. This is why Python is 120 tests now, not 114.
+4. Docs: CHANGELOG [3.0.0] (201->202 BREAKING), README, API_EXAMPLES, QUICK_START, TESTING
+   (rewritten "Test Categories", measured), AGENT.md, pdf-compliance-plan, project7-ralph-plan
+   closing section, SECURITY_AUDIT pointer, stale counts in scripts/test-all.*.
+5. Walked every "Notes for the next iteration" entry (criterion 19) - accounted below.
+
+--------------------------------------------------------------------------------
+PART A - TASK 6: THE ARCHITECTURE TRACE (current code, 2026-10-14, commit 483cc7a)
+--------------------------------------------------------------------------------
+Brief: "Trace one request from HTTP to PostgreSQL and explain the responsibility of Node.js,
+RabbitMQ and Python. In particular, explain why Node.js validates the request but Python
+remains the single writer of firewall configuration changes."
+
+POINT 1 - THE HOP-BY-HOP PATH. One request: POST /api/firewall/ips  {"values":["1.1.1.1"],
+"mode":"blacklist"}  with header X-User-Id: 1.   (all paths relative to the service folder)
+
+  NODE (node-service/src/)
+   1  route        adapters/in/http/routes/firewallRoutes.ts:15
+                     router.post('/ips', (req, res, next) => ipController.addIps(req, res, next));
+   2  controller   adapters/in/http/controllers/IpController.ts:13
+                     const parsed = addIpSchema.safeParse(req.body);
+   3  Zod          adapters/in/http/validation/schemas.ts:3-6   addIpSchema = z.object({
+                     values: z.array(z.string()).min(1,...), mode: z.enum(['blacklist','whitelist']) })
+                   -> request SHAPE only. A failure is a ValidationError -> 400.
+   4  user id      IpController.ts:23   const userId = extractUserId(req);
+                   (utils/requestHelpers.ts:4-5 reads headers['x-user-id'] as a Number)
+   5  use case     application/use-cases/PublishIpRulesUseCase.ts:25-36 (via
+                   IpController.ts:25 `await this.publishIpRules.execute(values, mode, userId)`)
+   6  IPv4Address  PublishIpRulesUseCase.ts:15   new IPv4Address(value);
+                   grammar in domain/value-objects/IPv4Address.ts:6-16. Runs for EVERY value
+                   BEFORE randomUUID() (line 23) - a bad third element publishes nothing.
+   7  port         application/ports/out/CommandPublisherPort.ts:22-23
+                     export interface CommandPublisherPort { publish(command: CreateRulesCommand) ... }
+                   PublishIpRulesUseCase.ts:36   await this.publisher.publish(command);
+   8  adapter      adapters/out/messaging/RabbitMqCommandPublisher.ts:45 publish(); :52-53
+                   channel.publish(exchange, routingKey, content, { persistent: true, ... });
+                   :59 `await this.channel.waitForConfirms();`  -> acceptance only after the
+                   broker confirms. Wired in main/index.ts:70-78 (the only construction site).
+   9  HTTP reply   IpController.ts:27   res.status(202).json({ status: 'accepted', operation_id })
+  BROKER (CloudAMQP, created by hand in the management UI - nothing in code declares them)
+  10  exchange     firewall.commands, direct, durable. Node only ASSERTS it:
+                   RabbitMqCommandPublisher.ts:36 assertExchange(this.exchange, 'direct', {durable:true})
+  11  binding      routing key "<RABBITMQ_ROUTING_PREFIX>.rule.create", derived (never typed twice):
+                   node-service/src/main/env.ts:441, python-rule-service/src/main/settings.py:140
+  12  queue        noammazouz.rules (durable) - the destination of that binding
+  PYTHON (python-rule-service/src/)
+  13  consumer     adapters/inbound/rabbitmq/consumer.py:95 aio_pika.RobustConnection(url);
+                   :103 set_qos(prefetch_count) (value 10 at :22); :107 get_queue(ensure=True)
+                   (passive - asserts, never declares); :110 queue.consume(self._on_message);
+                   :171 handle_message(message, ...)
+  14  Pydantic     adapters/inbound/rabbitmq/handler.py:58  CreateRulesCommand.model_validate_json(body)
+                   models in messages.py:21 (_STRICT_CONTRACT = extra="forbid", strict, frozen),
+                   :24 IpRulePayload, :41 CreateRulesCommand. -> message SHAPE, again.
+  15  conversion   main/boundary.py:4-16 parse_ip_values(); called at handler.py:106 -> trusted
+                   IPv4Address domain objects (domain/value_objects/ip_address.py)
+  16  use case     application/use_cases/add_ip_rules_use_case.py:12-44  AddIpRulesUseCase.execute:
+                   :27 find_duplicate, :44 return self._repository.save_many(rules).
+                   Built per message by main/app.py:24-25 (App.add_ip_rules_use_case).
+  17  repository   adapters/outbound/persistence/postgres_rule_repository.py:25 save_many;
+                   :42 add_all(rows), :43 commit()
+  18  row          adapters/outbound/persistence/models.py:23-40  table "rules": :26
+                   user_id ... ForeignKey("users.id"), nullable=False; :40 UniqueConstraint(
+                   "user_id","type","value")
+  19  ack          handler.py:139 `saved = await asyncio.to_thread(persist_command, ...)` returns
+                   only after the commit; handler.py:161 `await message.ack()` runs after it.
+
+POINT 2 - WHICH LAYER EACH PIECE IS, AND WHERE THE TWO HEXAGONS MEET
+  Node:   domain  = IPv4Address (value object), ValidationError / ServiceUnavailableError
+          application = PublishIpRulesUseCase, PublishIpRulesPort (in), CommandPublisherPort (out)
+          adapter in  = firewallRoutes, IpController, schemas.ts (Zod), errorHandler middleware
+          adapter out = RabbitMqCommandPublisher (the ONLY file importing amqplib)
+          main    = main/index.ts (composition root), env.ts (validated config)
+  Python: domain  = IPv4Address, RuleMode / RuleType, FirewallRule, ApplicationError
+          application = AddIpRulesUseCase, RuleRepositoryPort
+          adapter in  = adapters/inbound/rabbitmq/{consumer,handler,messages}.py (aio_pika is
+                        imported only here)
+          adapter out = PostgresRuleRepository, models.py (SQLAlchemy)
+          main    = main/{app,db,settings,boundary,__main__}.py (composition root; boundary.py
+                    is the raw-input -> trusted-domain conversion point)
+  THE HEXAGONS DO NOT SHARE CODE. They meet in exactly one place - the message contract - and
+  it is written down twice on purpose: CreateRulesCommand in Node's CommandPublisherPort.ts:11
+  and CreateRulesCommand in Python's messages.py:41 (whose docstring says "change one and the
+  other must change with it"). RabbitMQ is the port between them; each side's adapter is the
+  only code that knows the broker exists. Neither service imports the other.
+
+POINT 3 - THE BRIEF'S ACTUAL QUESTION: WHY NODE VALIDATES BUT PYTHON IS THE SINGLE WRITER
+  Quoted, as criterion 10 requires:
+
+  "Node validates because Node owns the HTTP boundary. A caller who sends a malformed IP, a
+  bad mode or an empty array is standing at the door, waiting, and the cheapest and kindest
+  thing is to refuse them right there - synchronously, before anything exists to undo, with a
+  status code (400) the caller understands and a message naming the field. That check costs
+  nothing and publishes nothing; PublishIpRulesUseCase.ts:15 runs it for every value before
+  randomUUID() on line 23, so a rejected request leaves the queue untouched. Validation at the
+  edge is about the caller's experience and about not wasting the writer's time.
+
+  Python is the single writer because one writer is what makes the firewall configuration
+  CONSISTENT. 'What the rules currently are' is a fact that needs exactly one owner: one place
+  that decides what counts as a duplicate (add_ip_rules_use_case.py:24-30), one place that
+  holds the unique constraint (models.py:40) and translates its violation, one place that
+  decides ordering, and one place where a commit happens. Two writers - Node writing some
+  rules and Python writing others, or two Node replicas racing - would each be correct alone
+  and wrong together: both pass the 'does this exist yet?' check, both insert, and either the
+  constraint rejects one for a reason its caller never hears about, or (without it) the
+  firewall holds the same rule twice. For IPs, Node no longer writes the table and cannot even
+  predict the ids - that is the point. (Node still READS it for GET /rules.)
+
+  The queue is what lets those two facts coexist. It decouples the fast, parallel,
+  validating boundary (many HTTP requests, each answered in milliseconds without waiting for a
+  database) from the single writer SERVICE, which drains the queue at its own pace. Prefetch
+  (consumer.py:22) bounds how many messages are in flight - up to 10 concurrent worker
+  threads and sessions - so this is a single OWNER, not a single-threaded writer: if two
+  in-flight messages carry the same IP, the use case's duplicate check can race, and the
+  unique constraint (models.py:40) is the backstop that makes the race harmless. Node can accept faster than
+  Python writes, and the broker holds the difference durably - persistent messages in a
+  durable queue (RabbitMqCommandPublisher.ts:53) - so a restart of either side loses nothing.
+  And because RabbitMQ is itself an external boundary that anyone with credentials can
+  publish to, Python does NOT trust that Node validated: it re-validates the shape with
+  Pydantic (handler.py:58) and re-converts every value (handler.py:106). Validation is
+  repeated at each boundary where input crosses a trust line; WRITING is not repeated, it is
+  centralised."
+
+  Honest scope of that claim: single-writer holds for ADD IP only. Node still writes domains,
+  ports, DELETE and PATCH synchronously, so today the table has two writers for DIFFERENT rule
+  types. The architecture's direction is to move the remaining commands behind the same queue
+  (Phase 8 and later); this project moved one.
+
+POINT 4 - WHY 202, NOT 201
+  201 Created means "the resource now exists, and here it is". The rule does not exist when Node
+  replies: the row is written later, by a different process, after Node has already answered.
+  Node also cannot return the database-generated ids, because it is no longer the writer and
+  never sees them. So the honest status is 202 Accepted (IpController.ts:27): validated, and
+  the broker CONFIRMED it (waitForConfirms, RabbitMqCommandPublisher.ts:59) - accepted for
+  asynchronous processing, NOT committed. The body carries operation_id instead of rule ids.
+  A 202 followed by a Python-side rejection (unknown user, a duplicate that is skipped) is
+  possible and is not visible to the caller - recorded as a known consequence, see Part D.
+
+POINT 5 - THE user_id DEVIATION (plan ruling 2), STATED PLAINLY
+  Brief printed:   {"operation_id","command_type":"create_rules","payload":{"type","mode","values"}}
+  We send:         the same, plus payload.user_id  (CommandPublisherPort.ts:18;
+                   PublishIpRulesUseCase.ts:32; Python messages.py IpRulePayload.user_id: int > 0)
+  Why:             rules.user_id is NOT NULL and a foreign key to users (models.py:26). Node
+                   already holds the value from X-User-Id (IpController.ts:23). Python has no
+                   other way to learn who asked.
+  Why defensible:  the brief's "do not add" list - idempotency key, configuration version,
+                   correlation ID, binary format, kernel-specific fields - is all cross-cutting
+                   ENVELOPE metadata. user_id is domain data the row cannot exist without.
+  Rejected:        a configured RULE_OWNER_USER_ID in Python settings. It keeps the contract
+                   byte-identical to the PDF, but makes every queued rule belong to one
+                   hardcoded owner and discards who actually asked.
+  Reported, not buried: also in docs/plans/pdf-compliance-plan.md (Project 7 section) and
+                   CHANGELOG [3.0.0]. FIREWALL_RULES.md "PDF Requirements Clarification"
+                   expects deviations to be reported.
+
+POINT 6 - WHAT IS DELIBERATELY NOT BUILT
+  No dead-letter queue. No retry policy: handler.py nacks every failure with requeue=False
+  (handler.py:146/150/157), which is PROVISIONAL - a TRANSIENT failure (database briefly
+  down -> OperationalError) therefore drops the message instead of retrying it; Phase 8 must
+  split transient (bounded retry) from deterministic (INVALID_IPV4, INVALID_MESSAGE,
+  USER_NOT_FOUND -> dead-letter). No idempotency key (a redelivered message is a no-op only
+  because the use case skips existing rules). No second command type, no domains or ports over
+  the queue (they stay synchronous in Node). No correlation ID, no config version. Also not
+  built: reconnection handling in the Node publisher (no connection 'error'/'close' listener).
+
+--------------------------------------------------------------------------------
+PART B - SECURITY AUDIT (its own explicit step, run before this summary)
+--------------------------------------------------------------------------------
+AUTOMATED
+  cd node-service && npm audit --omit=dev
+      found 0 vulnerabilities
+  cd node-service && npm audit            (exit 1 - full output, verbatim, captured by script)
+      # npm audit report
+      
+      braces  *
+      Severity: high
+      braces vulnerable to stack-exhaustion denial of service through deeply nested patterns - https://github.com/advisories/GHSA-vfj7-8cjw-p6xm
+      fix available via `npm audit fix --force`
+      Will install nodemon@1.14.10, which is a breaking change
+      node_modules/braces
+        chokidar  2.0.0 - 3.6.0
+        Depends on vulnerable versions of braces
+        node_modules/chokidar
+          nodemon  0.0.0-development || >=1.14.11
+          Depends on vulnerable versions of chokidar
+          node_modules/nodemon
+      
+      esbuild  <=0.24.2
+      Severity: moderate
+      esbuild enables any website to send any requests to the development server and read the response - https://github.com/advisories/GHSA-67mh-4wv8-2f99
+      fix available via `npm audit fix --force`
+      Will install drizzle-kit@0.18.1, which is a breaking change
+      node_modules/@esbuild-kit/core-utils/node_modules/esbuild
+        @esbuild-kit/core-utils  *
+        Depends on vulnerable versions of esbuild
+        node_modules/@esbuild-kit/core-utils
+          @esbuild-kit/esm-loader  *
+          Depends on vulnerable versions of @esbuild-kit/core-utils
+          node_modules/@esbuild-kit/esm-loader
+            drizzle-kit  0.19.0 - 1.0.0-beta.1-fd8bfcc
+            Depends on vulnerable versions of @esbuild-kit/esm-loader
+            node_modules/drizzle-kit
+      
+      sprintf-js  *
+      Severity: moderate
+      sprintf-js vulnerable to denial of service through unbounded precision specifiers - https://github.com/advisories/GHSA-hp3w-g68c-fv3c
+      fix available via `npm audit fix --force`
+      Will install ts-jest@27.0.3, which is a breaking change
+      node_modules/sprintf-js
+        argparse  1.0.0 - 1.0.10
+        Depends on vulnerable versions of sprintf-js
+        node_modules/argparse
+          js-yaml  3.2.7 - 3.15.2
+          Depends on vulnerable versions of argparse
+          node_modules/js-yaml
+            @istanbuljs/load-nyc-config  *
+            Depends on vulnerable versions of js-yaml
+            node_modules/@istanbuljs/load-nyc-config
+              babel-plugin-istanbul  >=6.0.0-beta.0
+              Depends on vulnerable versions of @istanbuljs/load-nyc-config
+              node_modules/babel-plugin-istanbul
+                @jest/transform  >=25.1.0
+                Depends on vulnerable versions of babel-plugin-istanbul
+                node_modules/@jest/transform
+                  @jest/core  >=25.1.0
+                  Depends on vulnerable versions of @jest/reporters
+                  Depends on vulnerable versions of @jest/transform
+                  Depends on vulnerable versions of jest-config
+                  Depends on vulnerable versions of jest-resolve-dependencies
+                  Depends on vulnerable versions of jest-runner
+                  Depends on vulnerable versions of jest-runtime
+                  Depends on vulnerable versions of jest-snapshot
+                  node_modules/@jest/core
+                    jest  >=25.1.0
+                    Depends on vulnerable versions of @jest/core
+                    Depends on vulnerable versions of jest-cli
+                    node_modules/jest
+                      ts-jest  >=25.10.0-alpha.1
+                      Depends on vulnerable versions of @jest/transform
+                      Depends on vulnerable versions of babel-jest
+                      Depends on vulnerable versions of jest
+                      node_modules/ts-jest
+                  @jest/reporters  >=25.1.0
+                  Depends on vulnerable versions of @jest/transform
+                  node_modules/@jest/reporters
+                  jest-runner  >=25.1.0
+                  Depends on vulnerable versions of @jest/transform
+                  Depends on vulnerable versions of jest-runtime
+                  node_modules/jest-runner
+                    jest-config  >=25.1.0
+                    Depends on vulnerable versions of babel-jest
+                    Depends on vulnerable versions of jest-circus
+                    Depends on vulnerable versions of jest-runner
+                    node_modules/jest-config
+                      jest-cli  >=25.1.0
+                      Depends on vulnerable versions of @jest/core
+                      Depends on vulnerable versions of jest-config
+                      node_modules/jest-cli
+                  jest-runtime  >=25.1.0
+                  Depends on vulnerable versions of @jest/globals
+                  Depends on vulnerable versions of @jest/transform
+                  Depends on vulnerable versions of jest-snapshot
+                  node_modules/jest-runtime
+                    jest-circus  >=25.2.4
+                    Depends on vulnerable versions of @jest/expect
+                    Depends on vulnerable versions of jest-runtime
+                    Depends on vulnerable versions of jest-snapshot
+                    node_modules/jest-circus
+                  jest-snapshot  >=27.0.0-next.0
+                  Depends on vulnerable versions of @jest/transform
+                  node_modules/jest-snapshot
+                    @jest/expect  *
+                    Depends on vulnerable versions of jest-snapshot
+                    node_modules/@jest/expect
+                      @jest/globals  >=28.0.0-alpha.0
+                      Depends on vulnerable versions of @jest/expect
+                      node_modules/@jest/globals
+                    jest-resolve-dependencies  >=27.0.0-next.0
+                    Depends on vulnerable versions of jest-snapshot
+                    node_modules/jest-resolve-dependencies
+                babel-jest  >=25.1.0
+                Depends on vulnerable versions of @jest/transform
+                Depends on vulnerable versions of babel-plugin-istanbul
+                node_modules/babel-jest
+      
+      27 vulnerabilities (24 moderate, 3 high)
+      
+      To address issues that do not require attention, run:
+        npm audit fix
+      
+      To address all issues (including breaking changes), run:
+        npm audit fix --force
+
+  cd python-rule-service && venv/Scripts/python.exe -m pip_audit -r requirements.txt
+      No known vulnerabilities found                              (exit 0)
+
+THE STANDING NODE FINDING - RULED (criterion 3). Every one of the 27 is DEFERRED, with a
+severity and a reason. Verified, not assumed: all three roots are devDependencies
+(drizzle-kit, nodemon, ts-jest/jest - checked in package.json), and node-service/Dockerfile
+line 22 builds the production image with `npm ci --omit=dev`; `npm audit --omit=dev` = 0.
+  braces        HIGH by the advisory, LOW in context. Stack-exhaustion DoS on deeply nested glob
+                patterns, reached only through nodemon's file watcher on a developer's machine,
+                whose patterns come from our own config - never from a request. Not shipped.
+  esbuild       MODERATE by the advisory, LOW in context. The flaw is esbuild's dev SERVER
+                answering any website; drizzle-kit uses esbuild only to transpile its config and
+                starts no server. Not shipped.
+  sprintf-js    MODERATE by the advisory, LOW in context. Unbounded precision specifier DoS in
+                the jest/istanbul chain, which only ever formats strings this repo owns. Not shipped.
+  WHY NOT FIX: the only available fix is `--force`, and it DOWNGRADES: nodemon 3.1.14 ->
+  1.14.10, drizzle-kit 0.31.11 -> 0.18.1, ts-jest 29.4.12 -> 27.0.3 (installed versions
+  measured). That replaces three advisories with years of unpatched tooling and would break
+  `db:generate`. Not safe to take; revisit when upstream ships a non-downgrading fix.
+  Project 6 left the esbuild one alone because Node was untouched; Project 7 touches Node, so
+  this ruling replaces that exemption.
+
+CATEGORY CHECKLIST (FIREWALL_RULES.md), one real finding per row
+  [ ] = not fully clean, see finding.   [x] = checked and clean for this phase's surface.
+  1  Input Validation   [x] Queue input verified in place, by grep: messages.py:21
+       extra="forbid", strict=True, frozen=True; :31 type: Literal["ip"]; :37 values:
+       conlist(str, min_length=1); :38 user_id: int = Field(gt=0); :52 command_type:
+       Literal["create_rules"]; mode is the domain RuleMode enum. HTTP side: Zod
+       schemas.ts:3-6 + IPv4Address.
+       FINDING (fixed): Python accepted "1.1.1.1\n". Reproduced before the fix:
+         '1.1.1.1\n'   -> is_valid True  (Node: false)      '1.1.1.1\r\n' -> False
+         Pydantic accepted the message {"values":["9.9.9.9\n"]} and boundary.py converted it
+         to ['9.9.9.9\n']. Cause: the pattern ends in `$`, which in Python also matches before
+         a trailing newline; match() let it through. Node's regex does not.
+         [MEDIUM - reachable only by publishing to the queue directly, which the brief calls
+         an external boundary; consequence: a value distinct from "9.9.9.9" that evades the
+         unique constraint.] FIXED in 483cc7a: fullmatch + regression test (6 cases), written
+         first and seen RED, mutation-checked (reverting to .match turns it red again).
+         Then a DIFFERENTIAL run, as the spec 06 review note asked: 31 hostile inputs
+         (newlines, CR, tab, NUL, whitespace, +/-, ':80', '/32', Arabic-Indic digits,
+         fullwidth dots and digits, '0x1', '0001', empty, '...') plus 5 real Unicode
+         separators (U+2028, U+2029, U+0085, VT, FF) through Node's regex and Python's
+         is_valid: 0 disagreements.
+       FINDING (open, LOW-MEDIUM, carried to Phase 8): no upper bound on len(values) or on a
+         value's length at the consumer. Node is implicitly bounded by express.json()'s 100 KB
+         default; a message published directly is bounded only by RabbitMQ's own limit. A size
+         check before parsing is a contract decision, not a fix.
+  2  ReDoS              [x] The IPv4 pattern (both languages) is a fixed 4-octet alternation of
+       bounded classes with no nested quantifier - linear. Node's Domain regex has its own
+       ReDoS test (Domain.ReDoS.test.ts, 2 tests). No new regex was added on the queue path.
+  3  Error Leakage      [x] VERIFIED AGAINST THE REAL RESPONSE, not the code. A scratch probe
+       (deleted afterwards) drove the REAL RabbitMqCommandPublisher, REAL createServer and REAL
+       errorHandler with supertest, against three dead URLs carrying the password sentinel
+       SENTINELPW9x (127.0.0.1:1, an unresolvable host, a malformed 'amqps:/...'):
+         HTTP 503 body={"status":"error","code":"MESSAGE_BROKER_UNAVAILABLE",
+                        "message":"Message broker channel is not open"}        (x3, identical)
+         503 bodies mention sentinel/user/host/amqp/ECONN/stack frame: false
+       The body says "message broker" generically (a role, as the brief's own 503 wording
+       does); it names neither the vendor, the host, the vhost, nor a stack frame. The OTHER
+       503 text, BROKER_PUBLISH_FAILED_MESSAGE ("Unable to publish command to the message
+       broker"), is a fixed constant in brokerErrorMessages.ts and is covered by the 503
+       tests; the probe reached the not-connected path, not the negative-confirm path, so
+       that one is verified by test and by construction, not by this probe.
+       A 400 echoes the offending value ("Invalid IPv4 address: 999..."), JSON only. [LOW/info]
+  4  Injection          [x] SQL: grep of python-rule-service/src for text( / f-string SQL /
+       .format SQL / execute(f: the only raw SQL is __main__.py:56 text("SELECT 1"), a
+       constant. Every value reaches Postgres through SQLAlchemy select()/where()/add_all()
+       with bound parameters (postgres_rule_repository.py:17-22, :42). The routing key and
+       exchange come from validated config, never from request data, so the HTTP caller cannot
+       steer a message to another queue. No shell/command execution anywhere in the new path.
+  5  Path Traversal     [x] N/A - no file path is built from request or message data.
+  6  XSS                [x] JSON API only. Reflected values (the IPv4 message above) are inside
+       a JSON string with Content-Type application/json; no HTML is produced.
+  7  Sensitive Data     [x] (the row the spec said was not box-ticking)
+       a) Grep of both services for every logging/error path that could emit CLOUDAMQP_URL
+          raw: the URL is read only at main/index.ts:71 and __main__.py:107 and passed to the
+          adapters; every log line uses CLOUDAMQP_URL_REDACTED (index.ts:105,
+          consumer.py:112/122/157, ...). No print()/console.* in either src for it.
+       b) EMPIRICAL, not by reading: does the client library put the password in its own error?
+          amqplib (real, 3 dead URLs): messages were 'connect ECONNREFUSED 127.0.0.1:1',
+            'getaddrinfo ENOTFOUND no-such-host.invalid', '' - sentinel in
+            message/stack/JSON of all three: false.
+          aio-pika (real, 2 dead URLs): AMQPConnectionError - sentinel in
+            str/repr/traceback: false.
+          So the plan's worry ("broker errors can embed the URL") did NOT materialise for the
+          connect-failure path of either client. Both adapters still never forward the text,
+          so the property does not depend on that staying true.
+       c) The libraries DO log the URL themselves. With aio_pika/aiormq loggers un-silenced the
+          probe captured 1249 bytes, including
+            Connecting to: amqps://probeuser:******@127.0.0.1:1/probevhost
+          (password masked by the library, user/host/vhost NOT). That is what
+          consumer.py:_silence_client_loggers (lines 33-46) exists for. With the consumer's
+          own start(): stdlib log bytes 0, sentinel false; our structured lines read
+          broker=amqps://probeuser:****@redacted/probevhost.
+          Nothing re-enables them: grep for basicConfig / setLevel / getLogger in
+          python-rule-service/src -> one hit, consumer.py:46, the silencing itself.
+       d) Node log captured with LOG_IN_TESTS=1 across the three failures: 1149 bytes,
+          sentinel false; the only broker text is the pre-redacted URL.
+       e) reportFatal (main/index.ts:36-40; the spec 07 review's residual) writes a FULL STACK
+          to stderr for an uncaughtException/unhandledRejection. Ruling: by (b), the raw
+          amqplib errors contain host/IP and errno, not the password, so what could escape is
+          LOW; reachable only through an UNHANDLED broker error (e.g. a mid-life connection
+          'error' event, which the adapter does not listen for - spec 07's note). [LOW]
+          Carried to Phase 8 with reconnection handling; not changed here.
+       f) Git history: see criterion 6 below. One honest finding: the real broker HOST,
+          USER and VHOST names (same 8-character string) are in committed history, password
+          masked ('zmwpncyb:****@gerbil...') in this log's earlier entries; and the host with
+          vhost in the 20d569c entry next to the demo password 'supersecret'. No real
+          password was ever committed. [LOW - identifiers, not credentials. Not rewritten:
+          history rewriting is destructive and nothing has been pushed.]
+  8  Rate Limiting      [~] RULED IN WRITING (spec asked for it): KEEP the existing global
+       100 requests / 15 min / IP (env.ts:458-461, server.ts:35-47); no dedicated stricter limit
+       on /ips now. Reasons: (1) per IP that is ~6.7 requests/min, each costing ONE confirmed
+       publish - already tight; the broker absorbs thousands/second. (2) A tighter, separate
+       limiter would be a contract decision for the whole API, not a Project 7 fix.
+       FINDINGS: (i) [MEDIUM, carried] the realistic flood is DISTRIBUTED (many IPs), and the
+       plan records the broker policy max-length 10000: with RabbitMQ's DEFAULT overflow
+       behaviour (drop-head, unless the policy sets reject-publish - not visible in the
+       recorded policy; to be checked in the UI) the oldest unprocessed commands would be
+       silently discarded AFTER their 202 was returned. (ii) [LOW] express.json() runs before
+       the limiter (server.ts:47 vs :49), so bodies are parsed before they are counted.
+       (iii) [LOW] no `trust proxy`: behind a reverse proxy every client shares one IP and one
+       100/15min budget. None introduced by Project 7; (i) is made more consequential by it.
+  9  CORS               [x] Unchanged by Project 7 (server.ts:12-33): an allow-list from
+       CONSTANTS.ALLOWED_ORIGINS, methods GET/POST/PATCH/DELETE. Note allowedHeaders does not
+       include X-User-Id, so browsers cannot send it cross-origin - which does NOT protect
+       the header, curl does not care. See row 11.
+  10 Dependencies       [x] amqplib 2.0.1 (dependencies) and aio-pika 10.1.1 audited above:
+       npm audit --omit=dev 0, pip-audit none. requirements.txt is fully pinned with == on
+       every line (sqlalchemy, psycopg, pydantic, pydantic-settings, structlog, aio-pika,
+       pytest). No @types/amqplib (v2 ships its own types). Node's package.json uses a caret
+       for amqplib (^2.0.1); the lockfile pins it.
+  11 Authentication     [ ] NAMED FINDING - "X-User-Id is an unauthenticated, client-supplied
+       header" - SEVERITY: HIGH for any real deployment. Anyone who can reach the API can claim
+       any user id (requestHelpers.ts:4-5 only checks it is a number), and since Project 7 that
+       claim is published and persisted asynchronously by a writer that trusts it. Partially
+       mitigated: Python rejects a user that does not exist (USER_NOT_FOUND) and user_id > 0.
+       WHY OUT OF SCOPE for Project 7: the brief has no authentication task and defines this
+       phase as one vertical slice; "do not expand the scope". The header predates this phase
+       (Projects 2/3). Not silently passed over: also in CHANGELOG [3.0.0] and the
+       compliance plan's follow-ups.
+  12 Logging            [x] Consumer: message.received (operation_id only - extract_operation_id
+       returns a value only if it parses as a UUID, handler.py:67-89), message.rejected (the
+       error CODE plus, for INVALID_MESSAGE only, the failing field PATHS), persistence_failed /
+       unexpected_failure (exception TYPE only), persisted (two counts). The body is never
+       logged; no payload value is logged.
+       FINDING [LOW]: the field PATHS include attacker-chosen key names (extra="forbid" puts the
+       unexpected key in the location). Tested: a key containing a newline and a forged log line
+       ("x\n2026-10-14... [error] FORGED message.persisted rules_saved=999") IS echoed into
+       detail=, but neither renderer lets it forge a line: ConsoleRenderer and JSONRenderer
+       both emitted ONE physical line (value repr()'d / JSON-escaped). Residual: no length cap -
+       a 50,000-character key produces a 50,039-character log message. Needs broker access;
+       same root as the unbounded-size finding in row 1 -> Phase 8.
+       Node: the Validation-error warn log carries err.message, which for a bad IP includes the
+       rejected value (JSON-encoded by winston). [LOW/info]
+
+SEVERITY SUMMARY  Critical 0 | High 1 (X-User-Id, known, out of scope) | Medium 2 (IPv4
+newline - FIXED; queue overflow drop-head - carried) | Low 7 (host/user/vhost in history;
+reportFatal stack; unbounded value/key length; limiter order; no trust proxy; 400 echoes the
+value; dev-only npm advisories x27 counted once) | Info: connect_lost log noise on a failed
+first connect.
+
+--------------------------------------------------------------------------------
+PART C - DOCUMENTATION TARGETS
+--------------------------------------------------------------------------------
+  docs/AI convestion.txt                  this entry
+  CHANGELOG.md                            [3.0.0] - 2026-10-14, the 201->202 BREAKING table first
+  README.md                               features/stack/structure; Request Flow now has the
+                                          queued path; Add IP documented as 202 (+503 table);
+                                          status-code table; env-file row; runnable consumer line
+  docs/API_EXAMPLES.md                    202 + operation_id; stale Zod 4 message corrected
+  AGENT.md                                338 = 218 + 120; CLOUDAMQP_* requirement; how to run
+                                          the consumer (command run - criterion 15)
+  docs/plans/pdf-compliance-plan.md       Project 7 section, tasks 0-6, user_id deviation
+  docs/plans/project7-ralph-plan.md       "How the loop actually went"
+  .env.example (root)                     verified, not changed: placeholder URL only
+                                          (CLOUDAMQP_URL=amqps://user:password@host/vhost) + the
+                                          three non-secret names; the real .env.dev/.env.prod
+                                          carry all four keys and DIFFER by queue (noammazouz.rules
+                                          vs .rules.prod) and prefix (noammazouz vs noammazouz-prod)
+  also fixed (found by the stale grep):   docs/QUICK_START.md ("idles until Phase 7"),
+                                          docs/TESTING.md (whole "Test Categories" rewritten from
+                                          jest --json), scripts/test-all.{sh,ps1} comments
+                                          ("159 tests"), python main/boundary.py docstring
+                                          ("until Phase 7"), docs/SECURITY_AUDIT.md pointer
+
+--------------------------------------------------------------------------------
+PART D - CRITERIA SELF-CHECK  (Project 7 Tasks 0-6; evidence = a command run THIS pass)
+--------------------------------------------------------------------------------
+| Task | Status | Evidence |
+|---|---|---|
+| 0 Instance, exchange, queue, binding | MET | Human prerequisite, observed in the management UI 2026-08-20 and again by the user 2026-10-14 (consumers 1, Ready 0). Not code. |
+| 0 Four settings in validated config | MET | env.ts:126-128 + CLOUDAMQP_URL; settings.py:63-71; env.test.ts / test_settings.py; `docker compose config` renders them into both services (spec 06 review). Grep: exchange/queue/prefix appear in no src file as a literal. |
+| 0 Never commit the URL | MET | Criterion 6/7 below: no real URL or password in history; .env.* ignored. |
+| 1 Contract, kept small | MET with ONE DEVIATION | user_id in payload - documented (Part A point 5, compliance plan, CHANGELOG). No idempotency key / version / correlation id / binary format. |
+| 2 Publisher is an outbound adapter behind a port | MET | CommandPublisherPort.ts:22; RabbitMqCommandPublisher.ts is the only amqplib importer. |
+| 2 Connection + confirm channel at startup, reused | MET | index.ts:70-76 once; RabbitMqCommandPublisher.test.ts "reuses ... across many publishes". |
+| 2 Injected through wiring | MET | index.ts:70-85; controllers depend on PublishIpRulesPort. |
+| 2 Graceful close on shutdown | MET | index.ts SIGTERM/SIGINT -> finishShutdown -> commandPublisher.close(). |
+| 2 400 / 202 / 503 / 500 | MET | ipPublishing.test.ts 32 tests; 503 body verified against the real response in Part B row 3; 500 = errorHandler default. |
+| 2 Validate first, then id, then publish; wait for confirm | MET | PublishIpRulesUseCase.ts:15 < :23 < :36; RabbitMqCommandPublisher.ts:59. |
+| 3 aio-pika inbound adapter, Pydantic, existing use case | MET | adapters/inbound/rabbitmq/; handler.py:58,106,139. |
+| 3 Ack only after the DB operation succeeds | MET | handler.py:139 -> :161; tests in test_rabbitmq_handler.py. |
+| 3 Not "arbitrary JSON into the domain" | MET + 1 BUG FIXED | Strict Pydantic + parse_ip_values. The audit found and fixed the newline bypass (483cc7a). |
+| 4 Happy flow, every boundary | MET | 202 + operation_id; same id in the Python logs; row 233 in Postgres; CloudAMQP UI and psql observed by the USER 2026-10-14 (spec 10 review entry). pgAdmin itself was not used - psql shows the same row. |
+| 5 Node tests (5 bullets) | MET | ipPublishing.test.ts: 400+nothing published (malformed IP 8, bad mode 5, shape 9), 202 (6), 503 (4), test double, no broker. |
+| 5 Python: valid message -> expected row | MET | test_rabbitmq_handler_integration.py, real Postgres, passes against an unreachable placeholder broker URL (ruling: Reading A). |
+| 6 Architecture check | MET | Part A, quoted against current code, spot-checked below. |
+KNOWN GAPS (none is a Task 0-6 requirement; each has a named follow-up, Phase 8 unless noted):
+ - requeue=False drops a message on a TRANSIENT failure -> split transient/deterministic, add DLX.
+ - A 202 does not guarantee a row: a duplicate is skipped and a missing user is nacked, and the
+   caller never learns -> status/lookup by operation_id.
+ - No consumer-side bound on message size or len(values), and unbounded key length in a log field.
+ - Possible silent eviction under the broker's max-length policy (check overflow setting in UI).
+ - Node adapter has no connection error/close listener; waitForConfirms is per-channel, not
+   per-message.
+ - X-User-Id unauthenticated (HIGH, known).
+ - Node log carries no operation_id (a reader cannot join Node to Python from logs alone).
+ - c64d99c is not a Conventional Commit (criterion 20) - human commit, pre-loop.
+
+--------------------------------------------------------------------------------
+CHECKLIST - FILLED IN, OUTPUT FROM THIS PASS
+--------------------------------------------------------------------------------
+[x] 1. ./scripts/test-all.ps1 (Windows; the .sh is covered by spec 10's Git Bash run)
+       Test Suites: 17 passed, 17 total
+       Tests:       218 passed, 218 total
+       ============================= 120 passed in 4.91s =============================
+         node-service          PASS
+         python-rule-service   PASS
+       All suites passed.      exit=0
+       (run twice: before the audit fix = 114 passed, after = 120 passed.)
+[x] 2. cd node-service && npx tsc --noEmit && npm run lint
+       tsc exit=0
+       lint: 5 problems (0 errors, 5 warnings) - migrate.ts:10, seed.ts:5/6/26,
+             PostgresRuleRepository.ts:168 - all pre-existing; lint exit=0
+[x] 3. npm audit: full report in Part B. 27 (24 moderate, 3 high), ALL dev-only, ALL deferred
+       with severity + reason, INCLUDING esbuild/drizzle-kit. npm audit --omit=dev: found 0
+       vulnerabilities.
+[x] 4. pip-audit -r requirements.txt: "No known vulnerabilities found" (exit 0)
+[x] 5. Full FIREWALL_RULES.md category checklist, one real finding per row: Part B (12 rows).
+[x] 6. CREDENTIALS. The literal command `git log -p --all -S 'amqps://' -- . | head -50` was
+       NOT run in that form: if a real URL had ever been committed it would print it into this
+       log, so the check itself would be the leak (also blocked by the tool's own review until
+       approved in a count-only form). What was run instead, printing counts and hashes only:
+         git log --all --oneline -S 'amqps://'  -> 9 commits (f309140 7465fe3 57b7a0e 7fe6121
+           586a615 20d569c e24096b 3381f72 c306bc2) - all docs, tests and the redaction fix
+         amqps:// diff lines examined: 66
+         lines with userinfo that are NOT a known placeholder: 1   (commit 20d569c)
+       That one was inspected with the password masked and classified by boolean/length only:
+       it is the log line  amqps://user:supersecret@gerbil.rmq.cloudamqp.com/zmwpncyb
+       (11-char password == the demo string 'supersecret'; its redacted twin is '****').
+       No real password was ever committed. See Part B row 7f for what IS there (host/user/vhost).
+       Current tree, grep -rn "amqps://" over *.ts *.py *.md *.yml *.yaml *.example:
+         ralph/fix_plan.md:86,181         amqps://nobody:placeholder@127.0.0.1:1/none ; amqps://<user>:****@...
+         test_settings.py:32,130,136,155,172-184   test_user:test_password@localhost / user:supersecret@host
+         node-service/tests/fixtures/env.ts:31     amqps://test_user:test_password@localhost/test_vhost
+         ralph/specs/06:88,99,122,146 ; 10:124 ; 11:116-117   spec text / placeholders
+         env.test.ts:144-212 ; RabbitMqCommandPublisher.test.ts:27-28   u:p@h, user:supersecret, user:pass
+         .env.example:24                           amqps://user:password@host/vhost
+         project7-ralph-plan.md:149                amqps://<user>@gerbil.rmq.cloudamqp.com/<vhost>  (no password)
+       -> only placeholders and test fixtures.
+[x] 7. git check-ignore -v .env.dev .env.prod
+         .gitignore:4:.env.*     .env.dev
+         .gitignore:4:.env.*     .env.prod
+       git status --short (before my edits): empty - neither file appears.
+[x] 8. X-User-Id: named finding "X-User-Id is an unauthenticated, client-supplied header",
+       SEVERITY HIGH, out of scope because the brief has no authentication task and Project 7 is
+       one vertical slice - Part B row 11.
+[x] 9. Spot-check of three (plus four) quotes from the trace, read from the files now:
+         IpController.ts:25: const operationId = await this.publishIpRules.execute(values, mode as RuleMode, userId);
+         PublishIpRulesUseCase.ts:36: await this.publisher.publish(command);
+         RabbitMqCommandPublisher.ts:59: await this.channel.waitForConfirms();
+         handler.py:139: saved = await asyncio.to_thread(persist_command, command, session_factory, use_case_factory)
+         handler.py:161: await message.ack()
+         models.py:26: user_id = Column("user_id", Integer, ForeignKey("users.id"), nullable=False)
+         models.py:40: __table_args__ = (UniqueConstraint("user_id", "type", "value", name="unique_user_id_type_value"),)
+[x] 10. The paragraph is quoted in Part A, point 3.
+[x] 11. Part A covers: 1 hop-by-hop (19 hops, file:line each) | 2 layers + where the hexagons meet |
+        3 why Node validates but Python is the single writer | 4 why 202 not 201 | 5 the user_id
+        deviation | 6 what is deliberately not built.
+[x] 12. user_id deviation: Part A point 5 AND docs/plans/pdf-compliance-plan.md ("Project 7"
+        section, "Deviation from the brief"), plus CHANGELOG [3.0.0].
+[x] 13. CHANGELOG.md [3.0.0] - 2026-10-14. Its first section, verbatim heading:
+          "### BREAKING - `POST /api/firewall/ips` now returns `202 Accepted`, not `201 Created`"
+        with a before/after table (status 201 -> 202; body {type,mode,values:[{id..}]} ->
+        {"status":"accepted","operation_id"}; "rule ids in the response: no"; "meaning of success:
+        validated and confirmed by the broker - NOT committed"; duplicates no longer reported;
+        new 503), then the sentence "Any client that reads ids from the Add IP response, or treats
+        `201` as 'written', must change". Domains and ports explicitly NOT affected.
+[x] 14. grep -n "201|202" docs/API_EXAMPLES.md README.md :
+          API_EXAMPLES.md:25   Response - **202 Accepted** (...)
+          API_EXAMPLES.md:32   > **Breaking change:** this endpoint used to return `201` ...   [IP: the note]
+          API_EXAMPLES.md:44   Response: **202 Accepted**, same shape ...
+          API_EXAMPLES.md:226  # 2. Add some IPs  -> 202 Accepted + operation_id. ...
+          README.md:23,150,161,415,428   202 (feature line, flow diagram, response, status table)
+          README.md:424        > Breaking change ... used to answer **201** ...              [IP: the note]
+          README.md:551        | 201 | Resources created (domains and ports - **not** IPs) |
+          README.md:552        | 202 | Accepted for processing (Add IP only ...) |
+          README.md:5          the repository URL (matches "202" inside "bootcamp-2026") - not a status code
+        Every remaining "201" is the breaking-change note or the domains/ports row. Zero 201s
+        document an IP success.
+[x] 15. AGENT.md: counts "338 (218 Node + 120 Python)", "113 tests", "120", "Python unit, 113";
+        the "required, in the root files, for both services: CLOUDAMQP_URL, RABBITMQ_EXCHANGE,
+        RABBITMQ_QUEUE, RABBITMQ_ROUTING_PREFIX" paragraph; and a "running the consumer" section.
+        RAN the command I added (Git Bash, the dead-address form so it cannot touch the queue):
+          CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none PYTHONPATH=src venv/Scripts/python -m main
+          database.connect uri=postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+          service.starting database=... env=dev
+          service.ready queue=noammazouz.rules
+          consumer.connection_lost broker=amqps://nobody:****@127.0.0.1:1/none error_type=AMQPConnectionError
+          consumer.connect_failed broker=amqps://nobody:****@127.0.0.1:1/none queue=noammazouz.rules
+          service.consumer_failed code=BROKER_UNAVAILABLE message='Unable to connect to the message broker or open the queue.'
+          python -m main exit code = 1       (AGENT.md says "non-zero exit": correct)
+        The real-broker form was NOT run (it consumes the real queue).
+[x] 16. docs/plans/pdf-compliance-plan.md: "Project 7 - First queued firewall rule - Tasks 0-6
+        COMPLETE" table with all seven tasks, header note, "Last updated: 2026-10-14".
+[x] 17. docs/plans/project7-ralph-plan.md: new section "How the loop actually went (closed
+        2026-10-14)": a per-spec table of what each second pass found, what was missed and why
+        (the IPv4 newline, ruling 13's test never built as written, doc rot, a criterion that
+        would have printed a credential), what worked, what to do differently.
+[x] 18. Criteria Self-Check table: Part D above, evidence per row; every gap has a follow-up.
+[x] 19. Notes accounting - every entry in ralph/fix_plan.md "Notes for the next iteration":
+  spec 10 notes
+    Python 114/332 -> measured again: 120 Python (113 unit + 7 integration), 338 total ... ACTED
+    E2E worked first try / boundary 2 observed by the user .............................. info
+    Node log has no operation_id ............................... CARRIED (Phase 8; Part D)
+    TESTING.md Test Categories rot ......................... ACTED (rewritten from jest --json)
+    `python -m main` needs PYTHONPATH=src .. ACTED (AGENT.md + README now carry a runnable line)
+    stray {"test": 1} gone ...................................................... info
+    Windows `bash` is the WSL stub ........... ACTED (AGENT.md says use Git Bash or the .ps1)
+    integration test refuses a pre-existing row ................ info (pattern kept; no new test)
+    pip-audit clean / npm audit --omit=dev 0, 27 dev-only ........ ACTED (Part B ruling)
+  spec 09 review notes
+    Python 113 (historic) ........................................................ superseded
+    RecursionError escaped the nack; "anything handle_message calls before its try must never
+      raise" ........ CHECKED: extract_operation_id catches RecursionError (handler.py:84-89);
+      its regression tests are among the 120 that pass
+    No cap on body size / len(values) ......................... CARRIED, ruled LOW-MEDIUM (Part B)
+  spec 09 notes
+    Python 111 (historic) ........................................................ superseded
+    requeue=False provisional -> Phase 8 ........................ CARRIED (README, CHANGELOG, plan)
+    Running the container consumes REAL messages ............ ACTED (AGENT.md + QUICK_START say so)
+    Real-broker evidence ........................................................ info
+    connect_robust is not cancellation-safe; do not simplify back ......... info, kept; guard test passes
+    aio-pika / aiormq log the URL; confirm nothing re-enables them ... ACTED (Part B row 7c, grep + probe)
+    Ctrl+C evidence ........................................................... info
+    No bound on len(values); consumer.connection_lost noise on a failed first connect ...
+      CARRIED (noise reproduced in the criterion 15 run above; harmless)
+    Tests drive async code with asyncio.run ...................................... info, kept
+    Real Ctrl+C harness broadcasts ................................................. info
+    CHANGELOG.md is spec 11's ................................................. ACTED ([3.0.0])
+  spec 08 notes
+    Node 218 / 17 suites; counts corrected ........ ACTED (re-measured with jest --json)
+    FakeCommandPublisher shared fixture ........................................... info
+    npm audit "not 4 moderate"; dev-only 27 left for spec 11 ........... ACTED (ruled, Part B)
+    Literal criterion-6 grep can never be empty; scope it ......... info (applied to this spec's
+      criterion 6: the literal command was replaced, see item 6, for a different reason)
+    A mutation test only informs about the tests it can reach ........ info
+    z.any() still rejects a MISSING key (Zod 4) ................................... info
+    waitForConfirms per-request precision ............... CARRIED (Phase 8; Part D)
+  spec 07 review notes
+    `npm run lint` must keep exiting 0 ................ ACTED (ran: exit 0, 5 warnings)
+    close() converts its own errors; do not simplify the catch ........ info, kept
+    reportFatal writes a full stack ........ ACTED (Part B row 7e; ruled LOW, carried)
+    adapter never listens for connection error/close events ... CARRIED (Phase 8; Part D)
+    waitForConfirms covers every outstanding confirm on the shared channel ... CARRIED (Phase 8)
+  spec 06 review notes
+    CLOUDAMQP_URL_REDACTED safe to log; use it for every line ............ ACTED (Part B row 7a)
+    Raw client exception text can embed the URL - spec 11 closes it ..... ACTED (Part B row 7b,
+      measured empirically; the adapters still never forward it)
+    A redaction test that feeds only a well-formed URL proves little ....... info
+    "Diff both services' behaviour on the same inputs" ...... ACTED - applied to IPv4 and it
+      FOUND the newline bug (Part B row 1); recommended as a standing practice in the plan
+  carried in from Project 6
+    prose-vs-checkbox ............ applied (every Part C target is a numbered criterion)
+    esbuild moderate via drizzle-kit ............................... ACTED (ruled, Part B)
+    main/boundary.py is the conversion point .............. info; its stale docstring was fixed
+    non-empty check lives in the use case ........................................ info
+    integration tests do not load env vars itself ... info (AGENT.md documents sourcing)
+    test-file basenames stay unique ................ kept (new tests went into an existing file)
+    integration fixture data stays unique ............... kept (no new rows, no new fixtures)
+    every integration test cleans up in try/finally ............................... kept
+    updated_at has no onupdate ............. CARRIED (nothing updates a rule in either service)
+    Base.metadata.create_all() is a trap ......................................... info, unused
+  NEWLY FOUND this pass, not in the list, written to fix_plan.md: docs/TESTING.md "Adding New
+    Tests" still uses pre-restructure FireWall/__tests__ paths; the queue max-length overflow
+    behaviour should be confirmed in the CloudAMQP UI; unbounded key length in a log field.
+[x] 20. Branch and log. Branch feature/cloudAMQP-task; main tip 26bfe28 == merge-base, so
+        0 commits on main since this branch left it. git log --oneline c306bc2^..HEAD (before
+        this entry's own commit) lists 28 commits: 27 are Conventional Commits (feat/fix/docs/
+        test/refactor/chore with a scope). THE ONE EXCEPTION is c64d99c "adding the libaries
+        needed for the cloudAMPQ" - a HUMAN commit of 2026-08-20 that installed amqplib/aio-pika
+        before the loop started (plan: "Two things already exist ... commit c64d99c"). It is
+        unpushed and was NOT rewritten (history rewriting is outside what PROMPT.md allows).
+        Every commit the loop made is conventional; criterion 20 is met for the loop and NOT
+        literally for the branch - stated here rather than papered over.
+          483cc7a fix(python): reject an IPv4 address with a trailing newline at the queue boundary
+          f309140 docs(ralph): close out spec 10 ...      7465fe3 test(python): prove a valid queue message ...
+          f164175 docs: record the spec 09 review fix ... dbe4639 fix(python): nack a deeply nested message ...
+          d12a270 chore(rules): add an always-on preflight rule ...  57b7a0e docs: record spec 09 ...
+          59e30ad feat(python): consume create_rules commands ...    07f5bdc chore: ignore PDF files ...
+          0f03619 docs: record the spec 08 review ...    51d06ad fix(deps): clear the production npm advisories ...
+          336065c refactor(node): ...   7fe6121 docs(ralph): close out spec 08 ...   aec6fe4 test(node): ...
+          c74b50a fix(node): close the broker cleanly ...   e191f00 chore(lint): pin line endings ...
+          586a615 feat(node): publish Add IP commands to RabbitMQ ...   20d569c fix(security): ...
+          e24096b feat(config): add CloudAMQP and RabbitMQ broker settings ...   0a9e85e docs(ralph): ...
+          44910ef docs: ...  c775b10 feat(docker): ...  1f3918c docs: ...  d5aa7f0 chore(ralph): ...
+          c64d99c adding the libaries needed for the cloudAMPQ    <-- the exception
+          3381f72 docs: ...  74797e2 docs: ...  c306bc2 docs: plan Project 7 as a Ralph loop
+        Nothing was pushed.
+[x] 21. Working tree clean after the closing commit: `git status --short` prints nothing (checked
+        after committing - see the final reply). This entry is inside that commit, so its own
+        hash cannot be written here; `git log -1` names it. No scratch files, no __pycache__
+        tracked, nothing pushed, not on main (feature/cloudAMQP-task).
+[x] 22. This entry contains the checklist, filled in, with output under each item.
+
+SECURITY AUDIT - AS A SEPARATE STEP: DONE ABOVE (Part B), not folded into the table.
+
+GATES (preflight.mdc)
+  Rule files read this session ......... AGENT.md, FIREWALL_RULES.md, ralph/PROMPT.md, spec 11
+  Every criterion run this pass ........ yes, output above (criterion 6 in a deliberately safer form)
+  Nothing stubbed to get green ......... yes. Database was running (Postgres up); no broker was
+                                          touched or mocked: the broker probes used dead URLs on
+                                          purpose, and nothing was published to or consumed from
+                                          the real queue.
+  docs/AI convestion.txt entry ......... this one
+  Security Audit run separately ........ Part B
+  Stale docs grepped ................... yes: "332 / 114 / 107 / 159 / 155 / idles / until Phase 7
+                                          / Phase 7 adds" across README, AGENT, docs, scripts, src,
+                                          tests -> remaining hits are a timing figure (README "107s")
+                                          and a historical Project 6 line (compliance plan, line ~205)
+  Committed ............................ see criterion 21

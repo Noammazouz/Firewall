@@ -479,3 +479,68 @@ curl -i -X POST http://localhost:3000/api/firewall/ips \
 - **The security audit gets skipped.** The documented past failure in this repo. Encoded as a
   completion condition, not a reminder.
 - **`--max-iterations` is the real stop.** The completion promise cannot express "blocked".
+
+---
+
+## How the loop actually went (closed 2026-10-14)
+
+Written at the close of spec 11, from the `docs/AI convestion.txt` review entries and the commit
+history, in the style of the Project 6 plan's closing section. **Every one of specs 06-10 needed a
+second pass after the loop said it was done.** The loop's own checklists were a floor; the
+independent review after each spec is what found the rest. That is the headline, and it is the
+opposite of "the loop ran clean".
+
+| Spec | Passes | What the second pass found |
+|---|---|---|
+| 06 broker config | loop + security fix (`20d569c`) | **`CLOUDAMQP_URL_REDACTED` echoed the password** for a one-character typo (`amqps:/user:pw@host`) - both parsers only see userinfo after `//`, so it landed in `.path` and was reassembled verbatim. Criterion 12 fed only a well-formed URL and passed while the leak was live |
+| 07 Node publisher | loop + review (`e191f00`, `c74b50a`) | `npm run lint` exited 1 with 584 problems **for reasons no spec had diagnosed**: `core.autocrlf=true` + no `.gitattributes` + prettier `endOfLine: "lf"` cannot all hold, so criterion 13 was unpassable by construction and the loop had learned to explain it away, twice. Also `close()` propagated amqplib's raw error (safe only because its one caller discarded it) |
+| 08 Node tests | loop + review (`51d06ad`, `336065c`) | The mutation test (publish-before-validate) never reached the unsupported-mode tests, so criterion 12 was ticked without proof; the fixture's 503 message was a *copy* of the adapter's literal and could drift; stale counts in three docs. And `npm audit --omit=dev` had grown **3 production advisories, 1 critical, with no code change** - the advisory database moved |
+| 09 Python consumer | loop + review (`dbe4639`) | **A ~400 KB deeply nested body escaped `handle_message` un-nacked** (`json.loads` -> `RecursionError` before the `try`), holding a prefetch slot; ten would stall the consumer. The first pass also stubbed the database wait because Docker was down - a `PROMPT.md` violation, redone against the real thing - and the container run **consumed and dropped a real message** from the queue |
+| 10 happy flow | loop + review | Criterion 3 ("passes with `CLOUDAMQP_URL` unset") could not be true of *any* integration test because the setting is required by design. The loop stopped and asked instead of weakening spec 06; the user ruled Reading A. The human boundaries (CloudAMQP UI, database) were then observed by the user, not asserted |
+| 11 close-out | one pass, but the audit found a real bug | See below |
+
+### What was missed, and why
+
+1. **The IPv4 trailing-newline bypass survived specs 06-10 and was found by spec 11's audit.** Python's
+   pattern ends in `$`, and `re.match` lets `$` match *before* a trailing newline, so
+   `"9.9.9.9\n"` was a valid address in Python while Node's regex rejected it. Behind Node it was
+   unreachable; behind the queue - an explicit external boundary in the brief - it let a caller store a
+   value that differs from `"9.9.9.9"` and slips past the unique constraint. **Why it was missed:** the
+   Python file's own comment said "Same rule as the Node service's IPv4Address", and nobody tested
+   that sentence. The spec 06 review had already written the lesson down - *when both services
+   implement the same thing, diff their behaviour on the same inputs* - but applied it to URL
+   redaction only. Fixed with `fullmatch` and a regression test that was red first (`483cc7a`).
+2. **Ruling 13's "a test on each side asserting dev and production resolve to different queues" was
+   never built as written.** What shipped instead is "no defaults, and a missing value fails loudly"
+   (tested on both sides). That is a different, weaker guarantee: dev and production differ only
+   because the gitignored `.env.dev` / `.env.prod` say so, and no test can see them. Verified true on
+   2026-10-14 (queue `noammazouz.rules` vs `.prod`, prefix `noammazouz` vs `noammazouz-prod`), but it
+   is a fact about two files, not a property the suite protects.
+3. **Documentation rotted faster than the code.** `docs/TESTING.md` still documented the deleted Node
+   `AddIpRulesUseCase`; two `scripts/test-all.*` comments still said "Node: 159 tests"; the README
+   described a 201 response. Each spec's checklist said "update the counts" and none had a box for
+   "grep every doc for the old one".
+4. **The spec's own criterion 6 was dangerous as written.** `git log -p ... | head -50` would print a
+   real credential into the log if one had ever been committed. It was run in a count-only form
+   instead (see the spec 11 log entry).
+
+### What worked, and should be kept
+
+- **Output pasted under each criterion, boxes left unticked in the spec.** It is why the review passes
+  could re-run rather than re-read, and why a stale baseline (spec 07's "166 before") was caught by the
+  loop doing the arithmetic from the measured figure.
+- **"If it has no box it will not happen."** Spec 11 stated every documentation target as a criterion.
+- **Stop-and-ask instead of weakening.** Spec 10 criterion 3 was handed to a human, not bent to green.
+- **Real dependencies for the claims that needed them.** The end-to-end 202 -> consumer -> row run, the
+  restart-survival run, and the sentinel-password probes against the real `amqplib` / `aio-pika` were
+  all executed, not mocked.
+
+### What to do differently next loop
+
+- Add a **differential test** wherever two services claim to implement the same rule (IPv4 grammar,
+  URL redaction): feed both the same hostile inputs - newlines, whitespace, unicode digits - and
+  compare.
+- Give every spec a "grep every doc for the old count" criterion, not just "update the docs".
+- Never write a verification command that prints the thing being searched for (a credential grep).
+- Diagnose a failing gate that "always fails" before the loop starts; a gate that cannot pass is
+  worse than no gate.

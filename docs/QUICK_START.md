@@ -15,9 +15,11 @@ Both flags are required every time: `-f` because the compose files are not named
 Server starts on `http://localhost:3000`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, tests, logs, and the faster host-side dev loop).
 
 That command brings up **three** containers: `backend` (the API), `db` (Postgres), and
-`python-rule-service`. The Python service publishes no ports and serves no traffic — until Phase 7
-connects RabbitMQ it validates its configuration, confirms Postgres is reachable, logs
-`service.ready` and idles. Seeing nothing happen there is it working:
+`python-rule-service`. The Python service publishes no ports and serves no traffic — it validates
+its configuration, confirms Postgres is reachable, logs `service.ready`, then connects to RabbitMQ
+(CloudAMQP, via `CLOUDAMQP_URL` in the root `.env.dev`) and consumes `create_rules` commands. It
+needs real broker credentials, and it writes a row for each valid message it receives. A quiet log
+after `consumer.started` just means the queue is empty:
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs python-rule-service
