@@ -6846,3 +6846,315 @@ node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts
                                                 close() converts its errors
 node-service/tests/unit/.../RabbitMqCommandPublisher.test.ts   +3 tests
 ralph/fix_plan.md                               spec 07 review notes
+
+
+================================================================================
+SESSION - 2026-10-14 - RALPH SPEC 08: TASK 5, NODE HALF - THE PUBLISHER TEST SUITE
+================================================================================
+
+USER REQUEST
+------------
+"run spec 8" - ralph/specs/08-task5-node-tests.md, following ralph/PROMPT.md.
+Tutor mode is suspended for all of Project 7 (plan ruling 1; the user also
+confirmed in this session that they now work through the Ralph loop), so project
+code was written directly.
+
+WHAT WE DID
+-----------
+Spec 07 proved several of the brief's five Node bullets only in passing, inside
+the general api.test.ts. This spec makes them a deliberate, named suite and
+hardens the part that is easiest to fake: assertions about ABSENCE.
+
+1. node-service/tests/fixtures/FakeCommandPublisher.ts (new, shared)
+   - Implements CommandPublisherPort. Records every command it receives, in
+     order, as received (`calls`). `shouldFail` makes publish() reject with
+     ServiceUnavailableError and the SAME fixed message the real adapter throws.
+   - It records BEFORE the failure check: the command was handed to the
+     publisher, and the 503 test needs to see that validation passed and a
+     publish was attempted (one attempt on 503, zero on every 400).
+   - Mirrors FakeRuleRepository.received_batches in the Python suite.
+   - Imports no broker client library; comments avoid the literal strings
+     so the criterion-6 grep is clean (see below).
+
+2. node-service/tests/integration/adapters/in/http/api.test.ts
+   - The inline FakeCommandPublisher spec 07 left behind is replaced by the
+     shared fixture (import only). Every assertion is unchanged.
+     `git diff --stat`: 1 file, the inline class and 2 imports removed, 1 import
+     added. No `it(...)` touched. Same property names (`calls`, `shouldFail`).
+
+3. node-service/tests/integration/adapters/in/http/ipPublishing.test.ts (new)
+   - 32 tests through the REAL Express app, controller, Zod schema, use case
+     and error handler; only the publisher port is a double. Organised by the
+     brief's bullets (see the mapping below).
+   - Test-helper detail worth keeping: postIps() takes `null` to OMIT the
+     X-User-Id header. A first draft used `undefined`, which silently triggers
+     the parameter default and sends a valid user - the missing-header test
+     would have passed for the wrong reason. Caught by reading before running.
+
+No production code was changed. `git diff` on src/ is empty after the
+mutation test below was reverted.
+
+THE BRIEF'S FIVE NODE BULLETS -> THE TEST THAT COVERS EACH
+----------------------------------------------------------
+All in ipPublishing.test.ts unless noted.
+
+ 1. Malformed IP -> 400, nothing published
+    describe 'malformed IP: 400 and nothing published'
+      it.each: 'rejects an octet above 255' (999.1.1.1), 'a leading-zero octet'
+      (01.2.3.4), 'too few octets' (1.2.3), 'an empty string' (''), 'a non-IP
+      word' (not-an-ip) - each asserts 400, code INVALID_IPV4 and
+      `expect(publisher.calls).toHaveLength(0)`
+      it.each: 'rejects the whole batch when the bad value is in the second /
+      last / middle of five position' - the all-or-nothing proof
+ 2. Unsupported mode -> 400, nothing published
+    describe 'unsupported mode: 400 and nothing published'
+      greylist, BLACKLIST (wrong case), missing, numeric 1, null - each
+      asserts 400, code VALIDATION_ERROR and zero recorded
+ 3. Success -> 202 with operation_id
+    describe 'success: 202 with an operation_id'
+      'accepts the brief example 1.1.1.1, returns 202 and records exactly one
+      command' (the positive control)
+ 4. Tests use a double, no live broker
+    The whole file + fixtures/FakeCommandPublisher.ts; no broker library is
+    imported anywhere on the HTTP side (criterion 6 below)
+ 5. Publish failure -> 503
+    describe 'publishing failure: 503'
+      'returns 503 MESSAGE_BROKER_UNAVAILABLE ...' and 'leaks no broker detail'
+    (api.test.ts keeps its own spec-07 503 test, unchanged)
+
+Beyond the bullets: empty values array, missing values, non-array values,
+non-string element, empty body, missing X-User-Id, unusable X-User-Id
+('abc', '0', ''), same operation_id in body and command, no extra fields in the
+command, X-User-Id carried into payload.user_id, batch order preserved, two
+requests get two distinct operation_ids, and "invalid request still 400, not
+503, while the publisher is failing" (validation stays ahead of the broker).
+
+ACCEPTANCE CHECKLIST - FILLED IN, EVIDENCE PASTED
+-------------------------------------------------
+Every item below was run THIS pass.
+
+[x] 1. tsc clean; npm test exits 0; count and delta from spec 07's ending count
+       $ npx tsc --noEmit          -> TSC_EXIT=0
+       Baseline measured at the START of this pass, before any edit:
+         Test Suites: 16 passed, 16 total
+         Tests:       186 passed, 186 total
+       After:
+         $ npm test
+         Test Suites: 17 passed, 17 total
+         Tests:       218 passed, 218 total       TEST_EXIT=0
+       Arithmetic: 186 before + 32 new (ipPublishing.test.ts) = 218. Suites:
+       16 + 1 = 17. Nothing deleted, nothing skipped. (tests/fixtures/ file is
+       not a suite.) NB: README/AGENT/TESTING still say 166 - stale since spec
+       07; spec 11 owns correcting them.
+
+[x] 2. Bullet 1 - malformed IP -> 400 AND zero recorded commands
+       test:   ipPublishing.test.ts > malformed IP: 400 and nothing published >
+               rejects an octet above 255 with 400 INVALID_IPV4
+       status: .expect(400)
+       assert: expect(response.body.code).toBe('INVALID_IPV4');
+               expect(publisher.calls).toHaveLength(0);
+
+[x] 3. Bullet 2 - unsupported mode -> 400 AND zero recorded commands
+       test:   unsupported mode: 400 and nothing published > rejects an unknown
+               mode with 400   (body {values:['1.1.1.1'], mode:'greylist'})
+       status: .expect(400); code 'VALIDATION_ERROR'
+       assert: expect(publisher.calls).toHaveLength(0);
+
+[x] 4. Bullet 3 - success -> 202 with a UUID operation_id
+       test:   success > accepts the brief example 1.1.1.1, returns 202 and
+               records exactly one command
+       assert: expect(response.body).toStrictEqual({ status: 'accepted',
+                 operation_id: expect.stringMatching(UUID_V4_PATTERN) });
+
+[x] 5. Bullet 5 - publisher failure -> 503; body leaks nothing
+       Real response, captured by driving the real app with a failing publisher
+       (a throwaway probe script, deleted afterwards - git status clean of it):
+         STATUS 503
+         BODY {"status":"error","code":"MESSAGE_BROKER_UNAVAILABLE","message":
+               "Unable to publish command to the message broker"}
+         PUBLISH_ATTEMPTS 1
+       No URL, no `amqp`, no host name, no stack frame. The test asserts the
+       keys are EXACTLY [code, message, status] and that the lower-cased body
+       contains none of: amqp, cloudamqp, rmq, @, localhost, stack, .ts:
+
+[x] 6. Bullet 4 - no test opens a real connection (both halves)
+       Half A - `npm test` passes with the broker URL unset:
+         CLOUDAMQP vars set in the shell: 0   (Get-ChildItem Env: | match -> 0)
+         npm test: 218 passed, TEST_EXIT=0     (NODE_ENV=test skips dotenv)
+       Half B - the grep. LITERAL form
+         $ rg -l "amqplib|CLOUDAMQP" tests
+         tests\fixtures\env.ts
+         tests\unit\main\env.test.ts
+         tests\unit\adapters\out\messaging\RabbitMqCommandPublisher.test.ts
+       is NOT empty, and cannot be, without breaking things this spec forbids
+       touching. SCOPED to the HTTP and application side - the thing the
+       criterion is actually about:
+         $ rg -n "amqplib|CLOUDAMQP" tests/fixtures/FakeCommandPublisher.ts \
+               tests/integration tests/unit/application      -> no output (exit 1)
+       Why the three remaining files are legitimate and open no connection:
+         - fixtures/env.ts and unit/main/env.test.ts: spec 06's config tests;
+           they feed FAKE URLs (amqps://test_user:test_password@localhost/...)
+           to the validator. Nothing connects.
+         - RabbitMqCommandPublisher.test.ts: line 1 is jest.mock('amqplib', ...)
+           so the whole library is replaced; connect()/createConfirmChannel()
+           are jest.fn() stubs. It is spec 07's adapter test.
+       Spec wording ("returns no match" for all of tests/) is stricter than its
+       own intent; recorded as an interpretation, not hidden. Weakening or
+       deleting those files to satisfy the literal grep is forbidden by PROMPT.md.
+
+[x] 7. The positive control exists
+       'accepts the brief example 1.1.1.1, returns 202 and records exactly one
+       command':
+         expect(publisher.calls).toHaveLength(1);
+         expect(publisher.calls[0]).toStrictEqual({
+           operation_id: response.body.operation_id,
+           command_type: 'create_rules',
+           payload: { type: 'ip', mode: RuleMode.BLACKLIST,
+                      values: ['1.1.1.1'], user_id: USER_ID },
+         });
+       toStrictEqual, not toMatchObject: spec 07's version used toMatchObject,
+       which tolerates extra fields.
+
+[x] 8. operation_id in the 202 body == operation_id in the recorded command
+       test: 'returns the SAME operation_id in the response body as in the
+       published command'
+         expect(publisher.calls[0].operation_id).toBe(response.body.operation_id);
+
+[x] 9. The recorded command has no fields beyond the contract
+       test: 'publishes a command with no fields beyond the intentionally small
+       contract'
+         expect(Object.keys(command).sort())
+           .toEqual(['command_type', 'operation_id', 'payload']);
+         expect(Object.keys(command.payload).sort())
+           .toEqual(['mode', 'type', 'user_id', 'values']);
+
+[x] 10. Malformed value in a NON-first position -> 400 and zero recorded
+        inputs used:
+          ['1.1.1.1', '999.1.1.1']
+          ['1.1.1.1', '2.2.2.2', '3.3.3.3', '4.4.4.256']
+          ['1.1.1.1', '2.2.2.2', 'garbage', '4.4.4.4', '5.5.5.5']
+        each: .expect(400), code INVALID_IPV4, publisher.calls length 0.
+
+[x] 11. Missing X-User-Id -> 400 and zero recorded
+        test: 'rejects a request with no X-User-Id header with 400
+        VALIDATION_ERROR' - header omitted via postIps(body, null);
+        message equals 'User ID is required'; publisher.calls length 0.
+        Also 'abc', '0' and '' as the header value -> 400, zero recorded.
+
+[x] 12. MUTATION TEST - prove the suite can fail
+        Mutation: in PublishIpRulesUseCase.execute, moved the
+        `for (const value of values) { new IPv4Address(value); }` loop from
+        BEFORE `await this.publisher.publish(command)` to AFTER it
+        (publish-then-validate). git diff --stat confirmed only that file moved.
+        $ npx jest ipPublishing.test.ts PublishIpRulesUseCase.test.ts
+          Tests:       11 failed, 26 passed, 37 total
+          Test Suites: 2 failed, 2 total
+        Sample of the RED output:
+          ● ... › malformed IP: 400 and nothing published › rejects an octet
+            above 255 with 400 INVALID_IPV4
+              expect(received).toHaveLength(expected)
+              Expected length: 0
+              Received length: 1
+              Received array:  [{"command_type":"create_rules","operation_id":
+              "655e83aa-...","payload":{"mode":"blacklist","type":"ip",
+              "user_id":1,"values":["999.1.1.1"]}}]
+          ● ... › rejects the whole batch when the bad value is in the middle of
+            five ... Received length: 1 (all five values published)
+          ● ... › publishing failure: 503 › still rejects an invalid request
+            with 400, not 503 ...   expected 400 "Bad Request", got 503
+          ● PublishIpRulesUseCase › rejects an invalid IP address without
+            publishing   (spec 07's own unit tests also went red)
+        Failures: 5 malformed-IP cases + 3 non-first-position cases + the
+        400-not-503 ordering test = 9 in ipPublishing.test.ts, plus 2 in
+        PublishIpRulesUseCase.test.ts = 11. Notably the 503 ordering test is a
+        failure the plain "nothing published" tests could not have caught.
+        The 'unsupported mode' and request-shape tests did NOT fail, correctly:
+        Zod rejects those in the controller before the use case runs, so this
+        mutation cannot touch them.
+        REVERTED: `git checkout -- src/application/use-cases/
+        PublishIpRulesUseCase.ts`; `git diff --stat` on that file: empty.
+        Re-run: Tests: 37 passed, 37 total (green again).
+
+[x] 13. npm run lint exits 0
+        $ npm run lint     -> "5 problems (0 errors, 5 warnings)"  LINT_EXIT=0
+        The same 5 pre-existing warnings spec 07 recorded (migrate.ts, seed.ts,
+        PostgresRuleRepository.ts); none in files touched here. New files also
+        pass `npx prettier --check`.
+
+[x] 14. This log maps each of the five Node bullets to its test by name and
+        records the mutation result - see the two sections above.
+
+[x] 15. This entry contains the checklist, reproduced filled in, with output.
+
+REQUIREMENTS FOUND IN THE SPEC'S PROSE WITHOUT A BOX (done anyway, per PROMPT.md)
+-------------------------------------------------------------------------------
+- "Replace the inline fake in api.test.ts with the shared fixture - the
+  assertions stay": done and verified by the diff (no `it(` touched).
+- "Test file basenames stay unique across the suite": ipPublishing.test.ts and
+  FakeCommandPublisher.ts collide with nothing in node-service/tests.
+- Spec 08 table rows 'values: []', 'mode wrong type', 'Missing X-User-Id':
+  covered; see the beyond-the-bullets list.
+
+SECURITY AUDIT (separate, explicit step)
+----------------------------------------
+This spec only adds test code; no dependency, no runtime path changed. The
+audit was run anyway, as the repo's rules require, and it found something.
+
+$ npm audit        15 vulnerabilities (8 moderate, 5 high, 2 critical)
+
+  🟠 NEW SINCE THE LAST RECORDED RUN. Spec 07's log (2026-08-24) recorded
+     "4 moderate, ALL esbuild". package.json and package-lock.json are
+     unchanged by this spec, so this is the advisory database moving over seven
+     weeks, not a regression we introduced. Recorded, not fixed: fixing means
+     `npm audit fix`, which edits the lockfile and is outside spec 08's scope.
+
+$ npm audit --omit=dev      3 vulnerabilities (2 moderate, 1 critical)
+  These ship to production:
+    proxy-addr 2.0.7  CRITICAL  IP spoofing via IPv4-mapped IPv6 trust subnet
+                      (GHSA-jqcg-44mw-7w3h)  - via express@5.2.1.
+    qs 6.15.3         moderate  array-limit bypass / DoS via attacker-controlled
+                      isBuffer (GHSA-x5fp-wj9c-mxmx, GHSA-4mjr-xmp4-gh2g) - via
+                      express/body-parser.
+    ip-address 10.4.0 moderate  link-local / subnet classification SSRF and
+                      unbounded parse diagnostic (GHSA-rpw4-54j3-4h4q and 3
+                      more) - via express-rate-limit@8.6.2.
+  `npm audit fix` is offered for all three (non-breaking).
+  Why it matters here: the rate limiter keys on client IP, and proxy-addr is
+  what Express uses to decide a client IP when `trust proxy` is set. Spec 11's
+  Rate Limiting row must be ruled on with this in view.
+  The other 12 are devDependencies (brace-expansion, braces/chokidar/nodemon,
+  handlebars via ts-jest, js-yaml, esbuild via drizzle-kit, sprintf-js) and do
+  not ship; handlebars is rated critical but is test tooling only.
+
+pip-audit    Not re-run: no Python source changed this spec.
+
+Checklist categories (relevant ones):
+  Input Validation  The suite proves the HTTP boundary rejects malformed IPs,
+                    bad modes, empty/missing/mis-typed values and unusable
+                    user ids, and that none of them reach the publisher.
+  Error Leakage     Verified against the REAL 503 body, not the code: exactly
+                    status/code/message, generic text, no URL/host/stack.
+  Sensitive Data    The fixture mirrors the adapter's fixed message, so a test
+                    cannot accidentally depend on a broker error's text.
+  Dependencies      🟠 see above - 3 production advisories (1 critical).
+  Rate Limiting     Not re-ruled here; flagged for spec 11 with the proxy-addr
+                    and ip-address findings attached.
+  Authentication    Unchanged: X-User-Id is still unauthenticated (spec 11).
+
+NOTES RECORDED FOR LATER (ralph/fix_plan.md)
+--------------------------------------------
+1. The waitForConfirms() concurrency caveat from spec 07 remains. Spec 08
+   forbids production changes, and a test double cannot exercise it (it needs a
+   real shared channel), so it is NOT covered here. Per-publish callback form
+   of channel.publish is the fix if spec 11/Phase 8 wants it.
+2. The literal criterion-6 grep conflicts with legitimate config/adapter tests;
+   spec 10/11 authors should write that check scoped, as done here.
+3. The 3 production npm advisories above - spec 11.
+
+FILES CHANGED
+-------------
+node-service/tests/fixtures/FakeCommandPublisher.ts                new
+node-service/tests/integration/adapters/in/http/ipPublishing.test.ts   new (32 tests)
+node-service/tests/integration/adapters/in/http/api.test.ts        inline fake -> shared fixture
+docs/AI convestion.txt                                             this entry
+ralph/fix_plan.md                                                  item 08 checked, notes

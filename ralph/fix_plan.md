@@ -18,8 +18,9 @@ terminate the loop.
 - [x] **07** — Tasks 1+2: the Node producer → `ralph/specs/07-task1-2-node-publisher.md`
       Promise: `<promise>PUBLISHER-COMPLETE</promise>` — done 2026-08-23, all 17 criteria
       verified by command (see `docs/AI convestion.txt`, "RALPH SPEC 07" entry).
-- [ ] **08** — Task 5, Node half: publisher tests → `ralph/specs/08-task5-node-tests.md`
-      Promise: `<promise>NODE-TESTS-COMPLETE</promise>`
+- [x] **08** — Task 5, Node half: publisher tests → `ralph/specs/08-task5-node-tests.md`
+      Promise: `<promise>NODE-TESTS-COMPLETE</promise>` — done 2026-10-14, all 15 criteria
+      verified by command (see `docs/AI convestion.txt`, "RALPH SPEC 08" entry).
 - [ ] **09** — Task 3: the Python consumer → `ralph/specs/09-task3-python-consumer.md`
       Promise: `<promise>CONSUMER-COMPLETE</promise>`
 - [ ] **10** — Tasks 4+5: happy flow and the Python integration test → `ralph/specs/10-task4-happy-flow.md`
@@ -92,6 +93,33 @@ on Windows, a fixture that had to be shaped a particular way.
 - **When both services implement the same thing, diff their behaviour on the same inputs.**
   Node and Python disagreed on a passwordless URL (Node invented `:****`) and nothing
   caught it, because each suite only tested its own side. They are byte-identical now.
+
+### From spec 08 (2026-10-14) — read before specs 09–11
+
+- **Node is now 218 tests across 17 suites** (186 + 32 in `ipPublishing.test.ts`). The 166 / 15
+  figures in `README.md`, `AGENT.md` and `docs/TESTING.md` have been stale since spec 07 — spec 11
+  corrects them. Measure with `npm test`, do not copy a number from a doc.
+- **`FakeCommandPublisher` is a shared fixture now** (`node-service/tests/fixtures/`). It records
+  a command even when it then fails, so a 503 test can prove a publish was *attempted*. Specs
+  09–10 are Python and do not need it.
+- **⚠️ `npm audit` is no longer "4 moderate, all esbuild".** It reports **15 (8 moderate, 5 high,
+  2 critical)**, with **3 that ship to production**: `proxy-addr` (critical, IP spoofing via
+  express), `qs` (via express/body-parser) and `ip-address` (via `express-rate-limit`).
+  No spec touched a dependency, so this is the advisory database moving. `npm audit fix` is offered
+  for all three without `--force`. Spec 11 owns the ruling — and its Rate Limiting row should be
+  decided with these in view, since the limiter keys on client IP. Do not run `npm audit fix`
+  outside spec 11: it rewrites the lockfile.
+- **The literal criterion-6 grep (`grep -rn "amqplib\|CLOUDAMQP" tests/`) can never be empty.**
+  Spec 06's config tests (`env.test.ts`, `fixtures/env.ts`) use `CLOUDAMQP_URL` with fake values,
+  and spec 07's adapter test mocks `amqplib` on line 1. What the criterion really means is "no test
+  opens a real connection" — scope the grep to the HTTP/application side, as the spec 08 log does.
+  Anyone writing spec 10/11's equivalent check should scope it the same way.
+- **A mutation test is only informative about the tests it can reach.** Publish-before-validate
+  turned 11 tests red, but the unsupported-mode and request-shape tests stayed green — correctly,
+  because Zod rejects those in the controller before the use case runs. To prove *those* can fail,
+  the mutation would have to be in `addIpSchema` or `IpController`.
+- **`waitForConfirms()` per-request precision is still open** (carried from spec 07). A test
+  double cannot exercise it — it needs a real shared channel — so it is not covered. Phase 8.
 
 ### From the spec 07 review (2026-08-24)
 
