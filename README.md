@@ -20,7 +20,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ CORS configuration (configurable allowed origins)
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
-- ✅ Comprehensive test suite (166 Node + 49 Python = 215 tests)
+- ✅ Comprehensive test suite (218 Node + 63 Python = 281 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -114,7 +114,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       domain/                  # entities, enums, errors, value_objects
       application/             # ports/ + use_cases/
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository
-    tests/                     # unit/ (43, no db) + integration/ (6, real Postgres) + fixtures/
+    tests/                     # unit/ (57, no db) + integration/ (6, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -302,7 +302,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives today (`domain/entities.py`, `domain/enums.py`, `main/boundary.py`), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 49 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 63 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -540,13 +540,14 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **166 Node tests** covering all layers (plus 49 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **218 Node tests** covering all layers (plus 63 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 54 tests (value objects validation)
-- **Application layer**: 65 tests (use cases including duplicates)
-- **Integration/E2E API tests**: 23 tests (full request/response cycle with 404 behavior)
-- **Persistence**: 4 tests (the `Database` singleton guard - using the handle before `init()` fails by name rather than as an undefined-property error)
-- **Configuration**: 13 tests (`ENV`-keyed database selection, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
+- **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)
+- **Integration/E2E API tests**: 57 tests (full request/response cycle with 404 behavior, plus the `POST /ips` publishing contract against a recording `FakeCommandPublisher`)
+- **Persistence**: 11 tests (the `Database` singleton guard - using the handle before `init()` fails by name rather than as an undefined-property error - and non-empty connection-failure messages)
+- **Messaging adapter**: 11 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection)
+- **Configuration**: 26 tests (`ENV`-keyed database selection, broker settings, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test                                            # Run all tests (one-off container)

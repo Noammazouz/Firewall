@@ -87,9 +87,13 @@ rule reaches the HTTP boundary intact.
 - [ ] **4.** Bullet 3 — success → 202 with a UUID `operation_id`. Same evidence.
 - [ ] **5.** Bullet 5 — publisher failure → 503. Paste the response body and confirm it contains no
       URL, no `amqp`, no host name and no stack frame.
-- [ ] **6.** Bullet 4 — **no test opens a real connection.** `grep -rn "amqplib\|CLOUDAMQP" tests/`
+- [ ] **6.** Bullet 4 — **no test opens a real connection.**
+      `grep -rn "amqplib\|CLOUDAMQP" tests/fixtures/FakeCommandPublisher.ts tests/integration tests/unit/application`
       returns no match, and `npm test` passes with `CLOUDAMQP_URL` **unset** (verify absence with
-      `env | grep -c CLOUDAMQP` = 0). Both halves.
+      `env | grep -c CLOUDAMQP` = 0). Both halves. The grep is scoped to the HTTP and application
+      side on purpose: spec 06's config tests (`tests/unit/main/env.test.ts`, `tests/fixtures/env.ts`)
+      legitimately feed fake `CLOUDAMQP_URL` values, and spec 07's adapter test replaces `amqplib`
+      with `jest.mock` — neither opens a connection, and neither may be weakened to satisfy a grep.
 - [ ] **7.** The **positive control** exists: a test asserts exactly **one** command recorded on the
       happy path, with its full expected shape. Paste it. Without this, criteria 2 and 3 prove
       nothing.
@@ -106,6 +110,10 @@ rule reaches the HTTP boundary intact.
       "no message published" tests go **red**. Paste the failure output, then `git checkout` the
       file and confirm green again. A suite that cannot fail proves nothing — this is the single
       most important criterion in the spec.
+      That mutation cannot reach the unsupported-mode and request-shape tests: Zod rejects those
+      in the controller before the use case runs. So also weaken `addIpSchema` in
+      `src/adapters/in/http/validation/schemas.ts` (loosen `mode`, then separately make it
+      `.optional()`, then loosen `values`), confirm those tests go red, and `git checkout` it.
 - [ ] **13.** `npm run lint` exits 0.
 - [ ] **14.** `docs/AI convestion.txt` maps each of the brief's five Node bullets to the test that
       covers it, by name, and records the mutation-test result.

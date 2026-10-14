@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**215 tests across two services.** They are separate toolchains with different rules about
+**281 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **166** across 15 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` |
-| `python-rule-service/` | **43** unit | pytest | ❌ no — nor any environment variable |
+| `node-service/` | **218** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `python-rule-service/` | **57** unit | pytest | ❌ no — nor any environment variable |
 | `python-rule-service/` | **6** integration | pytest | ✅ **yes** — real Postgres, by design |
 
 ### Run everything at once
@@ -25,14 +25,15 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 166 tests, 15 suites
+## Node service — 218 tests, 17 suites
 
 ### Test Structure
 
 ```
 node-service/tests/
 ├── fixtures/                        # Shared test helpers
-│   └── env.ts                       # withEnv(): loads env.ts under a chosen environment
+│   ├── env.ts                       # withEnv(): loads env.ts under a chosen environment
+│   └── FakeCommandPublisher.ts      # Recording CommandPublisherPort double; can be told to fail
 │
 ├── unit/
 │   ├── domain/value-objects/        # Domain layer - pure validation logic
@@ -40,8 +41,8 @@ node-service/tests/
 │   │   ├── Domain.test.ts
 │   │   ├── Domain.ReDoS.test.ts     # Catastrophic-backtracking guard
 │   │   └── Port.test.ts
-│   ├── application/use-cases/       # Business logic, against InMemoryRuleRepository
-│   │   ├── AddIpRulesUseCase.test.ts
+│   ├── application/use-cases/       # Business logic, against in-memory doubles
+│   │   ├── PublishIpRulesUseCase.test.ts  # Validates every IP before publishing
 │   │   ├── AddDomainRulesUseCase.test.ts
 │   │   ├── AddPortRulesUseCase.test.ts
 │   │   ├── GetRulesUseCase.test.ts
@@ -50,12 +51,16 @@ node-service/tests/
 │   │   └── CheckHealthUseCase.test.ts
 │   ├── main/
 │   │   └── env.test.ts              # ENV-keyed database selection, credential handling
-│   └── adapters/database/
-│       ├── Database.test.ts         # Singleton guard on the connection handle
-│       └── connectWithRetry.test.ts # Connection-failure messages are never empty
+│   └── adapters/
+│       ├── database/
+│       │   ├── Database.test.ts         # Singleton guard on the connection handle
+│       │   └── connectWithRetry.test.ts # Connection-failure messages are never empty
+│       └── out/messaging/
+│           └── RabbitMqCommandPublisher.test.ts  # amqplib replaced by jest.mock - no connection
 │
 └── integration/adapters/in/http/
-    └── api.test.ts                  # Full request/response cycle via supertest
+    ├── api.test.ts                  # Full request/response cycle via supertest
+    └── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
 ```
 
 ### What is NOT covered
@@ -94,13 +99,13 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 49 tests
+## Python service — 63 tests
 
 ```
 python-rule-service/tests/
 ├── fixtures/
 │   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
-├── unit/                                # 43 tests - no database, no env vars
+├── unit/                                # 57 tests - no database, no env vars
 │   ├── test_settings.py                 # Config validation, dev/prod split, redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -121,8 +126,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 49; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 43; needs nothing at all
+./venv/Scripts/python.exe -m pytest -v          # all 63; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 57; needs nothing at all
 ```
 
 In a container, against the containerised database:

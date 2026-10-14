@@ -96,28 +96,35 @@ on Windows, a fixture that had to be shaped a particular way.
 
 ### From spec 08 (2026-10-14) — read before specs 09–11
 
-- **Node is now 218 tests across 17 suites** (186 + 32 in `ipPublishing.test.ts`). The 166 / 15
-  figures in `README.md`, `AGENT.md` and `docs/TESTING.md` have been stale since spec 07 — spec 11
-  corrects them. Measure with `npm test`, do not copy a number from a doc.
+- **Node is now 218 tests across 17 suites** (186 + 32 in `ipPublishing.test.ts`); **Python is
+  63** (57 unit + 6 integration). `README.md`, `AGENT.md`, `docs/TESTING.md` and both
+  `scripts/test-all.*` were corrected to these in the spec 08 review (2026-10-14). Measure with
+  `npm test` / `pytest`, do not copy a number from a doc.
 - **`FakeCommandPublisher` is a shared fixture now** (`node-service/tests/fixtures/`). It records
   a command even when it then fails, so a 503 test can prove a publish was *attempted*. Specs
   09–10 are Python and do not need it.
 - **⚠️ `npm audit` is no longer "4 moderate, all esbuild".** It reports **15 (8 moderate, 5 high,
   2 critical)**, with **3 that ship to production**: `proxy-addr` (critical, IP spoofing via
   express), `qs` (via express/body-parser) and `ip-address` (via `express-rate-limit`).
-  No spec touched a dependency, so this is the advisory database moving. `npm audit fix` is offered
-  for all three without `--force`. Spec 11 owns the ruling — and its Rate Limiting row should be
-  decided with these in view, since the limiter keys on client IP. Do not run `npm audit fix`
-  outside spec 11: it rewrites the lockfile.
+  No spec touched a dependency, so this is the advisory database moving. **Resolved in the spec 08
+  review (2026-10-14), at the user's request:** `npm audit fix` (no `--force`, lockfile only,
+  `package.json` untouched) took `npm audit --omit=dev` to **0**. What remains is dev-only
+  (27: 24 moderate, 3 high, 0 critical — jest's transform chain, `braces`, `esbuild`,
+  `sprintf-js`) and needs `--force` major bumps; spec 11 rules on those. The app sets no
+  `trust proxy`, so the `proxy-addr` advisory was not reachable as configured anyway.
 - **The literal criterion-6 grep (`grep -rn "amqplib\|CLOUDAMQP" tests/`) can never be empty.**
   Spec 06's config tests (`env.test.ts`, `fixtures/env.ts`) use `CLOUDAMQP_URL` with fake values,
   and spec 07's adapter test mocks `amqplib` on line 1. What the criterion really means is "no test
   opens a real connection" — scope the grep to the HTTP/application side, as the spec 08 log does.
-  Anyone writing spec 10/11's equivalent check should scope it the same way.
+  Spec 08's criterion 6 now states the scoped grep. Anyone writing spec 10/11's equivalent check
+  should scope it the same way.
 - **A mutation test is only informative about the tests it can reach.** Publish-before-validate
   turned 11 tests red, but the unsupported-mode and request-shape tests stayed green — correctly,
-  because Zod rejects those in the controller before the use case runs. To prove *those* can fail,
-  the mutation would have to be in `addIpSchema` or `IpController`.
+  because Zod rejects those in the controller before the use case runs. The spec 08 review then
+  mutated `addIpSchema` too, and every unsupported-mode test went red (see the log). Spec 08's
+  criterion 12 now requires both mutations.
+- **Under Zod 4, `z.any()` still rejects a MISSING key.** Loosening a field to `z.any()` does not
+  make it optional; use `.optional()` when a mutation needs to let an absent field through.
 - **`waitForConfirms()` per-request precision is still open** (carried from spec 07). A test
   double cannot exercise it — it needs a real shared channel — so it is not covered. Phase 8.
 
