@@ -3,13 +3,7 @@ import {
   CreateRulesCommand,
 } from '../../src/application/ports/out/CommandPublisherPort';
 import { ServiceUnavailableError } from '../../src/domain/errors/ServiceUnavailableError';
-
-/**
- * The fixed message the real adapter throws for every broker failure. Mirrored here so a
- * test that provokes a failure sees what production would produce: a generic sentence, never
- * the broker client's own error text (which can embed the connection URL and its credentials).
- */
-export const BROKER_UNAVAILABLE_MESSAGE = 'Unable to publish command to the message broker';
+import { BROKER_PUBLISH_FAILED_MESSAGE } from '../../src/adapters/out/messaging/brokerErrorMessages';
 
 /**
  * A recording test double for `CommandPublisherPort`. No network, no broker client library, no
@@ -27,19 +21,21 @@ export const BROKER_UNAVAILABLE_MESSAGE = 'Unable to publish command to the mess
  * CONSTRUCTED, not just what came back.
  */
 export class FakeCommandPublisher implements CommandPublisherPort {
-  /** Every command handed to `publish`, in order, exactly as received. */
+  /**
+   * Every command handed to `publish`, in order, exactly as received. These are publish
+   * ATTEMPTS: a command is recorded even when `shouldFail` then rejects it, so a length of
+   * zero means validation stopped the request before the publisher was ever called.
+   */
   public readonly calls: CreateRulesCommand[] = [];
 
   /** When true, `publish` rejects the way the real adapter does when the broker is down. */
   public shouldFail = false;
 
   async publish(command: CreateRulesCommand): Promise<void> {
-    // Recorded before the failure check: the command WAS handed to the publisher, and a test
-    // for the 503 path needs to see that validation passed and a publish was attempted.
     this.calls.push(command);
 
     if (this.shouldFail) {
-      throw new ServiceUnavailableError(BROKER_UNAVAILABLE_MESSAGE);
+      throw new ServiceUnavailableError(BROKER_PUBLISH_FAILED_MESSAGE);
     }
   }
 }

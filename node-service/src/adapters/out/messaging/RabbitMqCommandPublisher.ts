@@ -5,6 +5,7 @@ import {
 } from '../../../application/ports/out/CommandPublisherPort';
 import { ServiceUnavailableError } from '../../../domain/errors/ServiceUnavailableError';
 import { Logger } from '../../../main/Logger';
+import { BROKER_PUBLISH_FAILED_MESSAGE } from './brokerErrorMessages';
 
 const logger = Logger.getInstance();
 
@@ -61,7 +62,7 @@ export class RabbitMqCommandPublisher implements CommandPublisherPort {
         broker: this.urlRedacted,
         operationId: command.operation_id,
       });
-      throw new ServiceUnavailableError('Unable to publish command to the message broker');
+      throw new ServiceUnavailableError(BROKER_PUBLISH_FAILED_MESSAGE);
     }
   }
 
