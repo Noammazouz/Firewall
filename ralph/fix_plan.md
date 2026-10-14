@@ -95,6 +95,19 @@ on Windows, a fixture that had to be shaped a particular way.
   Node and Python disagreed on a passwordless URL (Node invented `:****`) and nothing
   caught it, because each suite only tested its own side. They are byte-identical now.
 
+### From the spec 09 review (2026-10-14) — read before specs 10–11
+
+- **Python is now 113 tests: 107 unit + 6 integration** (spec 09's 111 plus 2 regression tests).
+- **Fixed: a deeply nested body escaped `handle_message` un-nacked.** `extract_operation_id` runs
+  before the handler's `try`, and `json.loads` raises `RecursionError` on ~200k nested brackets
+  (~400 KB, far under RabbitMQ's limit). The message was neither acked nor nacked, so it held a
+  prefetch slot; ten would stall the consumer. Node cannot produce such a body — the threat is
+  anyone else with broker access. Pydantic's parser was checked and already rejects it cleanly
+  (`INVALID_MESSAGE`). Rule for spec 10/11: **anything `handle_message` calls before its `try`
+  must never raise.**
+- **Still open (spec 11):** no cap on message body size or `len(values)`. A size check before
+  parsing would make oversized bodies cheap to reject, but it is a contract decision, not a fix.
+
 ### From spec 09 (2026-10-14) — read before specs 10–11
 
 - **Python is now 111 tests: 105 unit** (57 + 48 in `test_rabbitmq_{messages,handler,consumer}.py`)

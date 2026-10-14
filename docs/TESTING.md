@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**281 tests across two services.** They are separate toolchains with different rules about
+**331 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **218** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **57** unit | pytest | ❌ no — nor any environment variable |
+| `python-rule-service/` | **107** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **6** integration | pytest | ✅ **yes** — real Postgres, by design |
 
 ### Run everything at once
@@ -99,13 +99,13 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 111 tests
+## Python service — 113 tests
 
 ```
 python-rule-service/tests/
 ├── fixtures/
 │   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
-├── unit/                                # 105 tests - no database, no broker
+├── unit/                                # 107 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split, redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -129,8 +129,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 111; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 105; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 113; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 107; needs no database or broker
 ```
 
 In a container, against the containerised database:

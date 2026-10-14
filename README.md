@@ -20,7 +20,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ CORS configuration (configurable allowed origins)
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
-- ✅ Comprehensive test suite (218 Node + 111 Python = 329 tests)
+- ✅ Comprehensive test suite (218 Node + 113 Python = 331 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -114,7 +114,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       domain/                  # entities, enums, errors, value_objects
       application/             # ports/ + use_cases/
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository
-    tests/                     # unit/ (57, no db) + integration/ (6, real Postgres) + fixtures/
+    tests/                     # unit/ (107, no db, no broker) + integration/ (6, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -302,7 +302,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 111 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 113 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -540,7 +540,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **218 Node tests** covering all layers (plus 63 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **218 Node tests** covering all layers (plus 113 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)

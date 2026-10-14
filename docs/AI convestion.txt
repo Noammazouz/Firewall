@@ -7705,3 +7705,97 @@ HOW TO PREVENT A REPEAT (see the chat; implemented in .cursor/rules/)
 
 UPDATED COUNTS (supersede the numbers earlier in this entry)
   Python 111 = 105 unit (57 + 48 new) + 6 integration. Total 329 with Node 218.
+
+
+================================================================================
+SESSION - 2026-10-14 - SPEC 09 REVIEW: A POISON MESSAGE THAT ESCAPED THE NACK
+================================================================================
+
+USER REQUEST
+------------
+"go over the changes that were made from spec 9 and check that it meets the
+criteria", then "make the fix that is needed". Tutor mode suspended (Project 7
+plan, ruling 1).
+
+The user's first answer was to close it in Node and validate again in Python.
+Discussed: Node never produces this body (it builds the command from a
+Zod-validated request), so Node cannot close it - the sender is anyone else with
+broker access (the management UI, a leaked credential). For those messages the
+Python check is not a backup, it is the only check.
+
+WHAT THE REVIEW FOUND
+---------------------
+All 18 spec 09 criteria re-run and reproduced (105 unit passed, the greps,
+pip-audit clean, protected files unchanged, no test weakened). Not covered by
+any criterion:
+
+  handle_message calls extract_operation_id(message.body) BEFORE its try block,
+  and that function caught only ValueError/TypeError/KeyError. A probe with
+  b"[" * 200000 + b"]" * 200000 (~400 KB):
+    extract raised RecursionError
+    handle_message raised RecursionError
+    acks 0 nacks []
+  The message is never acked or nacked, so it holds a prefetch slot until the
+  connection drops; ten of them stall the consumer - the exact failure the
+  handler's own `except Exception` branch was written to prevent.
+  Pydantic was checked separately: model_validate_json rejects both a nested
+  array and a nested object as ApplicationError INVALID_MESSAGE. So the only
+  weak point was the best-effort id extraction.
+
+Also found: docs/TESTING.md (281, "57 unit") and README.md ("57", "plus 63")
+still had stale counts after spec 09.
+
+WHAT WE DID
+-----------
+1. python-rule-service/src/adapters/inbound/rabbitmq/handler.py
+   extract_operation_id now also catches RecursionError, and its docstring states
+   the constraint: it must never raise, because it runs before the try block.
+   It stays in the inbound adapter: "every delivery ends in ack or nack" is a
+   RabbitMQ delivery concern, not a business rule.
+2. tests/unit/test_rabbitmq_handler.py - two regression tests:
+     test_extract_operation_id_returns_none_for_a_deeply_nested_body
+     test_a_deeply_nested_body_nacks_without_requeue_instead_of_escaping
+       (ack_calls == 0, nack_calls == [False], nothing written)
+3. Counts: Python 113 = 107 unit + 6 integration; total 331 with Node 218.
+   README.md, AGENT.md, docs/TESTING.md, scripts/test-all.ps1/.sh. Grepped every
+   doc for 49/43/57/63/104/105/110/111/215/281/328/329: the only hit left is
+   README's "57" for Node HTTP integration tests, which is correct.
+4. ralph/fix_plan.md - note for specs 10-11, incl. the open body-size question.
+
+NOT DONE, DELIBERATELY
+  A body-size cap before parsing. It would make oversized messages cheap to
+  reject, but choosing the limit is a contract decision (Node does not bound
+  len(values) either). Already logged for spec 11.
+
+VERIFICATION
+------------
+  Fix stashed (git stash push -- handler.py), new tests run:
+    E  RecursionError: Stack overflow (used 2912 kB) while decoding a JSON array
+    -> both new tests FAILED
+  Fix restored (git stash pop):
+    pytest -k deeply_nested       2 passed, 27 deselected
+    pytest tests/unit             107 passed
+    pytest (env loaded, dev db up) 113 passed     <- integration tests run for real
+    pytest --collect-only         113 tests collected
+
+SECURITY AUDIT (separate, explicit step)
+----------------------------------------
+  pip-audit -r requirements.txt   No known vulnerabilities found (no dependency
+                                  changed).
+  npm audit                       not re-run: no Node file changed.
+  Input Validation  Unchanged contract; a malformed body of any nesting depth now
+                    ends in nack(requeue=False) instead of escaping.
+  Error Leakage     RecursionError text is not logged; the line logged is the
+                    existing message.received / message.rejected pair with
+                    operation_id=None.
+  Logging           Same: no body content reaches a log.
+  Rate Limiting     Medium, open: no body-size or len(values) cap (spec 11).
+  Other categories  Not touched by this change.
+
+FILES CHANGED
+-------------
+python-rule-service/src/adapters/inbound/rabbitmq/handler.py      RecursionError
+python-rule-service/tests/unit/test_rabbitmq_handler.py           2 regression tests
+README.md, AGENT.md, docs/TESTING.md, scripts/test-all.*           113 / 331
+ralph/fix_plan.md                                                 review note
+docs/AI convestion.txt                                            this entry
