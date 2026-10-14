@@ -15,31 +15,9 @@ import { PortController } from '../../../../../src/adapters/in/http/controllers/
 import { RulesController } from '../../../../../src/adapters/in/http/controllers/RulesController';
 import { RuleType } from '../../../../../src/domain/enums/RuleType';
 import { RuleMode } from '../../../../../src/domain/enums/RuleMode';
-import {
-  CommandPublisherPort,
-  CreateRulesCommand,
-} from '../../../../../src/application/ports/out/CommandPublisherPort';
-import { ServiceUnavailableError } from '../../../../../src/domain/errors/ServiceUnavailableError';
+import { FakeCommandPublisher } from '../../../../fixtures/FakeCommandPublisher';
 
 const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-/**
- * Simple in-file test double for this spec. Spec 08 builds the reusable
- * `FakeCommandPublisher` fixture; this one only needs to record calls and optionally fail,
- * mirroring how the real adapter converts every broker failure into ServiceUnavailableError
- * without forwarding amqplib's own error text.
- */
-class FakeCommandPublisher implements CommandPublisherPort {
-  public readonly calls: CreateRulesCommand[] = [];
-  public shouldFail = false;
-
-  async publish(command: CreateRulesCommand): Promise<void> {
-    if (this.shouldFail) {
-      throw new ServiceUnavailableError('Unable to publish command to the message broker');
-    }
-    this.calls.push(command);
-  }
-}
 
 describe('Firewall API E2E Tests', () => {
   let app: Express;
