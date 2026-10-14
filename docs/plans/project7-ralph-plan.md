@@ -197,6 +197,16 @@ Production is not deployed today (`.env.prod`'s `POSTGRES_PASSWORD` is still `ch
 cheap to get right now and expensive to discover later. Spec 06 owns it, with a test on each side
 mirroring the existing database-split tests.
 
+> **Deviation, decided by the user 2026-10-14.** A test mirroring the database split cannot protect
+> the broker names: `POSTGRES_DB_DEV` / `POSTGRES_DB_PROD` are both inputs to one config, but there is
+> one `RABBITMQ_QUEUE` per env file, so the code never sees both values and the real `.env.prod` is
+> gitignored. Restructuring into `_DEV` / `_PROD` variables was rejected (four renamed variables across
+> every env file, compose file and doc, and its test would still only check made-up names). Instead,
+> `requireEnvironmentBrokerNames` (Node `env.ts`) and `_require_environment_broker_names` (Python
+> `settings.py`) check the values actually loaded: with `ENV=production` the queue must end in
+> `.prod` and the prefix in `-prod`, with `ENV=dev` neither may. Trade-off: it enforces a naming
+> convention, so a production name outside it is refused even if it would be safe.
+
 ⚠️ **The prod queue does not exist on the broker** — the UI shows exactly one queue as of
 2026-08-20. So spec 06 writes `.env.prod` values pointing at topology that has never been created.
 That is acceptable while production is undeployed, and deliberately so: creating an idle second queue
@@ -516,6 +526,9 @@ opposite of "the loop ran clean".
    because the gitignored `.env.dev` / `.env.prod` say so, and no test can see them. Verified true on
    2026-10-14 (queue `noammazouz.rules` vs `.prod`, prefix `noammazouz` vs `noammazouz-prod`), but it
    is a fact about two files, not a property the suite protects.
+   **Closed 2026-10-14** with a start-up naming rule instead of the literal test (see the deviation
+   note under ruling 13): `ENV=production` requires `.prod` / `-prod`, `ENV=dev` forbids them, on both
+   sides, 9 tests each. The production queue and its binding were created on the broker the same day.
 3. **Documentation rotted faster than the code.** `docs/TESTING.md` still documented the deleted Node
    `AddIpRulesUseCase`; two `scripts/test-all.*` comments still said "Node: 159 tests"; the README
    described a 201 response. Each spec's checklist said "update the counts" and none had a box for

@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
 - ✅ **Add IP is asynchronous (Project 7):** `POST /ips` validates, publishes a command to RabbitMQ (CloudAMQP) and returns **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (218 Node + 120 Python = 338 tests)
+- ✅ Comprehensive test suite (233 Node + 135 Python = 368 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -119,7 +119,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository
-    tests/                     # unit/ (113, no db, no broker) + integration/ (7, real Postgres) + fixtures/
+    tests/                     # unit/ (128, no db, no broker) + integration/ (7, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -208,6 +208,19 @@ Both database names are declared together in the root `.env.*`, and each service
 
 Keeping the choice in code rather than in "which `.env` file happened to load" is what makes it testable: `[node-service/tests/unit/main/env.test.ts](node-service/tests/unit/main/env.test.ts)` proves `dev` and `production` resolve to different databases with no Docker and no server running. Only the name for the *current* `ENV` is required, so a dev machine never needs the production database name.
 
+#### Start-up rules that keep dev and production apart
+
+Both services check these when they start and **refuse to run** if one is broken. Anyone writing a new `.env.dev` / `.env.prod` must follow them:
+
+| Setting | Rule | Why |
+|---|---|---|
+| `POSTGRES_DB_DEV` / `POSTGRES_DB_PROD` | Must be **different** when both are set | Both databases share one server, user and password - the name is the only separation |
+| The database name `ENV` selects | Ends in `_prod` when `ENV=production`; must **not** when `ENV=dev` | Covers a single name set for the wrong environment, which the comparison above cannot see (the other environment's name is optional) |
+| `RABBITMQ_QUEUE` | Ends in `.prod` when `ENV=production`; must **not** when `ENV=dev` | Both environments share one CloudAMQP vhost and exchange |
+| `RABBITMQ_ROUTING_PREFIX` | Ends in `-prod` when `ENV=production`; must **not** when `ENV=dev` | With a direct exchange, two queues bound with the same key *both* get every message - a differing queue name alone is not enough |
+
+Current values: databases `firewall_dev` / `firewall_prod`; broker dev `noammazouz.rules` / `noammazouz`, production `noammazouz.rules.prod` / `noammazouz-prod`. The production queue and its binding (`noammazouz-prod.rule.create`) are created by hand in the CloudAMQP UI; nothing in the code creates them. Because `ENV` comes from the service's own `.env.*` and the broker names from the root one, the broker rule also catches a service started with the wrong (or a missing) `ENV`.
+
 If `ENV` is unset it defaults to `dev`, and the service logs a warning at startup - a dev default can never route traffic *to* production, but a production deploy that forgets `ENV` would otherwise write into the dev database silently.
 
 Why parts rather than one URI:
@@ -270,7 +283,7 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 ⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them.
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 218 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 233 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
@@ -339,7 +352,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 120 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 135 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -582,7 +595,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **218 Node tests** covering all layers (plus 120 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **233 Node tests** covering all layers (plus 135 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)

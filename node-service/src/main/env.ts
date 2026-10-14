@@ -40,6 +40,11 @@ if (process.env.NODE_ENV !== 'test') {
 // different name would mean two values to rotate and two chances to miss one.
 const DB_SCHEME = 'postgresql';
 
+// The selected database name must carry this suffix when ENV=production and must not
+// when ENV=dev. Kept byte-identical to _PROD_DATABASE_SUFFIX in
+// python-rule-service/src/main/settings.py.
+const PROD_DATABASE_SUFFIX = '_prod';
+
 // Host is interpolated into the URL unescaped (percent-encoding a hostname would break
 // it), so it is restricted to the characters a hostname or IPv4 literal can contain.
 // A `/`, `@`, `:` or `?` slipping in here would redraw the URL's component boundaries.
@@ -200,6 +205,30 @@ function requireDatabaseParts(parsed: ParsedEnv): DatabaseParts {
     );
   }
 
+  // Both databases share one server, user and password, so the name is the whole of the
+  // split: equal names would put dev and production writes in the same database with
+  // nothing else to object. Only comparable when both are set - see the note above on
+  // why the other environment's name is not required.
+  if (parsed.POSTGRES_DB_DEV && parsed.POSTGRES_DB_DEV === parsed.POSTGRES_DB_PROD) {
+    throw new Error(
+      'POSTGRES_DB_DEV and POSTGRES_DB_PROD name the same database - dev and production ' +
+        'must use different databases. Please give each environment its own name.'
+    );
+  }
+
+  // Covers what the comparison above cannot: the other environment's name is optional,
+  // so a dev process with only POSTGRES_DB_DEV=firewall_prod has nothing to compare
+  // against. Checking the selected name against ENV needs no other value - the same
+  // shape as the broker rule in requireEnvironmentBrokerNames.
+  const isProduction = parsed.ENV === 'production';
+  if (databaseName.endsWith(PROD_DATABASE_SUFFIX) !== isProduction) {
+    throw new Error(
+      `${databaseNameVar} must ${isProduction ? '' : 'not '}end with "${PROD_DATABASE_SUFFIX}" ` +
+        `when ENV=${parsed.ENV} - dev and production share one database server, so the ` +
+        'name is what keeps them apart.'
+    );
+  }
+
   return {
     user: parsed.POSTGRES_USER!,
     password: parsed.POSTGRES_PASSWORD!,
@@ -245,6 +274,47 @@ interface BrokerSettings {
   routingPrefix: string;
 }
 
+// The naming convention that keeps dev and production apart on the one shared vhost
+// (plan ruling 13). Kept byte-identical to _PROD_QUEUE_SUFFIX / _PROD_ROUTING_PREFIX_SUFFIX
+// in python-rule-service/src/main/settings.py - the two services must accept and
+// reject exactly the same pairs.
+const PROD_QUEUE_SUFFIX = '.prod';
+const PROD_ROUTING_PREFIX_SUFFIX = '-prod';
+
+/**
+ * Throws unless the queue and routing prefix carry the naming of the running environment.
+ *
+ * Both environments publish to the same exchange on the same vhost, so the queue and
+ * the routing prefix are the whole of the separation - and the prefix matters more than
+ * the queue: with a direct exchange, two queues bound with the same key each get a copy
+ * of every message. A test cannot see the gitignored .env.prod, so the only place to
+ * catch a production process configured with dev values is here, at start-up, against
+ * the values it actually loaded. Dev is held to the mirror rule so that a dev process
+ * can never drain the production queue either.
+ */
+function requireEnvironmentBrokerNames(
+  env: 'dev' | 'production',
+  queue: string,
+  routingPrefix: string
+): void {
+  const isProduction = env === 'production';
+  const problems = (
+    [
+      ['RABBITMQ_QUEUE', queue, PROD_QUEUE_SUFFIX],
+      ['RABBITMQ_ROUTING_PREFIX', routingPrefix, PROD_ROUTING_PREFIX_SUFFIX],
+    ] as const
+  )
+    .filter(([, value, suffix]) => value.endsWith(suffix) !== isProduction)
+    .map(([name, , suffix]) => `${name} must ${isProduction ? '' : 'not '}end with "${suffix}"`);
+
+  if (problems.length > 0) {
+    throw new Error(
+      `Broker settings do not match ENV=${env} - ${problems.join('; ')}. Dev and ` +
+        'production share one vhost, so the queue and routing prefix are what keep them apart.'
+    );
+  }
+}
+
 /**
  * Narrows the optional CLOUDAMQP_URL to a required string, or throws.
  *
@@ -263,7 +333,8 @@ function requireCloudAmqpUrl(parsed: ParsedEnv): string {
 }
 
 /**
- * Narrows the three optional broker settings to a complete set, or throws.
+ * Narrows the three optional broker settings to a complete set, or throws - also when
+ * the queue or prefix belongs to the other environment (requireEnvironmentBrokerNames).
  *
  * Throws rather than calling process.exit, for the same reason as requireDatabaseParts
  * above - exiting from inside a property getter would make reading a field able to
@@ -286,6 +357,12 @@ function requireBrokerSettings(parsed: ParsedEnv): BrokerSettings {
         'environment variables and try again.'
     );
   }
+
+  requireEnvironmentBrokerNames(
+    parsed.ENV,
+    parsed.RABBITMQ_QUEUE!,
+    parsed.RABBITMQ_ROUTING_PREFIX!
+  );
 
   return {
     exchange: parsed.RABBITMQ_EXCHANGE!,

@@ -74,7 +74,7 @@ function Import-EnvFile {
     }
 }
 
-# ---- Node: 218 tests, needs no database ----------------------------------------------
+# ---- Node: 233 tests, needs no database ----------------------------------------------
 Write-Banner 'node-service (Jest)'
 Push-Location (Join-Path $RepoRoot 'node-service')
 npm test
@@ -114,7 +114,7 @@ if ($Ready) {
     exit 1
 }
 
-# ---- Python: 120 tests (113 unit + 7 integration) --------------------------------------
+# ---- Python: 135 tests (128 unit + 7 integration) --------------------------------------
 Write-Banner 'python-rule-service (pytest)'
 Import-EnvFile (Join-Path $RepoRoot '.env.dev')                      # shared POSTGRES_*
 Import-EnvFile (Join-Path $RepoRoot 'python-rule-service\.env.dev')  # ENV/LOG_LEVEL/DB location

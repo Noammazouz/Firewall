@@ -8904,3 +8904,229 @@ GATES (preflight.mdc)
                                           tests -> remaining hits are a timing figure (README "107s")
                                           and a historical Project 6 line (compliance plan, line ~205)
   Committed ............................ see criterion 21
+
+================================================================================
+2026-10-14 - Ruling 13 closed: dev/prod broker separation enforced at start-up
+================================================================================
+
+USER ASKED
+  "so here you say that I don't have a test for it?" (ruling 13: dev and production must not
+  share a queue) -> "so lets make a test for that. tell me how to make the Q for the prod" ->
+  "make the test".
+
+FINDING
+  Correct - no test guarded it. The database split is testable because POSTGRES_DB_DEV and
+  POSTGRES_DB_PROD are both inputs to one config; the broker has ONE RABBITMQ_QUEUE per env file,
+  so the code never sees both values and the real .env.prod is gitignored. A test comparing two
+  invented names would prove nothing about the real files.
+
+BROKER (done by the user in the CloudAMQP UI, guided; observed via screenshots)
+  - Dev queue noammazouz.rules inspected first: classic, durable, arguments x-queue-type only;
+    policy "default" and operator policy zmwpncyb-max-length (expires 28 d, max-length 10000,
+    max-length-bytes 1 GiB) are policies, not arguments, and apply by name pattern.
+  - Created noammazouz.rules.prod: classic, durable, auto-delete No, no arguments. Its list row
+    shows D / Args / default / zmwpncyb-max-length, same as dev.
+  - Bound firewall.commands -> noammazouz.rules.prod with key noammazouz-prod.rule.create. The
+    exchange's bindings list shows both rows (dev key noammazouz.rule.create unchanged).
+  - Nothing deleted, purged or unbound.
+
+DECISION (asked, user chose B)
+  A: rename to RABBITMQ_QUEUE_DEV/_PROD + RABBITMQ_ROUTING_PREFIX_DEV/_PROD selected by ENV.
+     Literal match for ruling 13, but touches every env/compose file and doc, and its test still
+     only checks invented names unless a differ-check is added anyway.
+  B: (chosen) a start-up naming rule on the values actually loaded. ENV=production requires the
+     queue to end ".prod" AND the prefix to end "-prod"; ENV=dev forbids both. Recorded as a
+     deviation under ruling 13 in docs/plans/project7-ralph-plan.md.
+
+WHAT CHANGED
+  node-service/src/main/env.ts
+    + PROD_QUEUE_SUFFIX / PROD_ROUTING_PREFIX_SUFFIX and requireEnvironmentBrokerNames(), called
+      from requireBrokerSettings - so every broker getter (incl. RABBITMQ_ROUTING_KEY, which
+      main/index.ts reads at start-up) throws a named error for the wrong ENV. Both problems are
+      reported at once.
+  python-rule-service/src/main/settings.py
+    + _PROD_QUEUE_SUFFIX / _PROD_ROUTING_PREFIX_SUFFIX and a model_validator
+      _require_environment_broker_names - Settings() fails, so load_settings() halts at start-up.
+      Same rule, same constants, same message shape as Node.
+  Tests: 9 per side (accept prod / accept dev / dev and prod resolve to different queues and
+    routing keys / refuse dev names in prod / refuse prod names in dev / 4 partial cases: prod
+    queue + dev prefix, dev queue + prod prefix, ".prod" mid-name, queue suffix on the prefix).
+  test_settings.py: the existing database-split test built ENV=production with the dev-shaped
+    default broker names, which the new validator rightly rejects; it now passes production
+    broker names. Its database assertions are unchanged (not a weakened test).
+  Docs: AGENT.md (rule + counts), README, docs/TESTING.md, scripts/test-all.*, plan (deviation
+    note + "closed" under lesson 2), fix_plan.md (prod queue prerequisite ticked with evidence).
+
+VERIFICATION (run this pass)
+  Python unit ............ 122 passed in 4.45s
+  Node env.test.ts ....... Tests: 35 passed, 35 total; npx tsc --noEmit exit 0
+  Mutation (guard body replaced by an early return, both sides, then reverted):
+    Python ............... 6 failed, 36 passed  (the 6 refusal tests; the 3 accept tests pass)
+    Node ................. Tests: 6 failed, 29 passed, 35 total
+  Real env files (prints ENV, queue, routing key only - never the URL):
+    Python  dev  -> dev noammazouz.rules noammazouz.rule.create
+            prod -> production noammazouz.rules.prod noammazouz-prod.rule.create
+    Node    dev  -> dev noammazouz.rules noammazouz.rule.create
+            prod -> production noammazouz.rules.prod noammazouz-prod.rule.create
+  scripts/test-all.ps1 ... Node "Tests: 227 passed, 227 total" (17 suites);
+                           Python "129 passed"; "All suites passed."
+  npm run lint ........... 0 errors, 5 warnings, all pre-existing in other files;
+                           npx eslint src/main/env.ts -> clean
+  Counts 218 -> 227 (Node), 113 -> 122 / 120 -> 129 (Python), 338 -> 356 total: measured above,
+  then every doc grepped for 218 / 338 / 120 / 113. CHANGELOG line 41 left as is (historical).
+
+SECURITY AUDIT (separate step)
+  npm audit --omit=dev ... found 0 vulnerabilities
+  npm audit .............. 27 (24 moderate, 3 high), all dev-only, unchanged from the spec 08 review
+  pip-audit .............. No known vulnerabilities found
+  Input Validation ....... improved: a wrong-environment queue/prefix is now rejected at start-up
+  ReDoS .................. no regex added (endsWith / str.endswith)
+  Error Leakage .......... messages name variables and required suffixes, never values or the URL
+  Injection / Path / XSS . n/a, config only
+  Sensitive Data/Logging . no credential read or printed; the real-file check printed only ENV,
+                           queue and routing key
+  Rate Limiting / CORS ... unchanged
+  Authentication ......... unchanged (X-User-Id still unauthenticated - known, out of scope)
+
+KNOWN GAPS
+  - The rule is a convention: a safe production name without ".prod"/"-prod" is refused.
+  - The prod queue is subject to the 28-day idle expiry, and nothing has consumed from it yet; if
+    it lapses, re-create it and its binding in the UI before the first production run.
+
+GATES (preflight.mdc)
+  Rule files read ........ AGENT.md, FIREWALL_RULES.md, ralph/PROMPT.md, plan ruling 13
+  Criteria run this pass . yes, output above
+  Nothing stubbed ........ yes; no broker touched by the code, database real for integration
+  This log entry ......... this one
+  Security Audit ......... above, as its own step
+  Stale docs grepped ..... yes (counts listed above)
+  Committed .............. not yet - waiting for the user to ask
+
+================================================================================
+2026-10-14 - Database names must differ: start-up check on both services
+================================================================================
+
+USER ASKED
+  "so should we do that to the DB check as well?" -> chose "refuse start-up when
+  POSTGRES_DB_DEV == POSTGRES_DB_PROD" over a `_prod` naming rule -> "yes build it. make sure
+  that is documented so other people will know that they need this names otherwise the code
+  wouldn't work. is there a way to reduce/solve the limits?"
+
+WHY THIS FORM
+  Unlike the broker, both database names are in every env file (checked: .env.dev and .env.prod
+  both carry POSTGRES_DB_DEV=firewall_dev, POSTGRES_DB_PROD=firewall_prod), so the code can test
+  the real property - "are they different" - instead of a naming convention. The existing
+  selectDatabaseName / database_name tests pass two different names in themselves, so an env
+  file with the same name twice passed every test.
+
+WHAT CHANGED
+  node-service/src/main/env.ts - requireDatabaseParts throws when both names are set and equal
+    (so DATABASE_URI and DATABASE_URI_REDACTED both refuse).
+  python-rule-service/src/main/settings.py - _require_selected_database raises the same error,
+    so Settings() fails and load_settings() halts at start-up.
+  Tests, 3 per side: identical names refused with ENV=dev and ENV=production; the error does not
+    contain the password (checked against the hostile password on Node and against the full
+    str(ValidationError) on Python, which is broader than what load_settings prints).
+  Docs, so the rules are discoverable before anything fails:
+    .env.example - "REQUIRED" comment on the database names AND on the broker naming rule
+      (the broker rule had been documented only in AGENT.md before this).
+    README - new "Start-up rules that keep dev and production apart" table.
+    AGENT.md - pointer to that table; counts.
+
+VERIFICATION (run this pass)
+  Python -k identical .... 3 passed
+  Mutation (comparison forced False, both sides, then reverted):
+    Python ............... 3 failed, 42 passed - exactly the 3 new tests
+    Node ................. Tests: 3 failed, 35 passed, 38 total
+  Wrong-ENV claim in the README, against the real root .env.prod (error text only printed):
+    Python, ENV=dev ...... REFUSED: Broker settings do not match ENV=dev - RABBITMQ_QUEUE must
+                           not end with ".prod"; RABBITMQ_ROUTING_PREFIX must not end with "-prod"
+    Node, ENV removed, service .env.dev then supplies ENV=dev -> REFUSED, same message
+  tsc --noEmit exit 0; eslint src/main/env.ts exit 0; prettier unchanged
+  scripts/test-all.ps1 ... Node "Tests: 230 passed, 230 total" (17 suites); Python "132 passed";
+                           "All suites passed."
+  Counts 227 -> 230, 129 -> 132 (unit 122 -> 125), 356 -> 362; env.test.ts 35 -> 38,
+  test_settings.py 42 -> 45. Every doc re-grepped for 227 / 356 / 129 / 122: no hits.
+
+SECURITY AUDIT (separate step)
+  npm audit --omit=dev ... found 0 vulnerabilities
+  npm audit .............. 27 (24 moderate, 3 high), dev-only, unchanged
+  pip-audit .............. not re-run: no dependency changed since the run earlier this session
+                           ("No known vulnerabilities found")
+  Error Leakage / Logging: the new message names variables only, no values, no password (tested)
+  ReDoS / Injection ...... no regex, no new input path
+  Everything else ........ unchanged from the entry above
+
+KNOWN LIMITS (raised with the user, see the reply)
+  - Compared only when both names are set; POSTGRES_DB_PROD is optional in dev by design.
+  - A wrong ENV picks the wrong (valid) database; the broker rule now catches that case because
+    ENV and the broker names come from different files - verified above.
+
+GATES
+  Rule files read ........ this session (AGENT.md, FIREWALL_RULES.md, ralph/PROMPT.md, plan)
+  Nothing stubbed ........ yes; integration tests ran against the real dev database
+  Committed .............. not yet
+
+================================================================================
+2026-10-14 - Database name must match ENV (closes the "only when both set" limit)
+================================================================================
+
+USER ASKED
+  "is there a way to reduce/solve the limits?" -> "why A is recommended? don't forget to check
+  online and see convention and what is best practice" -> chose option 2.
+
+RESEARCH, AND A CORRECTED RECOMMENDATION
+  I had recommended requiring both database names in every environment. The research went against
+  it, so the recommendation was withdrawn and said so to the user:
+  - 12factor.net/config: config is granular per deploy, never grouped into named environments - a
+    dev deploy carrying production's settings is the grouping it warns about.
+  - envault-style `requiredIn: ['production']`: require only what the running environment uses
+    (what POSTGRES_DB_PROD's optionality already does).
+  - Real guards check ENV against the TARGET, needing no other environment's value: a Laravel test
+    guard (APP_ENV=testing AND database ends "_testing"); rails_db_guard / Rails'
+    ar_internal_metadata (environment stored in the database itself).
+  Options offered: keep as is / per-ENV naming rule (recommended) / environment marker stored in
+  the database (strongest, migration + connect check on both sides) / require both names.
+
+WHAT CHANGED
+  Node env.ts - PROD_DATABASE_SUFFIX = '_prod'; requireDatabaseParts, after the identical-names
+    check, throws unless the selected name ends in "_prod" exactly when ENV=production.
+  Python settings.py - _PROD_DATABASE_SUFFIX and the same check in _require_selected_database
+    (refactored to compute is_production / database_var once).
+  Tests, 3 per side: ENV=dev with ONLY POSTGRES_DB_DEV=firewall_prod (the gap itself);
+    ENV=production with firewall_live; ENV=production with firewall_prod_copy.
+  Docs: .env.example REQUIRED comment, README start-up rules table (new row + current values),
+    AGENT.md, counts. fix_plan.md: test-all.ps1 env-leak note (below).
+
+VERIFICATION (run this pass)
+  Python unit ............ 128 passed; Node env.test.ts 41 passed; tsc exit 0; eslint exit 0
+  Mutation (naming check forced off, both sides, then reverted):
+    Python ............... 3 failed, 45 passed - exactly the 3 new tests
+    Node ................. Tests: 3 failed, 38 passed, 41 total
+  Real env files, first attempt: "prod -> dev firewall_dev" on BOTH services. Cause: the earlier
+    in-shell test-all.ps1 had left 12 dev variables (names listed, values not printed) in the
+    terminal, and process env beats env files. Cleared them, re-ran:
+      python dev -> dev firewall_dev noammazouz.rules
+      python prod -> production firewall_prod noammazouz.rules.prod
+      node dev -> dev firewall_dev noammazouz.rules
+      node prod -> production firewall_prod noammazouz.rules.prod
+    The earlier real-file and wrong-ENV checks are unaffected: the first test-all ran in a separate
+    background shell, the second only after those checks.
+  test-all.ps1 (child process, so nothing leaks): Node "Tests: 233 passed, 233 total" (17 suites);
+    Python "135 passed"; "All suites passed."
+  Counts 230 -> 233, 132 -> 135 (unit 125 -> 128), 362 -> 368; env.test.ts 38 -> 41,
+  test_settings.py 45 -> 48; docs re-grepped for 230 / 362 / 132 / 125: no hits.
+
+SECURITY AUDIT (separate step)
+  npm audit --omit=dev 0; npm audit 27 dev-only (unchanged); no dependency changed, so pip-audit's
+  result from this session stands. New messages name variables and the suffix, never values.
+  No regex. NEW FINDING (Low, logged in fix_plan.md): test-all.ps1 leaks dev config into the
+  calling terminal - a later prod start there silently runs as dev.
+
+KNOWN LIMITS
+  - Naming convention: a production database not ending "_prod" is refused even if safe.
+  - Strongest form (environment stored in the database) not built - offered, not chosen.
+
+GATES
+  Nothing stubbed ........ yes; integration tests against the real dev database
+  Committed .............. not yet

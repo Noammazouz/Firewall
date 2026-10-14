@@ -49,6 +49,10 @@ verifiable without them.
 - [x] Queue bound to the exchange with routing key `noammazouz.rule.create`
 - [x] Real `CLOUDAMQP_URL` present in the **root** `.env.dev` — verified present and correctly
       gitignored. Never copy it into `.env.example`.
+- [x] **Production** queue `noammazouz.rules.prod` (`classic`, `durable: true`, no arguments beyond
+      `x-queue-type`) bound to `firewall.commands` with key `noammazouz-prod.rule.create` — created
+      by the user 2026-10-14; the exchange's bindings list shows both queues. The 28-day expiry below
+      applies to it too, and nothing has consumed from it yet.
 
 ⚠️ **A stray `{"test": 1}` message is already sitting in the queue** (`Ready 1`), hand-published
 during setup. It will reach the consumer *before* any real command and will fail validation. Expected
@@ -97,6 +101,17 @@ the work. Continue with the rest of the spec rather than guessing.
 
 Use this for findings that outlive one pass — a surprising API, a command that needed different flags
 on Windows, a fixture that had to be shaped a particular way.
+
+### From the dev/prod separation work (2026-10-14)
+
+- **`scripts/test-all.ps1` leaves `.env.dev` in the calling terminal.** `Import-EnvFile` uses
+  `Set-Item Env:...` and never restores, so after `.\scripts\test-all.ps1` the terminal holds
+  `ENV=dev`, `POSTGRES_*`, `CLOUDAMQP_URL`, `RABBITMQ_*`. Real env vars beat both dotenv and
+  pydantic-settings' env files, so a service started next **in the same terminal with the
+  `.env.prod` files** runs as dev, consistently, and no start-up check fires (every value is a dev
+  value). Observed: a real-file check printed `prod -> dev firewall_dev` until the vars were cleared.
+  Workaround: `powershell -NoProfile -File .\scripts\test-all.ps1` (a child process). Open: restore
+  the previous values in a `finally`, the way `withEnv` does in the Node fixtures.
 
 ### From the spec 06 review (2026-08-23) — read before specs 07 and 09
 

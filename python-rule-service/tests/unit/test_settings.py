@@ -35,6 +35,15 @@ _VALID_KWARGS = {
     "RABBITMQ_ROUTING_PREFIX": "test",
 }
 
+# _VALID_KWARGS is a dev configuration; ENV=production also needs its own database name
+# and production broker names (plan ruling 13), or validation rejects it.
+_PROD_DATABASE = {"POSTGRES_DB_PROD": "firewall_prod"}
+_PROD_BROKER = {
+    "RABBITMQ_QUEUE": "noammazouz.rules.prod",
+    "RABBITMQ_ROUTING_PREFIX": "noammazouz-prod",
+}
+_DEV_BROKER = {"RABBITMQ_QUEUE": "noammazouz.rules", "RABBITMQ_ROUTING_PREFIX": "noammazouz"}
+
 
 @pytest.fixture(autouse=True)
 def _clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -97,10 +106,56 @@ def test_dev_and_production_resolve_to_different_database_name() -> None:
         ENV="production",
         POSTGRES_DB_DEV="firewall_dev",
         POSTGRES_DB_PROD="firewall_prod",
+        **_PROD_BROKER,
     )
     assert dev.database_name == "firewall_dev"
     assert prod.database_name == "firewall_prod"
     assert dev.database_name != prod.database_name
+
+
+# The test above passes in two different names itself, so it cannot catch an env file
+# that gives both variables the same value. These can.
+@pytest.mark.parametrize("env", ["dev", "production"])
+def test_identical_dev_and_production_database_names_fail_validation(env: str) -> None:
+    with pytest.raises(ValidationError, match="POSTGRES_DB_DEV and POSTGRES_DB_PROD"):
+        _build(
+            ENV=env,
+            POSTGRES_DB_DEV="firewall_dev",
+            POSTGRES_DB_PROD="firewall_dev",
+            **(_PROD_BROKER if env == "production" else {}),
+        )
+
+
+def test_identical_database_names_error_does_not_echo_the_password() -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        _build(
+            ENV="production",
+            POSTGRES_PASSWORD="s3cret-pw",
+            POSTGRES_DB_DEV="firewall_prod",
+            POSTGRES_DB_PROD="firewall_prod",
+            **_PROD_BROKER,
+        )
+    assert "POSTGRES_DB_DEV and POSTGRES_DB_PROD" in str(excinfo.value)
+    assert "s3cret-pw" not in str(excinfo.value)
+
+
+# The identical-names check needs both names, and the other environment's is optional.
+# These cover a single name that belongs to the wrong environment.
+def test_production_style_database_name_fails_validation_when_env_dev() -> None:
+    with pytest.raises(ValidationError, match='POSTGRES_DB_DEV must not end with "_prod"'):
+        _build(ENV="dev", POSTGRES_DB_DEV="firewall_prod", POSTGRES_DB_PROD=None)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        pytest.param("firewall_live", id="no-suffix"),
+        pytest.param("firewall_prod_copy", id="suffix-mid-name"),
+    ],
+)
+def test_production_database_name_without_suffix_fails_validation(name: str) -> None:
+    with pytest.raises(ValidationError, match='POSTGRES_DB_PROD must end with "_prod"'):
+        _build(ENV="production", POSTGRES_DB_DEV=None, POSTGRES_DB_PROD=name, **_PROD_BROKER)
 
 
 def test_database_uri_redacted_excludes_password_but_uri_includes_it() -> None:
@@ -192,6 +247,73 @@ def test_missing_broker_setting_fails_validation_naming_the_field(missing_field:
     kwargs = {key: value for key, value in _VALID_KWARGS.items() if key != missing_field}
     with pytest.raises(ValidationError, match=missing_field):
         Settings(_env_file=None, **kwargs)  # type: ignore[call-arg]
+
+
+# Plan ruling 13: dev and production share one vhost and one exchange, so the queue and
+# routing prefix are the whole of the separation. A test cannot read the gitignored
+# .env.prod, so the guarantee is a start-up rule on the values actually loaded - these
+# prove the rule. Node's env.test.ts holds the identical rule to the identical cases.
+def test_production_broker_names_are_accepted_when_env_production() -> None:
+    settings = _build(ENV="production", **_PROD_DATABASE, **_PROD_BROKER)
+    assert settings.RABBITMQ_QUEUE == "noammazouz.rules.prod"
+    assert settings.RABBITMQ_ROUTING_KEY == "noammazouz-prod.rule.create"
+
+
+def test_dev_broker_names_are_accepted_when_env_dev() -> None:
+    settings = _build(ENV="dev", **_DEV_BROKER)
+    assert settings.RABBITMQ_QUEUE == "noammazouz.rules"
+    assert settings.RABBITMQ_ROUTING_KEY == "noammazouz.rule.create"
+
+
+def test_dev_and_production_resolve_to_different_queues_and_routing_keys() -> None:
+    dev = _build(ENV="dev", **_DEV_BROKER)
+    prod = _build(ENV="production", **_PROD_DATABASE, **_PROD_BROKER)
+    assert dev.RABBITMQ_QUEUE != prod.RABBITMQ_QUEUE
+    assert dev.RABBITMQ_ROUTING_KEY != prod.RABBITMQ_ROUTING_KEY
+
+
+def test_dev_broker_names_are_refused_when_env_production() -> None:
+    # The copied-.env.dev accident: both names are wrong, and both are reported at once.
+    with pytest.raises(ValidationError, match="RABBITMQ_QUEUE.*RABBITMQ_ROUTING_PREFIX"):
+        _build(ENV="production", **_PROD_DATABASE, **_DEV_BROKER)
+
+
+def test_production_broker_names_are_refused_when_env_dev() -> None:
+    with pytest.raises(ValidationError, match="RABBITMQ_QUEUE.*RABBITMQ_ROUTING_PREFIX"):
+        _build(ENV="dev", **_PROD_BROKER)
+
+
+# Only the prefix differing is not enough: the queue would still be the other
+# environment's. And only the queue differing is worse - with a direct exchange the
+# shared routing key would copy production traffic into the dev queue too.
+@pytest.mark.parametrize(
+    ("queue", "routing_prefix", "offending"),
+    [
+        pytest.param(
+            "noammazouz.rules.prod", "noammazouz", "RABBITMQ_ROUTING_PREFIX", id="dev-prefix"
+        ),
+        pytest.param("noammazouz.rules", "noammazouz-prod", "RABBITMQ_QUEUE", id="dev-queue"),
+        pytest.param(
+            "noammazouz.prod.rules", "noammazouz-prod", "RABBITMQ_QUEUE", id="suffix-mid-queue"
+        ),
+        pytest.param(
+            "noammazouz.rules.prod",
+            "noammazouz.prod",
+            "RABBITMQ_ROUTING_PREFIX",
+            id="queue-suffix-on-prefix",
+        ),
+    ],
+)
+def test_partly_production_broker_names_are_refused_when_env_production(
+    queue: str, routing_prefix: str, offending: str
+) -> None:
+    with pytest.raises(ValidationError, match=f"{offending} must end with"):
+        _build(
+            ENV="production",
+            **_PROD_DATABASE,
+            RABBITMQ_QUEUE=queue,
+            RABBITMQ_ROUTING_PREFIX=routing_prefix,
+        )
 
 
 def test_load_settings_halts_on_invalid_configuration_without_killing_pytest() -> None:

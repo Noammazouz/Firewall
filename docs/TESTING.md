@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**338 tests across two services.** They are separate toolchains with different rules about
+**368 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **218** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **113** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `node-service/` | **233** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `python-rule-service/` | **128** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **7** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 218 tests, 17 suites
+## Node service — 233 tests, 17 suites
 
 ### Test Structure
 
@@ -50,7 +50,7 @@ node-service/tests/
 │   │   ├── UpdateRuleStatusUseCase.test.ts
 │   │   └── CheckHealthUseCase.test.ts
 │   ├── main/
-│   │   └── env.test.ts              # ENV-keyed database selection, credential handling
+│   │   └── env.test.ts              # ENV-keyed database selection, broker names per ENV, credential handling
 │   └── adapters/
 │       ├── database/
 │       │   ├── Database.test.ts         # Singleton guard on the connection handle
@@ -99,14 +99,14 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 120 tests
+## Python service — 135 tests
 
 ```
 python-rule-service/tests/
 ├── fixtures/
 │   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
-├── unit/                                # 113 tests - no database, no broker
-│   ├── test_settings.py                 # Config validation, dev/prod split, redaction
+├── unit/                                # 128 tests - no database, no broker
+│   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
 │   ├── test_boundary.py                 # Raw strings -> trusted domain objects
@@ -130,8 +130,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 120; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 113; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 135; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 128; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -198,7 +198,7 @@ from Node, so that use case was deleted with its tests (Python's `AddIpRulesUseC
 | `RabbitMqCommandPublisher.test.ts` | 11 | `amqplib` replaced by `jest.mock` - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice |
 | `connectWithRetry.test.ts` | 7 | Connection-failure message formatting: never empty (postgres.js leaves it blank), `AggregateError` causes, de-duplication |
 | `Database.test.ts` | 4 | Using the handle before `init()` fails by name; the constructor is private |
-| `env.test.ts` | 26 | `ENV`-keyed database selection, broker settings, `CLOUDAMQP_URL_REDACTED` (malformed shapes included), missing-variable errors |
+| `env.test.ts` | 41 | `ENV`-keyed database selection, identical or wrong-environment database names refused, broker settings, broker names refused for the wrong `ENV` (ruling 13), `CLOUDAMQP_URL_REDACTED` (malformed shapes included), missing-variable errors |
 
 ### 4. HTTP / E2E - 57 tests (real Express app, supertest, in-memory repository)
 
@@ -211,11 +211,11 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 120 tests
+### 5. Python service - 135 tests
 
 | Group | Tests | Needs |
 |---|---|---|
-| `test_settings.py` | 33 | nothing |
+| `test_settings.py` | 48 | nothing |
 | `test_rabbitmq_handler.py` | 29 | nothing - fake message, no broker |
 | `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |

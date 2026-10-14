@@ -25,6 +25,17 @@ _SAFE_HOST_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
 # UNPARSEABLE_AMQP_URL in node-service/src/main/env.ts.
 _UNPARSEABLE_AMQP_URL = "<unparseable CLOUDAMQP_URL>"
 
+# The naming convention that keeps dev and production apart on the one shared vhost
+# (plan ruling 13). Kept byte-identical to PROD_QUEUE_SUFFIX / PROD_ROUTING_PREFIX_SUFFIX
+# in node-service/src/main/env.ts - the two services must accept and reject exactly
+# the same pairs.
+_PROD_QUEUE_SUFFIX = ".prod"
+_PROD_ROUTING_PREFIX_SUFFIX = "-prod"
+
+# The selected database name must carry this suffix when ENV=production and must not
+# when ENV=dev. Kept byte-identical to PROD_DATABASE_SUFFIX in node-service/src/main/env.ts.
+_PROD_DATABASE_SUFFIX = "_prod"
+
 
 class Settings(BaseSettings):
     # frozen=True: application code consumes one immutable object, never os.environ
@@ -88,9 +99,60 @@ class Settings(BaseSettings):
         configuration stops the service while it is starting, which is what Task 2
         asks for, instead of surfacing later as a connection error.
         """
+        is_production = self.ENV == "production"
+        database_var = "POSTGRES_DB_PROD" if is_production else "POSTGRES_DB_DEV"
         if not self.database_name:
-            missing = "POSTGRES_DB_PROD" if self.ENV == "production" else "POSTGRES_DB_DEV"
-            raise ValueError(f"{missing} is required when ENV={self.ENV}")
+            raise ValueError(f"{database_var} is required when ENV={self.ENV}")
+        # Both databases share one server, user and password, so the name is the whole of
+        # the split: equal names would put dev and production writes in the same database
+        # with nothing else to object. Only comparable when both are set - the other
+        # environment's name is deliberately optional (see POSTGRES_DB_DEV above).
+        # Mirrors requireDatabaseParts in node-service/src/main/env.ts.
+        if self.POSTGRES_DB_DEV and self.POSTGRES_DB_DEV == self.POSTGRES_DB_PROD:
+            raise ValueError(
+                "POSTGRES_DB_DEV and POSTGRES_DB_PROD name the same database - dev and "
+                "production must use different databases. Please give each environment "
+                "its own name."
+            )
+        # Covers what the comparison above cannot: the other environment's name is
+        # optional, so a dev process with only POSTGRES_DB_DEV=firewall_prod has nothing
+        # to compare against. Checking the selected name against ENV needs no other value.
+        if self.database_name.endswith(_PROD_DATABASE_SUFFIX) != is_production:
+            raise ValueError(
+                f'{database_var} must {"" if is_production else "not "}end with '
+                f'"{_PROD_DATABASE_SUFFIX}" when ENV={self.ENV} - dev and production share '
+                "one database server, so the name is what keeps them apart."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _require_environment_broker_names(self) -> "Settings":
+        """
+        Fails startup unless the queue and routing prefix carry the running ENV's naming.
+
+        Both environments consume from the same exchange on the same vhost, so the queue
+        and routing prefix are the whole of the separation. A test cannot see the
+        gitignored .env.prod, so the only place to catch a production process configured
+        with dev values is here, against the values it actually loaded. Dev is held to
+        the mirror rule so a dev consumer can never drain the production queue.
+        Mirrors requireEnvironmentBrokerNames in node-service/src/main/env.ts.
+        """
+        is_production = self.ENV == "production"
+        checks = (
+            ("RABBITMQ_QUEUE", self.RABBITMQ_QUEUE, _PROD_QUEUE_SUFFIX),
+            ("RABBITMQ_ROUTING_PREFIX", self.RABBITMQ_ROUTING_PREFIX, _PROD_ROUTING_PREFIX_SUFFIX),
+        )
+        problems = [
+            f'{name} must {"" if is_production else "not "}end with "{suffix}"'
+            for name, value, suffix in checks
+            if value.endswith(suffix) != is_production
+        ]
+        if problems:
+            raise ValueError(
+                f"Broker settings do not match ENV={self.ENV} - {'; '.join(problems)}. Dev "
+                "and production share one vhost, so the queue and routing prefix are what "
+                "keep them apart."
+            )
         return self
 
     @property
