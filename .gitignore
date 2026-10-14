@@ -7,6 +7,7 @@ dist/
 .DS_Store
 coverage/
 .idea/
+*.pdf
 # .vscode/ is ignored by default - it collects machine-specific state - but the three
 # files below are project configuration, not personal preference: they carry the debug
 # configurations, the interpreter/pytest wiring and the extension recommendations that
