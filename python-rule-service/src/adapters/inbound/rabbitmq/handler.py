@@ -72,6 +72,9 @@ def extract_operation_id(body: bytes) -> str | None:
     produced it, so the id is read separately from validation. It is returned only when
     it parses as a UUID - the raw field is attacker-controlled text, and writing arbitrary
     strings into a log line is how log injection happens.
+
+    Must never raise: handle_message calls it before its try block, so an exception here
+    would leave the message neither acked nor nacked, holding a prefetch slot.
     """
     try:
         decoded = json.loads(body)
@@ -79,9 +82,10 @@ def extract_operation_id(body: bytes) -> str | None:
         if not isinstance(raw_id, str):
             return None
         return str(UUID(raw_id))
-    except (ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError, RecursionError):
         # ValueError covers bad JSON, bad UTF-8 and a malformed UUID; TypeError a body
-        # that is not an object; KeyError a missing id.
+        # that is not an object; KeyError a missing id; RecursionError a deeply nested
+        # body, which json.loads cannot parse but anyone with broker access can publish.
         return None
 
 

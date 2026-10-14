@@ -35,6 +35,9 @@ from fixtures.fake_rule_repository import FakeRuleRepository
 
 _OPERATION_ID = "0b5f7b8e-3c0e-4c53-9d2a-6a1f2b7c9d10"
 
+# Deep enough that json.loads raises RecursionError; ~400 KB, far under RabbitMQ's size limit.
+_DEEPLY_NESTED_BODY = b"[" * 200_000 + b"]" * 200_000
+
 
 def _message_dict(values: list[str] | None = None) -> dict[str, Any]:
     return {
@@ -154,6 +157,10 @@ def test_extract_operation_id_returns_none_for_anything_that_is_not_a_uuid(body:
     assert extract_operation_id(body) is None
 
 
+def test_extract_operation_id_returns_none_for_a_deeply_nested_body() -> None:
+    assert extract_operation_id(_DEEPLY_NESTED_BODY) is None
+
+
 # --- persist_command: the IPv4 boundary -------------------------------------------------
 
 
@@ -257,6 +264,19 @@ def test_a_body_that_is_not_json_nacks_without_requeue() -> None:
 
     assert message.ack_calls == 0
     assert message.nack_calls == [False]
+
+
+def test_a_deeply_nested_body_nacks_without_requeue_instead_of_escaping() -> None:
+    # A RecursionError before the try block would leave the message unacked and unnacked,
+    # holding a prefetch slot until the connection drops; ten of them stall the consumer.
+    message = _FakeMessage(_DEEPLY_NESTED_BODY)
+    repository = FakeRuleRepository()
+
+    _handle(message, repository)
+
+    assert message.ack_calls == 0
+    assert message.nack_calls == [False]
+    assert repository.received_batches == []
 
 
 def test_an_unexpected_exception_still_releases_the_message() -> None:
