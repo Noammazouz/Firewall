@@ -25,7 +25,9 @@ terminate the loop.
       Promise: `<promise>CONSUMER-COMPLETE</promise>` — done 2026-10-14, all 18 criteria met by
       command (see `docs/AI convestion.txt`, "RALPH SPEC 09" entry and its follow-up addendum).
 - [ ] **10** — Tasks 4+5: happy flow and the Python integration test → `ralph/specs/10-task4-happy-flow.md`
-      Promise: `<promise>HAPPY-FLOW-COMPLETE</promise>`
+      Promise: `<promise>HAPPY-FLOW-COMPLETE</promise>` — worked 2026-10-14; every criterion met
+      by command EXCEPT the literal wording of 3 (see Questions). Left unchecked, promise withheld,
+      pending a one-line ruling. See `docs/AI convestion.txt`, "RALPH SPEC 10" entry.
 - [ ] **11** — Task 6 + close-out: architecture, security audit, docs → `ralph/specs/11-task6-closeout.md`
       Promise: `<promise>PROJECT7-COMPLETE</promise>`
 
@@ -66,8 +68,22 @@ believe is needed. Then stop **without** emitting a completion promise.
 
 ## Questions
 
-Nothing yet. Append here when a brief is genuinely ambiguous and the reading changes the structure of
+Append here when a brief is genuinely ambiguous and the reading changes the structure of
 the work. Continue with the rest of the spec rather than guessing.
+
+- **Spec 10, criterion 3 (2026-10-14) - needs a human ruling before item 10 can be checked off.**
+  The criterion says the new integration test "passes with `CLOUDAMQP_URL` unset". That cannot
+  be true of ANY integration test: `CLOUDAMQP_URL` is a required `SecretStr` with no default
+  (spec 06, deliberately), and `db_session` -> `bootstrap()` -> `load_settings()` halts without
+  it. Verified: with it removed, all 7 integration tests error at setup with
+  `CLOUDAMQP_URL: Field required`, the 6 old ones included. What I proved instead is the
+  intent - the test needs no *broker*: it passes against an unreachable
+  `amqps://nobody:placeholder@127.0.0.1:1/none`, and `tests/integration/` contains no
+  `aio_pika` / `connect_robust`. Everything else in the spec (1-2, 4-16) was met by command.
+  Reading A: the criterion means "no broker" -> check item 10 off and emit
+  `HAPPY-FLOW-COMPLETE`. Reading B: it literally means unset -> the settings would need an
+  integration-only escape hatch, which re-opens ruling-level config decisions. Recommend A.
+  The promise was NOT emitted and the box is left unchecked pending your answer.
 
 ## Notes for the next iteration
 
@@ -94,6 +110,32 @@ on Windows, a fixture that had to be shaped a particular way.
 - **When both services implement the same thing, diff their behaviour on the same inputs.**
   Node and Python disagreed on a passwordless URL (Node invented `:****`) and nothing
   caught it, because each suite only tested its own side. They are byte-identical now.
+
+### From spec 10 (2026-10-14) — read before spec 11
+
+- **Python is now 114 tests: 107 unit + 7 integration; total 332** (218 Node). Measure, do not copy.
+- **The end-to-end run worked on the first try.** 202 -> consumer -> row, same `operation_id`
+  (`877ceaea-...`) in the HTTP body and the Python logs. Restart survival proven too: a request
+  published with no consumer running (202, 0 rows) was delivered on reconnect (`82b4941b-...`).
+- **Boundaries 2 (CloudAMQP UI) and the pgAdmin view are still the user's to observe.** The loop
+  never logged into either. SQL via psql, HTTP, and Python logs were machine-verified.
+- **`python -m main` on the host needs `PYTHONPATH=src`** (the Dockerfile sets it; pytest gets it
+  from `pyproject.toml`). Spec 10's command block omits it. AGENT.md's "src/ must be on sys.path"
+  covers it in prose; spec 11 may want a runnable line in the README.
+- **The Node log has no `operation_id`.** The request log line is `{method, path, ip}`; the id
+  exists only in the 202 body and, from Python onward, in the consumer logs. Not a spec 07
+  requirement and not a bug, but a reader following one request through *logs alone* cannot
+  join Node to Python. Spec 11 / Phase 8 decision (a logger call in `IpController`).
+- **The original stray `{"test": 1}` is gone** - the spec 09 container run consumed it. For
+  criterion 8a it was re-published through the real exchange; the consumer rejected it
+  (`INVALID_MESSAGE`, `requeue=False`) and carried on. Faithful, but not the same message.
+- **The Windows `bash` on PATH is the WSL stub**, which fails ("WSL 1 is not supported") and has
+  no docker. `test-all.sh` runs with `C:\Program Files\Git\bin\bash.exe`; or use `test-all.ps1`.
+- **The integration test refuses to run against a pre-existing row** (asserts absence first) so
+  its cleanup can never delete data it did not create. Keep that pattern for any new
+  integration test whose handler path inserts by a natural key.
+- **`pip-audit`: no known vulnerabilities. `npm audit --omit=dev`: 0.** Dev-only 27 (24 moderate,
+  3 high) unchanged - spec 11's ruling.
 
 ### From the spec 09 review (2026-10-14) — read before specs 10–11
 

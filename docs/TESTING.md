@@ -2,14 +2,14 @@
 
 ## Test Coverage
 
-**331 tests across two services.** They are separate toolchains with different rules about
+**332 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **218** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **107** unit | pytest | ❌ no — nor a broker, nor any environment variable |
-| `python-rule-service/` | **6** integration | pytest | ✅ **yes** — real Postgres, by design |
+| `python-rule-service/` | **7** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
 
@@ -99,7 +99,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 113 tests
+## Python service — 114 tests
 
 ```
 python-rule-service/tests/
@@ -114,9 +114,10 @@ python-rule-service/tests/
 │   ├── test_rabbitmq_messages.py        # Message contract: strict, extra="forbid"
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, logs carry operation_id
 │   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket
-└── integration/                         # 6 tests - REAL Postgres required
+└── integration/                         # 7 tests - REAL Postgres required, no broker
     ├── conftest.py
-    └── test_postgres_rule_repository.py # The adapter, incl. error translation
+    ├── test_postgres_rule_repository.py # The adapter, incl. error translation
+    └── test_rabbitmq_handler_integration.py # A valid message through handle_message -> a real row
 ```
 
 ### Running them
@@ -129,7 +130,7 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 113; needs the database
+./venv/Scripts/python.exe -m pytest -v          # all 114; needs the database
 ./venv/Scripts/python.exe -m pytest tests/unit  # 107; needs no database or broker
 ```
 

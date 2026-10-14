@@ -10,7 +10,7 @@
 # PowerShell 7+ and are parser errors here, which is exactly the trip-up that motivated
 # this file.
 #
-# Starts the dev database if it is not already up - 6 of the Python tests are integration
+# Starts the dev database if it is not already up - 7 of the Python tests are integration
 # tests against real Postgres by design. The container is left running afterwards;
 # stopping something the caller may have started themselves would be a surprise.
 
@@ -114,7 +114,7 @@ if ($Ready) {
     exit 1
 }
 
-# ---- Python: 113 tests (107 unit + 6 integration) --------------------------------------
+# ---- Python: 114 tests (107 unit + 7 integration) --------------------------------------
 Write-Banner 'python-rule-service (pytest)'
 Import-EnvFile (Join-Path $RepoRoot '.env.dev')                      # shared POSTGRES_*
 Import-EnvFile (Join-Path $RepoRoot 'python-rule-service\.env.dev')  # ENV/LOG_LEVEL/DB location

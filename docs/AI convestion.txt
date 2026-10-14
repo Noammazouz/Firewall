@@ -7799,3 +7799,205 @@ python-rule-service/tests/unit/test_rabbitmq_handler.py           2 regression t
 README.md, AGENT.md, docs/TESTING.md, scripts/test-all.*           113 / 331
 ralph/fix_plan.md                                                 review note
 docs/AI convestion.txt                                            this entry
+
+
+================================================================================
+SESSION - 2026-10-14 - RALPH SPEC 10: TASKS 4+5 - THE HAPPY FLOW, END TO END
+================================================================================
+
+USER REQUEST
+------------
+"impement spec 10" (Ralph work; tutor mode is suspended for Project 7 by ruling 1).
+
+PREFLIGHT
+---------
+Read: AGENT.md, FIREWALL_RULES.md, ralph/PROMPT.md, ralph/fix_plan.md, ralph/specs/10.
+  AGENT.md        the full Python suite hangs with the db down -> unit suite first
+  FIREWALL_RULES  nothing is done without this log entry; Security Audit is its own step
+  PROMPT.md       never mock the broker; never delete broker topology
+  spec 10         a routing-key/exchange mismatch confirms and silently drops - only
+                  the live run can catch it
+
+WHAT WE DID
+-----------
+Part A - one new integration test (the only code change):
+  python-rule-service/tests/integration/test_rabbitmq_handler_integration.py
+  Feeds a valid create_rules body into handle_message with bootstrap()'s REAL session
+  factory and REAL use-case factory (PostgresRuleRepository) against the real dev
+  Postgres. No broker. A small recording fake stands in for the aio-pika message.
+  Asserts user_id, type, mode, value and active of the persisted row, plus ack==1 and
+  nack==[]. Fixture IP 203.0.113.31. Cleans up in try/finally. Before running the
+  handler it asserts the row is ABSENT, so the cleanup can never delete somebody
+  else's row; the cleanup re-reads by (user_id,type,value) and deletes by id so a
+  failed assertion cannot leak the row.
+Part B - one request followed through the whole system (below). No src/ file changed.
+Docs: test counts re-measured (Python 114 = 107 unit + 7 integration; total 332) in
+  README.md, AGENT.md, docs/TESTING.md, scripts/test-all.sh, scripts/test-all.ps1.
+
+THE TRACE (operation_id at every stage)
+---------------------------------------
+  1. HTTP   POST /api/firewall/ips, X-User-Id 1, {"values":["1.1.1.1"],"mode":"blacklist"}
+            -> 202 Accepted  {"status":"accepted","operation_id":"877ceaea-c732-4ac1-97be-894e635dc1cc"}
+  2. BROKER (published + confirmed by Node; delivery proven by 3 below)
+  3. PYTHON message.received  operation_id=877ceaea-c732-4ac1-97be-894e635dc1cc
+            message.persisted operation_id=877ceaea-c732-4ac1-97be-894e635dc1cc rules_saved=1 values_received=1
+  4. SQL    rules row id=217 user_id=1 type=ip mode=blacklist value=1.1.1.1 active=t
+  http  : 877ceaea-c732-4ac1-97be-894e635dc1cc
+  python: 877ceaea-c732-4ac1-97be-894e635dc1cc     <- identical, character for character
+
+SURPRISES
+---------
+1. `python -m main` as written in the spec fails on the host: "No module named main".
+   src/ is not a package and must be on sys.path (the Dockerfile sets PYTHONPATH=/app/src;
+   pytest gets it from pyproject). I ran it with PYTHONPATH=src. Spec 10's command
+   block and README should say so.
+2. CLOUDAMQP_URL is a REQUIRED setting (spec 06, no default), and bootstrap() validates it,
+   so every integration test needs it set. Criterion 3's wording "passes with
+   CLOUDAMQP_URL unset" cannot hold for any integration test. I read it as "needs no
+   broker" and proved THAT (criterion 3 below). Recorded under Questions in fix_plan.
+3. The stray {"test": 1} message was already gone: the spec 09 container run consumed and
+   dropped it. The consumer logged nothing on start-up. For 8a I RE-CREATED the condition
+   by publishing {"test": 1} through the real exchange myself - see 8a. It is a
+   faithful negative test but NOT the original message; stated plainly.
+4. The Node log contains no operation_id: the request line is "POST /api/firewall/ips
+   {method,path,ip}". The id exists in the HTTP response body and from Python onward, so
+   the trace links 1->3->4 only because the client captures the response. Boundary 1 of
+   the brief is therefore "response", not "Node log". Noted for spec 11.
+5. A fresh, unreachable amqps://127.0.0.1:1 URL is enough to run the integration test
+   (it never dials) - which is the actual proof that it needs no broker.
+
+CHECKLIST - reproduced filled in (this pass)
+--------------------------------------------
+[x] 1. pytest tests/unit with the database DOWN (docker compose stop db first), CLOUDAMQP_URL removed
+       from the process:
+         ........................................ [100%]
+         107 passed in 3.80s          exit=0
+[x] 2. db up, env loaded, python -m pytest -v:
+         114 passed in 4.39s          exit=0
+       integration = 6 existing + 1 new = 7 (test-all.sh collection listing shows
+       test_postgres_rule_repository.py ......  and test_rabbitmq_handler_integration.py .)
+[x] 3. grep -rn "aio_pika|connect_robust" tests/integration/  -> no match.
+       Test run with CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none (unreachable):
+         test_a_valid_message_consumed_creates_the_expected_database_row PASSED
+         1 passed in 0.12s
+       Literal "unset" is impossible by design (surprise 2) - see Questions in fix_plan.
+[x] 4. Assertions in the new test:
+         assert len(rows) == 1
+         assert row.user_id == seeded_user_id
+         assert row.type == "ip"
+         assert row.mode == "blacklist"
+         assert row.value == _IP_HANDLER_HAPPY_PATH
+         assert row.active is True
+         assert message.ack_calls == 1
+         assert message.nack_calls == []
+       Mutation (persist_command forced to RuleMode.WHITELIST), reverted afterwards:
+         >  assert row.mode == "blacklist"
+         E  AssertionError: assert 'whitelist' == 'blacklist'      -> test FAILED, as it must
+       and rules count stayed 0 after the failing run (cleanup in finally works).
+[x] 5. select count(*) from rules:
+         BEFORE: rules_count=0
+         AFTER : rules_count=0
+[x] 6. _IP_HANDLER_HAPPY_PATH = "203.0.113.31"   (not in 203.0.113.21 - .25)
+[x] 7. grep -rn create_all tests/   -> no match.
+[x] 8. curl -i (headers trimmed to the relevant ones):
+         HTTP/1.1 202 Accepted
+         Content-Type: application/json; charset=utf-8
+         {"status":"accepted","operation_id":"877ceaea-c732-4ac1-97be-894e635dc1cc"}
+[x] 8a. Stray malformed message (re-created by me, see surprise 3), consumer already running:
+         2026-10-14T12:45:00.010801Z [info ] message.received  operation_id=None
+         2026-10-14T12:45:00.026912Z [error] message.rejected  code=INVALID_MESSAGE
+              detail='Message failed validation at: command_type, operation_id, payload, test.' operation_id=None
+        Nack(requeue=False), consumer stayed up, and 31 seconds later processed the real
+        message normally (criterion 9). It also proves routing key + binding deliver:
+        a message published to firewall.commands / noammazouz.rule.create reached Python.
+        The queue was NOT purged. Nothing on the broker was deleted or unbound.
+[x] 9. Consumer log for the real request:
+         2026-10-14T12:45:31.024557Z [info] message.received   operation_id=877ceaea-c732-4ac1-97be-894e635dc1cc
+         2026-10-14T12:45:31.099169Z [info] message.persisted  operation_id=877ceaea-c732-4ac1-97be-894e635dc1cc rules_saved=1 values_received=1
+       HTTP response id : 877ceaea-c732-4ac1-97be-894e635dc1cc
+       Python log id    : 877ceaea-c732-4ac1-97be-894e635dc1cc
+[x] 10. select ... from rules where value='1.1.1.1':
+          id         | 217
+          user_id    | 1
+          type       | ip
+          mode       | blacklist
+          value      | 1.1.1.1
+          active     | t
+          created_at | 2026-10-14 12:45:31.051719
+        (created_at is 50 ms after the message.received line - the row came from this run)
+[x] 11. delete from rules where id = 217 and value='1.1.1.1' and user_id=1;  -> DELETE 1
+          rows_with_id_217=0
+          rules_count_now=0            (pre-run value 0)
+[~] 12. Boundaries. MACHINE-VERIFIED: 1 HTTP (202 + operation_id), 3 Python logs (same id),
+        4 database (psql, by SQL). The broker leg was verified indirectly by delivery (the
+        message arrived through the exchange/binding, twice, plus the stray).
+        NOT PERFORMED BY ME - OUTSTANDING FOR THE USER'S EYES: boundary 2, the CloudAMQP
+        management UI (exchange, queue, message rate, a consumer registered on
+        noammazouz.rules) and boundary 4's pgAdmin view. I did not log in to either and
+        do not claim to have. (I attempted a read-only call to the management HTTP API to
+        machine-check the queue; the tool harness declined it, so I did not retry.)
+[x] 13. Consumer restart. The consumer was killed with Stop-Process -Force (a harder stop
+        than Ctrl+C; graceful Ctrl+C was evidenced in spec 09 and a console-wide Ctrl+C
+        harness kills this shell). Then, with NO consumer running:
+          HTTP/1.1 202 Accepted  {"status":"accepted","operation_id":"82b4941b-6704-4f4f-9fac-3521a7abca13"}
+          rules_count_while_consumer_down=0
+        Consumer restarted:
+          service.ready queue=noammazouz.rules
+          consumer.started broker=amqps://zmwpncyb:****@gerbil.rmq.cloudamqp.com/zmwpncyb prefetch=10 queue=noammazouz.rules
+          message.received  operation_id=82b4941b-6704-4f4f-9fac-3521a7abca13
+          message.persisted operation_id=82b4941b-6704-4f4f-9fac-3521a7abca13 rules_saved=1 values_received=1
+        Row id=218 user_id=1 ip blacklist 1.1.1.1 active=t -> deleted (DELETE 1);
+          rules_count_final=0
+        So the durable queue + persistent publish held the message across the outage.
+[x] 14. ./scripts/test-all.sh (Git Bash; the `bash` on PATH is the WSL stub):
+          node-service          PASS      (Test Suites: 17 passed; Tests: 218 passed)
+          python-rule-service   PASS      (collected 114 items ... 114 passed in 4.66s)
+          All suites passed.   exit=0
+        Totals: 218 + 114 = 332.
+[x] 15. This entry narrates the trace in order (THE TRACE) with the operation_id at every
+        stage and lists the surprises.
+[x] 16. This checklist.
+(Criterion 12 is "~": half of it is, by the spec's own design, the user's to observe.)
+
+SECURITY AUDIT (separate, explicit step)
+----------------------------------------
+  npm audit --omit=dev            found 0 vulnerabilities
+  npm audit (all)                 27 vulnerabilities (24 moderate, 3 high, 0 critical),
+                                  dev-only (unchanged from the spec 08 review) -> spec 11
+  pip-audit -r requirements.txt   No known vulnerabilities found
+  npx tsc --noEmit                exit 0
+  npm run lint                    exit 0 (0 errors, 5 warnings)
+  Input Validation  Unchanged. The run exercised it for real: {"test": 1} was rejected at
+                    the boundary and did not reach the domain.
+  ReDoS             No new regex.
+  Error Leakage     message.rejected carried only the code and field paths. No broker or
+                    driver text appeared anywhere in the run.
+  Injection         Test uses the ORM with bound parameters. My psql calls used fixed
+                    literals, no user input.
+  Path Traversal    N/A.   XSS: N/A (JSON only).
+  Sensitive Data    Both services logged the broker as amqps://zmwpncyb:****@... only.
+                    The throwaway helper scripts (launchers, one stray-message publisher)
+                    lived in %TEMP%, not the repo, read the URL only through the
+                    project's settings, and printed no credential. Nothing credential-
+                    bearing is committed (git status checked).
+  Rate Limiting     Node's limiter is live (RateLimit-Remaining: 98 in the response).
+                    Open, medium: no size/len(values) cap on the queue message (spec 11).
+  CORS              Unchanged.  Authentication: unchanged (X-User-Id header, as before).
+  Logging           No password, token or message body in any log line seen.
+  Dependencies      See above.
+
+SELF-CHECK
+----------
+  Hexagonal: the only new file is a test; no domain/application import changed.
+  amqplib / aio_pika still importable from their single directories only.
+  Stale docs: grep for 331, 113, "6 integration" over README, AGENT, TESTING, scripts: none.
+  Stale-phrase grep (idles / Phase 7 adds / until Phase 7): one hit,
+  python-rule-service/src/main/boundary.py:10 "request-format validation until Phase 7" -
+  a docstring about HTTP validation, not about the consumer; left for spec 11's sweep.
+
+FILES CHANGED
+-------------
+python-rule-service/tests/integration/test_rabbitmq_handler_integration.py   NEW
+README.md, AGENT.md, docs/TESTING.md, scripts/test-all.sh, scripts/test-all.ps1   counts
+ralph/fix_plan.md                      spec 10 checked off; notes, one question
+docs/AI convestion.txt                 this entry
