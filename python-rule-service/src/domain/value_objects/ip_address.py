@@ -19,7 +19,9 @@ class IPv4Address:
 
     @staticmethod
     def is_valid(ip: str) -> bool:
-        return bool(_IPV4_PATTERN.match(ip))
+        # fullmatch, not match: the pattern's `$` also matches just before a trailing
+        # newline in Python (not in JS), so match() would accept "1.1.1.1\n".
+        return bool(_IPV4_PATTERN.fullmatch(ip))
 
     def __str__(self) -> str:
         return self.value
