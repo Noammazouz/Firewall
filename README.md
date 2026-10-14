@@ -114,7 +114,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       domain/                  # entities, enums, errors, value_objects
       application/             # ports/ + use_cases/
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository
-    tests/                     # unit/ (107, no db, no broker) + integration/ (6, real Postgres) + fixtures/
+    tests/                     # unit/ (107, no db, no broker) + integration/ (7, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 

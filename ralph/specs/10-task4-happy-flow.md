@@ -62,7 +62,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db
 # 2. the Python consumer, in its own terminal
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-python -m main
+PYTHONPATH=src python -m main     # src/ is not a package; the Dockerfile sets this for the container
 
 # 3. the Node service, in another
 cd node-service && npm run dev
@@ -120,7 +120,10 @@ exchange name character by character before assuming a code fault.
       be ≥ 7 (6 existing + the new one).
 - [ ] **3.** The new integration test **does not require a broker**:
       `grep -n "aio_pika\|connect_robust" tests/integration/` returns no match, and the test passes
-      with `CLOUDAMQP_URL` unset.
+      with `CLOUDAMQP_URL` pointing at an address where nothing listens
+      (`amqps://nobody:placeholder@127.0.0.1:1/none`). Not *unset*: `CLOUDAMQP_URL` is a required
+      setting (spec 06, fail fast), and every integration test gets its session from `bootstrap()`,
+      which validates it. A test that tried to connect would fail or hang against that address.
 - [ ] **4.** The new test asserts the persisted row's `user_id`, `type`, `mode`, `value` **and**
       `active` — paste the assertions. "A row exists" is not sufficient.
 - [ ] **5.** The new test cleans up in `try/finally` and `select count(*) from rules;` is identical

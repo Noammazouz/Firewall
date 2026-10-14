@@ -8001,3 +8001,160 @@ python-rule-service/tests/integration/test_rabbitmq_handler_integration.py   NEW
 README.md, AGENT.md, docs/TESTING.md, scripts/test-all.sh, scripts/test-all.ps1   counts
 ralph/fix_plan.md                      spec 10 checked off; notes, one question
 docs/AI convestion.txt                 this entry
+(Correction from the review below: item 10 was in fact left UNCHECKED by this
+entry, pending the criterion 3 ruling. It was checked off in the review.)
+
+
+================================================================================
+SESSION - 2026-10-14 - SPEC 10 REVIEW: CRITERION 3 RULED, HUMAN BOUNDARIES SEEN
+================================================================================
+
+USER REQUEST
+------------
+"go over the changes that were made by spec 10 and check that they meet all
+the criteria and there are no gaps", then "how can I see the message really got
+into RabbitMQ and went from Node to RabbitMQ to Python", then, after the user's
+own walkthrough, "lets go with A, make all the changes needed and check again
+that everything meets the criteria". Tutor mode suspended (Project 7, ruling 1).
+
+PREFLIGHT
+---------
+Read: AGENT.md, FIREWALL_RULES.md, ralph/PROMPT.md, ralph/specs/10, preflight.mdc.
+  AGENT.md        unit suite must pass with the db down
+  FIREWALL_RULES  Security Audit is its own step
+  PROMPT.md       spec stays an unticked contract; evidence is output from THIS pass
+  spec 10         criterion 3 (no broker) and criterion 13 (restart, Ctrl+C)
+  preflight.mdc   counts in docs are measured, never copied
+
+WHAT THE REVIEW FOUND
+---------------------
+Re-ran the machine checks: all reproduced. Gaps:
+ 1. Criterion 3's literal "passes with CLOUDAMQP_URL unset" cannot hold for any
+    integration test: conftest.db_session -> bootstrap() -> load_settings(), and
+    CLOUDAMQP_URL is a required SecretStr (spec 06, fail fast).
+ 2. Criterion 13 was run with Stop-Process -Force, not the Ctrl+C the spec names.
+ 3. README.md said "integration/ (6, ...)" - it is 7.
+ 4. The spec 10 log said "spec 10 checked off"; fix_plan correctly had it open.
+ 5. Spec 10's command block ran `python -m main` without PYTHONPATH=src, which
+    fails on the host ("No module named main").
+ 6. Node logs no operation_id (left for spec 11; not a spec 10 criterion).
+
+THE RULING ON CRITERION 3 - READING A
+-------------------------------------
+The user chose A: "unset" means "the test needs no broker". Discussed why B was
+rejected: every way to implement it weakens spec 06's fail-fast rule. Making the
+URL optional is a reliability problem (the service reports ready, then fails
+later). A default such as amqp://guest:guest@localhost, or a "test mode" flag
+that skips validation, is a security problem - an insecure default, or a switch
+that can be flipped in production by a copied env file and disables ALL config
+validation.
+
+THE USER'S OWN END-TO-END RUN (criterion 12, human half; and criterion 13)
+-------------------------------------------------------------------------
+Python consumer stopped; Node running.
+  HTTP   curl.exe -i -X POST http://localhost:3000/api/firewall/ips
+           -H "X-User-Id: 1" -d {"values":["1.1.1.1"],"mode":"blacklist"}
+         HTTP/1.1 202 Accepted          Date: Wed, 14 Oct 2026 13:20:57 GMT
+         {"status":"accepted","operation_id":"b9e51019-5337-46f7-9874-94bb0e0266d0"}
+  BROKER (CloudAMQP management UI, observed by the user)
+         Queue noammazouz.rules: Ready 1, Unacked 0, Consumers 0, State idle,
+           Persistent 1, message body 161 B (= the exact length of the compact
+           command JSON - no extra fields).
+         Get messages, Ack mode "Nack message requeue true":
+           Exchange     firewall.commands
+           Routing Key  noammazouz.rule.create
+           Redelivered  o (first read)
+           Properties   delivery_mode: 2, content_type: application/json
+           Payload      161 bytes
+             {"operation_id":"b9e51019-5337-46f7-9874-94bb0e0266d0",
+              "command_type":"create_rules","payload":{"type":"ip",
+              "mode":"blacklist","values":["1.1.1.1"],"user_id":1}}
+  PYTHON (PYTHONPATH=src python -m main, started ~7.5 min after the 202)
+         13:28:32.251968Z service.ready     queue=noammazouz.rules
+         13:28:35.458525Z consumer.started  broker=amqps://zmwpncyb:****@gerbil.rmq.cloudamqp.com/zmwpncyb prefetch=10
+         13:28:35.458867Z message.received  operation_id=b9e51019-5337-46f7-9874-94bb0e0266d0
+         13:28:35.505030Z message.persisted operation_id=b9e51019-5337-46f7-9874-94bb0e0266d0 rules_saved=1 values_received=1
+         Queue afterwards: Ready 0, Unacked 0, Consumers 1 (Ack required,
+           prefetch 10), a Redelivered blip from the earlier Get.
+  DATABASE (psql)
+          id  | user_id | type |   mode    |  value  | active |         created_at
+         -----+---------+------+-----------+---------+--------+----------------------------
+          233 |       1 | ip   | blacklist | 1.1.1.1 | t      | 2026-10-14 13:28:35.475999
+         created_at falls between message.received (.458) and message.persisted
+         (.505): the row was committed after delivery and before the ack.
+         Row 233 deleted by the user; select count(*) from rules -> 0.
+  CTRL+C 13:31:16.874228Z service.stopped ; last_exit_code: 0
+  The four ids side by side:
+    HTTP    b9e51019-5337-46f7-9874-94bb0e0266d0
+    BROKER  b9e51019-5337-46f7-9874-94bb0e0266d0
+    PYTHON  b9e51019-5337-46f7-9874-94bb0e0266d0
+    ROW     233, created 17 ms after message.received
+  This is also criterion 13 as the spec words it: published with no consumer
+  (202, message Ready in the durable queue), delivered when the consumer started,
+  and stopped with a real Ctrl+C -> service.stopped, exit 0. It closes gap 2.
+
+WHAT WE CHANGED
+---------------
+ralph/specs/10-task4-happy-flow.md   criterion 3 now names the unreachable
+                                     placeholder URL and says why not "unset";
+                                     the command block uses PYTHONPATH=src
+README.md                            integration/ (6 -> 7)
+ralph/fix_plan.md                    item 10 checked off; question marked
+                                     RESOLVED (Reading A); boundary note updated
+No code or test changed.
+
+CHECKLIST - RE-VERIFIED THIS PASS
+---------------------------------
+[x] 1. Database STOPPED (docker compose stop db; port 5433 reachable: False),
+       every CLOUDAMQP/RABBITMQ var removed from the shell (count 0):
+         107 passed in 3.61s    exit=0
+[x] 2. Database up (pg_isready: accepting connections), env loaded:
+         114 passed in 3.64s
+         integration: 6 x test_postgres_rule_repository.py PASSED
+                      test_a_valid_message_consumed_creates_the_expected_database_row PASSED
+[x] 3. rg -n "aio_pika|connect_robust" tests/integration   -> no match (exit 1)
+       CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none
+         test_a_valid_message_consumed_creates_the_expected_database_row PASSED
+         1 passed in 0.08s
+[x] 4. Assertions unchanged since the spec 10 pass (user_id, type, mode, value,
+       active, ack==1, nack==[]); the mode mutation recorded there still applies.
+[x] 5. select count(*) from rules: BEFORE 0, AFTER 0
+[x] 6. _IP_HANDLER_HAPPY_PATH = "203.0.113.31"
+[x] 7. rg -n create_all tests   -> no match (exit 1)
+[x] 8-11. The user's run above: 202 + id; same id in the broker and the Python
+       logs; row 233 with the expected fields; deleted, count back to 0.
+       8a: covered by the spec 10 pass (re-published {"test": 1} rejected with
+       INVALID_MESSAGE, consumer carried on); not repeated.
+[x] 12. All four boundaries now seen: HTTP, CloudAMQP UI and Python logs by the
+       user, the database by psql (user). pgAdmin itself was not used - psql
+       shows the same row.
+[x] 13. The user's run above (consumer down -> 202 -> delivered on start ->
+       Ctrl+C, service.stopped, exit 0).
+[x] 14. Git Bash ./scripts/test-all.sh, clean environment:
+         node-service          PASS   Tests: 218 passed, Test Suites: 17 passed
+         python-rule-service   PASS   114 passed in 3.64s
+         All suites passed.   exit=0
+[x] 15-16. The spec 10 entry above plus this one.
+
+SECURITY AUDIT (separate, explicit step)
+----------------------------------------
+  npm audit --omit=dev            found 0 vulnerabilities
+  npm audit (all)                 27 (24 moderate, 3 high), dev-only - spec 11
+  pip-audit -r requirements.txt   No known vulnerabilities found
+  git diff, credential pattern    no match
+  Sensitive Data   Every log line in the user's run showed the broker and the
+                   database as user:****@host only.
+  Input Validation Unchanged; the ruling keeps CLOUDAMQP_URL required.
+  Logging          No body, password or token in any log line seen.
+  Other categories Not touched (docs and spec text only).
+
+STILL OPEN (spec 11)
+--------------------
+- docs/TESTING.md "Test Categories" (lines ~165-229) predates Project 7: it
+  documents the deleted AddIpRulesUseCase and has wrong per-file counts
+  (e.g. IPv4Address 10 vs 20 measured). Found by the stale-count grep; recorded
+  in fix_plan for spec 11's docs sweep rather than half-fixed here.
+- Node logs no operation_id, so one request cannot be followed through logs
+  alone - only from the 202 body onward.
+- No cap on message body size / len(values).
+- 27 dev-only npm advisories.
