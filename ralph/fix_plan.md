@@ -110,8 +110,10 @@ on Windows, a fixture that had to be shaped a particular way.
   pydantic-settings' env files, so a service started next **in the same terminal with the
   `.env.prod` files** runs as dev, consistently, and no start-up check fires (every value is a dev
   value). Observed: a real-file check printed `prod -> dev firewall_dev` until the vars were cleared.
-  Workaround: `powershell -NoProfile -File .\scripts\test-all.ps1` (a child process). Open: restore
-  the previous values in a `finally`, the way `withEnv` does in the Node fixtures.
+  **Fixed the same day:** `Import-EnvFile` records each variable's previous value (or "unset") on
+  first touch, and a `finally` around `Invoke-AllSuites` restores them and the caller's directory.
+  No `exit` runs before the restore - the suites return early and the script exits last.
+  `test-all.sh` never had the problem: `./scripts/test-all.sh` runs in a child shell.
 
 ### From the spec 06 review (2026-08-23) — read before specs 07 and 09
 

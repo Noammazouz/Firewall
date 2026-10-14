@@ -9129,4 +9129,54 @@ KNOWN LIMITS
 
 GATES
   Nothing stubbed ........ yes; integration tests against the real dev database
-  Committed .............. not yet
+  Committed .............. d7316aa feat(config): refuse to start when dev and production names cross
+                           (this and the two entries above)
+
+================================================================================
+2026-10-14 - test-all.ps1 no longer leaks dev config into the calling terminal
+================================================================================
+
+USER ASKED
+  "yes commit and fix the leak"
+
+THE BUG
+  `.\scripts\test-all.ps1` runs in the caller's own process. Import-EnvFile set ENV, POSTGRES_*,
+  DB_*, CLOUDAMQP_URL, RABBITMQ_*, LOG_LEVEL with Set-Item Env: and never restored them, and
+  Set-Location left the caller at the repo root. Real env vars beat dotenv and pydantic-settings'
+  env files, so a service started next in that terminal with the .env.prod files ran as dev with
+  consistent dev values - no start-up check can fire on that.
+
+THE FIX (scripts/test-all.ps1 only)
+  - Import-EnvFile saves each name's previous value ([Environment]::GetEnvironmentVariable, $null
+    if unset) the first time it touches it; Restore-Environment puts it back or removes it.
+  - The suites moved into Invoke-AllSuites, which sets $script:ExitCode and RETURNS on early
+    failure instead of calling exit. The top level is try { Invoke-AllSuites } finally {
+    Restore-Environment; Set-Location $OriginalLocation } and only then `exit $script:ExitCode`.
+    Built this way so correctness does not hinge on whether PowerShell 5.1 runs `finally` when
+    `exit` is called inside `try` (a probe to check that was blocked by the sandbox; not needed).
+  - Comment fix while there: "required by the 6 Python integration tests" -> 7.
+  test-all.sh unchanged: `./scripts/test-all.sh` runs in a child shell, so it cannot leak.
+
+VERIFICATION (in the SAME terminal, which is exactly the case that leaked)
+  Setup: cleared every ENV/POSTGRES_*/DB_*/RABBITMQ_*/CLOUDAMQP_* name; preset LOG_LEVEL=WARNING
+  (Node never reads LOG_LEVEL; the dev file sets DEBUG, so a leak would be visible); started in
+  node-service/.
+  Run 1 - Docker Desktop had stopped:  Node "Tests: 233 passed"; docker "failed to connect";
+    exit=1; cwd unchanged: True; LOG_LEVEL now: WARNING; leftover names: []
+    -> early-failure path still exits non-zero and restores the directory. It returns before any
+       env file is imported, so it does not prove the env restore. Docker Desktop was then started
+       (preflight rule: start it, do not route around it) - "docker up after 10s".
+  Run 2 - full run:  Node "Tests: 233 passed, 233 total"; " - ready";
+    Python "135 passed in 5.03s"; "All suites passed."; exit=0;
+    cwd ...\node-service unchanged=True; LOG_LEVEL now: WARNING; leftover names: []
+
+SECURITY AUDIT (separate step)
+  No dependency or application code changed: npm audit / pip-audit results from earlier this
+  session stand (0 production advisories; 27 dev-only; pip-audit clean). The fix REMOVES a
+  credential-exposure path: POSTGRES_PASSWORD and CLOUDAMQP_URL no longer linger in the terminal
+  (and any child process it starts) after a test run. Nothing printed a value during verification
+  - only variable names.
+
+GATES
+  Nothing stubbed ........ yes; Docker was started, not skipped
+  Committed .............. see the reply (fix(scripts) commit)
