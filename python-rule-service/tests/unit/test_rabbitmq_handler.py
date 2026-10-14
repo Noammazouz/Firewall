@@ -1,0 +1,351 @@
+"""
+Unit tests for the RabbitMQ message handler: validation, the use-case call, ack/nack, logs.
+
+No database and no broker. The handler is the seam designed for exactly this: it takes a
+fake message (body/ack/nack), a session factory that yields nothing real, and a use-case
+factory wired to FakeRuleRepository. Async code is driven with asyncio.run so no async
+pytest plugin is needed.
+"""
+
+import asyncio
+import json
+from collections.abc import Callable
+from contextlib import nullcontext
+from typing import Any, cast
+from uuid import UUID
+
+import pytest
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+from structlog.testing import capture_logs
+
+from adapters.inbound.rabbitmq.handler import (
+    extract_operation_id,
+    handle_message,
+    parse_command,
+    persist_command,
+)
+from adapters.inbound.rabbitmq.messages import CreateRulesCommand
+from application.use_cases.add_ip_rules_use_case import AddIpRulesUseCase
+from domain.entities import FirewallRule
+from domain.enums import RuleMode
+from domain.errors import ApplicationError
+from domain.value_objects.ip_address import IPv4Address
+from fixtures.fake_rule_repository import FakeRuleRepository
+
+_OPERATION_ID = "0b5f7b8e-3c0e-4c53-9d2a-6a1f2b7c9d10"
+
+
+def _message_dict(values: list[str] | None = None) -> dict[str, Any]:
+    return {
+        "operation_id": _OPERATION_ID,
+        "command_type": "create_rules",
+        "payload": {
+            "type": "ip",
+            "mode": "blacklist",
+            "values": values if values is not None else ["203.0.113.50", "203.0.113.51"],
+            "user_id": 1,
+        },
+    }
+
+
+def _body(message: dict[str, Any] | None = None) -> bytes:
+    return json.dumps(message if message is not None else _message_dict()).encode()
+
+
+def _session_factory() -> Any:
+    # The handler only opens and closes a session; the fake repository never touches it.
+    return nullcontext(cast(Session, object()))
+
+
+class _FakeMessage:
+    """Records ack/nack calls; satisfies the handler's IncomingMessage protocol."""
+
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+        self.ack_calls = 0
+        self.nack_calls: list[bool] = []
+
+    async def ack(self) -> None:
+        self.ack_calls += 1
+
+    async def nack(self, requeue: bool = True) -> None:
+        self.nack_calls.append(requeue)
+
+
+class _RaisingRepository(FakeRuleRepository):
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self._error = error
+
+    def save_many(self, rules: list[FirewallRule]) -> list[FirewallRule]:
+        raise self._error
+
+
+class _SpyUseCase(AddIpRulesUseCase):
+    """Records what execute() received, then behaves exactly like the real use case."""
+
+    def __init__(self, repository: FakeRuleRepository) -> None:
+        super().__init__(repository)
+        self.calls: list[tuple[list[IPv4Address], RuleMode, int]] = []
+
+    def execute(
+        self, values: list[IPv4Address], mode: RuleMode, user_id: int
+    ) -> list[FirewallRule]:
+        self.calls.append((values, mode, user_id))
+        return super().execute(values, mode, user_id)
+
+
+def _factory_for(repository: FakeRuleRepository) -> Callable[[Session], AddIpRulesUseCase]:
+    return lambda session: AddIpRulesUseCase(repository)
+
+
+def _handle(message: _FakeMessage, repository: FakeRuleRepository) -> None:
+    asyncio.run(handle_message(message, _session_factory, _factory_for(repository)))
+
+
+def _command(values: list[str]) -> CreateRulesCommand:
+    return parse_command(_body(_message_dict(values)))
+
+
+# --- parse_command / extract_operation_id ------------------------------------------------
+
+
+def test_parse_command_turns_a_validation_error_into_an_application_error() -> None:
+    message = _message_dict()
+    message["payload"]["mode"] = "greylist"
+
+    with pytest.raises(ApplicationError) as excinfo:
+        parse_command(_body(message))
+
+    assert excinfo.value.code == "INVALID_MESSAGE"
+    assert "payload.mode" in excinfo.value.message
+
+
+def test_parse_command_does_not_echo_the_rejected_input() -> None:
+    message = _message_dict()
+    message["payload"]["mode"] = "SECRET-LOOKING-INPUT"
+
+    with pytest.raises(ApplicationError) as excinfo:
+        parse_command(_body(message))
+
+    assert "SECRET-LOOKING-INPUT" not in str(excinfo.value)
+
+
+def test_extract_operation_id_returns_the_id_of_a_valid_message() -> None:
+    assert extract_operation_id(_body()) == _OPERATION_ID
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"not json",
+        b"\xff\xfe",
+        b"[]",
+        b'"a string"',
+        b"{}",
+        b'{"operation_id": 7}',
+        b'{"operation_id": "not-a-uuid"}',
+        b'{"operation_id": "line one\\nFAKE LOG LINE"}',
+    ],
+)
+def test_extract_operation_id_returns_none_for_anything_that_is_not_a_uuid(body: bytes) -> None:
+    # Also the log-injection case: arbitrary text is never promoted to a log field.
+    assert extract_operation_id(body) is None
+
+
+# --- persist_command: the IPv4 boundary -------------------------------------------------
+
+
+def test_a_malformed_ipv4_inside_a_valid_message_writes_nothing() -> None:
+    repository = FakeRuleRepository()
+
+    with pytest.raises(ApplicationError) as excinfo:
+        persist_command(
+            _command(["203.0.113.50", "999.1.1.1"]), _session_factory, _factory_for(repository)
+        )
+
+    assert excinfo.value.code == "INVALID_IPV4"
+    assert repository.received_batches == []
+    assert repository.stored == []
+
+
+def test_the_use_case_receives_trusted_ipv4_address_objects_not_strings() -> None:
+    repository = FakeRuleRepository()
+    spy = _SpyUseCase(repository)
+
+    persist_command(_command(["203.0.113.50", "203.0.113.51"]), _session_factory, lambda s: spy)
+
+    assert len(spy.calls) == 1
+    values, mode, user_id = spy.calls[0]
+    assert all(isinstance(value, IPv4Address) for value in values)
+    assert [str(value) for value in values] == ["203.0.113.50", "203.0.113.51"]
+    assert mode is RuleMode.BLACKLIST
+    assert user_id == 1
+
+
+def test_persist_command_saves_the_rules_through_the_use_case() -> None:
+    repository = FakeRuleRepository()
+
+    saved = persist_command(_command(["203.0.113.50"]), _session_factory, _factory_for(repository))
+
+    assert [rule.value for rule in saved] == ["203.0.113.50"]
+    assert len(repository.received_batches) == 1
+
+
+# --- handle_message: ack only after success ---------------------------------------------
+
+
+def test_success_acks_exactly_once_and_never_nacks() -> None:
+    message = _FakeMessage(_body())
+    repository = FakeRuleRepository()
+
+    _handle(message, repository)
+
+    assert message.ack_calls == 1
+    assert message.nack_calls == []
+    assert [rule.value for rule in repository.stored] == ["203.0.113.50", "203.0.113.51"]
+
+
+def test_a_failing_repository_nacks_without_requeue_and_never_acks() -> None:
+    # The ack-after-commit guarantee: the save raised, so the message must not be acked.
+    message = _FakeMessage(_body())
+    error = OperationalError("INSERT", None, Exception("connection lost"))
+
+    _handle(message, _RaisingRepository(error))
+
+    assert message.ack_calls == 0
+    assert message.nack_calls == [False]
+
+
+def test_an_application_error_from_the_repository_nacks_without_requeue() -> None:
+    message = _FakeMessage(_body())
+    error = ApplicationError(code="USER_NOT_FOUND", message="User not found.")
+
+    _handle(message, _RaisingRepository(error))
+
+    assert message.ack_calls == 0
+    assert message.nack_calls == [False]
+
+
+def test_a_malformed_ipv4_nacks_without_requeue_and_writes_nothing() -> None:
+    message = _FakeMessage(_body(_message_dict(["not-an-ip"])))
+    repository = FakeRuleRepository()
+
+    _handle(message, repository)
+
+    assert message.ack_calls == 0
+    assert message.nack_calls == [False]
+    assert repository.received_batches == []
+
+
+def test_an_invalid_message_shape_nacks_without_requeue_and_writes_nothing() -> None:
+    message = _FakeMessage(_body({**_message_dict(), "unexpected": True}))
+    repository = FakeRuleRepository()
+
+    _handle(message, repository)
+
+    assert message.ack_calls == 0
+    assert message.nack_calls == [False]
+    assert repository.received_batches == []
+
+
+def test_a_body_that_is_not_json_nacks_without_requeue() -> None:
+    message = _FakeMessage(b"\x00garbage")
+
+    _handle(message, FakeRuleRepository())
+
+    assert message.ack_calls == 0
+    assert message.nack_calls == [False]
+
+
+def test_an_unexpected_exception_still_releases_the_message() -> None:
+    # A bug must not leave the message unacked, holding a prefetch slot forever.
+    message = _FakeMessage(_body())
+
+    _handle(message, _RaisingRepository(RuntimeError("bug")))
+
+    assert message.ack_calls == 0
+    assert message.nack_calls == [False]
+
+
+def test_the_sync_persistence_call_runs_off_the_event_loop_thread() -> None:
+    import threading
+
+    seen: list[int] = []
+
+    class _ThreadRecordingRepository(FakeRuleRepository):
+        def save_many(self, rules: list[FirewallRule]) -> list[FirewallRule]:
+            seen.append(threading.get_ident())
+            return super().save_many(rules)
+
+    loop_thread: list[int] = []
+
+    async def scenario() -> None:
+        loop_thread.append(threading.get_ident())
+        await handle_message(
+            _FakeMessage(_body()), _session_factory, _factory_for(_ThreadRecordingRepository())
+        )
+
+    asyncio.run(scenario())
+
+    assert seen and seen[0] != loop_thread[0]
+
+
+# --- logging ---------------------------------------------------------------------------
+
+
+def test_every_log_line_on_the_success_path_carries_the_operation_id() -> None:
+    message = _FakeMessage(_body())
+
+    with capture_logs() as logs:
+        _handle(message, FakeRuleRepository())
+
+    assert [entry["event"] for entry in logs] == ["message.received", "message.persisted"]
+    assert all(entry["operation_id"] == _OPERATION_ID for entry in logs)
+    assert UUID(logs[0]["operation_id"]) == UUID(_OPERATION_ID)
+
+
+def test_failure_logs_carry_the_operation_id_and_the_error_code() -> None:
+    message = _FakeMessage(_body(_message_dict(["999.1.1.1"])))
+
+    with capture_logs() as logs:
+        _handle(message, FakeRuleRepository())
+
+    assert [entry["event"] for entry in logs] == ["message.received", "message.rejected"]
+    assert all(entry["operation_id"] == _OPERATION_ID for entry in logs)
+    assert logs[1]["code"] == "INVALID_IPV4"
+
+
+def test_an_invalid_shape_is_logged_with_the_failing_field_paths_but_not_their_values() -> None:
+    message = _message_dict()
+    message["payload"]["mode"] = "SECRET-LOOKING-INPUT"
+
+    with capture_logs() as logs:
+        _handle(_FakeMessage(_body(message)), FakeRuleRepository())
+
+    assert logs[1]["code"] == "INVALID_MESSAGE"
+    assert "payload.mode" in logs[1]["detail"]
+    assert "SECRET-LOOKING-INPUT" not in repr(logs)
+
+
+def test_failure_logs_do_not_contain_the_rejected_value_or_driver_text() -> None:
+    bad = _FakeMessage(_body(_message_dict(["999.1.1.1"])))
+    db_error = OperationalError("INSERT secret_sql", None, Exception("host=db.internal"))
+
+    with capture_logs() as logs:
+        _handle(bad, FakeRuleRepository())
+        _handle(_FakeMessage(_body()), _RaisingRepository(db_error))
+
+    rendered = json.dumps(logs, default=str)
+    assert "999.1.1.1" not in rendered
+    assert "secret_sql" not in rendered
+    assert "db.internal" not in rendered
+
+
+def test_an_unparseable_message_is_still_logged_with_a_null_operation_id() -> None:
+    with capture_logs() as logs:
+        _handle(_FakeMessage(b"garbage"), FakeRuleRepository())
+
+    assert all("operation_id" in entry for entry in logs)
+    assert logs[0]["operation_id"] is None

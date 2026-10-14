@@ -42,8 +42,8 @@ RUN useradd --system --no-create-home --shell /usr/sbin/nologin appuser \
     && chown -R appuser:appuser /app
 USER appuser
 
-# No EXPOSE: this service listens on nothing. It is a queue consumer in waiting - Phase 7
-# gives it a RabbitMQ connection, not an HTTP port. Node remains the only public surface.
+# No EXPOSE: this service listens on nothing. It is a queue consumer - it connects out to
+# RabbitMQ, it does not accept connections. Node remains the only public surface.
 CMD ["python", "-m", "main"]
 
 # ---- Development stage: production plus a debugger, nothing else ----

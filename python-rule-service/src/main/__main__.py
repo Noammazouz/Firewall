@@ -1,27 +1,29 @@
 """
-Container entry point: validate configuration, prove the database is reachable, then idle.
+Container entry point: validate configuration, prove the database is reachable, then
+consume commands from RabbitMQ until told to stop.
 
-Phase 7 replaces the idle with a RabbitMQ consumer loop. Until that consumer exists this
-process deliberately does nothing but hold the container open, and that is still worth
-running: a container that reaches "service.ready" has proven its settings validated, its
-logging configured, and that Postgres is actually reachable *from inside the compose
-network* - which is precisely what a misconfigured deployment gets wrong, and what a
-container with no entry point can never tell you.
+Proving Postgres is reachable *before* consuming is still the right order: a message
+pulled off the queue with nowhere to write it would only be nacked, and a container that
+reaches "service.ready" has proven its settings validated, its logging configured, and
+that Postgres is reachable *from inside the compose network* - which is precisely what a
+misconfigured deployment gets wrong.
 
 Run with:  python -m main
 """
 
+import asyncio
 import signal
-import threading
 import time
+from collections.abc import Callable
 from types import FrameType
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
+from adapters.inbound.rabbitmq.consumer import RabbitMqConsumer
 from domain.errors import ApplicationError
-from main.app import bootstrap
+from main.app import App, bootstrap
 from main.logger import get_logger
 
 # Bounded, not infinite. docker-compose.dev.yml's `db` has no healthcheck, so its
@@ -68,19 +70,56 @@ def wait_for_database(
     ) from last_error
 
 
-def _install_shutdown_handler(shutdown: threading.Event) -> None:
+def _install_shutdown_handler(request_shutdown: Callable[[], None]) -> None:
     """
-    Makes SIGTERM and SIGINT set the shutdown event instead of killing the process.
+    Makes SIGTERM and SIGINT call `request_shutdown` instead of killing the process.
 
     Docker sends SIGTERM on `stop` and waits before SIGKILL; handling it is what turns a
     10-second forced kill into an immediate clean exit.
+
+    signal.signal, deliberately NOT loop.add_signal_handler: the latter raises
+    NotImplementedError on Windows, which is the development host. signal.signal works on
+    both. The price is that the handler runs outside the event loop's control, so the
+    caller's `request_shutdown` must hand over to the loop thread-safely.
     """
 
     def _handle(signum: int, frame: FrameType | None) -> None:
-        shutdown.set()
+        request_shutdown()
 
     signal.signal(signal.SIGTERM, _handle)
     signal.signal(signal.SIGINT, _handle)
+
+
+async def _serve(app: App) -> int:
+    """Runs the consumer until a shutdown signal arrives. Returns the process exit code."""
+    logger = get_logger(__name__)
+    loop = asyncio.get_running_loop()
+    shutdown = asyncio.Event()
+    # asyncio.Event is not thread-safe, and a signal handler is not guaranteed to run on
+    # the loop's schedule - call_soon_threadsafe is what schedules .set() onto the loop
+    # and also wakes it, which matters on Windows where the loop would otherwise sleep
+    # until the next I/O. Calling shutdown.set() directly from the handler is the bug.
+    _install_shutdown_handler(lambda: loop.call_soon_threadsafe(shutdown.set))
+
+    settings = app.settings
+    consumer = RabbitMqConsumer(
+        # The one use of the raw URL: the connection call. Everything logged is redacted.
+        url=settings.CLOUDAMQP_URL.get_secret_value(),
+        url_redacted=settings.CLOUDAMQP_URL_REDACTED,
+        queue_name=settings.RABBITMQ_QUEUE,
+        session_factory=app.session_factory,
+        use_case_factory=app.add_ip_rules_use_case,
+    )
+
+    logger.info("service.ready", queue=settings.RABBITMQ_QUEUE)
+    try:
+        await consumer.run(shutdown)
+    except ApplicationError as error:
+        logger.error("service.consumer_failed", code=error.code, message=error.message)
+        return 1
+
+    logger.info("service.stopped")
+    return 0
 
 
 def main() -> int:
@@ -99,13 +138,7 @@ def main() -> int:
         logger.error("service.database_unreachable", code=error.code, message=error.message)
         return 1
 
-    shutdown = threading.Event()
-    _install_shutdown_handler(shutdown)
-    logger.info("service.ready", note="idle until the Phase 7 queue consumer is added")
-
-    shutdown.wait()
-    logger.info("service.stopped")
-    return 0
+    return asyncio.run(_serve(app))
 
 
 if __name__ == "__main__":
