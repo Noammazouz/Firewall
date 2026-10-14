@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 281 (218 Node + 63 Python). Starts the dev database if it is not already
+One command for all 329 (218 Node + 111 Python). Starts the dev database if it is not already
 up — 6 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -52,8 +52,8 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 ```bash
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
-python -m pytest tests/unit -v     # 57 tests; MUST pass with no database running
-python -m pytest -v                # 63; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 105 tests; MUST pass with no database or broker running
+python -m pytest -v                # 111; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
 python scripts/verify_task4.py     # inserts one rule, reads it back, deletes it
 ```
@@ -71,7 +71,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 218 | not needed (nor a broker) |
-| Python unit, 57 | not needed (nor any env var) |
+| Python unit, 105 | not needed (nor a broker, nor any env var) |
 | Python integration, 6 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite **hangs** rather than failing — no connect
@@ -82,11 +82,13 @@ timeout on the engine. Run `pytest tests/unit` when the db is down.
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 63 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 111 tests
 ```
 
-The service publishes no ports and idles at `service.ready` until Phase 7 adds the queue consumer.
-`src/` is bind-mounted in dev, so edits take effect on restart without a rebuild.
+The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue
+named by `RABBITMQ_QUEUE` - **it needs real broker credentials and will consume and write rows**;
+a message that fails validation is nacked and dropped (`requeue=False`, provisional until Phase 8).
+`docker compose ... stop python-rule-service` exits 0 in ~2 s. `src/` is bind-mounted in dev, so edits take effect on restart without a rebuild.
 
 Python 3.14.2 in `python-rule-service/venv/`. Effective floor is 3.11 (`StrEnum`, `X | None`).
 

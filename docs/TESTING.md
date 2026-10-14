@@ -99,18 +99,21 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 63 tests
+## Python service — 111 tests
 
 ```
 python-rule-service/tests/
 ├── fixtures/
 │   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
-├── unit/                                # 57 tests - no database, no env vars
+├── unit/                                # 105 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split, redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
 │   ├── test_boundary.py                 # Raw strings -> trusted domain objects
-│   └── test_main_entrypoint.py          # Container entry point's readiness wait
+│   ├── test_main_entrypoint.py          # Container entry point's readiness wait
+│   ├── test_rabbitmq_messages.py        # Message contract: strict, extra="forbid"
+│   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, logs carry operation_id
+│   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket
 └── integration/                         # 6 tests - REAL Postgres required
     ├── conftest.py
     └── test_postgres_rule_repository.py # The adapter, incl. error translation
@@ -126,8 +129,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 63; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 57; needs nothing at all
+./venv/Scripts/python.exe -m pytest -v          # all 111; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 105; needs no database or broker
 ```
 
 In a container, against the containerised database:

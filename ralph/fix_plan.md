@@ -21,8 +21,9 @@ terminate the loop.
 - [x] **08** — Task 5, Node half: publisher tests → `ralph/specs/08-task5-node-tests.md`
       Promise: `<promise>NODE-TESTS-COMPLETE</promise>` — done 2026-10-14, all 15 criteria
       verified by command (see `docs/AI convestion.txt`, "RALPH SPEC 08" entry).
-- [ ] **09** — Task 3: the Python consumer → `ralph/specs/09-task3-python-consumer.md`
-      Promise: `<promise>CONSUMER-COMPLETE</promise>`
+- [x] **09** — Task 3: the Python consumer → `ralph/specs/09-task3-python-consumer.md`
+      Promise: `<promise>CONSUMER-COMPLETE</promise>` — done 2026-10-14, all 18 criteria met by
+      command (see `docs/AI convestion.txt`, "RALPH SPEC 09" entry and its follow-up addendum).
 - [ ] **10** — Tasks 4+5: happy flow and the Python integration test → `ralph/specs/10-task4-happy-flow.md`
       Promise: `<promise>HAPPY-FLOW-COMPLETE</promise>`
 - [ ] **11** — Task 6 + close-out: architecture, security audit, docs → `ralph/specs/11-task6-closeout.md`
@@ -93,6 +94,50 @@ on Windows, a fixture that had to be shaped a particular way.
 - **When both services implement the same thing, diff their behaviour on the same inputs.**
   Node and Python disagreed on a passwordless URL (Node invented `:****`) and nothing
   caught it, because each suite only tested its own side. They are byte-identical now.
+
+### From spec 09 (2026-10-14) — read before specs 10–11
+
+- **Python is now 111 tests: 105 unit** (57 + 48 in `test_rabbitmq_{messages,handler,consumer}.py`)
+  **+ 6 integration**, all run together against the real dev database. Measure, do not copy.
+- **Phase 8 follow-up: `requeue=False` is provisional.** `handle_message` nacks every failure
+  without requeue, so a *transient* failure (database briefly down → `OperationalError`) drops
+  the message instead of retrying it. Phase 8 must split transient (retry with a bound) from
+  deterministic (`INVALID_IPV4`, `INVALID_MESSAGE`, `USER_NOT_FOUND` → dead-letter exchange).
+- **⚠️ Running the Python container consumes REAL messages.** `.env.dev` carries real CloudAMQP
+  credentials, so `docker compose ... up python-rule-service` connected, passed the passive
+  queue check, and consumed one message already sitting in `noammazouz.rules`. It failed
+  validation (`INVALID_MESSAGE`, `operation_id=None` — not our publisher's shape, probably a
+  hand-published test message) and was **nacked with `requeue=False`, i.e. dropped**. It cannot be
+  recovered (no DLQ). Check the queue in the management UI before starting the container again.
+  The log now carries the failing field *paths* (`detail=`) so a rejected message is diagnosable.
+- **Real-broker evidence now exists**: against CloudAMQP the container logged
+  `consumer.started broker=amqps://<user>:****@... prefetch=10 queue=noammazouz.rules`, and
+  `docker compose stop` exited 0 in ~2 s with `service.stopped`. Binding / routing-key agreement
+  with Node's publisher is still spec 10's to prove end to end.
+- **`aio_pika.connect_robust()` is not cancellation-safe at start-up.** It returns the connection
+  only once connected, so an attempt abandoned mid-way orphans a reconnect task that swallows
+  cancellation and retries every 5 s forever — the process printed `service.stopped` and never
+  exited. `consumer.py` builds `aio_pika.RobustConnection` directly and stores it *before*
+  `connect()` so `stop()` can close it. Do not "simplify" back to `connect_robust`;
+  `test_shutdown_during_a_hanging_connect_...` guards it (it hangs, rather than fails cleanly,
+  if reverted).
+- **aio-pika and aiormq log the broker URL through stdlib `logging`** (user, host and vhost
+  visible, password masked) and interpolate raw exception text into warnings. `consumer.py`
+  silences both loggers and logs its own redacted lifecycle events. **Spec 11's Sensitive Data
+  row should confirm nothing re-enables them** (e.g. a future `logging.basicConfig(level=DEBUG)`).
+- **Ctrl+C evidence is real now**: `python -m main` through the real `wait_for_database` (dev
+  Postgres up) with a silent-socket broker exited 0 after a real `CTRL_C_EVENT`; the Linux
+  container path exited 0 on `docker compose stop`. (The first pass had stubbed the DB wait
+  because Docker was down — that was a PROMPT.md violation and has been redone.)
+- **New medium/low findings:** no upper bound on `len(values)` or value length (Node bounds
+  neither) — medium, a policy decision for spec 11; `consumer.connection_lost` also fires once on a
+  failed *first* connect (harmless noise).
+- **Tests drive async code with `asyncio.run`**, not an async pytest plugin — none is installed
+  and none was added. Keep it that way unless a spec adds one deliberately.
+- **A real Ctrl+C harness broadcasts to the whole console** and killed the shell's own command
+  chain on the first run; run such a harness as the *last* command in a call, alone.
+- **`CHANGELOG.md` is spec 11's** (criterion 13, with the 201→202 breaking change) — specs 06–09
+  deliberately add nothing to it.
 
 ### From spec 08 (2026-10-14) — read before specs 09–11
 

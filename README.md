@@ -20,7 +20,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ CORS configuration (configurable allowed origins)
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
-- ✅ Comprehensive test suite (218 Node + 63 Python = 281 tests)
+- ✅ Comprehensive test suite (218 Node + 111 Python = 329 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -120,7 +120,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 
 `node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
 
-The Python container publishes no ports and serves no traffic: until Phase 7 connects RabbitMQ it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready` and idles. That is deliberate - Node stays the only public surface, and a misconfigured rule service now fails visibly at startup rather than at Phase 7.
+The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes `create_rules` commands from its queue (`src/adapters/inbound/rabbitmq/`). Each message is validated with Pydantic, converted to trusted domain objects, written to Postgres, and acknowledged only after the commit; a message that fails is nacked and not requeued. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
 
 ### Request Flow
 
@@ -285,7 +285,7 @@ Then **F5 → "Docker: Attach to tests"**. On the host, which is roughly 4x fast
 
 #### Python service
 
-> **Attaching to the idle container shows you nothing, and that is not a bug.** Until the Phase 7 consumer exists, `main()` runs to completion in milliseconds and the process then parks on `shutdown.wait()` forever. There is no live code path left to break on. Use one of the two routes below instead.
+> **Attaching to the running container only catches work that happens after you attach.** `main()` finishes startup in milliseconds and the process then waits inside the RabbitMQ consumer's event loop, so a late attach cannot break on `bootstrap()` or settings validation - and nothing executes again until a message arrives on the queue. Use one of the two routes below to see the startup path, or set a breakpoint in `src/adapters/inbound/rabbitmq/handler.py` and publish a message.
 
 **Route A — step through startup.** Reaches `bootstrap()`, settings validation and `wait_for_database()`, which a late attach can never catch:
 
@@ -299,10 +299,10 @@ The container now logs nothing at all and executes nothing — `--wait-for-clien
 docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm -sf python-rule-service-debug
 ```
 
-**Route B — step through the domain logic under a test.** This is where the interesting variable flow lives today (`domain/entities.py`, `domain/enums.py`, `main/boundary.py`), and it needs no containers except the database:
+**Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 63 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 111 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.

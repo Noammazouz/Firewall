@@ -114,7 +114,7 @@ if ($Ready) {
     exit 1
 }
 
-# ---- Python: 63 tests (57 unit + 6 integration) --------------------------------------
+# ---- Python: 111 tests (105 unit + 6 integration) --------------------------------------
 Write-Banner 'python-rule-service (pytest)'
 Import-EnvFile (Join-Path $RepoRoot '.env.dev')                      # shared POSTGRES_*
 Import-EnvFile (Join-Path $RepoRoot 'python-rule-service\.env.dev')  # ENV/LOG_LEVEL/DB location

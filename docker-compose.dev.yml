@@ -60,11 +60,12 @@ services:
     depends_on:
       - db
 
-  # The Python rule-processing service. It serves no application traffic - until Phase 7
-  # connects RabbitMQ it validates its config, proves Postgres is reachable from inside
-  # this network, logs "service.ready" and idles. Running it in the stack is still worth
-  # it: a misconfigured service fails here, visibly, instead of at Phase 7. The only port
-  # it publishes is the debugger's, and only in this dev file - never in prod.
+  # The Python rule-processing service. It serves no HTTP traffic - it validates its config,
+  # proves Postgres is reachable from inside this network, logs "service.ready", then
+  # connects to RabbitMQ (CloudAMQP, via CLOUDAMQP_URL in the root .env.dev) and consumes
+  # create_rules commands. NOTE: that means a running container consumes real messages
+  # and writes rows. A misconfigured service fails here, visibly. The only port it
+  # publishes is the debugger's, and only in this dev file - never in prod.
   python-rule-service: &python-rule-service
     build:
       context: ./python-rule-service

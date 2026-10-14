@@ -46,8 +46,9 @@ services:
           memory: 512M
 
   # The Python rule-processing service. No ports: it listens on nothing and is not a
-  # public surface - Node remains the only one. Until Phase 7 connects RabbitMQ it
-  # validates config, confirms Postgres is reachable and idles. Gated on the db
+  # public surface - Node remains the only one. It validates config, confirms
+  # Postgres is reachable, then consumes create_rules commands from RabbitMQ (CLOUDAMQP_URL in
+  # the root .env.prod). Gated on the db
   # healthcheck rather than a retry loop, unlike dev, because prod has one to gate on.
   python-rule-service:
     build:
