@@ -104,11 +104,14 @@ Coverage reports are generated in the `coverage/` directory.
 ```
 python-rule-service/tests/
 ├── fixtures/
-│   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
+│   ├── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
+│   ├── fake_processed_operation_repository.py # Records record_if_new calls; False for a seen id
+│   └── fake_session.py                  # Session stand-in recording commit/rollback
 ├── unit/                                # 142 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
+│   ├── test_apply_create_rules_command_use_case.py # Insert-first idempotency, duplicate not re-applied
 │   ├── test_boundary.py                 # Raw strings -> trusted domain objects
 │   ├── test_main_entrypoint.py          # Container entry point: readiness wait + alembic schema-head check
 │   ├── test_rabbitmq_messages.py        # Message contract: strict, extra="forbid"
@@ -216,14 +219,15 @@ every negative test.
 | Group | Tests | Needs |
 |---|---|---|
 | `test_settings.py` | 48 | nothing |
-| `test_rabbitmq_handler.py` | 29 | nothing - fake message, no broker |
+| `test_rabbitmq_handler.py` | 33 | nothing - fake message, no broker |
 | `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
 | `test_add_ip_rules_use_case.py` | 5 | nothing - fake repository |
-| `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 9 / 4 | nothing - dead or silent socket, no broker |
+| `test_apply_create_rules_command_use_case.py` | 4 | nothing - fake ledger and fake repository: insert-first, duplicate not re-applied |
+| `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 10 / 4 | nothing - dead or silent socket, no broker |
 | `test_boundary.py` | 3 | nothing |
-| `test_postgres_rule_repository.py` | 6 | **real Postgres** |
-| `test_rabbitmq_handler_integration.py` | 1 | **real Postgres**, no broker: a valid message through `handle_message` creates the expected row |
+| `test_postgres_rule_repository.py` | 7 | **real Postgres** |
+| `test_rabbitmq_handler_integration.py` | 4 | **real Postgres**, no broker: a valid message creates the expected row; the same message twice leaves one row and one ledger row; an FK failure leaves no ledger row; a batch with one pre-existing value inserts the rest |
 
 ## Test Principles
 

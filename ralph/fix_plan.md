@@ -80,7 +80,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **13** — Task 2b: one transaction, insert-first idempotency → `ralph/specs/13-task2b-idempotent-transaction.md`
   Promise: `<promise>IDEMPOTENCY-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 13"); **sent back by the review below**
+  - [x] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 13"); re-run 2026-11-01 fixed R1 + R2 (AI log "SPEC 13 RE-RUN")
   - [ ] Reviewed (Opus)
   - **Review findings (2026-11-01, REVIEW.md §0-§8)** - all code, gates and the 12-row audit
     reproduced (Python 142 unit / 153 total, Node 233, pip-audit clean, npm audit prod 0; mutations

@@ -119,14 +119,14 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       domain/                  # entities, enums, errors, value_objects
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
-      adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository
+      adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
     tests/                     # unit/ (142, no db, no broker) + integration/ (11, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
 `node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
 
-The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes `create_rules` commands from its queue (`src/adapters/inbound/rabbitmq/`). Each message is validated with Pydantic, converted to trusted domain objects, written to Postgres, and acknowledged only after the commit; a message that fails is nacked and not requeued. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
+The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes `create_rules` commands from its queue (`src/adapters/inbound/rabbitmq/`). Each message is validated with Pydantic, converted to trusted domain objects, written to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and acknowledged only after the commit; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a message that fails is nacked and not requeued. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
 
 ### Request Flow
 
@@ -154,8 +154,9 @@ POST /api/firewall/ips                                     node-service (the pub
                 │
                 ▼                                          python-rule-service (the single writer)
   aio-pika consumer → Pydantic (strict, extra=forbid)      a bad message is nacked, never requeued
-  → parse_ip_values → AddIpRulesUseCase                    duplicate detection lives here
-  → PostgresRuleRepository → INSERT → commit → ack         acked only AFTER the commit
+  → parse_ip_values → ApplyCreateRulesCommandUseCase       ledger insert-first, then AddIpRulesUseCase
+  → ONE transaction { processed_operations INSERT ; rules INSERT } → commit → ack
+                                                           a duplicate operation_id is acked, `rules` untouched
 ```
 
 A failed publish returns **503** (`MESSAGE_BROKER_UNAVAILABLE`); the response never contains broker

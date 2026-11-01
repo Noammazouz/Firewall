@@ -10223,3 +10223,66 @@ FINDINGS - VERDICT: SENT BACK
   R1 docs/TESTING.md per-file table and tree are stale (counts must be measured, not copied).
   R2 README.md still describes the pre-spec-13 write path.
   Everything else reproduced. Do not redo the code.
+
+
+================================================================================
+2026-11-01 - Project 8, SPEC 13 RE-RUN: review findings R1 + R2 (docs only)
+================================================================================
+
+Preflight (G1): AGENT.md (gate 6: Ralph work is gated twice), FIREWALL_RULES.md ("Documentation Is Part
+of Done"; Security Audit table), preflight.mdc (counts are measured, never copied), CLAUDE.local.md
+(Security Audit never deferred), ralph/PROMPT.md (G1-G10), fix_plan.md, specs/13.
+Code was NOT touched (the review reproduced all code criteria); only README.md and docs/TESTING.md.
+
+R1 - docs/TESTING.md. Measured with `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c`:
+   7 tests/integration/test_postgres_rule_repository.py
+   4 tests/integration/test_rabbitmq_handler_integration.py
+   5 tests/unit/test_add_ip_rules_use_case.py
+   4 tests/unit/test_apply_create_rules_command_use_case.py
+   3 tests/unit/test_boundary.py
+  18 tests/unit/test_ip_address.py
+  10 tests/unit/test_main_entrypoint.py
+   4 tests/unit/test_rabbitmq_consumer.py
+  33 tests/unit/test_rabbitmq_handler.py
+  17 tests/unit/test_rabbitmq_messages.py
+  48 tests/unit/test_settings.py      -> 7+4+5+4+3+18+10+4+33+17+48 = 153 (142 unit + 11 integration)
+ Changed: handler 29->33, repository 6->7, handler-integration 1->4, entrypoint 9->10; added the
+ test_apply_create_rules_command_use_case.py row (4) and tree line; tree fixtures/ now lists
+ fake_processed_operation_repository.py and fake_session.py.
+R2 - README.md: line 122 names PostgresProcessedOperationRepository; line 129 describes the single
+ transaction, ledger and "duplicate is acked, rules skipped"; flow diagram (157-159) shows
+ ApplyCreateRulesCommandUseCase -> ONE transaction { processed_operations INSERT ; rules INSERT } ->
+ commit -> ack. Before: `PostgresRuleRepository -> INSERT -> commit -> ack`. After: the grep for that
+ string returns only line 98 (Node's Drizzle repo) and line 122 (the Python adapters list).
+
+G1-G10
+ G1  Rule files read this iteration: listed above.
+ G2  R1 and R2 verified this pass: the collect-only table above (sums to 153); README greps above.
+ G3  tsc --noEmit exit 0; npm run lint 0 errors / 4 warnings (pre-existing; migrate.ts's gone);
+     npm test 233 passed / 17 suites; pytest tests/unit -q -rw: 142 passed, no warnings;
+     pytest -q -rw (db up): 153 passed, no warnings.
+ G4  Nothing stubbed; db was already running and used for the 153.
+ G5  No test touched this pass (`git diff --name-only HEAD`: README.md, docs/TESTING.md only).
+ G6  SECURITY AUDIT (scope: this pass's diff = two markdown files; whole spec diff reviewed by the
+     reviewer and unchanged)
+     npm audit: 31 vulnerabilities (4 low, 27 moderate), 0 high/critical, dev-tooling only.
+     npm audit --omit=dev: found 0 vulnerabilities.
+     pip-audit -r requirements.txt: No known vulnerabilities found.
+     | Input validation | no change - `git diff HEAD -- '*.py' '*.ts' | wc -l` -> 0 lines of code |
+     | ReDoS           | no change - same diff, 0 code lines, no regex added |
+     | Error leakage   | no change - no code diff |
+     | Injection       | no change - no code diff; spec 13's SQL uses bound parameters (reviewed) |
+     | Path traversal  | no change - no path input added |
+     | XSS             | no change - docs only |
+     | Sensitive data  | none - added lines matching password|secret|amqps://|token: 0 |
+     | Rate limiting   | no change - unchanged, existing known gap tracked in fix_plan |
+     | CORS            | no change - no code diff |
+     | Dependencies    | the three audits above; no dependency added or changed |
+     | Authentication  | no change; X-User-Id trusted header remains the carried High (out of scope) |
+     | Logging         | no change - no code diff; no secrets in this entry |
+     No findings. Severity: none.
+ G7  No code changed: hexagonal fences, typing, naming, duplication unaffected (one line).
+ G8  Docs: this entry; stale-doc grep `grep -rnE "\b(29|9)\b" docs/TESTING.md` for the changed counts
+     (measured with `grep -nE "(29|9) " docs/TESTING.md`) returns no hits; totals 153/142/11 already correct everywhere.
+ G9  No ambiguity encountered; nothing under Questions.
+ G10 Conventional Commit on feature/reliable-processing; `git status --short` clean after commit.
