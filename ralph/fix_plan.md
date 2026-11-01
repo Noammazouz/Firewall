@@ -78,7 +78,28 @@ Review the last implemented spec per ralph/REVIEW.md.
 
 ## Blocked
 
-Nothing yet. Append here when an item cannot proceed: what you tried, the exact error, and what you
+- **2026-11-01 — Spec 12 cannot start: pre-loop gate `npm audit --omit=dev` is not 0.**
+  Ran `npm audit --omit=dev` in `node-service/`: **3 production advisories** — `body-parser@2.3.0`
+  (high, DoS via trailing bytes after a compressed body, GHSA-27r3-jxmh-p828), `qs@6.16.0`
+  (moderate, DoS via `arrayFormat: 'comma'`, GHSA-6pq8-jhm2-2vcw), `zod@4.4.3` (high, memory
+  exhaustion on oversized constrained collections, GHSA-mrhx-c7xc-m3w5). Matches the plan's
+  2026-11-01 measurement exactly (`docs/plans/project8-ralph-plan.md`, "Where the code stands
+  today" and prerequisite #2) — not a regression, still unresolved.
+  Ran `npm ls body-parser qs zod` to check whether `npm audit fix` (non-breaking) clears it:
+  `body-parser@2.3.0` and `qs@6.16.0` are **transitive, pulled directly by `express@5.2.1`** (the
+  installed `express` version itself depends on exactly these vulnerable versions) — not
+  independently upgradable without forcing a different express line. `zod@4.4.3` is a **direct**
+  dependency declared `^4.4.3`; `^4.4.3` already permits `4.6.6` (the fixed version) under semver,
+  so that one looks like a plain non-breaking bump, but spec 12's instruction is explicit: this gate
+  is listed as a **human pre-loop prerequisite** precisely because Project 7 learned that a loop
+  deciding dependency-version judgment calls on its own is how gates get explained away. I did not
+  run `npm audit fix` or edit `package.json`.
+  What's needed: a human decision on (a) whether to bump `zod` to `^4.6.6` now, and (b) how to
+  handle `body-parser`/`qs`, which are express's own transitive pins — wait for an express patch,
+  or evaluate a forced upgrade's blast radius. Spec 12 (and every later spec in this phase) is
+  blocked until `npm audit --omit=dev` returns 0. Stopping without the completion promise.
+
+Append here when an item cannot proceed: what you tried, the exact error, and what you
 believe is needed. Then stop **without** emitting a completion promise.
 
 ## Questions
