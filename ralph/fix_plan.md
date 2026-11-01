@@ -27,7 +27,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **12** — Task 2a: alembic owns the schema → `ralph/specs/12-task2a-alembic-schema.md`
   Promise: `<promise>SCHEMA-OWNERSHIP-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
 - **13** — Task 2b: one transaction, insert-first idempotency → `ralph/specs/13-task2b-idempotent-transaction.md`
@@ -143,3 +143,12 @@ particular way.
 - **Pre-existing lint warnings (5):** `any` in `PostgresRuleRepository.ts:168`, missing return types
   in `migrate.ts`/`seed.ts`, `console.log` in `seed.ts`. Spec 12 deletes `migrate.ts` (two of them go
   with it); the rest are not this phase's.
+
+### Added by spec 12 (2026-11-01)
+
+- **Python on Windows rewrites LF files as CRLF** when edited via text-mode `open(...).write` -
+  use `newline=''` (or the Edit tool). The repo is `eol=lf`; CRLF makes prettier report one error per line.
+- `main/__main__.py` holds `check_schema_is_current` / `expected_schema_head`; spec 13+ can rely on
+  the consumer refusing to start below head. `ProcessedOperationRow` exists in `models.py`, unused until spec 13.
+- Schema-diff helper (scratchpad, not committed) = recreate scratch DB, `alembic upgrade head` with
+  `POSTGRES_DB_DEV=firewall_schema_check`, `pg_dump` both, drop `alembic_version`/`drizzle` blocks, `diff`.

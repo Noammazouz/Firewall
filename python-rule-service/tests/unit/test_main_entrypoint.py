@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy.exc import OperationalError
 
 from domain.errors import ApplicationError
-from main.__main__ import wait_for_database
+from main.__main__ import check_schema_is_current, expected_schema_head, wait_for_database
 
 
 def _operational_error() -> OperationalError:
@@ -87,3 +87,58 @@ def test_wait_for_database_does_not_leak_driver_detail_into_the_error_message() 
 
     assert "connection refused" not in excinfo.value.message
     assert "SELECT 1" not in excinfo.value.message
+
+
+class _FakeVersionSession(_FakeSession):
+    def __init__(self, versions: list[str], error: Exception | None) -> None:
+        super().__init__(error)
+        self._versions = versions
+
+    def __enter__(self) -> "_FakeVersionSession":
+        return self
+
+    def execute(self, statement: Any) -> Any:
+        super().execute(statement)
+
+        class _Result:
+            def __init__(self, rows: list[str]) -> None:
+                self._rows = rows
+
+            def scalars(self) -> list[str]:
+                return self._rows
+
+        return _Result(self._versions)
+
+
+def _version_factory(versions: list[str], error: Exception | None = None) -> Any:
+    return lambda: _FakeVersionSession(versions, error)
+
+
+def test_check_schema_is_current_passes_when_the_version_matches_the_head() -> None:
+    check_schema_is_current(_version_factory(["0002_processed_operations"]), "0002_processed_operations")
+
+
+def test_check_schema_is_current_refuses_an_older_version() -> None:
+    with pytest.raises(ApplicationError) as raised:
+        check_schema_is_current(_version_factory(["0001_baseline"]), "0002_processed_operations")
+    assert raised.value.code == "DATABASE_SCHEMA_OUTDATED"
+    assert "0002_processed_operations" in raised.value.message
+    assert "alembic upgrade head" in raised.value.message
+
+
+def test_check_schema_is_current_refuses_a_missing_alembic_version_table() -> None:
+    factory = _version_factory([], _operational_error())
+    with pytest.raises(ApplicationError) as raised:
+        check_schema_is_current(factory, "0002_processed_operations")
+    assert raised.value.code == "DATABASE_SCHEMA_OUTDATED"
+    assert "connection refused" not in raised.value.message
+
+
+def test_check_schema_is_current_refuses_an_unstamped_empty_table() -> None:
+    with pytest.raises(ApplicationError) as raised:
+        check_schema_is_current(_version_factory([]), "0002_processed_operations")
+    assert raised.value.code == "DATABASE_SCHEMA_OUTDATED"
+
+
+def test_expected_schema_head_reads_the_shipped_migrations() -> None:
+    assert expected_schema_head() == "0002_processed_operations"

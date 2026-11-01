@@ -57,7 +57,7 @@ if ! "${COMPOSE[@]}" exec -T db pg_isready -q 2>/dev/null; then
   exit 1
 fi
 
-# ---- Python: 135 tests (128 unit + 7 integration) --------------------------------------
+# ---- Python: 140 tests (133 unit + 7 integration) --------------------------------------
 # Settings reads os.environ and its model_config points at a literal .env that does not
 # exist here, so both env files must be in the process before pytest starts. Without
 # this the integration tests fail on config validation, which looks nothing like the

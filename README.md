@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
 - ✅ **Add IP is asynchronous (Project 7):** `POST /ips` validates, publishes a command to RabbitMQ (CloudAMQP) and returns **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (233 Node + 135 Python = 368 tests)
+- ✅ Comprehensive test suite (233 Node + 140 Python = 373 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -33,7 +33,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - **Node.js** - Runtime
 - **Express** - Web framework
 - **PostgreSQL** - Relational database
-- **Drizzle ORM** - Type-safe database access & migrations
+- **Drizzle ORM** - Type-safe database access from Node (it no longer owns the schema)
+- **Alembic** - Owns the database schema (`python-rule-service/migrations/`, hand-written revisions)
 - **Zod** - Schema validation
 - **RabbitMQ (CloudAMQP)** - Message broker between the two services; **amqplib** (Node producer) and **aio-pika** (Python consumer)
 - **Python 3.11+ / SQLAlchemy / Pydantic / structlog** - the rule service (`python-rule-service/`)
@@ -96,11 +97,11 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
         out/
           persistence/        # PostgresRuleRepository (Drizzle-based)
           messaging/          # RabbitMqCommandPublisher - the only place amqplib is imported
-        database/              # DB connection, retry logic, schema, migrations
+        database/              # DB connection, retry logic, schema description
           db.ts                # Database singleton - guarded access to the Drizzle handle
           connectWithRetry.ts   # Stop and Wait / Exponential Backoff retry
-          schema.ts             # Drizzle table definitions
-          migrate.ts / seed.ts  # Migration & seed scripts
+          schema.ts             # Drizzle description of the tables (alembic owns them; keep in step by hand)
+          seed.ts               # Seed script
     tests/                    # Test suites
       unit/                   # Domain & application tests
       integration/            # API integration tests
@@ -119,7 +120,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository
-    tests/                     # unit/ (128, no db, no broker) + integration/ (7, real Postgres) + fixtures/
+    tests/                     # unit/ (133, no db, no broker) + integration/ (7, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -262,7 +263,7 @@ Since `node-service/` is bind-mounted, every `package.json` script is runnable a
 docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run <script>
 ```
 
-e.g. `db:migrate`, `db:seed`, `db:generate`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DB_HOST` inside the container is already `db`, not `localhost`, so the assembled connection string points at the compose service).
+e.g. `db:seed`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DB_HOST` inside the container is already `db`, not `localhost`, so the assembled connection string points at the compose service).
 
 ### Running locally (faster iteration)
 
@@ -352,7 +353,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 135 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 140 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -375,6 +376,22 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml down            #
 ```
 
 `docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly.
+
+### Database schema (alembic)
+
+The Python service owns the schema. Run from `python-rule-service/` with the env vars sourced
+(`set -a; source ../.env.dev; source .env.dev; set +a`); `ENV` selects the database, so check the
+target first:
+
+| Command | What it does |
+|---|---|
+| `python -m alembic upgrade head` | Apply all migrations (`0001_baseline`, `0002_processed_operations`) |
+| `python -m alembic current` | Show the database's revision - expect `0002_processed_operations (head)` |
+| `python -m alembic stamp 0001_baseline` | Mark a database drizzle already built as the baseline, without running it |
+| `python -m alembic history` | List revisions |
+
+The consumer refuses to start (`DATABASE_SCHEMA_OUTDATED`) if the database is not at head.
+Revisions are written by hand - no autogenerate.
 
 ### Logging
 
@@ -400,8 +417,6 @@ container** (see the `exec` form above) - project orchestration is the plain
 | `npm run test:coverage`           | Run tests with coverage report                                    |
 | `npm run lint` / `lint:fix`       | Check/fix code quality with ESLint                                |
 | `npm run format` / `format:check` | Format/check formatting with Prettier                             |
-| `npm run db:generate`             | Generate Drizzle migration files from schema                      |
-| `npm run db:migrate`              | Apply migrations to the database                                  |
 | `npm run db:seed`                 | Seed the database                                                 |
 | `npm run test:connection`         | Test DB connection retry (Stop and Wait + Exponential Backoff)    |
 
@@ -595,7 +610,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **233 Node tests** covering all layers (plus 135 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **233 Node tests** covering all layers (plus 140 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)

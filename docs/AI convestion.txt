@@ -9302,3 +9302,121 @@ SECURITY AUDIT (separate step)
   bytes GHSA-27r3-jxmh-p828, zod oversized collections GHSA-mrhx-c7xc-m3w5; 1 moderate qs
   arrayFormat comma GHSA-6pq8-jhm2-2vcw). No application code, validation, logging, error handling,
   auth or CORS changed, so the other checklist rows are unchanged from spec 11's audit.
+
+================================================================================
+2026-11-01 - Project 8, spec 12 (Task 2a): alembic owns the schema
+================================================================================
+
+USER ASKED
+  /ralph-loop "Read ralph/PROMPT.md and follow it exactly." (promise SCHEMA-OWNERSHIP-COMPLETE).
+
+WHAT / WHY
+  What: python-rule-service gained alembic (alembic==1.20.1, alembic.ini with no URL,
+    migrations/env.py reading main.settings, revisions 0001_baseline = the drizzle SQL statement
+    for statement, 0002_processed_operations = plan ruling 5). models.py gained
+    ProcessedOperationRow. main/__main__.py gained expected_schema_head() and
+    check_schema_is_current(), called after wait_for_database. Dockerfile copies alembic.ini and
+    migrations/. Node lost migrate.ts, migrations/, drizzle.config.ts, db:generate, db:migrate and
+    the drizzle-kit devDependency; schema.ts keeps a header saying alembic owns the schema.
+  Why alembic owns EVERYTHING (ruling 2): Python becomes the only service that talks to the
+    database, so one tool must own one schema; splitting (drizzle for old tables, alembic for the
+    new one) leaves two histories and no single "is this database current?" answer.
+  Why no autogenerate (ruling 3): target_metadata is None; models.py deliberately maps `users` as
+    one column, so autogenerate would "see" a users table with one column and propose dropping the
+    rest. Hand-written SQL plus the pg_dump diff below is the proof instead.
+  Why the service refuses an outdated schema (ruling 4): with requeue=False a consumer on a stale
+    schema fails every write and drops every message it pulls - fast, silent data loss. Failing at
+    start-up (DATABASE_SCHEMA_OUTDATED, exit 1) turns that into one loud operator action.
+  schema.ts drift risk: schema.ts is now a hand-maintained description of tables alembic owns;
+    nothing checks they match. Acceptable only while Node still queries the DB (removed next phase).
+  Best practice: Yes for a single schema owner, a diff-proven baseline and a fail-fast version
+    check. Gap: schema.ts drift (above); the drizzle.__drizzle_migrations table is left in the dev
+    DB as harmless history - not mine to drop.
+  Also done without a numbered box (PROMPT.md rule): fixed stale comments in node-service/src/main/
+    env.ts, .prettierignore, docker-compose.dev.yml; updated test counts in README, AGENT.md,
+    docs/TESTING.md, scripts/test-all.{sh,ps1} (133 unit / 140 total Python; 373 overall).
+  Pitfall hit: Python's text-mode write on Windows turned LF files into CRLF (prettier then
+    reported 45 errors); normalised back to LF (.gitattributes eol=lf).
+
+VERIFICATION CHECKLIST (spec 12), filled in
+  [x] 1. grep -n "^alembic==" requirements.txt -> 8:alembic==1.20.1
+         pip-audit -r requirements.txt -> No known vulnerabilities found
+  [x] 2. grep -c "sqlalchemy.url" alembic.ini -> 0
+         4:script_location = migrations / 5:prepend_sys_path = src
+         (first attempt returned 1 - my own comment mentioned the key; reworded, re-run -> 0)
+  [x] 3. grep -rn "DATABASE_URI\b" migrations/ ->
+         migrations/env.py:19:    engine = create_engine(load_settings().DATABASE_URI)
+         (only the connection call; no print/log/exception)
+  [x] 4. alembic history ->
+         0001_baseline -> 0002_processed_operations (head), processed_operations: the idempotency ledger (plan ruling 5)
+         <base> -> 0001_baseline, baseline: the schema drizzle built, statement for statement
+  [x] 5. target printed: postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+         alembic stamp 0001_baseline -> (no output, exit 0)
+         alembic upgrade head -> (no output, exit 0)
+         alembic current -> 0002_processed_operations (head)
+  [x] 6. \d processed_operations (dev DB):
+         operation_id | uuid                     | not null |
+         command_type | text                     | not null |
+         processed_at | timestamp with time zone | not null | now()
+         "processed_operations_pkey" PRIMARY KEY, btree (operation_id)
+  [x] 7. CREATE DATABASE firewall_schema_check; target printed
+         postgresql+psycopg://postgres:****@localhost:5433/firewall_schema_check (POSTGRES_DB_DEV
+         override for that command only); alembic upgrade head; alembic current ->
+         0002_processed_operations (head). pg_dump --schema-only --no-owner --no-privileges of both
+         databases from inside the db container; filter drops only blocks mentioning
+         alembic_version or drizzle (195 lines remain per side, incl. all 3 types, 3 tables,
+         the unique index and the FK); diff dev.f.sql scratch.f.sql -> empty, diff exit=0.
+         Scratch DB dropped at the end: DROP DATABASE (\l then lists only firewall_dev + system DBs).
+  [x] 8. Mutation: removed "DEFAULT true" from rules.active in 0001_baseline, rebuilt scratch DB ->
+         diff exit=1:  77c77 < active boolean DEFAULT true NOT NULL,  --- > active boolean NOT NULL,
+         Reverted (file restored from backup; grep -c "DEFAULT true" -> 1) -> rebuilt -> diff exit=0.
+         (An earlier pair of runs used a malformed grep in my helper script and diffed against an
+         empty dump - discarded, not counted; the runs above use the fixed script.)
+  [x] 9. (a) dev DB at head, dead broker URL: log shows service.schema_current, then
+             service.ready, then BROKER_UNAVAILABLE, exit=1 (expected - the check passed first).
+         (b) scratch DB downgraded to 0001_baseline (alembic current -> 0001_baseline):
+             [error] service.schema_outdated code=DATABASE_SCHEMA_OUTDATED
+             message='Database schema is not at revision 0002_processed_operations. Run `alembic upgrade head` and restart.'
+             exit=1
+         (c) unit tests with no DB cover pass / older version / missing table / empty table / head.
+  [x] 10. DB stopped: pytest tests/unit -q -> 133 passed (128 + 5 new).
+          DB up: pytest -q -> 140 passed (135 + 5). Arithmetic: +5 in test_main_entrypoint.py
+          (pass, older version, missing table, empty table, expected_schema_head). No test removed.
+  [x] 11. docker compose ... build python-rule-service -> Built. run --rm --no-deps --entrypoint ""
+          python-rule-service ls /app -> alembic.ini migrations requirements-dev.txt src
+          (no scripts, no tests). In-image expected_schema_head() -> 0002_processed_operations.
+  [x] 12. ls node-service/src/adapters/database -> connectWithRetry.ts db.ts QueryLogger.ts schema.ts seed.ts
+          ls node-service/drizzle.config.ts -> No such file or directory
+          grep -c "drizzle-kit|db:migrate|db:generate" package.json -> 0
+          tsc --noEmit clean; npm run lint -> 0 errors, 4 warnings (was 5; migrate.ts's removed);
+          npm test -> Test Suites: 17 passed; Tests: 233 passed, 233 total.
+  [x] 13. npm audit --omit=dev -> found 0 vulnerabilities.
+          Full npm audit -> 31 vulnerabilities (4 low, 27 moderate), 0 high/critical.
+          Dev-only count 35 -> 31: dropping drizzle-kit removed its bundled esbuild advisories.
+  [x] 14. Remaining grep hits, each justified: ralph/PROMPT.md and ralph/specs/*.md are the loop's
+          own contract files (they name the strings to be removed; not product docs);
+          docs/SECURITY_AUDIT.md:420 is a dated historical audit record of drizzle-kit's esbuild
+          advisories (true when written). README.md, AGENT.md, docs/TESTING.md hits fixed.
+  [x] 15. grep -rln "^from alembic|^import alembic" src migrations ->
+          src/main/__main__.py, migrations/env.py, migrations/script.py.mako,
+          migrations/versions/0001_baseline.py, migrations/versions/0002_processed_operations.py
+          (only src/main/ and migrations/).
+  [x] 16. models.py now reads: "Maps tables that already exist - this file never creates the
+          schema. Alembic owns it (python-rule-service/migrations/); ...schema.ts only describes
+          the same tables for drizzle's query builder." and "create_type=False: the Postgres enum
+          types already exist (created by the alembic 0001_baseline revision)".
+  [x] 17. This entry (WHAT / WHY section above).
+  [x] 18. This checklist.
+
+SECURITY AUDIT (separate step)
+  Dependencies: npm audit --omit=dev 0; pip-audit clean (alembic 1.20.1, Mako, MarkupSafe).
+  Sensitive data / logging: env.py never prints the URL; only DATABASE_URI_REDACTED appears in
+    logs (seen in every run above); the DATABASE_SCHEMA_OUTDATED message names the revision, not the URL.
+  Error leakage: the schema check swallows the driver's text on purpose (asserted in a unit test).
+  Injection: migrations are static SQL, no interpolated input. Path traversal / XSS / CORS / rate
+    limiting / auth / input validation / ReDoS: no change.
+  Note: alembic.ini keeps the default logging config - it does not print the URL.
+
+NOTES FOR NEXT ITERATION
+  - drizzle.__drizzle_migrations remains in firewall_dev (harmless history).
+  - pytest shows 1 pre-existing warning (unchanged).

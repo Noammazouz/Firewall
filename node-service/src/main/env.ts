@@ -5,8 +5,8 @@ import { z } from 'zod';
  * Loading the env files is done here, not at each entry point, because this module
  * parses and validates at import time: whoever imports `config` must already have a
  * populated process.env. Making that a property of this module beats making it a rule
- * five separate entry points have to remember (index.ts, migrate.ts, seed.ts,
- * scripts/test-connection.ts, drizzle.config.ts).
+ * three separate entry points have to remember (index.ts, seed.ts,
+ * scripts/test-connection.ts).
  *
  * Two files, because the configuration is deliberately split: the repo-root .env.dev
  * holds the credentials shared with the `db` container, while node-service/.env.dev

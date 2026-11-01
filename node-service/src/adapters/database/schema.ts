@@ -1,3 +1,6 @@
+// Alembic (python-rule-service/migrations/) owns the database schema. This file only
+// describes the same tables for drizzle's query builder and must be kept in step by hand -
+// nothing checks that it matches the migrations.
 import {
   pgTable,
   serial,

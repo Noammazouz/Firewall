@@ -31,7 +31,7 @@ services:
     command: npx nodemon --legacy-watch --exec "node --inspect=0.0.0.0:9229 -r ts-node/register" src/main/index.ts
     volumes:
       # Bind-mount node-service/ only (its own build context) so any edit - source,
-      # tests, lint/drizzle config - takes effect immediately. The anonymous volume on
+      # tests, lint config - takes effect immediately. The anonymous volume on
       # node_modules "shadows" the bind mount there, so the image's own Linux-built
       # node_modules isn't overwritten by the host's.
       - ./node-service:/app

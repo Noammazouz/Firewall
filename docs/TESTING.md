@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**368 tests across two services.** They are separate toolchains with different rules about
+**373 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **233** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **128** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `python-rule-service/` | **133** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **7** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -99,18 +99,18 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 135 tests
+## Python service — 140 tests
 
 ```
 python-rule-service/tests/
 ├── fixtures/
 │   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
-├── unit/                                # 128 tests - no database, no broker
+├── unit/                                # 133 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
 │   ├── test_boundary.py                 # Raw strings -> trusted domain objects
-│   ├── test_main_entrypoint.py          # Container entry point's readiness wait
+│   ├── test_main_entrypoint.py          # Container entry point: readiness wait + alembic schema-head check
 │   ├── test_rabbitmq_messages.py        # Message contract: strict, extra="forbid"
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, logs carry operation_id
 │   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket
@@ -130,8 +130,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 135; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 128; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 140; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 133; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -211,7 +211,7 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 135 tests
+### 5. Python service - 140 tests
 
 | Group | Tests | Needs |
 |---|---|---|
@@ -220,7 +220,7 @@ every negative test.
 | `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
 | `test_add_ip_rules_use_case.py` | 5 | nothing - fake repository |
-| `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 4 / 4 | nothing - dead or silent socket, no broker |
+| `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 9 / 4 | nothing - dead or silent socket, no broker |
 | `test_boundary.py` | 3 | nothing |
 | `test_postgres_rule_repository.py` | 6 | **real Postgres** |
 | `test_rabbitmq_handler_integration.py` | 1 | **real Postgres**, no broker: a valid message through `handle_message` creates the expected row |

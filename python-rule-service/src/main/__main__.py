@@ -15,8 +15,11 @@ import asyncio
 import signal
 import time
 from collections.abc import Callable
+from pathlib import Path
 from types import FrameType
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
@@ -68,6 +71,46 @@ def wait_for_database(
         code="DATABASE_UNREACHABLE",
         message=f"Database was not reachable after {max_attempts} attempts.",
     ) from last_error
+
+
+# src/main/__main__.py -> parents[2] is python-rule-service/ on the host and /app in the
+# container, and the Dockerfile copies alembic.ini and migrations/ to that same place.
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def expected_schema_head() -> str:
+    """The newest alembic revision shipped with this code - what the database must be at."""
+    config = Config(str(_PROJECT_ROOT / "alembic.ini"))
+    # Absolute, so the lookup does not depend on the process's working directory.
+    config.set_main_option("script_location", str(_PROJECT_ROOT / "migrations"))
+    head = ScriptDirectory.from_config(config).get_current_head()
+    if head is None:
+        raise ApplicationError(code="DATABASE_SCHEMA_OUTDATED", message="No alembic revisions are shipped.")
+    return head
+
+
+def check_schema_is_current(session_factory: sessionmaker[Session], expected_head: str | None = None) -> None:
+    """
+    Refuses to start against a database that alembic has not brought to the shipped head
+    (plan ruling 4). A consumer on an outdated schema would fail every write and, with
+    requeue=False, drop every message it pulled - a fast, silent data loss.
+
+    A missing alembic_version table and a different version are the same failure to the
+    operator, so both raise DATABASE_SCHEMA_OUTDATED. The message names the head and the
+    fix, never the URL or the driver's text.
+    """
+    head = expected_head if expected_head is not None else expected_schema_head()
+    try:
+        with session_factory() as session:
+            versions = list(session.execute(text("SELECT version_num FROM alembic_version")).scalars())
+    except SQLAlchemyError:
+        versions = []
+
+    if versions != [head]:
+        raise ApplicationError(
+            code="DATABASE_SCHEMA_OUTDATED",
+            message=f"Database schema is not at revision {head}. Run `alembic upgrade head` and restart.",
+        )
 
 
 def _install_shutdown_handler(request_shutdown: Callable[[], None]) -> None:
@@ -137,6 +180,13 @@ def main() -> int:
     except ApplicationError as error:
         logger.error("service.database_unreachable", code=error.code, message=error.message)
         return 1
+
+    try:
+        check_schema_is_current(app.session_factory)
+    except ApplicationError as error:
+        logger.error("service.schema_outdated", code=error.code, message=error.message)
+        return 1
+    logger.info("service.schema_current")
 
     return asyncio.run(_serve(app))
 

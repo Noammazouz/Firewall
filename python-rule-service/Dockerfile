@@ -35,6 +35,10 @@ WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
 COPY src ./src
+# Schema machinery: main/__main__.py reads the shipped alembic head at start-up, and
+# `alembic upgrade head` is run from this image. tests/ and scripts/ stay out (.dockerignore).
+COPY alembic.ini ./alembic.ini
+COPY migrations ./migrations
 
 # Non-root, matching node-service. --no-create-home because nothing writes to a home
 # directory; nologin because this account exists to own a process, not to be logged into.

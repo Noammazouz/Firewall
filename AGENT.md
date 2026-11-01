@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 368 (233 Node + 135 Python). Starts the dev database if it is not already
+One command for all 373 (233 Node + 140 Python). Starts the dev database if it is not already
 up — 7 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -43,7 +43,6 @@ npm install
 npx tsc --noEmit       # typecheck — must be clean
 npm test               # jest — expect 233/233 across 17 suites
 npm run lint
-npm run db:generate    # drizzle — expect "No schema changes"
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
 
@@ -55,9 +54,12 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 ```bash
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
-python -m pytest tests/unit -v     # 128 tests; MUST pass with no database or broker running
-python -m pytest -v                # 135; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 133 tests; MUST pass with no database or broker running
+python -m pytest -v                # 140; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
+python -m alembic current          # schema gate - expect 0002_processed_operations (head)
+python -m alembic upgrade head     # apply migrations (alembic owns the whole schema)
+python -m alembic stamp 0001_baseline  # a database drizzle built: mark it baseline, then upgrade head
 python scripts/verify_task4.py     # inserts one rule, reads it back, deletes it
 ```
 
@@ -74,7 +76,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 233 | not needed (nor a broker) |
-| Python unit, 128 | not needed (nor a broker, nor any env var) |
+| Python unit, 133 | not needed (nor a broker, nor any env var) |
 | Python integration, 7 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite **hangs** rather than failing — no connect
@@ -85,7 +87,7 @@ timeout on the engine. Run `pytest tests/unit` when the db is down.
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 135 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 140 tests
 ```
 
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue
