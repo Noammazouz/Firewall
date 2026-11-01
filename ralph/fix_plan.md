@@ -207,6 +207,8 @@ Review spec NN per ralph/REVIEW.md.
 
 (Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
+- Awaiting review of spec 15 (re-run for R1 committed as `74b10bf`; spec 16 must not start until Reviewed is ticked).
+
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
   depends on `body-parser@^2.x`, so `npm audit fix` updated them in place without touching
