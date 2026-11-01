@@ -103,7 +103,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **14** — Tasks 1, 3, 4 (Python): classification, requeue-once, pause/resume → `ralph/specs/14-task1-3-4-failure-handling.md`
   Promise: `<promise>FAILURE-HANDLING-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - 2026-11-01 (AI log "SPEC 14")
   - [ ] Reviewed (Opus)
 
 - **15** — Task 4 (Node): broker unavailable → degraded start and 503 → `ralph/specs/15-task4-node-broker-unavailable.md`
@@ -271,3 +271,11 @@ particular way.
 - The literal mutation "remove session.begin()" does not turn the FK-atomicity test red (an uncommitted session rolls back on close); mutating the ledger to commit on its own does. Reviewer: use that mutation.
 - `_translate_error`'s DUPLICATE_RULE branch is unreachable through `save_many` now; leave or remove in spec 18.
 - A reused operation_id with a different payload is acked as a duplicate (Low, by design of the brief).
+
+### Added by spec 14 (2026-11-01)
+
+- Counts now: Python 169 unit / 180 total, Node 233, overall 413. Integration fixture IPs: none added (.47 onward free).
+- `redelivered` is a per-delivery flag, not a counter: "requeue once" means one extra attempt for an unexpected error.
+- A pause whose cancel/re-consume hits a connection error logs `consumer.pause_failed` and stays unconsumed (the robust connection normally restores consumers on reconnect). Spec 17: watch for it.
+- `stop()` waits for an in-progress pause, up to the 5 s connect timeout if it is mid-probe.
+- Unit tests that call `_on_message` directly must run it in its own task: it registers the current task as in flight, and `stop()` would wait on the test itself.

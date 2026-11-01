@@ -19,6 +19,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from adapters.inbound.rabbitmq.messages import CreateRulesCommand
+from adapters.inbound.rabbitmq.outcomes import MessageOutcome, is_temporary_database_error
 from application.use_cases.apply_create_rules_command_use_case import (
     ApplyCreateRulesCommandUseCase,
     CommandResult,
@@ -41,6 +42,9 @@ class IncomingMessage(Protocol):
 
     @property
     def body(self) -> bytes: ...
+
+    @property
+    def redelivered(self) -> bool | None: ...
 
     async def ack(self) -> None: ...
 
@@ -118,23 +122,29 @@ async def handle_message(
     message: IncomingMessage,
     session_factory: SessionFactory,
     use_case_factory: UseCaseFactory,
-) -> None:
+) -> MessageOutcome:
     """
-    Validates, persists, and only then acknowledges one message.
+    Validates, persists, and only then acknowledges one message. Returns what happened to it.
 
     Acknowledgement is explicit and happens after the commit has returned: acking first,
     or on scope exit regardless of outcome, would delete a message whose row never
-    committed - a silent loss. A failed message is nacked with requeue=False, which is
-    deliberate and PROVISIONAL: these failures are deterministic (a malformed address, a
-    missing user), so requeueing would redeliver the same poison message forever.
-    Redelivery and dead-lettering are Phase 8's subject.
+    committed - a silent loss. A failure is never acked; whether it is requeued depends on
+    whether retrying can help (the table is in outcomes.is_temporary_database_error):
+    permanent failures (a malformed address, a missing user) are nacked with requeue=False,
+    since redelivering them would loop forever; a temporary database failure is requeued and
+    the consumer pauses; an unexpected bug is requeued once and dropped if it fails again.
 
-    Every log line carries operation_id, which is what makes one request followable from
-    the Node HTTP log across the queue into this one. Failure logs carry the error *code*
-    or type only - ApplicationError messages and SQLAlchemy errors can embed the rejected
-    value, SQL text, or driver detail with host fragments.
+    Ambiguous commit: a temporary error can surface after a commit that did land (the
+    connection dies on the way back). The message is requeued, redelivered, and recognised
+    as a DUPLICATE by the ledger - acked, nothing written twice.
+
+    Every log line carries operation_id and redelivered, which is what makes one request
+    followable from the Node HTTP log across the queue into this one. Failure logs carry the
+    error *code* or type only - ApplicationError messages and SQLAlchemy errors can embed the
+    rejected value, SQL text, or driver detail with host fragments.
     """
-    log = get_logger(__name__).bind(operation_id=extract_operation_id(message.body))
+    redelivered = message.redelivered is True
+    log = get_logger(__name__).bind(operation_id=extract_operation_id(message.body), redelivered=redelivered)
     log.info("message.received")
 
     try:
@@ -147,26 +157,56 @@ async def handle_message(
         # which is what makes a rejected message diagnosable. Any other code's message may
         # embed the rejected value (INVALID_IPV4 does), so for those the code alone is logged.
         detail = error.message if error.code == "INVALID_MESSAGE" else None
-        log.error("message.rejected", code=error.code, detail=detail)
+        log.error("message.rejected", outcome=MessageOutcome.REJECTED.value, code=error.code, detail=detail)
         await message.nack(requeue=False)
-        return
+        return MessageOutcome.REJECTED
     except SQLAlchemyError as error:
-        log.error("message.persistence_failed", error_type=type(error).__name__)
+        if is_temporary_database_error(error):
+            log.warning(
+                "message.persistence_failed",
+                outcome=MessageOutcome.REQUEUED_TEMPORARY.value,
+                error_type=type(error).__name__,
+            )
+            await message.nack(requeue=True)
+            return MessageOutcome.REQUEUED_TEMPORARY
+        log.error(
+            "message.persistence_failed",
+            outcome=MessageOutcome.REJECTED.value,
+            error_type=type(error).__name__,
+        )
         await message.nack(requeue=False)
-        return
+        return MessageOutcome.REJECTED
     except Exception as error:  # noqa: BLE001 - see below
         # Not in the spec's list, on purpose: an unexpected bug must still release the
         # message. Left unacked it would hold one of the channel's prefetch slots until
         # the connection dropped, and ten of them would stall the consumer entirely.
-        log.error("message.unexpected_failure", error_type=type(error).__name__)
+        # Once, not forever: a first delivery may have hit a transient fault we did not
+        # anticipate, so it gets one more try; one already redelivered is dropped.
+        error_type = type(error).__name__
+        if not redelivered:
+            log.error(
+                "message.unexpected_failure",
+                outcome=MessageOutcome.REQUEUED_UNEXPECTED.value,
+                error_type=error_type,
+            )
+            await message.nack(requeue=True)
+            return MessageOutcome.REQUEUED_UNEXPECTED
+        log.error(
+            "message.dropped_after_redelivery",
+            outcome=MessageOutcome.DROPPED_UNEXPECTED.value,
+            error_type=error_type,
+        )
         await message.nack(requeue=False)
-        return
+        return MessageOutcome.DROPPED_UNEXPECTED
 
+    outcome = MessageOutcome.APPLIED if result.status == "applied" else MessageOutcome.DUPLICATE
     log.info(
         "message.persisted",
+        outcome=outcome.value,
         status=result.status,
         rules_saved=result.rules_saved,
         values_received=len(command.payload.values),
     )
     # Applied and duplicate alike: a recognised duplicate's intended effect is already present.
     await message.ack()
+    return outcome

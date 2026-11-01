@@ -1,4 +1,7 @@
-from sqlalchemy import Engine, create_engine
+from collections.abc import Callable
+
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from main.logger import get_logger
@@ -29,3 +32,22 @@ def build_engine(settings: Settings) -> Engine:
 
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:
     return sessionmaker(bind=engine)
+
+
+def build_database_probe(session_factory: sessionmaker[Session]) -> Callable[[], bool]:
+    """
+    A single-attempt "is the database answering?" check for the consumer's pause loop.
+
+    The same SELECT 1 as main.__main__.wait_for_database, but one try, no sleep, and a bool
+    instead of an exception: the consumer owns the waiting and the interval.
+    """
+
+    def probe() -> bool:
+        try:
+            with session_factory() as session:
+                session.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            return False
+        return True
+
+    return probe

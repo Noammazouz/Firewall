@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from adapters.inbound.rabbitmq.consumer import RabbitMqConsumer
 from domain.errors import ApplicationError
 from main.app import App, bootstrap
+from main.db import build_database_probe
 from main.logger import get_logger
 
 # Bounded, not infinite. docker-compose.dev.yml's `db` has no healthcheck, so its
@@ -93,7 +94,7 @@ def check_schema_is_current(session_factory: sessionmaker[Session], expected_hea
     """
     Refuses to start against a database that alembic has not brought to the shipped head
     (plan ruling 4). A consumer on an outdated schema would fail every write and, with
-    requeue=False, drop every message it pulled - a fast, silent data loss.
+    permanent rejections, reject every message it pulled - a fast, silent data loss.
 
     A missing alembic_version table and a different version are the same failure to the
     operator, so both raise DATABASE_SCHEMA_OUTDATED. The message names the head and the
@@ -152,6 +153,7 @@ async def _serve(app: App) -> int:
         queue_name=settings.RABBITMQ_QUEUE,
         session_factory=app.session_factory,
         use_case_factory=app.apply_create_rules_command_use_case,
+        database_probe=build_database_probe(app.session_factory),
     )
 
     logger.info("service.ready", queue=settings.RABBITMQ_QUEUE)

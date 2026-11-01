@@ -10409,3 +10409,156 @@ Reviewer: Opus 5.5 per ralph/REVIEW.md - scope 4e53da4..HEAD (e8355fa)
 VERDICT: PASS. R1 and R2 verified fixed; every code criterion reproduced; §3 found nothing new; §4 has
 no Critical/High (X-User-Id High is pre-existing and carried); §5 clean; the one ⚠️ has a named
 follow-up (spec 18).
+
+
+================================================================================
+SPEC 14 (Ralph, Sonnet) - Tasks 1, 3, 4 in Python: classification, requeue-once, pause/resume
+Date: 2026-11-01 - branch feature/reliable-processing
+================================================================================
+
+WHAT
+  adapters/inbound/rabbitmq/outcomes.py (new): MessageOutcome enum (6 values) and
+    is_temporary_database_error(); the ruling-9 table is in its docstring.
+  handler.py: handle_message now returns a MessageOutcome. IncomingMessage gains `redelivered`.
+    operation_id AND redelivered are bound once at the top, so every line carries both.
+    Order of except: ApplicationError, SQLAlchemyError (temporary -> requeue, else reject),
+    Exception (first delivery -> requeue, redelivered -> drop, logged message.dropped_after_redelivery).
+  consumer.py: database_probe constructor argument, _DATABASE_PROBE_INTERVAL_SECONDS = 5.0.
+    REQUEUED_TEMPORARY starts ONE pause (single-flight): cancel consumer tag, probe in a thread,
+    wait the interval or until stop(), re-consume, log consumer.resumed. stop() wakes and awaits it.
+  main/db.py: build_database_probe(session_factory) -> Callable[[], bool] (one SELECT 1, no sleep);
+    main/__main__.py injects it. consumer.py does not import main.
+  scripts/demo_crash_before_ack.py: Task 1 demo (NOT run against the broker here; spec 17 does).
+
+WHY
+  Brief: a malformed message will not become valid by retrying; a PostgreSQL outage may pass.
+  Before this, every failure was nack(requeue=False), so a DB outage DROPPED the command.
+
+DESIGN NOTES (criterion 15)
+  Classification table: ApplicationError -> REJECTED; temporary SQLAlchemyError -> REQUEUED_TEMPORARY;
+    other SQLAlchemyError -> REJECTED; other Exception -> REQUEUED_UNEXPECTED (first delivery) or
+    DROPPED_UNEXPECTED (redelivered); success -> APPLIED / DUPLICATE (ack).
+  Why pause rather than plain requeue: a plain requeue during an outage hands the same message
+    straight back, many times a second, burning CPU and broker I/O. Pausing stops deliveries
+    until the database answers; messages already in flight requeue themselves.
+  Why a fixed-interval probe is not backoff infrastructure: the 5 s interval is a constant, never
+    multiplied, counted or capped; no message is delayed or routed anywhere (no x-delay, no second
+    queue, no DLQ, no retry counter). It is a health check on the database, not a retry policy for
+    a message.
+  Requeue-once rule and trade-off: an unexpected error may be a transient fault we did not
+    anticipate, so a first delivery gets one more try; a redelivery is dropped so a deterministic bug
+    cannot loop forever. Trade-off: `redelivered` is per delivery, not a counter, so a real bug costs
+    exactly one extra attempt before the drop, and a message that fails once for an unrelated
+    transient reason and then hits a different unexpected error is dropped too.
+  Ambiguous commit: a temporary error can surface after a commit that DID land (the connection dies on
+    the way back). The message is requeued, redelivered, the ledger insert hits the primary key, the use
+    case returns DUPLICATE and the handler acks - nothing is written twice.
+
+SPEC 14 VERIFICATION CHECKLIST (filled in)
+  [1] `pytest tests/unit -q` -> 169 passed (spec 13 ended at 142: +27 = handler 33->55 (+22),
+      consumer 4->9 (+5)). Unit tests use no database fixtures. Full suite, db up: `pytest -q -rw`
+      -> 180 passed (was 153: +27). Node 233 / 17 suites unchanged. Overall 413 (was 386).
+  [2] grep -rn "requeue=" src/ : handler.py 161/177/199 requeue=False (ApplicationError -> REJECTED,
+      non-temporary SQLAlchemyError -> REJECTED, redelivered unexpected -> DROPPED_UNEXPECTED);
+      170/192 requeue=True (REQUEUED_TEMPORARY, REQUEUED_UNEXPECTED). The rest are comments and the
+      docstring table. No unconditional requeue=True.
+  [3] Classification rows: test_outcome_applied_acks, test_outcome_duplicate_acks,
+      test_outcome_application_error_is_rejected_without_requeue,
+      test_outcome_temporary_database_error_is_requeued,
+      test_outcome_permanent_database_error_is_rejected_without_requeue,
+      test_outcome_unexpected_error_on_first_delivery_is_requeued,
+      test_outcome_unexpected_error_when_redelivered_is_dropped,
+      test_a_missing_redelivered_flag_counts_as_a_first_delivery - all pass (55 passed in the file).
+  [4] Task 1: test_task1_first_delivery_that_raises_is_requeued_then_dropped_on_redelivery - passes
+      (first: ack 0, nack [True]; redelivered: ack 0, nack [False]).
+  [5] Task 4: test_task4_database_outage_does_not_ack_requeues_and_persists_nothing - passes
+      (ack 0, nack [True], repository batches [], stored [], ledger calls []).
+  [6] Task 3: test_task3_malformed_messages_are_rejected_and_touch_no_repository
+      [malformed-json | schema-invalid | invalid-ipv4] - 3 passed (REJECTED, nack [False],
+      no repository and no ledger call).
+  [7] Consumer: test_a_temporary_failure_cancels_the_consumer_probes_then_consumes_again,
+      test_two_concurrent_temporary_failures_produce_one_pause,
+      test_stop_during_a_pause_returns_promptly_and_does_not_consume_again,
+      test_a_probe_that_raises_counts_as_unhealthy, test_other_outcomes_do_not_pause - all pass.
+      A 0.01 s interval is injected for the tests; the stop test uses 30 s to prove the wait is woken.
+  [8] grep -rniE "backoff|x-delay|dead.?letter|dlq|retry_count|attempt" src/adapters/inbound/ :
+      consumer.py:31 "connection attempt" (existing), :36 the comment saying the probe is "not retry
+      backoff", :106 and :250-251 existing "attempt" in comments, :120 existing "dead-letter settings"
+      comment. No code hit. _DATABASE_PROBE_INTERVAL_SECONDS: consumer.py:38 defined once, :76 used
+      once as a default parameter; never reassigned or multiplied.
+  [9] Captured run (test_every_log_line_carries_operation_id_and_redelivered[False|True], 2 passed):
+      message.persistence_failed ... operation_id=0b5f7b8e-3c0e-4c53-9d2a-6a1f2b7c9d10 outcome=rejected redelivered=False
+      Every entry is asserted to carry operation_id == the id and redelivered == the delivery flag.
+  [10] Mutations (unit run, then reverted):
+      (a) OperationalError removed from the temporary tuple -> FAILED
+          test_task4_database_outage_does_not_ack_requeues_and_persists_nothing (and
+          test_outcome_temporary_database_error_is_requeued). Reverted -> passes.
+      (b) `if not redelivered:` -> `if True:` -> FAILED test_an_unexpected_exception_still_releases_the_message
+          (run with -x, so only the first failing test is shown). Reverted -> passes.
+      (c) single-flight guard removed -> FAILED test_two_concurrent_temporary_failures_produce_one_pause.
+          Reverted -> `pytest tests/unit -q` 169 passed.
+  [11] demo import: `imports ok`. grep -c CLOUDAMQP_URL_REDACTED scripts/demo_crash_before_ack.py -> 1.
+       get_secret_value in the script: line 47 only (the aio_pika.connect call).
+       .dockerignore line 24 still excludes scripts/.
+  [12] grep -rln aio_pika src scripts: consumer.py, handler.py (docstring mention only; both under
+       src/adapters/inbound/rabbitmq/) and scripts/demo_crash_before_ack.py. Nothing else.
+  [13] grep -rniE "fault|inject|simulate" src/: only comments (log-injection note in handler.py,
+       "transient fault" comment, and unrelated words elsewhere). No switch, flag or setting.
+  [14] Stale docs: AGENT.md "provisional until Phase 8" replaced; main/__main__.py docstring
+       "with requeue=False" replaced; README lines 129 and 156 describe the new behaviour;
+       docs/plans/pdf-compliance-plan.md follow-up line annotated; TESTING.md table re-measured with
+       `pytest --collect-only -q`: integration 7 + 4; unit 5, 4, 3, 18, 10, 9, 55, 17, 48; sum 180.
+       Counts 142->169, 153->180, 386->413 in README, AGENT.md, TESTING.md, scripts/test-all.{sh,ps1}.
+       After the edit: grep -rnE "\b(142|153|386)\b" README.md AGENT.md docs/TESTING.md scripts/ -> no hits.
+  [15] This entry (design notes above).
+  [16] This checklist.
+
+GATES G1-G10
+  G1  Read this iteration with the Read tool: AGENT.md (build/test commands and gates),
+      FIREWALL_RULES.md (ack only after commit; never expose driver text), preflight.mdc (verify by
+      executing), CLAUDE.local.md (Security Audit is its own step), ralph/PROMPT.md, fix_plan.md, spec 14.
+  G2  Every criterion 1-16 run this pass (outputs above).
+  G3  Node: tsc --noEmit clean; lint 0 errors / 4 warnings (none new); npm test 233 passed / 17 suites.
+      Python: unit 169 passed, full 180 passed with `-rw`, no warnings.
+  G4  Nothing stubbed past a real failure. Doubles only where the spec asks (fake message, fake queue,
+      fake probe). The full suite ran against the real Postgres container.
+  G5  Tests changed: test_a_failing_repository_nacks_without_requeue_and_never_acks now raises DataError
+      (a non-temporary error) instead of OperationalError - assertions unchanged, because
+      OperationalError is deliberately requeued now; test_an_unexpected_exception_still_releases_the_message
+      now uses redelivered=True - assertions unchanged, same reason; _FakeMessage and the integration
+      _RecordingMessage gained a `redelivered` attribute (the protocol grew). No test deleted, skipped
+      or loosened; 27 added.
+  G6  SECURITY AUDIT (own section, below).
+  G7  Rules: fence grep (aio_pika|sqlalchemy|psycopg|adapters|alembic in domain/ + application/) -> 0;
+      explicit type hints on every new def; no any / bare except / print; the one broad except
+      (_probe_database) logs error_type and returns False, as the spec requires; MessageOutcome is an
+      Enum; naming per convention; no duplication beyond the two documented logger-silencing lines in
+      the script.
+  G8  This entry; stale-doc grep above; CHANGELOG untouched (ruling 17: spec 18 owns it).
+  G9  Questions: none. Spec 14 does not say what to do when cancel/re-consume fails during a pause;
+      implemented as a consumer.pause_failed log on CONNECTION_EXCEPTIONS (see Notes).
+  G10 Committed on feature/reliable-processing with a Conventional Commit; git status --short clean.
+
+G6 SECURITY AUDIT (scope: spec 14 diff, 9216fdb..HEAD)
+  npm audit            -> 31 vulnerabilities (4 low, 27 moderate), dev-only, 0 high/critical.
+  npm audit --omit=dev -> found 0 vulnerabilities.
+  pip-audit -r requirements.txt -> No known vulnerabilities found.
+  | Input Validation | pydantic strict model + parse_ip_values still run before begin(); that path is unchanged | none |
+  | ReDoS | added lines matching re.compile/match/search/fullmatch: 0 | none |
+  | Error Leakage | no str(error) in handler.py (grep -c 0); logs carry error_type / code only | none |
+  | Injection | added f-string SQL: 0; the probe is a constant `SELECT 1` | none |
+  | Path Traversal | only hit is the script's Path(__file__) for sys.path; no user-supplied path | none |
+  | XSS | node-service diff empty; no HTTP output in Python | none |
+  | Sensitive Data | script uses get_secret_value once, for connect; logs CLOUDAMQP_URL_REDACTED only | none |
+  | Rate Limiting | node-service untouched | none |
+  | CORS | node-service untouched | none |
+  | Dependencies | requirements.txt / package*.json untouched; three audits above | none |
+  | Authentication | X-User-Id trusted header (Node), unchanged | High, pre-existing, carried |
+  | Logging | new fields: outcome, redelivered, error_type - none sensitive; dropped_after_redelivery logs type only | none |
+
+NOTES
+  Pause failure path: if cancel/consume fails with a connection error during a pause, the pause ends
+  with consumer.pause_failed and the consumer stays unconsumed until restart; aio-pika's robust
+  connection normally restores consumers on reconnect, so the window is narrow. Spec 17 should
+  observe it live.
+  Integration fixture IPs: none added in this spec (.47 onward still free).

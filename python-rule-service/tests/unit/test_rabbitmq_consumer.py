@@ -15,7 +15,9 @@ import pytest
 from sqlalchemy.orm import Session
 from structlog.testing import capture_logs
 
+from adapters.inbound.rabbitmq import consumer as consumer_module
 from adapters.inbound.rabbitmq.consumer import RabbitMqConsumer
+from adapters.inbound.rabbitmq.outcomes import MessageOutcome
 from domain.errors import ApplicationError
 
 _SECRET = "consumer_test_secret_pw"
@@ -28,6 +30,7 @@ def _consumer(port: int) -> RabbitMqConsumer:
         queue_name="test.queue",
         session_factory=lambda: nullcontext(cast(Session, object())),
         use_case_factory=lambda session: cast(Any, None),
+        database_probe=lambda: True,
     )
 
 
@@ -98,3 +101,162 @@ def test_our_own_close_is_not_logged_as_a_lost_connection() -> None:
         consumer._on_connection_lost(None, asyncio.CancelledError())
 
     assert logs == []
+
+
+# --- pause / probe / resume (spec 14) ----------------------------------------------------
+
+
+class _FakeQueue:
+    """Records cancel/consume calls; stands in for aio-pika's queue."""
+
+    def __init__(self) -> None:
+        self.cancelled: list[str] = []
+        self.consume_calls = 0
+
+    async def cancel(self, consumer_tag: str) -> None:
+        self.cancelled.append(consumer_tag)
+
+    async def consume(self, callback: Any) -> str:
+        self.consume_calls += 1
+        return f"tag-{self.consume_calls + 1}"
+
+
+class _Probe:
+    """Answers from a script (last answer repeats); an Exception entry is raised."""
+
+    def __init__(self, *answers: bool | Exception) -> None:
+        self._answers = list(answers)
+        self.calls = 0
+
+    def __call__(self) -> bool:
+        answer = self._answers[min(self.calls, len(self._answers) - 1)]
+        self.calls += 1
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def _paused_consumer(probe: _Probe, interval: float = 0.01) -> tuple[RabbitMqConsumer, _FakeQueue]:
+    consumer = RabbitMqConsumer(
+        url="amqp://u:p@127.0.0.1:1/v",
+        url_redacted="amqp://u:****@127.0.0.1:1/v",
+        queue_name="test.queue",
+        session_factory=lambda: nullcontext(cast(Session, object())),
+        use_case_factory=lambda session: cast(Any, None),
+        database_probe=probe,
+        probe_interval_seconds=interval,
+    )
+    queue = _FakeQueue()
+    consumer._queue = cast(Any, queue)
+    consumer._consumer_tag = "tag-1"
+    return consumer, queue
+
+
+def _handler_returning(monkeypatch: pytest.MonkeyPatch, outcome: MessageOutcome) -> None:
+    async def fake_handle_message(*_args: Any) -> MessageOutcome:
+        return outcome
+
+    monkeypatch.setattr(consumer_module, "handle_message", fake_handle_message)
+
+
+async def _wait_for_pause_to_finish(consumer: RabbitMqConsumer) -> None:
+    assert consumer._pause_task is not None
+    await asyncio.wait_for(consumer._pause_task, timeout=2)
+
+
+def test_a_temporary_failure_cancels_the_consumer_probes_then_consumes_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _handler_returning(monkeypatch, MessageOutcome.REQUEUED_TEMPORARY)
+    probe = _Probe(False, False, True)
+    consumer, queue = _paused_consumer(probe)
+
+    async def scenario() -> None:
+        await consumer._on_message(cast(Any, object()))
+        await _wait_for_pause_to_finish(consumer)
+
+    with capture_logs() as logs:
+        asyncio.run(scenario())
+
+    assert queue.cancelled == ["tag-1"]
+    assert probe.calls == 3
+    assert queue.consume_calls == 1
+    assert consumer._consumer_tag == "tag-2"
+    events = [entry["event"] for entry in logs]
+    assert events.index("consumer.paused") < events.index("consumer.resumed")
+
+
+def test_other_outcomes_do_not_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    probe = _Probe(True)
+    consumer, queue = _paused_consumer(probe)
+
+    async def scenario() -> None:
+        for outcome in (MessageOutcome.APPLIED, MessageOutcome.REJECTED, MessageOutcome.REQUEUED_UNEXPECTED):
+            _handler_returning(monkeypatch, outcome)
+            await consumer._on_message(cast(Any, object()))
+
+    asyncio.run(scenario())
+
+    assert consumer._pause_task is None
+    assert (queue.cancelled, probe.calls) == ([], 0)
+
+
+def test_two_concurrent_temporary_failures_produce_one_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    _handler_returning(monkeypatch, MessageOutcome.REQUEUED_TEMPORARY)
+    probe = _Probe(False, True)
+    consumer, queue = _paused_consumer(probe)
+
+    async def scenario() -> None:
+        await asyncio.gather(
+            consumer._on_message(cast(Any, object())), consumer._on_message(cast(Any, object()))
+        )
+        await _wait_for_pause_to_finish(consumer)
+
+    with capture_logs() as logs:
+        asyncio.run(scenario())
+
+    assert [entry["event"] for entry in logs].count("consumer.paused") == 1
+    assert queue.cancelled == ["tag-1"]
+    assert queue.consume_calls == 1
+    assert probe.calls == 2
+
+
+def test_stop_during_a_pause_returns_promptly_and_does_not_consume_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _handler_returning(monkeypatch, MessageOutcome.REQUEUED_TEMPORARY)
+    probe = _Probe(False)
+    # A 30 s interval: if stop() did not wake the wait, the timeout below would fire first.
+    consumer, queue = _paused_consumer(probe, interval=30.0)
+
+    async def scenario() -> float:
+        # Its own task, as aio-pika runs callbacks: _on_message registers the current task
+        # as in flight, and stop() would otherwise wait for the test itself to finish.
+        await asyncio.create_task(consumer._on_message(cast(Any, object())))
+        await asyncio.sleep(0.05)  # let the pause enter its wait
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        await asyncio.wait_for(consumer.stop(), timeout=2)
+        return loop.time() - started
+
+    assert asyncio.run(scenario()) < 2
+    assert queue.consume_calls == 0
+    assert consumer._pause_task is not None and consumer._pause_task.done()
+
+
+def test_a_probe_that_raises_counts_as_unhealthy(monkeypatch: pytest.MonkeyPatch) -> None:
+    _handler_returning(monkeypatch, MessageOutcome.REQUEUED_TEMPORARY)
+    probe = _Probe(RuntimeError("probe bug"), True)
+    consumer, queue = _paused_consumer(probe)
+
+    async def scenario() -> None:
+        await consumer._on_message(cast(Any, object()))
+        await _wait_for_pause_to_finish(consumer)
+
+    with capture_logs() as logs:
+        asyncio.run(scenario())
+
+    assert probe.calls == 2
+    assert queue.consume_calls == 1
+    failed = [entry for entry in logs if entry["event"] == "consumer.probe_failed"]
+    assert [entry["error_type"] for entry in failed] == ["RuntimeError"]

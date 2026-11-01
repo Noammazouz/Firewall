@@ -35,6 +35,7 @@ class _RecordingMessage:
 
     def __init__(self, body: bytes) -> None:
         self.body = body
+        self.redelivered = False  # a first delivery; part of the IncomingMessage protocol
         self.ack_calls = 0
         self.nack_calls: list[bool] = []
 

@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
 - ✅ **Add IP is asynchronous (Project 7):** `POST /ips` validates, publishes a command to RabbitMQ (CloudAMQP) and returns **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (233 Node + 153 Python = 386 tests)
+- ✅ Comprehensive test suite (233 Node + 180 Python = 413 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -120,13 +120,13 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
-    tests/                     # unit/ (142, no db, no broker) + integration/ (11, real Postgres) + fixtures/
+    tests/                     # unit/ (169, no db, no broker) + integration/ (11, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
 `node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
 
-The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes `create_rules` commands from its queue (`src/adapters/inbound/rabbitmq/`). Each message is validated with Pydantic, converted to trusted domain objects, written to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and acknowledged only after the commit; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a message that fails is nacked and not requeued. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
+The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes `create_rules` commands from its queue (`src/adapters/inbound/rabbitmq/`). Each message is validated with Pydantic, converted to trusted domain objects, written to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and acknowledged only after the commit; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a malformed message (bad JSON, schema, IPv4, unknown user) is nacked and not requeued; a temporary database failure is nacked **with** requeue and the consumer pauses (cancels its consumer tag, probes `SELECT 1` every 5 s, then resumes); an unexpected error is requeued once and dropped if the redelivery fails too. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
 
 ### Request Flow
 
@@ -153,7 +153,7 @@ POST /api/firewall/ips                                     node-service (the pub
       routing key <prefix>.rule.create → queue <RABBITMQ_QUEUE>
                 │
                 ▼                                          python-rule-service (the single writer)
-  aio-pika consumer → Pydantic (strict, extra=forbid)      a bad message is nacked, never requeued
+  aio-pika consumer → Pydantic (strict, extra=forbid)      a bad message is nacked, never requeued (a DB outage is: then paused)
   → parse_ip_values → ApplyCreateRulesCommandUseCase       ledger insert-first, then AddIpRulesUseCase
   → ONE transaction { processed_operations INSERT ; rules INSERT } → commit → ack
                                                            a duplicate operation_id is acked, `rules` untouched
@@ -354,7 +354,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 153 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 180 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -611,7 +611,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **233 Node tests** covering all layers (plus 153 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **233 Node tests** covering all layers (plus 180 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)

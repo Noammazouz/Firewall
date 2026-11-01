@@ -14,7 +14,14 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import (
+    DataError,
+    IntegrityError,
+    InterfaceError,
+    OperationalError,
+    ProgrammingError,
+)
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import Session
 from structlog.testing import capture_logs
 
@@ -25,6 +32,7 @@ from adapters.inbound.rabbitmq.handler import (
     persist_command,
 )
 from adapters.inbound.rabbitmq.messages import CreateRulesCommand
+from adapters.inbound.rabbitmq.outcomes import MessageOutcome, is_temporary_database_error
 from application.use_cases.add_ip_rules_use_case import AddIpRulesUseCase
 from application.use_cases.apply_create_rules_command_use_case import (
     ApplyCreateRulesCommandUseCase,
@@ -69,8 +77,9 @@ def _session_factory() -> Any:
 class _FakeMessage:
     """Records ack/nack calls; satisfies the handler's IncomingMessage protocol."""
 
-    def __init__(self, body: bytes) -> None:
+    def __init__(self, body: bytes, redelivered: bool | None = False) -> None:
         self.body = body
+        self.redelivered = redelivered
         self.ack_calls = 0
         self.nack_calls: list[bool] = []
 
@@ -232,8 +241,9 @@ def test_success_acks_exactly_once_and_never_nacks() -> None:
 
 def test_a_failing_repository_nacks_without_requeue_and_never_acks() -> None:
     # The ack-after-commit guarantee: the save raised, so the message must not be acked.
+    # A statement the database refuses (not a connectivity fault): retrying cannot help.
     message = _FakeMessage(_body())
-    error = OperationalError("INSERT", None, Exception("connection lost"))
+    error = DataError("INSERT", None, Exception("value too long"))
 
     _handle(message, _RaisingRepository(error))
 
@@ -296,8 +306,9 @@ def test_a_deeply_nested_body_nacks_without_requeue_instead_of_escaping() -> Non
 
 
 def test_an_unexpected_exception_still_releases_the_message() -> None:
-    # A bug must not leave the message unacked, holding a prefetch slot forever.
-    message = _FakeMessage(_body())
+    # A bug must not leave the message unacked, holding a prefetch slot forever. Already
+    # redelivered, so this is the second failure: dropped rather than requeued again.
+    message = _FakeMessage(_body(), redelivered=True)
 
     _handle(message, _RaisingRepository(RuntimeError("bug")))
 
@@ -441,3 +452,200 @@ def test_a_malformed_ipv4_never_opens_a_transaction() -> None:
         )
 
     assert session.begin_calls == 0
+
+
+# --- failure classification (spec 14) ----------------------------------------------------
+
+
+def _run_handler(message: _FakeMessage, repository: FakeRuleRepository) -> MessageOutcome:
+    return asyncio.run(handle_message(message, _session_factory, _factory_for(repository)))
+
+
+def _db_error(kind: type[Exception]) -> Exception:
+    return kind("INSERT", None, Exception("driver detail"))  # type: ignore[call-arg]
+
+
+def test_outcome_applied_acks() -> None:
+    message = _FakeMessage(_body())
+
+    outcome = _run_handler(message, FakeRuleRepository())
+
+    assert outcome is MessageOutcome.APPLIED
+    assert (message.ack_calls, message.nack_calls) == (1, [])
+
+
+def test_outcome_duplicate_acks() -> None:
+    factory = _factory_for(FakeRuleRepository())
+    first, second = _FakeMessage(_body()), _FakeMessage(_body())
+
+    outcomes = [
+        asyncio.run(handle_message(first, _session_factory, factory)),
+        asyncio.run(handle_message(second, _session_factory, factory)),
+    ]
+
+    assert outcomes == [MessageOutcome.APPLIED, MessageOutcome.DUPLICATE]
+    assert (second.ack_calls, second.nack_calls) == (1, [])
+
+
+def test_outcome_application_error_is_rejected_without_requeue() -> None:
+    message = _FakeMessage(_body())
+    error = ApplicationError(code="USER_NOT_FOUND", message="User not found.")
+
+    outcome = _run_handler(message, _RaisingRepository(error))
+
+    assert outcome is MessageOutcome.REJECTED
+    assert (message.ack_calls, message.nack_calls) == (0, [False])
+
+
+def test_outcome_temporary_database_error_is_requeued() -> None:
+    message = _FakeMessage(_body())
+
+    outcome = _run_handler(message, _RaisingRepository(_db_error(OperationalError)))
+
+    assert outcome is MessageOutcome.REQUEUED_TEMPORARY
+    assert (message.ack_calls, message.nack_calls) == (0, [True])
+
+
+def test_outcome_permanent_database_error_is_rejected_without_requeue() -> None:
+    message = _FakeMessage(_body())
+
+    outcome = _run_handler(message, _RaisingRepository(_db_error(DataError)))
+
+    assert outcome is MessageOutcome.REJECTED
+    assert (message.ack_calls, message.nack_calls) == (0, [False])
+
+
+def test_outcome_unexpected_error_on_first_delivery_is_requeued() -> None:
+    message = _FakeMessage(_body(), redelivered=False)
+
+    outcome = _run_handler(message, _RaisingRepository(RuntimeError("bug")))
+
+    assert outcome is MessageOutcome.REQUEUED_UNEXPECTED
+    assert (message.ack_calls, message.nack_calls) == (0, [True])
+
+
+def test_outcome_unexpected_error_when_redelivered_is_dropped() -> None:
+    message = _FakeMessage(_body(), redelivered=True)
+
+    with capture_logs() as logs:
+        outcome = _run_handler(message, _RaisingRepository(RuntimeError("bug")))
+
+    assert outcome is MessageOutcome.DROPPED_UNEXPECTED
+    assert (message.ack_calls, message.nack_calls) == (0, [False])
+    dropped = [entry for entry in logs if entry["event"] == "message.dropped_after_redelivery"]
+    assert [entry["log_level"] for entry in dropped] == ["error"]
+
+
+def test_a_missing_redelivered_flag_counts_as_a_first_delivery() -> None:
+    # aio-pika types it Optional[bool]: None means "unknown", never "already redelivered".
+    message = _FakeMessage(_body(), redelivered=None)
+
+    outcome = _run_handler(message, _RaisingRepository(RuntimeError("bug")))
+
+    assert outcome is MessageOutcome.REQUEUED_UNEXPECTED
+    assert message.nack_calls == [True]
+
+
+# --- Task 1: fail before ack, then be delivered again ------------------------------------
+
+
+def test_task1_first_delivery_that_raises_is_requeued_then_dropped_on_redelivery() -> None:
+    repository = _RaisingRepository(RuntimeError("simulated failure before ack"))
+    first = _FakeMessage(_body(), redelivered=False)
+    again = _FakeMessage(_body(), redelivered=True)
+
+    outcomes = [_run_handler(first, repository), _run_handler(again, repository)]
+
+    assert outcomes == [MessageOutcome.REQUEUED_UNEXPECTED, MessageOutcome.DROPPED_UNEXPECTED]
+    assert (first.ack_calls, first.nack_calls) == (0, [True])
+    assert (again.ack_calls, again.nack_calls) == (0, [False])
+
+
+# --- Task 4: the database is down mid-message --------------------------------------------
+
+
+def test_task4_database_outage_does_not_ack_requeues_and_persists_nothing() -> None:
+    class _DownSession(FakeSession):
+        def begin(self) -> Any:
+            raise OperationalError("BEGIN", None, Exception("connection refused"))
+
+    ledger = FakeProcessedOperationRepository()
+    repository = FakeRuleRepository()
+    message = _FakeMessage(_body())
+
+    outcome = asyncio.run(
+        handle_message(
+            message, lambda: as_session(_DownSession()), _factory_for(repository, processed=ledger)
+        )
+    )
+
+    assert outcome is MessageOutcome.REQUEUED_TEMPORARY
+    assert (message.ack_calls, message.nack_calls) == (0, [True])
+    assert repository.received_batches == []
+    assert repository.stored == []
+    assert ledger.calls == []
+
+
+# --- Task 3: a malformed message is never requeued ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"\x00garbage",
+        _body({**_message_dict(), "unexpected": True}),
+        _body(_message_dict(["999.1.1.1"])),
+    ],
+    ids=["malformed-json", "schema-invalid", "invalid-ipv4"],
+)
+def test_task3_malformed_messages_are_rejected_and_touch_no_repository(body: bytes) -> None:
+    ledger = FakeProcessedOperationRepository()
+    repository = FakeRuleRepository()
+    message = _FakeMessage(body)
+
+    outcome = asyncio.run(
+        handle_message(message, _session_factory, _factory_for(repository, processed=ledger))
+    )
+
+    assert outcome is MessageOutcome.REJECTED
+    assert (message.ack_calls, message.nack_calls) == (0, [False])
+    assert repository.received_batches == []
+    assert ledger.calls == []
+
+
+# --- is_temporary_database_error: both directions ----------------------------------------
+
+
+@pytest.mark.parametrize("kind", [OperationalError, InterfaceError])
+def test_temporary_classification_true_for_connectivity_errors(kind: type[Exception]) -> None:
+    assert is_temporary_database_error(_db_error(kind)) is True  # type: ignore[arg-type]
+
+
+def test_temporary_classification_true_for_a_pool_timeout() -> None:
+    assert is_temporary_database_error(PoolTimeoutError("QueuePool limit reached")) is True
+
+
+def test_temporary_classification_true_for_an_invalidated_connection() -> None:
+    error = ProgrammingError("SELECT", None, Exception("x"), connection_invalidated=True)
+
+    assert is_temporary_database_error(error) is True
+
+
+@pytest.mark.parametrize("kind", [IntegrityError, DataError, ProgrammingError])
+def test_temporary_classification_false_for_statement_errors(kind: type[Exception]) -> None:
+    assert is_temporary_database_error(_db_error(kind)) is False  # type: ignore[arg-type]
+
+
+# --- every log line carries operation_id AND redelivered ---------------------------------
+
+
+@pytest.mark.parametrize("redelivered", [False, True])
+def test_every_log_line_carries_operation_id_and_redelivered(redelivered: bool) -> None:
+    with capture_logs() as logs:
+        _run_handler(
+            _FakeMessage(_body(), redelivered=redelivered), _RaisingRepository(RuntimeError("bug"))
+        )
+
+    assert len(logs) >= 2
+    assert all(entry["operation_id"] == _OPERATION_ID for entry in logs)
+    assert all(entry["redelivered"] is redelivered for entry in logs)

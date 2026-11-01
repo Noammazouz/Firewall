@@ -128,7 +128,7 @@ hardcoded owner, discarding who actually asked.
 **⚠️ Contract change, required by the brief:** `POST /api/firewall/ips` returns **202** with
 `operation_id`, not **201** with rule ids. `CHANGELOG.md` `[3.0.0]` calls it out as breaking.
 
-**Follow-ups carried to Phase 8** (none is a Project 7 requirement): `requeue=False` drops a message on
+**Follow-ups carried to Phase 8** (none is a Project 7 requirement; Phase 8 spec 14 has since replaced the blanket `requeue=False` with classification): `requeue=False` dropped a message on
 a *transient* failure; no dead-letter exchange; no cap on message size or `len(values)` on the
 consumer side; `X-User-Id` is unauthenticated (High, pre-existing); Node logs carry no `operation_id`.
 
