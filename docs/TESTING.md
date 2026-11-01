@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**373 tests across two services.** They are separate toolchains with different rules about
+**374 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **233** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **133** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `python-rule-service/` | **134** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **7** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -99,13 +99,13 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 140 tests
+## Python service — 141 tests
 
 ```
 python-rule-service/tests/
 ├── fixtures/
 │   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
-├── unit/                                # 133 tests - no database, no broker
+├── unit/                                # 134 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -130,8 +130,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 140; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 133; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 141; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 134; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -211,7 +211,7 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 140 tests
+### 5. Python service - 141 tests
 
 | Group | Tests | Needs |
 |---|---|---|

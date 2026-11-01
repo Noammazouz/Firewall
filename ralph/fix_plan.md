@@ -27,7 +27,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **12** — Task 2a: alembic owns the schema → `ralph/specs/12-task2a-alembic-schema.md`
   Promise: `<promise>SCHEMA-OWNERSHIP-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) — unticked by the 2026-11-01 re-review: R1+R2 verified fixed; R3+R4 open
+  - [x] Implemented (Sonnet) — re-run #2 done: R3 (G1–G10 + audit in log) and R4 (two-row test) addressed
   - [ ] Reviewed (Opus)
   - **Re-review findings (2026-11-01, second review, REVIEW.md §0–§8)** — R1 and R2 are **verified
     fixed** (no warnings in `pytest tests/unit -q -rw` / `pytest -q -rw`; `DB_PORT=1 alembic current`

@@ -140,5 +140,14 @@ def test_check_schema_is_current_refuses_an_unstamped_empty_table() -> None:
     assert raised.value.code == "DATABASE_SCHEMA_OUTDATED"
 
 
+def test_check_schema_is_current_refuses_a_table_holding_the_head_and_another_row() -> None:
+    # "Exact match" means exactly [head]: a stray second row is not a current schema.
+    with pytest.raises(ApplicationError) as raised:
+        check_schema_is_current(
+            _version_factory(["0002_processed_operations", "0001_baseline"]), "0002_processed_operations"
+        )
+    assert raised.value.code == "DATABASE_SCHEMA_OUTDATED"
+
+
 def test_expected_schema_head_reads_the_shipped_migrations() -> None:
     assert expected_schema_head() == "0002_processed_operations"

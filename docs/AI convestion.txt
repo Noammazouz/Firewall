@@ -9737,3 +9737,73 @@ PROCESS NOTES  The reviewer's first schema-diff script ran docker compose from t
   (git checkout, trap on exit); git status --short was clean after each step. The scratch DB was dropped.
 
 VERDICT  Sent back (2 findings). "Implemented" unticked; Reviewed unticked. Re-run the spec 12 loop.
+
+
+================================================================================
+2026-11-01 - Spec 12 re-run #2: review findings R3 + R4 (implementer, Sonnet 5.5)
+================================================================================
+
+WHAT: R4 - added test_check_schema_is_current_refuses_a_table_holding_the_head_and_another_row
+(tests/unit/test_main_entrypoint.py) feeding ["0002_processed_operations","0001_baseline"] and expecting
+DATABASE_SCHEMA_OUTDATED. R3 - this entry (G1-G10 + full Security Audit). No production code changed.
+WHY: the exact-match check `versions != [head]` was untested (mutation survived); the previous re-run
+lacked the gate table and audit. BEST PRACTICE: yes - the test pins the contract, and mutation-proved.
+
+R4 EVIDENCE
+  green (new test)        : 10 passed in 2.72s  (tests/unit/test_main_entrypoint.py)
+  mutation  `if versions != [head]:` -> `if head not in versions:` in src/main/__main__.py:109
+    -> FAILED test_check_schema_is_current_refuses_a_table_holding_the_head_and_another_row
+       1 failed, 9 passed
+  reverted (cp from backup; `git diff --stat -- src/` empty) -> 10 passed in 1.91s
+  Arithmetic: unit 133 + 1 = 134; full 140 + 1 = 141; overall 373 + 1 = 374. No test deleted/weakened.
+  Docs updated 133/140/373 -> 134/141/374: README.md (24,123,356,613), AGENT.md (19,57,58,79,90),
+  docs/TESTING.md (5,11,102,108,133,134,214), scripts/test-all.ps1:147, scripts/test-all.sh:60.
+  Stale grep after: grep -rnE "\b(133|140|373)\b" README.md AGENT.md docs/TESTING.md scripts/ -> 0 hits
+  (before: 21 hits across those files).
+
+GATE CHECKLIST G1-G10
+ G1 Preflight read this iteration (Read tool): ralph/PROMPT.md (no DLQ/second key; autonomous, tutor
+    suspended), ralph/fix_plan.md (first unticked = spec 12, R3+R4 only), AGENT.md (commands; gates),
+    .cursor/rules/preflight.mdc (verify by executing), .cursor/rules/FIREWALL_RULES.md (docs part of
+    done; Security Audit), CLAUDE.local.md (tutor mode - suspended for Project 8 by PROMPT.md ruling 1),
+    ralph/specs/12-task2a-alembic-schema.md (criterion G).
+ G2 Findings run this pass: R4 outputs above; R3 = this entry. R1/R2 were verified fixed by the review;
+    re-checked indirectly: `pytest tests/unit -q -rw` shows no warnings (below).
+ G3 Full gates:
+    npx tsc --noEmit            -> exit 0
+    npm run lint                -> 0 errors, 4 warnings (pre-existing; "any" PostgresRuleRepository.ts:168 etc.)
+    npm test                    -> Tests: 233 passed, 233 total; Suites: 17 passed
+    pytest tests/unit -q -rw    -> 134 passed (no warnings summary)
+    pytest -q -rw (db up)       -> 141 passed (no warnings summary)
+ G4 Nothing stubbed: db container was up (Up 50 minutes); no broker needed. Nothing Blocked.
+ G5 No test weakened: `git diff a019ac3..HEAD -- python-rule-service/tests/unit/test_main_entrypoint.py`
+    deletions = 1 line (the import line, replaced by the extended import of check_schema_is_current /
+    expected_schema_head earlier in spec 12); this pass only ADDED one test.
+ G6 Security Audit (scope: whole spec diff a019ac3..HEAD, 38 files):
+    npm audit               -> 31 vulnerabilities (4 low, 27 moderate, 0 high, 0 critical), dev-only
+    npm audit --omit=dev    -> found 0 vulnerabilities
+    pip-audit -r requirements.txt -> No known vulnerabilities found
+  | Category | Evidence | Result |
+  | Input Validation | env.ts diff = comment-only (grep '^[+-][^+-]' env.ts: 2 comment lines); no new input path (grep of added lines for req.body/query/params in src: 0) | OK |
+  | ReDoS | added lines matching RegExp|re.compile: 0 | OK |
+  | Error Leakage | DATABASE_SCHEMA_OUTDATED message names head + fix only; test asserts "connection refused" not in message | OK |
+  | Injection | op.execute with f-string/format/% in migrations + __main__: 0 (static SQL); no subprocess/eval/exec added | OK |
+  | Path Traversal | added open(/readFile in src/migrations: 0; alembic.ini path fixed relative to module | OK |
+  | XSS | no new HTTP response content; added res.send/innerHTML: 0 | OK |
+  | Sensitive Data | added lines matching amqp(s)://user:pw@ or password="...": 0; `grep -rn DATABASE_URI python-rule-service/migrations/` -> 0 hits (env.py uses main.db.build_engine, logs redacted only) | OK |
+  | Rate Limiting | no endpoint added/changed (cors|rateLimit|helmet|auth diff lines in node src: 0) | OK (n/a) |
+  | CORS | unchanged (same grep: 0) | OK |
+  | Dependencies | the 3 audit outputs above; alembic pinned; drizzle-kit removal cut dev-only advisories | OK |
+  | Authentication | unchanged; X-User-Id trusted header remains a known High out-of-scope item (fix_plan notes) | carried (High, pre-existing) |
+  | Logging | added log lines: logger.error("service.schema_outdated", code, message) and logger.info("service.schema_current") - no URL/password; no print( in diff | OK |
+ G7 Rules compliance: alembic importers = src/main/__main__.py + migrations/* only (fence OK); new test
+    has -> None; 0 added lines with bare except / except Exception / print( / Any in python src+migrations;
+    code literal DATABASE_SCHEMA_OUTDATED = existing ApplicationError code; no duplication; hexagonal OK.
+ G8 Docs: this entry; stale-doc grep for 133/140/373 -> 0 hits after fix. Remaining grep for
+    db:migrate|db:generate|drizzle-kit outside excluded paths: 1 hit, docs/SECURITY_AUDIT.md:420 -
+    historical record of a past audit (dev-only advisory in drizzle-kit, since removed); justified,
+    not edited. CHANGELOG deferred to spec 18 per ruling 17.
+ G9 No ambiguity interpreted silently; nothing added under Questions.
+ G10 Committed as docs/test Conventional Commit on feature/reliable-processing; status clean after commit.
+
+Carried unchanged (not this pass): AGENT.md:82 stale "no connect timeout" note (spec 18 re-measures).
