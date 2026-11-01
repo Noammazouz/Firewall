@@ -7,8 +7,7 @@ or logged here - it carries the password.
 """
 
 from alembic import context
-from sqlalchemy import create_engine
-
+from main.db import build_engine
 from main.settings import load_settings
 
 config = context.config
@@ -16,7 +15,7 @@ target_metadata = None
 
 
 def run_migrations_online() -> None:
-    engine = create_engine(load_settings().DATABASE_URI)
+    engine = build_engine(load_settings())
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():

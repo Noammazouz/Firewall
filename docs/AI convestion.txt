@@ -9474,3 +9474,29 @@ PROCESS NOTE
   clean, `git stash list` empty, HEAD unchanged - no effect.
 
 VERDICT  Sent back. Item 12 "Implemented" unticked; re-run the spec 12 loop.
+
+================================================================================
+2026-11-01 - Spec 12 re-run: review findings R1 + R2 (implementer, Sonnet)
+================================================================================
+What / why: the review sent spec 12 back with two Low findings. Both fixed; nothing else touched.
+  R1  alembic.ini: added `path_separator = os` (silences alembic's DeprecationWarning for
+      prepend_sys_path legacy splitting).
+  R2  migrations/env.py: engine now built via main.db.build_engine(load_settings()) instead of a bare
+      create_engine(), so libpq connect_timeout (5 s) applies and only the redacted URI is logged.
+
+VERIFICATION (actual output)
+  [R1] python -m pytest tests/unit -q -rw
+         133 passed in 4.28s            (no warnings section)
+  [R1] python -m alembic current (no PYTHONPATH), target printed first:
+         uri=postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+         0002_processed_operations (head)
+  [R2] DB_PORT=1 python -m alembic current:
+         exit=1 elapsed=14s
+         "... port: 1, hostaddr: '127.0.0.1': connection timeout expired"
+         (14 s = python start-up + localhost resolving to ::1 and 127.0.0.1, 5 s timeout each; it fails
+         rather than hanging for the OS TCP timeout)
+  [R2] password occurrences in failure output (grep -c -F): 0
+  [gate] full python -m pytest -q -rw: 140 passed in 5.10s
+  Security: no new dependency, no new input path; migration env still logs only the redacted URI.
+  Note: env.py's docstring says the URL is "never printed or logged here" - still true of env.py itself;
+  build_engine logs the redacted form.
