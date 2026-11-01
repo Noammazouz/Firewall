@@ -101,7 +101,9 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-Nothing currently. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+Awaiting review of spec 12
+
+Nothing else currently. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
