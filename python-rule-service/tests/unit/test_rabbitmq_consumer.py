@@ -109,15 +109,33 @@ def test_our_own_close_is_not_logged_as_a_lost_connection() -> None:
 class _FakeQueue:
     """Records cancel/consume calls; stands in for aio-pika's queue."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        consume_failures: int = 0,
+        cancel_failures: int = 0,
+        consume_gate: asyncio.Event | None = None,
+    ) -> None:
         self.cancelled: list[str] = []
         self.consume_calls = 0
+        self.consume_entered = asyncio.Event() if consume_gate is not None else None
+        self._consume_failures = consume_failures
+        self._cancel_failures = cancel_failures
+        self._consume_gate = consume_gate
 
     async def cancel(self, consumer_tag: str) -> None:
+        if self._cancel_failures > 0:
+            self._cancel_failures -= 1
+            raise ConnectionError("channel closed")
         self.cancelled.append(consumer_tag)
 
     async def consume(self, callback: Any) -> str:
         self.consume_calls += 1
+        if self._consume_failures > 0:
+            self._consume_failures -= 1
+            raise ConnectionError("channel closed")
+        if self._consume_gate is not None and self.consume_entered is not None:
+            self.consume_entered.set()
+            await self._consume_gate.wait()
         return f"tag-{self.consume_calls + 1}"
 
 
@@ -136,7 +154,9 @@ class _Probe:
         return answer
 
 
-def _paused_consumer(probe: _Probe, interval: float = 0.01) -> tuple[RabbitMqConsumer, _FakeQueue]:
+def _paused_consumer(
+    probe: _Probe, interval: float = 0.01, queue: _FakeQueue | None = None
+) -> tuple[RabbitMqConsumer, _FakeQueue]:
     consumer = RabbitMqConsumer(
         url="amqp://u:p@127.0.0.1:1/v",
         url_redacted="amqp://u:****@127.0.0.1:1/v",
@@ -146,7 +166,7 @@ def _paused_consumer(probe: _Probe, interval: float = 0.01) -> tuple[RabbitMqCon
         database_probe=probe,
         probe_interval_seconds=interval,
     )
-    queue = _FakeQueue()
+    queue = queue if queue is not None else _FakeQueue()
     consumer._queue = cast(Any, queue)
     consumer._consumer_tag = "tag-1"
     return consumer, queue
@@ -260,3 +280,90 @@ def test_a_probe_that_raises_counts_as_unhealthy(monkeypatch: pytest.MonkeyPatch
     assert queue.consume_calls == 1
     failed = [entry for entry in logs if entry["event"] == "consumer.probe_failed"]
     assert [entry["error_type"] for entry in failed] == ["RuntimeError"]
+
+
+def test_stop_landing_while_consume_is_in_flight_cancels_the_new_tag_and_does_not_resume(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _handler_returning(monkeypatch, MessageOutcome.REQUEUED_TEMPORARY)
+    gate = asyncio.Event()
+    consumer, queue = _paused_consumer(_Probe(True), queue=_FakeQueue(consume_gate=gate))
+
+    async def scenario() -> None:
+        await asyncio.create_task(consumer._on_message(cast(Any, object())))
+        assert queue.consume_entered is not None
+        await asyncio.wait_for(queue.consume_entered.wait(), timeout=2)  # consume() is now waiting
+        stopping = asyncio.create_task(consumer.stop())
+        await asyncio.sleep(0.05)  # stop() has set _stopping and is waiting on the pause
+        gate.set()  # consume() finishes after stop() was requested
+        await asyncio.wait_for(stopping, timeout=2)
+
+    with capture_logs() as logs:
+        asyncio.run(scenario())
+
+    assert queue.cancelled == ["tag-1", "tag-2"]  # the original tag, then the one consume() returned
+    assert consumer._consumer_tag is None
+    assert "consumer.resumed" not in [entry["event"] for entry in logs]
+
+
+def test_a_connection_error_while_consuming_again_keeps_waiting_and_resumes_on_the_next_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _handler_returning(monkeypatch, MessageOutcome.REQUEUED_TEMPORARY)
+    probe = _Probe(True)
+    consumer, queue = _paused_consumer(probe, queue=_FakeQueue(consume_failures=1))
+
+    async def scenario() -> None:
+        await consumer._on_message(cast(Any, object()))
+        await _wait_for_pause_to_finish(consumer)
+
+    with capture_logs() as logs:
+        asyncio.run(scenario())
+
+    events = [entry["event"] for entry in logs]
+    assert events.count("consumer.pause_failed") == 1
+    assert events.index("consumer.pause_failed") < events.index("consumer.resumed")
+    assert queue.consume_calls == 2
+    assert probe.calls == 2
+    assert consumer._consumer_tag == "tag-3"
+
+
+def test_a_connection_error_while_cancelling_does_not_end_the_pause(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _handler_returning(monkeypatch, MessageOutcome.REQUEUED_TEMPORARY)
+    consumer, queue = _paused_consumer(_Probe(True), queue=_FakeQueue(cancel_failures=1))
+
+    async def scenario() -> None:
+        await consumer._on_message(cast(Any, object()))
+        await _wait_for_pause_to_finish(consumer)
+
+    with capture_logs() as logs:
+        asyncio.run(scenario())
+
+    events = [entry["event"] for entry in logs]
+    assert events.count("consumer.pause_failed") == 1
+    assert "consumer.resumed" in events
+    assert queue.consume_calls == 1
+    assert consumer._consumer_tag == "tag-2"
+
+
+def test_stop_during_a_pause_that_keeps_failing_still_returns_promptly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _handler_returning(monkeypatch, MessageOutcome.REQUEUED_TEMPORARY)
+    consumer, queue = _paused_consumer(
+        _Probe(True), interval=30.0, queue=_FakeQueue(consume_failures=10**6)
+    )
+
+    async def scenario() -> float:
+        await asyncio.create_task(consumer._on_message(cast(Any, object())))
+        await asyncio.sleep(0.05)  # the first consume() has failed; the pause waits its interval
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        await asyncio.wait_for(consumer.stop(), timeout=2)
+        return loop.time() - started
+
+    assert asyncio.run(scenario()) < 2
+    assert queue.consume_calls == 1
+    assert consumer._pause_task is not None and consumer._pause_task.done()

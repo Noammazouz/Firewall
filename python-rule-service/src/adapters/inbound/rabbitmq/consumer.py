@@ -224,23 +224,47 @@ class RabbitMqConsumer:
     async def _pause_until_database_returns(self) -> None:
         self._log.warning("consumer.paused", reason="database_unavailable")
         queue = self._queue
+        if queue is None:
+            return
+        await self._cancel_consumer_tag(queue)
+        while not self._stopping:
+            if await asyncio.to_thread(self._probe_database) and await self._resume(queue):
+                return
+            await self._wait_for_next_probe()
+
+    async def _cancel_consumer_tag(self, queue: AbstractQueue) -> None:
+        """
+        Stops new deliveries; messages already running finish and requeue themselves. The tag
+        is forgotten first: aio-pika's RobustQueue.cancel drops it before the RPC, so a failed
+        cancel cannot be retried and must not leave a stale tag behind. A connection error is
+        logged and the pause carries on - the probe loop below is the retry.
+        """
+        tag, self._consumer_tag = self._consumer_tag, None
+        if tag is None:
+            return
         try:
-            if queue is not None and self._consumer_tag is not None:
-                # No new deliveries; messages already running finish and requeue themselves.
-                await queue.cancel(self._consumer_tag)
-                self._consumer_tag = None
-            while not self._stopping:
-                if await asyncio.to_thread(self._probe_database) and queue is not None:
-                    self._consumer_tag = await queue.consume(self._on_message)
-                    if self._stopping:
-                        await queue.cancel(self._consumer_tag)
-                        self._consumer_tag = None
-                        return
-                    self._log.info("consumer.resumed")
-                    return
-                await self._wait_for_next_probe()
+            await queue.cancel(tag)
         except CONNECTION_EXCEPTIONS:
-            self._log.error("consumer.pause_failed", broker=self._url_redacted, queue=self._queue_name)
+            self._log.error("consumer.pause_failed", stage="cancel", queue=self._queue_name)
+
+    async def _resume(self, queue: AbstractQueue) -> bool:
+        """
+        Consumes again. True when the pause is over (resumed, or stop() arrived meanwhile);
+        False when a connection error means the caller must wait one interval and try again,
+        because a failed consume() is never stored by aio-pika and nothing else would restart it.
+        """
+        try:
+            tag = await queue.consume(self._on_message)
+            if self._stopping:
+                # stop() landed while consume() was in flight: do not leave a live consumer.
+                await queue.cancel(tag)
+                return True
+        except CONNECTION_EXCEPTIONS:
+            self._log.error("consumer.pause_failed", stage="resume", queue=self._queue_name)
+            return False
+        self._consumer_tag = tag
+        self._log.info("consumer.resumed")
+        return True
 
     async def run(self, shutdown: asyncio.Event) -> None:
         """

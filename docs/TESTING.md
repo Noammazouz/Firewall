@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**413 tests across two services.** They are separate toolchains with different rules about
+**417 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **233** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **169** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `python-rule-service/` | **173** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **11** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -99,7 +99,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 180 tests
+## Python service — 184 tests
 
 ```
 python-rule-service/tests/
@@ -107,7 +107,7 @@ python-rule-service/tests/
 │   ├── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
 │   ├── fake_processed_operation_repository.py # Records record_if_new calls; False for a seen id
 │   └── fake_session.py                  # Session stand-in recording commit/rollback
-├── unit/                                # 169 tests - no database, no broker
+├── unit/                                # 173 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -133,8 +133,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 180; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 169; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 184; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 173; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -214,7 +214,7 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 180 tests
+### 5. Python service - 184 tests
 
 | Group | Tests | Needs |
 |---|---|---|
@@ -224,7 +224,7 @@ every negative test.
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
 | `test_add_ip_rules_use_case.py` | 5 | nothing - fake repository |
 | `test_apply_create_rules_command_use_case.py` | 4 | nothing - fake ledger and fake repository: insert-first, duplicate not re-applied |
-| `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 10 / 9 | nothing - dead or silent socket, no broker; fake queue and probe for pause/resume |
+| `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 10 / 13 | nothing - dead or silent socket, no broker; fake queue and probe for pause/resume |
 | `test_boundary.py` | 3 | nothing |
 | `test_postgres_rule_repository.py` | 7 | **real Postgres** |
 | `test_rabbitmq_handler_integration.py` | 4 | **real Postgres**, no broker: a valid message creates the expected row; the same message twice leaves one row and one ledger row; an FK failure leaves no ledger row; a batch with one pre-existing value inserts the rest |

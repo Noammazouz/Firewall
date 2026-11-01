@@ -103,7 +103,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **14** — Tasks 1, 3, 4 (Python): classification, requeue-once, pause/resume → `ralph/specs/14-task1-3-4-failure-handling.md`
   Promise: `<promise>FAILURE-HANDLING-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 14"); sent back by review 2026-11-01
+  - [x] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 14"); re-run 2026-11-01 fixed R1 + R2 (AI log "SPEC 14 RE-RUN")
   - [ ] Reviewed (Opus)
   - **Review findings (2026-11-01, REVIEW.md §0-§8)** - every criterion 1-16, all gates and the
     12-row audit reproduced (Python 169 unit / 180 total, Node 233, pip-audit clean, npm audit prod 0;
@@ -308,7 +308,7 @@ particular way.
 
 - Counts now: Python 169 unit / 180 total, Node 233, overall 413. Integration fixture IPs: none added (.47 onward free).
 - `redelivered` is a per-delivery flag, not a counter: "requeue once" means one extra attempt for an unexpected error.
-- A pause whose cancel/re-consume hits a connection error logs `consumer.pause_failed` and stays unconsumed (the robust connection normally restores consumers on reconnect). Spec 17: watch for it.
+- A pause whose cancel/re-consume hits a connection error logs `consumer.pause_failed` (field `stage`: cancel/resume) and keeps waiting the same fixed interval, retrying until it resumes or stop() (fixed in the spec 14 re-run, R2; aio-pika's RobustQueue does not restore a failed consume). Spec 17: watch for repeated `pause_failed` lines.
 - `stop()` waits for an in-progress pause, up to the 5 s connect timeout if it is mid-probe.
 - Unit tests that call `_on_message` directly must run it in its own task: it registers the current task as in flight, and `stop()` would wait on the test itself.
 

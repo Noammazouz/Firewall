@@ -10685,3 +10685,103 @@ Reviewer: Opus 5.5 per ralph/REVIEW.md - scope 9216fdb..HEAD (62e6c89, d3e80b7)
 
 VERDICT: SENT BACK - 2 findings (R1 Low, R2 Medium). The code, gates and audit otherwise reproduce;
 the Security Audit has no Critical/High. Findings are in ralph/fix_plan.md under spec 14.
+
+
+================================================================================
+SPEC 14 RE-RUN (Ralph, Sonnet) - 2026-11-01 - review findings R1 + R2
+================================================================================
+
+Preflight (G1): AGENT.md (gate 2: the Security Audit is its own step), FIREWALL_RULES.md (Python: never
+swallow a broad Exception; type hints on every def), preflight.mdc (never stub past a real failure),
+CLAUDE.local.md (Security Audit is a hard requirement; tutor mode suspended for ralph/ work per
+PROMPT.md), ralph/PROMPT.md, ralph/fix_plan.md, ralph/specs/14-*.md - all read with the tool.
+
+WHAT: consumer.py - the pause no longer ends on a connection error. _pause_until_database_returns now
+calls _cancel_consumer_tag (forgets the tag first, logs consumer.pause_failed stage=cancel on a
+connection error, carries on) and loops probe -> _resume; _resume returns False after logging
+pause_failed stage=resume, so the loop waits the SAME fixed interval and tries again. No counter, no
+growing sleep, no new queue. The "stop() landed while consume() was in flight" guard is kept and is now
+tested. The blanket try/except around the whole pause is gone.
+WHY: R2 - aio-pika's RobustQueue.cancel pops the tag before the RPC and a failed consume is never
+stored, so a failed pause left a deaf consumer. R1 - the stop guard had no test.
+BEST PRACTICE: Yes. Trade-off: a permanently broken channel retries every 5 s (logged each time)
+rather than crashing; stop() still returns promptly.
+
+R1 / R2 evidence
+ - New tests (tests/unit/test_rabbitmq_consumer.py): test_stop_landing_while_consume_is_in_flight_
+   cancels_the_new_tag_and_does_not_resume (R1); test_a_connection_error_while_consuming_again_keeps_
+   waiting_and_resumes_on_the_next_probe, test_a_connection_error_while_cancelling_does_not_end_the_
+   pause, test_stop_during_a_pause_that_keeps_failing_still_returns_promptly (R2). 13 passed.
+ - Mutation R1 (`if self._stopping:` after consume -> `if False:`): RED
+     FAILED test_stop_landing_while_consume_is_in_flight_cancels_the_new_tag_and_does_not_resume
+     1 failed, 12 passed   -> reverted -> 13 passed
+ - Mutation R2 (resume's connection-error branch `return False` -> `return True`, ending the pause): RED
+     FAILED test_a_connection_error_while_consuming_again_keeps_waiting_and_resumes_on_the_next_probe
+     1 failed, 12 passed   -> reverted -> 13 passed
+   (reverts were done from a backup copy, not git checkout - the fix was uncommitted at the time)
+ - Counts: unit 169 -> 173 (+4), total 180 -> 184, overall 413 -> 417 (233 Node + 184 Python).
+   pytest --collect-only per file: 7 test_postgres_rule_repository, 4 test_rabbitmq_handler_integration,
+   5 add_ip, 4 apply_create, 3 boundary, 18 ip_address, 10 main_entrypoint, 13 rabbitmq_consumer
+   (was 9), 55 rabbitmq_handler, 17 rabbitmq_messages, 48 settings = 184.
+
+SPEC 14 CHECKLIST (re-run this pass)
+ 1. unit 173 passed, full suite 184 passed (db up). Db-down unit run was recorded in the first pass.
+ 2. grep requeue= : handler.py 161/177/199 False (REJECTED / DROPPED), 170/192 True (REQUEUED_*); no
+    unconditional True. outcomes.py only in comments/table.
+ 3-6. Classification / Task 1 / Task 3 / Task 4 tests: `pytest test_rabbitmq_handler.py -k "classif or
+    temporary or unexpected or redelivered or malformed or invalid or rejected or operational or
+    dropped or carries"` -> 28 passed (file unchanged this pass).
+ 7. Consumer pause tests: 13 passed (cancel->probe->consume, single-flight, prompt stop, raising
+    probe, plus the 4 new).
+ 8. grep backoff|x-delay|dead.?letter|dlq|retry_count|attempt in adapters/inbound: only comments
+    (consumer.py:31 connect attempt, :36 "not retry backoff" explanation, :120 dead-letter settings of
+    the human-made queue, :210/:274 prose). _DATABASE_PROBE_INTERVAL_SECONDS: defined once (:38), used
+    only as the constructor default (:76).
+ 9. Handler log fields unchanged this pass; covered by the passing handler test asserting
+    operation_id + redelivered on every line.
+ 10. Mutations a/b/c were red in the first review (reproduced by the reviewer); this pass adds R1/R2 above.
+ 11. demo script: "imports ok"; grep -c CLOUDAMQP_URL_REDACTED = 1; get_secret_value only at :47
+    (aio_pika.connect). .dockerignore still has scripts/ (line 24).
+ 12. aio_pika files: consumer.py, handler.py (docstring), scripts/demo_crash_before_ack.py - all allowed.
+ 13. fault|inject|simulate: 20 hits in src, all the substring in "default"; no production switch.
+ 14. Stale docs: the only `requeue=False` doc hit is AGENT.md:95, which already describes the new
+    behaviour; no "provisional"/"Phase 8's subject" left. Counts updated (below).
+ 15. Classification table, pause-vs-requeue, fixed-interval-is-not-backoff, requeue-once and the
+    ambiguous-commit case are explained in the first-pass entry "SPEC 14" above; unchanged.
+ 16. This section is the filled-in checklist.
+
+Stale-count grep (README.md AGENT.md docs/TESTING.md scripts/), before -> after
+ BEFORE: README 24,123,357,614; AGENT 19,57,58,79,90; TESTING 5,11,102,110,136,137,217;
+         test-all.ps1:147, test-all.sh:60 (all 169/180/413); TESTING table row "10 / 9".
+ AFTER : same lines now 173/184/417; row "10 / 13". `grep -rnE "\b(169|180|413)\b"` -> 0 hits.
+ TESTING.md per-file table rows sum to 184 (checked against the collect-only list above).
+
+GATES G1-G10
+ | G1 | Rule files read this iteration | AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, PROMPT.md, fix_plan.md, spec 14 - one rule each in Preflight above |
+ | G2 | Criteria + findings run this pass | R1, R2 and criteria 1-14 output above |
+ | G3 | Full gates | tsc --noEmit exit 0; npm run lint 0 errors, 4 warnings (pre-existing, none new); npm test 233 passed / 17 suites; pytest tests/unit -q -rw 173 passed, no warnings; pytest -q -rw (db up) 184 passed, no warnings |
+ | G4 | Nothing stubbed past a real failure | db was already up; fakes only where the spec asks (fake queue/probe). Nothing Blocked |
+ | G5 | No test weakened | `git diff HEAD -- python-rule-service/tests`: removed lines are only the _FakeQueue __init__ signature, the _paused_consumer signature and its `queue = _FakeQueue()` line, replaced by optional-parameter versions (added failure/gate knobs, default behaviour identical). No assertion changed or deleted; skip/xfail count 0 |
+ | G6 | Security Audit | section below |
+ | G7 | Rules compliance | No new imports; aio_pika still only in rabbitmq/ + scripts/. Type hints on all new defs (_cancel_consumer_tag -> None, _resume -> bool). No any/bare except/print/swallowed Exception (the removed blanket `except CONNECTION_EXCEPTIONS` was replaced by two narrower ones that log and retry). Enum/Literal unchanged. Naming OK. No duplication added |
+ | G8 | Docs part of done | this entry; stale-count grep above; fix_plan Note updated; CHANGELOG only in spec 18 per the plan |
+ | G9 | Ambiguity | none; "same fixed interval" was explicit in R2. No Questions added |
+ | G10 | Committed | Conventional Commit on feature/reliable-processing; git status --short clean after it |
+
+G6 SECURITY AUDIT (scope: this pass's diff - consumer.py, test_rabbitmq_consumer.py, doc/script counts)
+ - npm audit: 31 vulnerabilities (4 low, 27 moderate) - dev tooling only, 0 high/critical
+ - npm audit --omit=dev: found 0 vulnerabilities
+ - pip-audit -r requirements.txt: No known vulnerabilities found
+ | Input Validation | No new input path; grep of added lines for request/body/parse: 0 | OK |
+ | ReDoS | grep added lines for re./regex/compile: 0 | OK |
+ | Error Leakage | New log lines carry a fixed event name + stage + queue name; grep added lines for str(error)/traceback/exc_info: 0 | OK |
+ | Injection | grep added lines for execute/text(/subprocess/os.system/eval: 0 | OK |
+ | Path Traversal | grep added lines for open(/pathlib/os.path: 0 | OK |
+ | XSS | no HTTP response code touched; grep html/render/response: 0 | OK |
+ | Sensitive Data | grep added lines for password/secret/token/api_key/CLOUDAMQP_URL: 0 | OK |
+ | Rate Limiting | consumer, no endpoint; a failing resume retries at a fixed 5 s, not a tight loop | OK |
+ | CORS | untouched (grep cors in the diff: 0) | OK |
+ | Dependencies | none added; audits above | OK (no Critical/High) |
+ | Authentication | untouched; carried: X-User-Id is a trusted unauthenticated header (High, out of scope, already in Notes) | OK for this diff |
+ | Logging | consumer.pause_failed{stage,queue} contains no payload, URL or credentials | OK |
+ Findings from this audit: none new. Severity: none.
