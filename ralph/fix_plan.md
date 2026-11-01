@@ -27,8 +27,30 @@ Review spec NN per ralph/REVIEW.md.
 
 - **12** — Task 2a: alembic owns the schema → `ralph/specs/12-task2a-alembic-schema.md`
   Promise: `<promise>SCHEMA-OWNERSHIP-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet)
+  - [ ] Implemented (Sonnet) — **sent back by review 2026-11-01 (2 findings below)**
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-11-01)** — each is an extra acceptance criterion for the re-run. Everything
+    else in spec 12 reproduced and does **not** need redoing: re-run only what these touch, plus the
+    gates (`pytest tests/unit`, full `pytest`, `alembic current`).
+    - **R1. New deprecation warning.** `python -m pytest tests/unit -q -rw` shows, from
+      `test_expected_schema_head_reads_the_shipped_migrations`: `alembic/config.py:604:
+      DeprecationWarning: No path_separator found in configuration; falling back to legacy splitting
+      on spaces, commas, and colons for prepend_sys_path. Consider adding path_separator=os to
+      Alembic config.` Spec 12 introduced it (the suite had no warnings before).
+      **Done when:** `alembic.ini` sets `path_separator = os`; `python -m pytest tests/unit -q -rw`
+      reports **no warnings**; `python -m alembic current` (run exactly as AGENT.md documents, no
+      `PYTHONPATH`) still prints `0002_processed_operations (head)`.
+    - **R2. `migrations/env.py` builds its engine without a connect timeout.** It calls
+      `create_engine(load_settings().DATABASE_URI)` directly, bypassing `main.db.build_engine`, which
+      sets libpq `connect_timeout` (5 s) for exactly this reason: without it an unreachable host makes
+      the command *hang* for the OS TCP timeout instead of failing (the integration suite hit this in
+      Project 6). An operator running `alembic upgrade head` against a wrong host gets a silent hang.
+      **Done when:** `env.py` builds the engine through `main.db.build_engine(settings)` (one place
+      for connection options; it also logs only the redacted URI), and with `DB_HOST` pointed at an
+      address where nothing answers (e.g. `DB_PORT=1`) `python -m alembic current` **fails within
+      ~10 s** with a connection error rather than hanging. Paste the elapsed time. Confirm the
+      failure output contains no password (`grep -c` for the real password value's absence — print
+      the count only).
 
 - **13** — Task 2b: one transaction, insert-first idempotency → `ralph/specs/13-task2b-idempotent-transaction.md`
   Promise: `<promise>IDEMPOTENCY-COMPLETE</promise>` · max iterations 30
@@ -152,3 +174,17 @@ particular way.
   the consumer refusing to start below head. `ProcessedOperationRow` exists in `models.py`, unused until spec 13.
 - Schema-diff helper (scratchpad, not committed) = recreate scratch DB, `alembic upgrade head` with
   `POSTGRES_DB_DEV=firewall_schema_check`, `pg_dump` both, drop `alembic_version`/`drizzle` blocks, `diff`.
+
+### From the spec 12 review (2026-11-01)
+
+- **`pg_dump` 18 writes a random `\restrict <token>` / `\unrestrict <token>` pair per dump.** Any
+  schema diff must strip those two lines or it is never empty. The review's independent diff
+  (`pg_dump --schema-only --no-owner --no-privileges -N drizzle -T alembic_version`) matched
+  194/194 lines apart from those tokens.
+- **Carried forward, not sent back:** `check_schema_is_current` maps *any* `SQLAlchemyError` to
+  `DATABASE_SCHEMA_OUTDATED`, so a database that drops between `wait_for_database` and the check
+  tells the operator to run `alembic upgrade head` when the real problem is connectivity. Fails
+  safe (the service still refuses to start); the window is milliseconds. Spec 18's audit may
+  revisit the wording.
+- Production dependency tree is byte-identical across spec 12 (the 11k-line lockfile diff is all
+  dev tooling: `drizzle-kit` and its `esbuild` tree). Dev-only audit 35 → 31.

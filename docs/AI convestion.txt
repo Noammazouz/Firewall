@@ -9420,3 +9420,57 @@ SECURITY AUDIT (separate step)
 NOTES FOR NEXT ITERATION
   - drizzle.__drizzle_migrations remains in firewall_dev (harmless history).
   - pytest shows 1 pre-existing warning (unchanged).
+
+================================================================================
+SESSION - 2026-11-01 - SPEC 12 REVIEW: sent back (2 findings)
+================================================================================
+
+REVIEWER  Opus 5.5 (VS Code), per ralph/REVIEW.md, over commit 0af42cc.
+CAVEAT    Reviewed in the same chat that authored the spec (the protocol asks for a fresh one).
+          Mitigated by re-running everything and using an independent schema-diff method.
+
+RE-RUN (reviewer's own commands, this session)
+  alembic history .............. 0001_baseline -> 0002_processed_operations (head)
+  alembic current .............. 0002_processed_operations (head) - also run exactly as AGENT.md
+                                 documents it (no PYTHONPATH): works via prepend_sys_path
+  \d processed_operations ...... uuid PK (processed_operations_pkey), text NOT NULL,
+                                 timestamptz NOT NULL DEFAULT now() - matches ruling 5
+  alembic.ini sqlalchemy.url ... 0 occurrences; requirements: alembic==1.20.1
+  INDEPENDENT SCHEMA DIFF ...... new scratch DB review_schema_check, redacted target printed,
+                                 upgrade head, pg_dump --schema-only --no-owner --no-privileges
+                                 -N drizzle -T alembic_version on both: 194 vs 194 lines; the only
+                                 differences were pg_dump 18's random \restrict/\unrestrict tokens.
+                                 Scratch DB dropped.
+  pytest tests/unit ............ 133 passed, 1 warning      pytest (db up) ... 140 passed, 1 warning
+  MUTATION ..................... `if versions != [head]:` -> `if False:` in check_schema_is_current:
+                                 3 failed / 6 passed; reverted (git checkout): 9 passed
+  Node ......................... tsc clean; lint 0 errors / 4 warnings (migrate.ts took one);
+                                 npm test 233 passed; audit --omit=dev 0; full audit 31 (4 low, 27 mod)
+  Lockfile ..................... production dependency set identical before/after (node script over
+                                 both lockfiles: removed [] added []); the diff is all dev tooling
+  Image ........................ build OK; /app = alembic.ini, migrations, requirements-dev.txt, src
+                                 (no scripts/, no tests/)
+  Docs ......................... no db:migrate/db:generate/drizzle-kit hits in README/AGENT/TESTING/
+                                 scripts; counts 133/140 consistent
+  Architecture ................. alembic imported only in migrations/ and src/main/
+
+FINDINGS (sent back - written as criteria under item 12 in ralph/fix_plan.md)
+  R1 (Low)  New DeprecationWarning from alembic: no `path_separator` in alembic.ini. Introduced by
+            this spec; the suite was warning-free before.
+  R2 (Low)  migrations/env.py uses create_engine() directly, bypassing main.db.build_engine and its
+            libpq connect_timeout - `alembic upgrade head` against a wrong host hangs instead of
+            failing (the Project 6 hang, reintroduced on a new path).
+
+CARRIED FORWARD (with reason, not sent back)
+  check_schema_is_current reports DATABASE_SCHEMA_OUTDATED for any SQLAlchemyError, including a
+  connectivity drop in the ms after wait_for_database. Fails safe; wording only. Note for spec 18.
+
+LOOKED FOR, NOT FOUND
+  Weakened tests (only additions in test_main_entrypoint.py); secrets in env.py/alembic.ini/logs;
+  autogenerate; create_all; scope creep into handler/use cases; stale docs.
+
+PROCESS NOTE
+  The reviewer appended a stray `git stash` to one command by mistake. Verified immediately: tree was
+  clean, `git stash list` empty, HEAD unchanged - no effect.
+
+VERDICT  Sent back. Item 12 "Implemented" unticked; re-run the spec 12 loop.
