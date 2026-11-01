@@ -617,7 +617,7 @@ Activate or deactivate rules.
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)
 - **Integration/E2E API tests**: 57 tests (full request/response cycle with 404 behavior, plus the `POST /ips` publishing contract against a recording `FakeCommandPublisher`)
 - **Persistence**: 11 tests (the `Database` singleton guard - using the handle before `init()` fails by name rather than as an undefined-property error - and non-empty connection-failure messages)
-- **Messaging adapter**: 22 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, `error`/`close` events, connect timeout)
+- **Messaging adapter**: 26 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, a failed attempt closes the connection it opened, `error`/`close` events, connect timeout)
 - **Broker startup**: 5 tests (`connectOrStartDegraded`, missing settings still fail fast) plus 1 HTTP test (503 with the broker unavailable)
 - **Configuration**: 26 tests (`ENV`-keyed database selection, broker settings, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
 

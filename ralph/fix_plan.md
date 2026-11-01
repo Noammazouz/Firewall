@@ -141,7 +141,7 @@ Review spec NN per ralph/REVIEW.md.
 - **15** — Task 4 (Node): broker unavailable → degraded start and 503 → `ralph/specs/15-task4-node-broker-unavailable.md`
   Promise: `<promise>NODE-DEGRADED-COMPLETE</promise>` · max iterations 25
   - [x] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 15"); sent back R1; re-run 2026-11-01 fixed R1 (AI log "SPEC 15 RE-RUN")
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - second review 2026-11-01: PASS (R1 verified fixed; see AI log)
   - **Review findings (2026-11-01, REVIEW.md §0-§8)** - every criterion 1-15, all gates and the
     12-row audit reproduced (Node 250 / 19 suites, Python 173 unit / 184 total, pip-audit clean,
     npm audit prod 0; mutations a-g red; real process: degraded warn + 503 in 0.058 s, empty
@@ -205,9 +205,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
-
-- Awaiting review of spec 15 (re-run for R1 committed as `74b10bf`; spec 16 must not start until Reviewed is ticked).
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -391,6 +389,29 @@ particular way.
 - Mutation set that worked for the publisher (all red): `if (true)` for single-flight, rethrow in
   `connectOrStartDegraded`, `reason.message` in the log, drop the identity check, drop the timeout
   option, drop the `closed` guard in `reportLost`, drop `this.closed = true`.
+
+### From the spec 15 second review (2026-11-01) - carried, not sent back
+
+- **L1 (Low) - spec 16 should add the test:** `ensureChannel`'s `if (this.closed)` guard
+  (`RabbitMqCommandPublisher.ts:79`, "no reconnect after our own close()") is untested - changing it
+  to `if (false)` leaves all 26 publisher tests green. Add: after `close()`, `publish()` rejects with
+  `ServiceUnavailableError` and `connect` is not called again.
+- **L2 (Low) - needs a user ruling, not decided by the loop:** a step that never settles after the TCP
+  connect (`createConfirmChannel`, `assertExchange`, or - since the R1 fix - `connection.close()` on a
+  silently dead socket) leaves the single-flight attempt pending forever, so every later POST hangs
+  instead of answering 503. amqplib's `timeout` bounds only the socket connect. Bounding the rest
+  needs a timer, which spec 15 forbids in the adapter. Spec 17: watch for a hanging POST; spec 18 may
+  raise it.
+- **L3 (Low) - process:** the spec 15 re-run's audit rows for Input Validation, Injection, Path
+  Traversal, XSS and CORS were claims with no command. They were true (reviewer's greps in the log),
+  but G6 wants the grep on every row, every pass.
+- Counts now: Node 254 tests / 19 suites, Python 173 unit / 184 total, overall 438.
+- Mutation set that worked for the publisher cleanup (all red): drop `closeQuietly(opened)`, drop the
+  post-assert `if (this.closed)` (line 107, not line 79), make `closeQuietly` rethrow, drop `opened = connection`.
+  Use `sed -i '<line>s/...'` with an explicit line number: `if (this.closed) {` appears three times.
+- When a channel is closed by the broker (e.g. PRECONDITION_FAILED), its `error`/`close` events fire
+  before `assertExchange` rejects, so the connection is closed twice (`releaseConnection` and
+  `closeQuietly`). The second close is swallowed; harmless.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 

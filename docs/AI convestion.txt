@@ -11265,3 +11265,141 @@ G6 SECURITY AUDIT (scope: this pass's diff + whole spec 15 surface)
 
 RETROSPECTIVE note for the user: the hard part was ordering - handles must be cleared before the
 cleanup close so the connection's own 'close' event cannot double-release it.
+
+
+SESSION - 2026-11-01 - SPEC 15 REVIEW: pass   [second review, REVIEW.md S0-S8]
+Reviewer: Opus 5.5 per ralph/REVIEW.md - scope a07c9e0..HEAD (whole spec 15 incl. re-run 74b10bf).
+================================================================================
+
+S0 PREFLIGHT (read with the Read tool this session)
+  AGENT.md (gate 2: Security Audit is its own step), FIREWALL_RULES.md (Documentation Is Part of Done;
+  Security Audit 12 rows), preflight.mdc (@file mentions are hints; counts are measured, never
+  copied), CLAUDE.local.md + tutor.mdc (tutor suspended for Project 8, ruling 1; audit never
+  deferred), ralph/PROMPT.md (G1-G10), ralph/REVIEW.md, ralph/specs/15-*.md, ralph/fix_plan.md
+  (R1 of the first review), docs/plans/project8-ralph-plan.md ruling 13 (grep), brief chapter 8.pdf
+  Task 4 bullet 1 / Task 5 bullet 4 (pdftotext).
+
+S1 ORIENT
+  Re-review. Read 247cd0d..HEAD in full: RabbitMqCommandPublisher.ts (+21: `opened`, closeQuietly,
+  post-assert `closed` check), 4 new tests (+57), docs/scripts count bumps, implementer entry
+  "SPEC 15 RE-RUN". Read the whole publisher file, not just the hunk.
+
+S2 RE-RUN (this session)
+  tsc --noEmit                      exit 0
+  npm run lint                      0 errors, 4 warnings (all pre-existing: seed.ts x3, PostgresRuleRepository.ts:168)
+  npm test                          Tests: 254 passed / Suites: 19 passed (250 + 4 = 254, matches the log)
+  npm audit --omit=dev              found 0 vulnerabilities
+  npm audit                         31 vulnerabilities (4 low, 27 moderate), dev-only, 0 high/critical
+  pytest tests/unit -q -rw          173 passed (no warnings)
+  pytest -q -rw                     184 passed (no warnings), db up
+  pip-audit -r requirements.txt     No known vulnerabilities found
+  alembic current                   0002_processed_operations (head)
+  R1 Done-when (1): 'closes the connection it opened when assertExchange fails' / '... createConfirmChannel
+    fails' -> connection.close x1 and next publish = connect call #2: pass. 'a failed cleanup close does
+    not change the error the caller sees' -> message equals the fixed text: pass.
+  R1 Done-when (2): 'close() during an in-flight connect' -> rejects ServiceUnavailableError, channel.publish
+    not called, close x1: pass.
+  R1 Done-when (3) counts: 250 + 4 = 254 (jest --json per-file sum = 254); TESTING.md per-file rows match
+    jest --json exactly (publisher 26, brokerStartup 5, brokerUnavailable 1, ...). Overall 254 + 184 = 438.
+  Still no timer / loop / recovery option: grep -rnE "setTimeout|setInterval" src/adapters/out/messaging/
+    -> 0; grep -rn recovery src -> only the comment at RabbitMqCommandPublisher.ts:95.
+
+S3 HUNT
+  Weakened tests: git diff a07c9e0..HEAD -- '*test*' removed lines = mock type declarations/literals
+    (now EventEmitter-based) and toHaveBeenCalledWith(URL) -> mock.calls[0][0] toBe(URL) (accepted at
+    the first review). The re-run (247cd0d..HEAD) is additions only. No skip/only/xit (grep: none).
+  Mutations (each reverted with git checkout; reverted file green, 26/26):
+    M1 `await this.closeQuietly(opened)` -> `void opened`      3 failed (both close tests + late-connect)
+    M2 line 107 post-assert `if (this.closed)` -> `if (false)`  1 failed (in-flight close test)
+    M3 closeQuietly's catch rethrows                           1 failed (cleanup-close-error test)
+    M4 `opened = connection` removed                           3 failed
+    M5 line 79 `if (this.closed)` in ensureChannel -> `if (false)`   26 passed  <- NOT caught (see L1)
+  Hostile / failure-path probes (throwaway jest file, deleted; git status clean afterwards):
+    P-A real-broker ordering: channel emits `error` + `close` BEFORE assertExchange rejects ->
+        connection.close called 2x (releaseConnection + closeQuietly; the second is swallowed), exactly one
+        warn "Message broker connection lost" with errorType only, no message text. Benign, no leak.
+    P-B connection.close() never settles (silently dead socket) after a failed step -> publish #1 and
+        publish #2 both still pending after 500 ms, connect called once: the single-flight attempt stays
+        stuck, so no 503 is ever returned (see L2).
+  Two implementations of one rule / scope creep: none - no DLQ, retry counter, second queue or key.
+  Stale docs: grep -rnE "\b(250|434|22)\b" README.md AGENT.md docs/TESTING.md scripts/ -> README.md:620
+    still said "Messaging adapter: 22 tests" (the implementer's grep only covered 250|434, but the
+    finding's Done-when also named 22). Docs-only: fixed by the reviewer in this commit (22 -> 26,
+    mentions the cleanup behaviour). After the fix the only remaining "22" is the README:500 example
+    port list.
+
+S4 SECURITY AUDIT (own step; scope a07c9e0..HEAD, node-service + python-rule-service)
+  4a. Implementer ran it (G6 present, 3 audit outputs + 12 rows). Weakness: Input Validation, Injection,
+      Path Traversal, XSS, CORS rows say "untouched / no ... in the diff" with no command. The claims are
+      TRUE (my greps below), so carried as Low (L3), not a send-back.
+  npm audit --omit=dev: 0 | npm audit: 31 (4 low, 27 moderate, dev-only, 0 high/critical) |
+  pip-audit -r requirements.txt: No known vulnerabilities found
+  Category / evidence (command -> result) / finding / severity
+  1  Input Validation: diff touches no controller, Zod schema or value object (git diff --stat: 7 node
+     files, none in domain/ or adapters/in/); the only new input is the broker URL, validated by env.ts at
+     start-up (unchanged rule, env.test.ts). None.
+  2  ReDoS: git diff -U0 src | grep -cE "new RegExp|regex literal" -> 0. None.
+  3  Error Leakage: no .message/.stack in messaging/ or brokerStartup.ts (grep); index.ts:37/129/178 are
+     pre-existing (git blame: older commits) and the broker connect failure never reaches them
+     (connectOrStartDegraded swallows it); the HTTP test asserts the 503 body equals the fixed text. None.
+  4  Injection: grep -ciE "exec\(|spawn|child_process|\.query\(|eval\(" on the src diff -> 0; the routing key
+     comes from env, not from input. None.
+  5  Path Traversal: grep -ciE "readFile|writeFile|path\.(join|resolve)|from 'fs'" on the src diff -> 0. None.
+  6  XSS: grep -ciE "res\.(send|write|render)|innerHTML" on the src diff -> 0. None.
+  7  Sensitive Data: secrets grep on the whole diff -> 1 hit: a fake fixture password
+     (amqps://nobody:hunter2-password@broker.invalid/none) in brokerUnavailable.test.ts, used to prove it
+     is NOT leaked; no real credential. Logs use urlRedacted only. None.
+  8  Rate Limiting: grep -ciE "cors|rateLimit" on the src diff -> 0. Cost note: during an outage each POST
+     makes one connect attempt of up to 5 s inside the 100 req/15 min limit. LOW, carried.
+  9  CORS: same grep -> 0; app.ts untouched. None.
+  10 Dependencies: package.json / package-lock.json / requirements.txt untouched (git diff --stat -> 0
+     files); the three audits above. None.
+  11 Authentication: grep -ciE "x-user-id|authorization" on the src diff -> 0; X-User-Id is still a trusted
+     unauthenticated header. HIGH, carried, out of scope (unchanged).
+  12 Logging: 4 new log calls (connect failure, stale-close failure, connection lost, degraded start); fields
+     are urlRedacted/handle/event/errorType (constructor name) only; the cleanup close logs nothing; P-A
+     showed no message text. None.
+
+S5 RULES COMPLIANCE
+  Hexagonal: amqplib only in adapters/out/messaging (grep -rln "from 'amqplib'" src -> 1 file); domain and
+    application untouched. OK
+  Coding standards: explicit return types on openChannel/closeQuietly/ensureChannel; no any/console.log
+    (grep -c -> 0 in both changed src files); the empty catch in closeQuietly carries a reason comment. OK
+  Type precision: handle 'connection' | 'channel', event 'error' | 'close' literals; `opened:
+    ChannelModel | null` (no sentinel). OK
+  Naming / errors: ServiceUnavailableError with fixed messages; central handler unchanged. OK
+  Duplication: none of 3+ blocks. OK. Dependencies: none added. OK
+  PDF ambiguity: two spec-vs-spec conflicts written under Questions (accepted at the first review). OK
+  Docs part of done: AI log entry + G1-G10 table present; README/AGENT/TESTING/scripts counts 254/438;
+    README:620 fixed by the reviewer; CHANGELOG deferred to spec 18 by the plan. OK
+  Git: 74b10bf fix(node): ..., 6838d30 docs(ralph): ... Conventional; branch feature/reliable-processing;
+    nothing pushed; tree clean before this review. OK
+  Implementer's G1-G10: all ten present in "SPEC 15 RE-RUN" with evidence. OK
+
+S6 CRITERIA SELF-CHECK vs chapter 8
+  Task 4 b1 (unavailable RabbitMQ config in Node -> 503, not 202): MET - first review real process 503 in
+    0.058 s; brokerUnavailable.test.ts (1).
+  Task 5 b4 (publication failure surfaced as 503): MET - ipPublishing.test.ts (503 cases) + brokerUnavailable.
+  No DLQ / backoff infrastructure / second queue: MET - no timer, no `recovery`, one queue (greps above).
+  Failed attempts do not leak resources (R1): MET - M1-M4 red, 4 new tests green.
+  Tasks 0, 1, 3, 4 b2-b3, Task 5 b1-b3,b5, Task 6: outside spec 15 (spec 14 done; 16, 17, 18 pending).
+
+S7 not applicable (spec 17 only).
+
+S8 VERDICT: PASS
+  R1 verified fixed. No Critical/High/Medium findings. Carried:
+  L1 (Low) The "no reconnect after close()" guard in ensureChannel (RabbitMqCommandPublisher.ts:79) has no
+     test that fails without it (M5 stayed green). It dates from the first pass; the new in-flight test
+     covers the other half (line 107). Worth one test in spec 16 (Task 5 suite): after close(), publish()
+     rejects and `connect` is not called again.
+  L2 (Low) A step that never settles after the TCP connect (createConfirmChannel/assertExchange with a
+     silent broker, or - new with R1 - connection.close() on a dead socket) leaves the single-flight
+     attempt pending forever, so every later POST hangs instead of answering 503. `timeout` bounds the
+     socket connect only. A bound needs a timer, which the spec forbids in the adapter; this needs a user
+     ruling, so it is carried, not decided silently. Spec 17 should watch for it live; spec 18 may raise it.
+  L3 (Low) The implementer's audit rows for Input Validation/Injection/Path Traversal/XSS/CORS gave a claim
+     without a command; now verified above. Next implementer pass: paste the grep per row.
+  README:620 fixed directly (docs-only).
+  What I looked for and did not find: double-release races beyond the benign second close (P-A), a late
+  connection published through after close() (M2 catches it), error text in any log or response, a
+  changed HTTP contract, new dependencies, weakened tests.
