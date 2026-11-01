@@ -9262,3 +9262,43 @@ OPEN BEFORE THE FIRST LOOP
   - Cut branch feature/reliable-processing.
   - Get npm audit --omit=dev back to 0.
   - Nothing committed yet - awaiting the user.
+
+================================================================================
+2026-11-01 - Pre-loop gate cleared: npm audit fix (non-breaking); spec 12 unblocked
+================================================================================
+
+USER ASKED
+  Pasted the first spec 12 loop run (it stopped on the npm audit gate, correctly), then:
+  "yes [run npm audit fix, commit, clear the Blocked entry] and I only have sonnet 5 in the terminal"
+
+WHAT THE LOOP GOT RIGHT AND WRONG
+  Right: it refused to start spec 12 on a failing gate, recorded the block with advisory ids,
+  committed (69f9fac, on feature/reliable-processing), did not run npm audit fix itself (a human
+  prerequisite), emitted no promise, and cancelled its own loop when nothing could change.
+  Wrong: it concluded body-parser/qs "are not independently upgradable without forcing a different
+  express line". `npm audit fix --dry-run --omit=dev` showed all three fixable without --force:
+  express@5.2.1's own range accepts body-parser 2.4.0, which brings qs 6.17.1.
+
+WHAT CHANGED
+  node-service/package-lock.json only (package.json untouched, no --force):
+    body-parser 2.3.0 -> 2.4.0, qs 6.16.0 -> 6.17.1, zod 4.4.3 -> 4.6.7; express stays 5.2.1;
+    plus in-range dev-tooling updates (jest family 30.5.x and helpers).
+  ralph/fix_plan.md: both pre-loop boxes ticked (branch cut, audit 0); the Blocked entry marked
+    RESOLVED with the dry-run lesson, kept as a record.
+  docs/plans/project8-ralph-plan.md + fix_plan.md: implementation model is Sonnet 5 (the only
+    Sonnet in the user's terminal CLI); reviews run in the VS Code extension (Opus 5.5); commands
+    use the namespaced /ralph-loop:ralph-loop.
+
+VERIFICATION
+  npm audit --omit=dev ...... found 0 vulnerabilities
+  npm audit (all) ........... 35 dev-only: 4 low, 31 moderate, 0 high, 0 critical
+                              (before: 27 incl. 3 high) - dev-only deferral ruling unchanged
+  npx tsc --noEmit .......... clean
+  npm run lint .............. 0 errors, 5 warnings (the same pre-existing 5)
+  npm test .................. Test Suites: 17 passed; Tests: 233 passed, 233 total
+
+SECURITY AUDIT (separate step)
+  Dependencies: 3 production advisories fixed (2 high DoS: body-parser compressed-body trailing
+  bytes GHSA-27r3-jxmh-p828, zod oversized collections GHSA-mrhx-c7xc-m3w5; 1 moderate qs
+  arrayFormat comma GHSA-6pq8-jhm2-2vcw). No application code, validation, logging, error handling,
+  auth or CORS changed, so the other checklist rows are unchanged from spec 11's audit.

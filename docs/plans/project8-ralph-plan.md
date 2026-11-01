@@ -278,7 +278,11 @@ only.
 | Work | Model |
 |---|---|
 | This plan, `PROMPT.md`, `REVIEW.md`, all seven specs; **reviewing each spec before the next starts** | **Opus 5.5** |
-| Executing each spec — code, tests, docs | **Sonnet 5.5**, one fresh `/ralph-loop` session per spec |
+| Executing each spec — code, tests, docs | **Sonnet 5** (the only Sonnet the user's terminal CLI offers, 2026-11-01; Sonnet 5.5 if it becomes available), one fresh `/ralph-loop:ralph-loop` session per spec in the terminal |
+
+**Where each runs (2026-11-01):** implementation in the terminal CLI (Sonnet 5); review in the VS Code
+extension, where Opus 5.5 is available. The plugin command is namespaced in this CLI version:
+`/ralph-loop:ralph-loop`, and `/ralph-loop:cancel-ralph` to stop.
 
 Project 7's headline lesson: **every one of specs 06–10 needed a second pass after the loop said it
 was done.** So the review is no longer informal — it is a box in `fix_plan.md`:
@@ -294,13 +298,11 @@ was done.** So the review is no longer informal — it is a box in `fix_plan.md`
 the *current* session):
 
 ```text
-# implement — fresh session
-/model sonnet
-/ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise "IDEMPOTENCY-COMPLETE" --max-iterations 30
+# implement — fresh terminal session (Sonnet 5)
+/ralph-loop:ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise "IDEMPOTENCY-COMPLETE" --max-iterations 30
 
-# review — fresh session
-/model opus
-Review the last implemented spec per ralph/REVIEW.md.
+# review — fresh VS Code chat (Opus 5.5)
+Review spec 13 per ralph/REVIEW.md.
 ```
 
 The completion promise and max-iterations for each spec are in its header and in `fix_plan.md`.

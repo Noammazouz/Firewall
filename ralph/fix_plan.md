@@ -16,13 +16,11 @@ Promises must be emitted **wrapped in tags** — `<promise>PHRASE</promise>`.
 How to run one spec (plan ruling 15):
 
 ```text
-# implement — fresh session
-/model sonnet
-/ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise "<PHRASE>" --max-iterations <N>
+# implement — fresh terminal session (Sonnet 5)
+/ralph-loop:ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise "<PHRASE>" --max-iterations <N>
 
-# review — fresh session
-/model opus
-Review the last implemented spec per ralph/REVIEW.md.
+# review — fresh VS Code chat (Opus 5.5)
+Review spec NN per ralph/REVIEW.md.
 ```
 
 ---
@@ -66,18 +64,28 @@ Review the last implemented spec per ralph/REVIEW.md.
 
 ## Human / pre-loop prerequisites
 
-- [ ] Cut branch `feature/reliable-processing` from `feature/cloudAMQP-task` (or `main` if Project 7
-      is merged).
-- [ ] **`npm audit --omit=dev` returns 0** before spec 12 starts. Measured 2026-11-01: 3 production
-      advisories — `body-parser` 2.0.0–2.3.0 (high), `zod <4.6.6` (high), `qs` 6.7.0–6.16.0
-      (moderate). The advisory database moved after spec 11 recorded 0. A gate that fails from the
-      first iteration teaches the loop to explain failures away (Project 7, spec 07).
+- [x] Cut branch `feature/reliable-processing` from `feature/cloudAMQP-task` — done 2026-11-01
+      (plan commit `e97393c`).
+- [x] **`npm audit --omit=dev` returns 0** before spec 12 starts — done 2026-11-01 with a plain
+      `npm audit fix` (no `--force`, `package.json` untouched, lockfile only): `body-parser` 2.3.0 →
+      2.4.0, `qs` 6.16.0 → 6.17.1, `zod` 4.4.3 → 4.6.7, plus in-range dev-tooling updates (jest 30.5.x).
+      `express` stays 5.2.1 — its own range already accepts `body-parser` 2.4.0. Gates after:
+      `npm audit --omit=dev` **0**; full `npm audit` 35 dev-only (4 low, 31 moderate, **0 high/
+      critical**; was 27 incl. 3 high); `tsc` clean; lint 0 errors / 5 pre-existing warnings;
+      `npm test` 233 passed.
 - [ ] Docker Desktop running at the start of each session.
 - [ ] Before spec 17: the queue `noammazouz.rules` is **empty** and still bound to `firewall.commands`
       on `noammazouz.rule.create` (28-day idle expiry — CloudAMQP policy `zmwpncyb-max-length`).
 
 ## Blocked
 
+Nothing currently. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+
+- **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
+  reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
+  depends on `body-parser@^2.x`, so `npm audit fix` updated them in place without touching
+  `express`. Lesson for the next iteration: check `npm audit fix --dry-run` before concluding a
+  transitive advisory is not fixable. See the prerequisites section for the measured gates.
 - **2026-11-01 — Spec 12 cannot start: pre-loop gate `npm audit --omit=dev` is not 0.**
   Ran `npm audit --omit=dev` in `node-service/`: **3 production advisories** — `body-parser@2.3.0`
   (high, DoS via trailing bytes after a compressed body, GHSA-27r3-jxmh-p828), `qs@6.16.0`
