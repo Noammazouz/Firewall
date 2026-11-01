@@ -10785,3 +10785,129 @@ G6 SECURITY AUDIT (scope: this pass's diff - consumer.py, test_rabbitmq_consumer
  | Authentication | untouched; carried: X-User-Id is a trusted unauthenticated header (High, out of scope, already in Notes) | OK for this diff |
  | Logging | consumer.pause_failed{stage,queue} contains no payload, URL or credentials | OK |
  Findings from this audit: none new. Severity: none.
+
+
+SESSION - 2026-11-01 - SPEC 14 REVIEW: pass   [second review, REVIEW.md S0-S8]
+Reviewer: Opus 5.5 per ralph/REVIEW.md - scope 1a6f0d7..HEAD (131e5ef, the re-run for R1 + R2); the
+first review's own scope (9216fdb..1a6f0d7) was reproduced in full in the entry above and is not redone.
+================================================================================
+
+S0 PREFLIGHT (read with the Read tool this session)
+  AGENT.md (every service gate; rule used: the Security Audit is its own step, gate 2),
+  FIREWALL_RULES.md (Python: never swallow a broad Exception; Dont: no silent catch),
+  preflight.mdc ("@file mentions are hints, not loads"), CLAUDE.local.md + tutor.mdc (tutor mode is
+  suspended for Project 8, plan ruling 1; the 2026-08-16 lesson that the audit is never skipped),
+  ralph/PROMPT.md (G1-G10), ralph/REVIEW.md, docs/plans/project8-ralph-plan.md (rulings 9-12),
+  ralph/specs/14-*.md, ralph/fix_plan.md. Brief: chapter 8 Tasks 1, 3, 4 were read in the first review
+  (pdftotext); unchanged. (The PDF was not re-read this session.)
+
+S1 ORIENT
+  Re-run commit 131e5ef only (consumer.py, test_rabbitmq_consumer.py, doc/script counts, fix_plan).
+  Read the full diff 1a6f0d7..HEAD and the whole of consumer.py. Implementer entry: "SPEC 14 RE-RUN
+  (Ralph, Sonnet) - review findings R1 + R2". Previous findings: R1 (Low), R2 (Medium) in fix_plan.md.
+
+S2 RE-RUN (this session)
+  tsc --noEmit                      exit 0
+  npm run lint                      0 errors, 4 warnings (all pre-existing, none new)
+  npm test                          Tests: 233 passed / Suites: 17 passed
+  npm audit                         31 vulnerabilities (4 low, 27 moderate), dev-only, 0 high/critical
+  npm audit --omit=dev              found 0 vulnerabilities
+  pytest tests/unit -q -rw          173 passed (no warnings)
+  pytest -q -rw (db up)             184 passed (no warnings)
+  pip-audit -r requirements.txt     No known vulnerabilities found
+  alembic current                   0002_processed_operations (head)
+  R1: test_stop_landing_while_consume_is_in_flight_cancels_the_new_tag_and_does_not_resume exists and
+      passes; mutation M1 below turns it red.
+  R2: test_a_connection_error_while_consuming_again_keeps_waiting_and_resumes_on_the_next_probe,
+      test_a_connection_error_while_cancelling_does_not_end_the_pause and
+      test_stop_during_a_pause_that_keeps_failing_still_returns_promptly pass; the pause now retries
+      at the SAME fixed interval (consumer.py:230-233 loop; _resume returns False on a connection
+      error) with no counter, no growing sleep, no new queue.
+  Counts: unit 169 -> 173 (+4), total 180 -> 184, overall 413 -> 417. `pytest --collect-only -q` per
+  file: 7,4,5,4,3,18,10,13,55,17,48 = 184, equal to the TESTING.md table. Stale grep
+  `\b(169|180|413)\b` over README.md AGENT.md docs/TESTING.md scripts/ docs/plans/ CHANGELOG.md -> 0 hits.
+  Criteria greps, re-run: requeue= only at handler.py 161/177/199 (False) and 170/192 (True) plus the
+  outcomes.py table; backoff|x-delay|dead-letter|dlq|retry_count|attempt in adapters/inbound -> comments
+  only; _DATABASE_PROBE_INTERVAL_SECONDS defined once (consumer.py:38), used once as a constructor
+  default (:76); aio_pika only in consumer.py, handler.py (docstring), scripts/demo_crash_before_ack.py.
+
+S3 HUNT
+  Weakened tests: git diff 1a6f0d7..HEAD -- '*test*' removed lines = the _FakeQueue.__init__ signature,
+  the _paused_consumer signature and its `queue = _FakeQueue()` line, replaced by optional-parameter
+  versions with identical default behaviour, plus the two count comments in scripts. No assertion
+  changed or deleted; added skip/xfail/.only = 0. Accepted.
+  Mutations (consumer unit file, -x, each reverted with git checkout; final run 13 passed, tree clean):
+    M1  the `if self._stopping:` re-check after queue.consume -> `if False:`
+        -> RED test_stop_landing_while_consume_is_in_flight_cancels_the_new_tag_and_does_not_resume
+    M2  _resume: connection-error branch `return False` -> `return True` (pause ends)
+        -> RED test_a_connection_error_while_consuming_again_keeps_waiting_and_resumes_on_the_next_probe
+    M3  _cancel_consumer_tag: `except CONNECTION_EXCEPTIONS` -> `except KeyError`
+        -> RED test_a_connection_error_while_cancelling_does_not_end_the_pause
+    M4  remove `await self._wait_for_next_probe()` (tight retry loop, no interval)
+        -> RED test_stop_during_a_pause_that_keeps_failing_still_returns_promptly (consume_calls != 1)
+    M5  tag no longer forgotten before cancel (`tag = self._consumer_tag`)
+        -> RED test_stop_landing_while_consume_is_in_flight_... (cancelled list changes)
+  Hostile inputs: this diff adds no new boundary. A fake queue whose consume raises ValueError (a type
+  outside aio-pika's CONNECTION_EXCEPTIONS = AMQPError, ConnectionError, OSError, RuntimeError,
+  StopAsyncIteration, PAMQPException) propagates out of the pause task, which ends the pause
+  (consumer.pause_crashed, error type only, via the done-callback). That branch has no test and would
+  leave a deaf consumer. Carried as Low (see fix_plan Notes): aio-pika raises its own AMQPError family,
+  an unknown type is a bug, and it is logged loudly.
+  Failure paths: _cancel_consumer_tag logs and carries on; _resume logs and returns False, so the loop
+  waits one interval and retries; stop() sets _stopping + the event, so a pause waiting its interval
+  wakes at once (M4 and the first review's mutation d). A stop() landing during consume() cancels the
+  new tag (M1). A cancel that fails with the tag still live on the broker is not a real state: a failed
+  cancel RPC means the channel is gone, and its consumers die with it.
+  Two implementations of one rule: none. Scope creep: none (no counter, header, second queue, DLQ,
+  x-delay or growing sleep; the only loop delay is the one module constant).
+  Unrecorded notes: stop() can wait up to the 5 s connect timeout if it lands while the probe is
+  mid-flight (already in Notes). Nothing else.
+
+S4 SECURITY AUDIT (own step)
+  4a  The implementer's re-run entry has a G6 section: three audits plus 12 rows, each with a grep.
+      Present, not deferred. Accepted.
+  4b  Audits: see S2 (npm audit 31 dev-only, --omit=dev 0, pip-audit clean).
+  | Category | Finding (scoped to 1a6f0d7..HEAD) | Severity |
+  | Input Validation | no new input path; node-service and handler.py untouched in this diff; consumer diff parses no message data | none |
+  | ReDoS | added-line grep for re./regex in src diff: 0 | none |
+  | Error Leakage | added-line grep for str(error)/exc_info/traceback: 0; pause_failed logs {stage, queue} only | none |
+  | Injection | added-line grep for execute/text(/subprocess/open(: 0; the probe is the constant SELECT 1 | none |
+  | Path Traversal | added-line grep for open(/pathlib/os.path: 0 | none |
+  | XSS | no HTTP output touched; node-service diff empty | none |
+  | Sensitive Data | one combined added-line grep over the src diff (re./execute/open(/password/secret/token/print(/str(error)/traceback) = 0 hits; the old log line carried broker=url_redacted, the new ones carry queue only | none |
+  | Rate Limiting | consumer, no endpoint; a failing resume retries at a fixed 5 s (M4 shows a tight loop is caught by a test) | none |
+  | CORS | untouched | none |
+  | Dependencies | requirements.txt and package*.json diff empty; the three audits above | none |
+  | Authentication | X-User-Id still a trusted, unauthenticated header (Node, unchanged) | High, pre-existing, carried |
+  | Logging | new events consumer.pause_failed{stage,queue}; no payload, URL, credential or raw exception text | none |
+  Findings: none new. No Critical/High.
+
+S5 RULES COMPLIANCE
+  | Rule | Result |
+  | Hexagonal / import fences | no new imports; aio_pika only in rabbitmq/ + scripts/ - OK |
+  | Coding standards | type hints on _cancel_consumer_tag -> None and _resume -> bool; no print, no bare except, no swallowed Exception (the two narrow CONNECTION_EXCEPTIONS catches log and retry) - OK |
+  | Type precision | unchanged - OK |
+  | Naming | OK |
+  | Error handling | no driver text outward - OK |
+  | Duplication | the two pause_failed log lines differ by stage - OK |
+  | Don'ts | no hardcoded interval; the silent end of a failed pause is gone - OK |
+  | Dependencies | none added |
+  | PDF ambiguity | none decided silently; "same fixed interval" was explicit in R2 |
+  | Docs part of done | re-run AI log entry with G1-G10, G6 and R1/R2 evidence; counts updated everywhere; CHANGELOG deferred to spec 18 by the plan |
+  | Git | Conventional commit 131e5ef on feature/reliable-processing; nothing on main; nothing pushed |
+  | G1-G10 | all ten present in the re-run entry with evidence |
+
+S6 CRITERIA vs chapter 8
+  | Criteria | Status | Evidence |
+  | Task 1: ack only after the transaction; a failure before ack is redelivered | Met (unit); live run in spec 17 | handler tests; first delivery -> nack(requeue=True) |
+  | Task 3: malformed message rejected, logged, no DB effect, not requeued | Met (unit); live in spec 17 | 3 shapes -> REJECTED |
+  | Task 4: DB outage -> no ack of uncommitted work | Met (unit) | OperationalError -> nack(requeue=True), nothing persisted |
+  | Task 4: restore the DB and the command eventually completes | Met (unit, fake queue); live in spec 17 | the pause survives a failed cancel/re-consume and resumes (M2, M3) |
+  | Task 5: reliability suite | Pending | spec 16 |
+  | Task 6 write-up | Pending | spec 18 |
+
+S7 not applicable (not spec 17).
+
+S8 VERDICT: PASS. R1 and R2 verified fixed; every criterion and gate reproduced; five mutations red;
+audit has no Critical/High. Carried (Low, written in ralph/fix_plan.md Notes): the pause_crashed branch
+for a non-aio-pika exception type is untested and ends the pause.

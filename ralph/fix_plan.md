@@ -104,7 +104,7 @@ Review spec NN per ralph/REVIEW.md.
 - **14** — Tasks 1, 3, 4 (Python): classification, requeue-once, pause/resume → `ralph/specs/14-task1-3-4-failure-handling.md`
   Promise: `<promise>FAILURE-HANDLING-COMPLETE</promise>` · max iterations 30
   - [x] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 14"); re-run 2026-11-01 fixed R1 + R2 (AI log "SPEC 14 RE-RUN")
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - second review 2026-11-01: PASS (R1, R2 verified fixed; see AI log)
   - **Review findings (2026-11-01, REVIEW.md §0-§8)** - every criterion 1-16, all gates and the
     12-row audit reproduced (Python 169 unit / 180 total, Node 233, pip-audit clean, npm audit prod 0;
     mutations a, b, c, d, e, f red). **Do not redo the code that works.** Re-run = R1 + R2 + the
@@ -177,7 +177,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -324,3 +324,15 @@ particular way.
 - Mutation harness that worked on Windows: a `python -` heredoc that asserts `s.count(old) == 1`
   and rewrites with `newline=''`, then `git checkout -- <files>` after each run.
 - `pdftoppm` is not installed, so the Read tool cannot render the brief PDF; `pdftotext` works.
+
+### From the spec 14 second review (2026-11-01) - carried, not sent back
+
+- **The `consumer.pause_crashed` branch is untested.** `_resume` / `_cancel_consumer_tag` catch only
+  aio-pika's `CONNECTION_EXCEPTIONS` (AMQPError, ConnectionError, OSError, RuntimeError,
+  StopAsyncIteration, PAMQPException). An exception of any other type from `consume()` (a bug, not a
+  broker fault) ends the pause task, which logs `consumer.pause_crashed` with the type and leaves the
+  consumer deaf. Verified with a fake queue raising `ValueError`. Low. Spec 17: watch for
+  `pause_crashed` in the live logs; spec 18 may add a test or widen the catch.
+- Mutation set that worked for the pause code (all red): stop guard to `if False`, resume's error
+  branch to `return True`, cancel's catch to `KeyError`, remove `_wait_for_next_probe()`, do not forget
+  the tag before cancel.
