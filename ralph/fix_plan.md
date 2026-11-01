@@ -27,8 +27,34 @@ Review spec NN per ralph/REVIEW.md.
 
 - **12** — Task 2a: alembic owns the schema → `ralph/specs/12-task2a-alembic-schema.md`
   Promise: `<promise>SCHEMA-OWNERSHIP-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet) — re-run 2026-11-01 addressed R1+R2 (commit 18d9775); awaiting re-review
+  - [ ] Implemented (Sonnet) — unticked by the 2026-11-01 re-review: R1+R2 verified fixed; R3+R4 open
   - [ ] Reviewed (Opus)
+  - **Re-review findings (2026-11-01, second review, REVIEW.md §0–§8)** — R1 and R2 are **verified
+    fixed** (no warnings in `pytest tests/unit -q -rw` / `pytest -q -rw`; `DB_PORT=1 alembic current`
+    exit 1 in 12 s on localhost (::1 + 127.0.0.1, 5 s each), 7 s on a black-holed host, password count
+    0). Everything else in spec 12 reproduced again (criteria 1–16, see the review entry in
+    `docs/AI convestion.txt`). **Do not redo the code work.** The re-run is only R3 + R4 + the gates:
+    - **R3. Security Audit and gate checklist missing (automatic finding, REVIEW.md §4a; spec 12
+      criterion G).** The re-run's log entry ("Spec 12 re-run: review findings R1 + R2") has no G1–G10
+      table and no Security Audit section — only `Security: no new dependency, no new input path`.
+      The first pass's audit section also lacks per-row evidence: seven categories are "no change"
+      with no grep or diff hunk, and full `npm audit` / `--omit=dev` are not in the audit section.
+      Evidence: `git show 18d9775 -- "docs/AI convestion.txt" | grep -c "G6\|ReDoS"` → 0.
+      **Done when:** a new log entry for this pass reproduces PROMPT.md's **G1–G10** with evidence on
+      every line, and G6 contains `npm audit` (summary line), `npm audit --omit=dev`,
+      `pip-audit -r requirements.txt`, **plus all 12 `FIREWALL_RULES.md` categories, scoped to the
+      whole spec diff `a019ac3..HEAD`**, each row with its own grep/diff evidence and a severity for
+      anything found. Writing "no change" without the grep that shows it does not count.
+    - **R4 (Low). The schema check's "exact match" is untested.** Mutation `if versions != [head]:` →
+      `if head not in versions:` in `src/main/__main__.py` leaves `tests/unit/test_main_entrypoint.py`
+      at **9 passed**: no test has an `alembic_version` holding two rows. The real code is right (the
+      reviewer's live run with rows `0002_processed_operations` + `0001_baseline` exited 1), but the
+      test suite would not notice if it broke. **Done when:** a unit test feeds
+      `["0002_processed_operations", "0001_baseline"]` and expects `DATABASE_SCHEMA_OUTDATED`; the
+      mutation above turns it **red** (paste), reverting turns it **green** (paste); the counts
+      become 134 unit / 141 Python / 374 overall with the arithmetic reported, and **every doc that
+      states 133/140/373 is updated** (`grep -rnE "\b(133|140|373)\b" README.md AGENT.md
+      docs/TESTING.md scripts/` — paste the before/after hits).
   - **Review findings (2026-11-01)** — each is an extra acceptance criterion for the re-run. Everything
     else in spec 12 reproduced and does **not** need redoing: re-run only what these touch, plus the
     gates (`pytest tests/unit`, full `pytest`, `alembic current`).
@@ -101,9 +127,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-Awaiting review of spec 12
-
-Nothing else currently. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+Nothing currently. (Spec 12 was re-reviewed 2026-11-01 and sent back. Its item is the next to run.) (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -190,6 +214,24 @@ particular way.
   revisit the wording.
 - Production dependency tree is byte-identical across spec 12 (the 11k-line lockfile diff is all
   dev tooling: `drizzle-kit` and its `esbuild` tree). Dev-only audit 35 → 31.
+
+### From the spec 12 re-review (2026-11-01) — carried, not sent back
+
+- **AGENT.md line 82 is stale (and so is the matching PROMPT.md note):** "With the database down, the
+  full Python suite hangs … no connect timeout on the engine." `main/db.py` has had a 5 s libpq
+  `connect_timeout` since Project 6, and since R2 alembic uses it too. Spec 12 didn't cause this.
+  Spec 18 should re-measure the db-down behaviour and correct both docs.
+- `migrations/env.py` calls `engine.dispose()` outside a `finally`. A failed migration skips it, but
+  the CLI process exits straight away, so nothing leaks. 🟢 Low, cosmetic.
+- `alembic` CLI failures print psycopg's traceback (host, port, "connection timeout expired") to
+  the operator's stderr. It's an operator tool and the password count was 0, so this is acceptable.
+  Don't wrap it.
+- **Schema-diff helper trap (hit again by the reviewer):** if the scratch DB isn't created, both
+  dumps are empty and `diff` exits 0. Assert each dump has >100 lines before trusting an empty diff.
+- In Git Bash, `docker compose run … ls /app` gets its path rewritten to `C:/Program Files/Git/app`.
+  Prefix the command with `MSYS_NO_PATHCONV=1`.
+- Brief path corrected in PROMPT.md, REVIEW.md and the plan: the PDF is `instraction/chapter 8.pdf`,
+  not `docs/chapter 8.pdf` (that file doesn't exist; PDFs are gitignored).
 
 ### Protocol tightened (2026-11-01) — applies from the next pass on
 

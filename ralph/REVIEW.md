@@ -28,7 +28,7 @@ not loads"*):
 4. `CLAUDE.local.md` (and `.cursor/rules/tutor.mdc` — know why it is suspended here)
 5. `ralph/PROMPT.md` and this file
 6. `docs/plans/project8-ralph-plan.md` (the rulings) and the spec under review
-7. The brief: `docs/chapter 8.pdf` — the task(s) this spec implements
+7. The brief: `instraction/chapter 8.pdf` — the task(s) this spec implements
 
 Open your first reply with a **Preflight** block: each file read, plus one concrete rule from it that
 applies to this review. If you cannot name one, you did not read it.

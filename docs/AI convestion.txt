@@ -9578,3 +9578,162 @@ CRITERIA SELF-CHECK (user's request)
   Implementer cannot defer the audit ........................................ Met (G6 + criterion G)
   Claude Code sessions load preflight.mdc ................................... Met (CLAUDE.local.md)
   Review commands for a new session ......................................... given in the reply
+
+================================================================================
+SESSION - 2026-11-01 - SPEC 12 REVIEW: sent back (2 findings)   [second review, REVIEW.md §0-§8]
+================================================================================
+
+REVIEWER  Opus 5.5, fresh VS Code chat. User: "Review spec 12 per ralph/REVIEW.md. Tutor mode is
+          suspended for Project 8 (plan ruling 1)". Range reviewed: a019ac3..HEAD (2fa60e8);
+          the spec's own commits are 0af42cc and 18d9775, and 3d7d603/cba7e54/2fa60e8 are
+          docs/protocol. Working tree clean at start.
+
+§0 PREFLIGHT (each read with the Read tool this session; one applicable rule each)
+  AGENT.md ............... gate 6: a spec is done only when Reviewed is ticked; G1-G10 for the implementer
+  FIREWALL_RULES.md ...... Security Audit (MANDATORY): npm audit/pip-audit + 12 categories before done
+  preflight.mdc .......... "Verify by executing, paste real output. A tick is a claim."
+  CLAUDE.local.md ........ audit is its own explicit step, separate from the criteria table
+  tutor.mdc .............. suspended for ralph/ work (plan ruling 1, user-confirmed 2026-11-01)
+  ralph/PROMPT.md ........ G6 "never deferred"; re-runs get the same gates as the first pass
+  ralph/REVIEW.md ........ §4a: implementer's audit missing => automatic finding
+  project8-ralph-plan.md . rulings 2-5 (alembic owns all, no autogenerate, refuse outdated schema, 3-col table)
+  spec 12 ................ criteria 1-18 + G
+  brief .................. instraction/chapter 8.pdf, Task 2 (alembic + processed_operations)
+
+§1 ORIENT
+  Full diff a019ac3..HEAD read (37 files; code: alembic.ini, migrations/*, models.py, __main__.py,
+  Dockerfile, test_main_entrypoint.py; Node: 6 deletions, schema.ts/env.ts comments; docs).
+  Implementer entries read: the first pass, and the "re-run: review findings R1 + R2" entry.
+  The previous review's R1/R2 were read from fix_plan.md.
+
+§2 RE-RUN (reviewer's own commands, this session)
+  Node: tsc --noEmit -> clean | lint -> 0 errors, 4 warnings | npm test -> 17 suites, 233 passed
+        npm audit -> 31 vulnerabilities (4 low, 27 moderate) | npm audit --omit=dev -> found 0
+  Python (env sourced): pytest tests/unit -q -rw -> 133 passed (no warnings section)
+        pytest -q -rw (db up) -> 140 passed (no warnings) | pip-audit -> No known vulnerabilities found
+        target printed: postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+        alembic current -> 0002_processed_operations (head) (no PYTHONPATH, as AGENT.md documents)
+  R1 .... verified: alembic.ini:6 path_separator = os; no warnings in either pytest run
+  R2 .... verified: env.py builds through main.db.build_engine. DB_PORT=1 alembic current -> exit=1
+          elapsed=12s (psycopg ConnectionTimeout on ::1 and 127.0.0.1, 5 s each); DB_HOST=10.255.255.1
+          (black hole) -> exit=1 elapsed=7s; password occurrences in the failure output (grep -c -F): 0
+  C1  alembic==1.20.1 (line 8); pip-audit clean
+  C2  sqlalchemy.url count 0; script_location = migrations, prepend_sys_path = src
+  C3  grep DATABASE_URI\b migrations/ -> no hits (the URI is used only inside main.db.build_engine)
+  C4  history: <base> -> 0001_baseline -> 0002_processed_operations (head)
+  C5  dev DB at head (above); stamp/upgrade not repeated on the dev DB (already at head; never recreate it)
+  C6  \d processed_operations: uuid not null / text not null / timestamptz not null default now();
+      "processed_operations_pkey" PRIMARY KEY, btree (operation_id) - matches ruling 5
+  C7  independent diff: scratch DB review12_schema_check, target printed, upgrade head, pg_dump
+      --schema-only --no-owner --no-privileges -N drizzle -T alembic_version on both, \restrict lines
+      stripped, each dump asserted >100 lines: 194 vs 194, diff exit=0
+  C8  DIFFERENT mutation from the implementer's: CREATE UNIQUE INDEX -> CREATE INDEX in 0001_baseline ->
+      diff exit=1 (179c179 "CREATE UNIQUE INDEX unique_user_id_type_value" vs "CREATE INDEX ...");
+      git checkout -> diff exit=0
+  C9  (a) dev DB, dead broker URL: service.schema_current -> service.ready -> BROKER_UNAVAILABLE, exit 1
+      (b) scratch downgraded to 0001_baseline: service.schema_outdated code=DATABASE_SCHEMA_OUTDATED, exit 1
+      (c) unit tests present (5)
+  C10 133 / 140 as above (+5 vs 128/135, all in test_main_entrypoint.py)
+  C11 image built; MSYS_NO_PATHCONV=1 ... ls /app -> alembic.ini migrations requirements-dev.txt src;
+      in-image expected_schema_head() -> 0002_processed_operations; .dockerignore keeps tests/ scripts/ out
+  C12 database/ = QueryLogger.ts connectWithRetry.ts db.ts schema.ts seed.ts; drizzle.config.ts absent;
+      grep -c drizzle-kit|db:migrate|db:generate package.json -> 0
+  C13 as Node audits above (dev-only 35 -> 31 with drizzle-kit gone)
+  C14 remaining hits only in ralph/ contract files, fix_plan notes and docs/SECURITY_AUDIT.md:420 (dated record)
+  C15 alembic imported only in src/main/__main__.py and migrations/* (models.py mentions it in comments only)
+  C16 models.py header + enum comments name alembic 0001_baseline (seen in the diff)
+  C17/18 first-pass entry has WHAT/WHY for rulings 2/3/4 and the drift risk + the filled checklist
+  G   NOT MET -> R3
+
+§3 HUNT
+  Weakened tests .... git diff a019ac3..HEAD -- '*test*': additions only (5 tests + a fake session); no
+                      assert removed, no skip/xfail, no expected value changed
+  Mutations ......... M1 `versions = []` -> `raise` in the except: 1 failed / 8 passed (caught); restored 9 passed
+                      M2 `if versions != [head]:` -> `if head not in versions:`: 9 PASSED - SURVIVES -> R4
+  Hostile states .... live, scratch DB: version 0001_baseline -> refused; unknown '9999_future' -> refused;
+                      two rows (head + 0001) -> refused; empty DB with no alembic_version -> refused (all exit 1)
+  Two implementations schema.ts vs alembic: the pg_dump diff above proves alembic == the drizzle-built DB;
+                      schema.ts is still hand-kept (accepted risk, ruling 2; header comment present)
+  Failure paths ..... check_schema_is_current's `except SQLAlchemyError` -> DATABASE_SCHEMA_OUTDATED (fails
+                      safe; wording carried from review 1); env.py failure -> CLI exit 1, no loop
+  Scope creep ....... none: no handler/use case/repository touched (grep: 0 such files); no DLQ/retry/queue
+  Stale docs ........ counts 133/140/373 are consistent in README/AGENT/TESTING/scripts; no stale 128/135/368.
+                      Found: brief path `docs/chapter 8.pdf` (wrong) in PROMPT/REVIEW/plan -> FIXED here (docs typo);
+                      AGENT.md:82 "no connect timeout on the engine" stale since Project 6 -> note for spec 18
+  Unrecorded ........ env.py dispose() not in finally (Low); recorded in fix_plan notes
+  Not pushed ........ origin/feature/reliable-processing tip = e97393c (before spec start)
+
+§4 SECURITY AUDIT (separate step)
+  4a Implementer: the first pass has a short audit section (7 categories "no change" with no evidence);
+     the re-run has none, only "Security: no new dependency, no new input path". No G1-G10 table in
+     either. => automatic finding R3.
+  4b Reviewer's own, scoped to a019ac3..HEAD:
+  | Category         | Finding (evidence)                                                                 | Sev     |
+  | Input Validation | No new external boundary. Config reaches env.py via load_settings() (pydantic);   | -       |
+  |                  | changed paths matching controllers|middleware|handler.py|use_cases: 0              |         |
+  | ReDoS            | regex added in the code diff: 0 (grep re.compile/match/fullmatch/search/RegExp)    | -       |
+  | Error Leakage    | DATABASE_SCHEMA_OUTDATED message is static + revision id; unit test asserts no     | Low     |
+  |                  | driver text. alembic CLI failure prints psycopg host/port to the operator's stderr |         |
+  |                  | (pw count 0): an operator tool, accepted                                          |         |
+  | Injection        | migrations: f-string/.format/%s count 0; all 16 op.execute args are literal        | -       |
+  |                  | strings; the f-string in __main__.py builds a message, not SQL                     |         |
+  | Path Traversal   | only new path: _PROJECT_ROOT = Path(__file__).resolve().parents[2] - no input      | -       |
+  | XSS              | no HTTP response changed (Node src diff = deletions + 2 comment edits)             | -       |
+  | Sensitive Data   | POSTGRES_PASSWORD value in whole spec diff: 0; in alembic.ini: 0; CloudAMQP        | -       |
+  |                  | password in diff: 0; amqps userinfo pattern: 0; sqlalchemy.url in alembic.ini: 0  |         |
+  | Rate Limiting    | no endpoint changed (same Node src evidence)                                       | -       |
+  | CORS             | unchanged (no cors/app.ts in the changed files)                                     | -       |
+  | Dependencies     | npm audit --omit=dev 0; full 31 dev-only (4 low/27 mod, 0 high/crit); pip-audit    | Medium, |
+  |                  | clean incl. alembic 1.20.1 + Mako/MarkupSafe                                       | carried |
+  | Authentication   | unchanged; X-User-Id unauthenticated header still carried (out of scope)            | High,   |
+  |                  |                                                                                    | carried |
+  | Logging          | new lines service.schema_outdated (code+static message), service.schema_current;   | -       |
+  |                  | alembic runs log database.connect with the REDACTED uri only (pw count 0 in the    |         |
+  |                  | upgrade log); no operation_id applies (start-up, not per message)                  |         |
+  No Critical/High introduced by this spec.
+
+§5 RULES COMPLIANCE
+  Hexagonal ............ alembic only in src/main + migrations; ProcessedOperationRow in adapters; domain/
+                         application untouched - OK
+  Coding standards ..... every new signature typed (-> None / -> str); print added 0, bare/broad except 0,
+                         TS any added 0 - OK
+  Type precision ....... error code is a string per Python's ApplicationError(code, message) rule; command_type
+                         is text by ruling 5 (CommandType enum arrives in spec 13) - OK
+  Naming ............... check_schema_is_current / expected_schema_head / ProcessedOperationRow - OK
+  Error handling ....... ApplicationError, no driver text outward - OK (wording carried from review 1)
+  Duplication .......... DATABASE_SCHEMA_OUTDATED raised in 2 places (below the 3+ threshold) - OK
+  Don'ts ............... no SQLAlchemy in domain/application; the except is translated, not silent - OK
+  Dependencies ......... alembic pinned, audited, documented (README:37) - OK
+  PDF ambiguity ........ nothing decided silently - OK
+  Docs part of done .... log entries exist; CHANGELOG deferred to spec 18 by ruling 17 - OK
+  Git .................. 0 non-Conventional subjects in a019ac3..HEAD; branch correct; nothing pushed - OK
+  Implementer G1-G10 ... MISSING in both entries -> R3
+
+§6 CRITERIA SELF-CHECK vs the brief (Task 2, the part spec 12 owns)
+  | "Install and initialize alembic in the Python service"     | Met       | C1, C2, C4                |
+  | "schema migration for a small processed_operations table"  | Met       | C6, revision 0002         |
+  | "operation_id and basic processing metadata is enough"     | Met       | 3 columns, ruling 5       |
+  | "Use a database uniqueness constraint"                     | Met       | processed_operations_pkey |
+  | "Persist processed operation IDs ... one transaction"      | spec 13   | not this spec's scope     |
+  | First delivery / redelivery / duplicate-ack bullets        | spec 13   | not this spec's scope     |
+
+FINDINGS (sent back; written under item 12 in ralph/fix_plan.md)
+  R3  Gate checklist G1-G10 and the 12-category Security Audit are missing from the re-run (and
+      evidence-free in the first pass). This is automatic under REVIEW.md §4a and spec 12 criterion G.
+  R4  (Low) The exact-match schema check is untested: mutation M2 survives. Add a two-row test, prove it
+      red/green, and update the counts 133/140/373 -> 134/141/374 everywhere.
+  R1, R2 (review 1): verified fixed.
+
+CARRIED (with reason): AGENT.md:82 stale "no connect timeout" (pre-existing; spec 18); env.py dispose
+  outside finally (Low, process exits); alembic CLI tracebacks to the operator's stderr (operator
+  tool, no secret); SQLAlchemyError->SCHEMA_OUTDATED wording (review 1).
+
+DOCS FIXED DIRECTLY (typo-class): brief path -> instraction/chapter 8.pdf in ralph/PROMPT.md,
+  ralph/REVIEW.md and docs/plans/project8-ralph-plan.md.
+
+PROCESS NOTES  The reviewer's first schema-diff script ran docker compose from the wrong directory:
+  no scratch DB, empty dumps, "diff exit=0". It was discarded, and the script now asserts each dump
+  has more than 100 lines. Password count in that failed output: 0. Every mutated file was restored
+  (git checkout, trap on exit); git status --short was clean after each step. The scratch DB was dropped.
+
+VERDICT  Sent back (2 findings). "Implemented" unticked; Reviewed unticked. Re-run the spec 12 loop.

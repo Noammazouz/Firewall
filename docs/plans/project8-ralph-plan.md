@@ -7,7 +7,7 @@ delivered more than once.
 Successor to [`project7-ralph-plan.md`](./project7-ralph-plan.md), whose loop closed on 2026-10-14.
 Companion to [`pdf-compliance-plan.md`](./pdf-compliance-plan.md).
 
-**Created: 2026-11-01.** Brief: `docs/chapter 8.pdf` ("8. Reliable Message Processing").
+**Created: 2026-11-01.** Brief: `instraction/chapter 8.pdf` ("8. Reliable Message Processing").
 
 ---
 

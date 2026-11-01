@@ -1,7 +1,7 @@
 # PROMPT.md — the Ralph driver (Project 8)
 
 You are working on the `firewall-Noammazouz` repo, building **Project 8 — Reliable Message
-Processing** (`docs/chapter 8.pdf`). This file is fed to you unchanged on every iteration. Your
+Processing** (`instraction/chapter 8.pdf`). This file is fed to you unchanged on every iteration. Your
 previous work survives in files and git history, not in this conversation — **read the repo, do not
 assume.**
 
