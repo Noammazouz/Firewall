@@ -541,6 +541,11 @@ export const CONSTANTS = {
   // closes the broker connection and exits on its own terms rather than being SIGKILLed
   // mid-handshake. See the shutdown handler in main/index.ts.
   SHUTDOWN_TIMEOUT_MS: 5000,
+  // How long one broker connection attempt may take before it is abandoned. Passed to
+  // amqplib as the socket `timeout`; without it an unreachable host holds the request for
+  // the OS TCP timeout instead of answering 503. Same 5s as the Python service's
+  // libpq connect_timeout.
+  BROKER_CONNECT_TIMEOUT_MS: 5000,
 } as const;
 
 // Rule-related constants

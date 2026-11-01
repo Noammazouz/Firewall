@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 417 (233 Node + 184 Python). Starts the dev database if it is not already
+One command for all 434 (250 Node + 184 Python). Starts the dev database if it is not already
 up — 11 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -41,7 +41,7 @@ make npm a prerequisite for running Python tests.
 cd node-service
 npm install
 npx tsc --noEmit       # typecheck — must be clean
-npm test               # jest — expect 233/233 across 17 suites
+npm test               # jest — expect 250/250 across 19 suites
 npm run lint
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
@@ -75,7 +75,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 | Suite | Docker |
 |---|---|
-| Node, all 233 | not needed (nor a broker) |
+| Node, all 250 | not needed (nor a broker) |
 | Python unit, 173 | not needed (nor a broker, nor any env var) |
 | Python integration, 11 | **required** — real Postgres by design |
 
@@ -156,7 +156,9 @@ otherwise. Full table in the README, "Start-up rules that keep dev and
 production apart".
 The Python service halts at start-up without them. Node *parses* them as
 optional - so `npm test` needs no broker settings - but its getters throw when `main/index.ts`
-reads them, so the running service refuses to start without them. `.env.example`
+reads them, so the running service refuses to start without them. A broker that is configured but
+*unreachable* is not fatal: Node starts degraded (warning in the log), answers 503 on publish, and
+reconnects lazily on the next request. `.env.example`
 carries a placeholder URL only — never put the real one in a tracked file or a log line (use
 `CLOUDAMQP_URL_REDACTED`).
 

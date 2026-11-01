@@ -2,11 +2,14 @@ jest.mock('amqplib', () => ({
   connect: jest.fn(),
 }));
 
+import { EventEmitter } from 'events';
 import { connect, ChannelModel } from 'amqplib';
 import { RabbitMqCommandPublisher } from '../../../../../src/adapters/out/messaging/RabbitMqCommandPublisher';
 import { ServiceUnavailableError } from '../../../../../src/domain/errors/ServiceUnavailableError';
 import { CreateRulesCommand } from '../../../../../src/application/ports/out/CommandPublisherPort';
 import { RuleMode } from '../../../../../src/domain/enums/RuleMode';
+import { CONSTANTS } from '../../../../../src/main/env';
+import { Logger } from '../../../../../src/main/Logger';
 
 const mockedConnect = connect as jest.MockedFunction<typeof connect>;
 
@@ -29,28 +32,31 @@ describe('RabbitMqCommandPublisher', () => {
   const EXCHANGE = 'firewall.commands';
   const ROUTING_KEY = 'noammazouz.rule.create';
 
-  let mockChannel: {
+  // EventEmitters, like amqplib's real objects, so tests can emit `error` / `close`.
+  type MockChannel = EventEmitter & {
     assertExchange: jest.Mock;
     publish: jest.Mock;
     waitForConfirms: jest.Mock;
     close: jest.Mock;
   };
-  let mockConnection: { createConfirmChannel: jest.Mock; close: jest.Mock };
+  type MockConnection = EventEmitter & { createConfirmChannel: jest.Mock; close: jest.Mock };
+  let mockChannel: MockChannel;
+  let mockConnection: MockConnection;
 
   beforeEach(() => {
     jest.clearAllMocks();
 
-    mockChannel = {
+    mockChannel = Object.assign(new EventEmitter(), {
       assertExchange: jest.fn().mockResolvedValue(undefined),
       publish: jest.fn().mockReturnValue(true),
       waitForConfirms: jest.fn().mockResolvedValue(undefined),
       close: jest.fn().mockResolvedValue(undefined),
-    };
+    });
 
-    mockConnection = {
+    mockConnection = Object.assign(new EventEmitter(), {
       createConfirmChannel: jest.fn().mockResolvedValue(mockChannel),
       close: jest.fn().mockResolvedValue(undefined),
-    };
+    });
 
     mockedConnect.mockResolvedValue(mockConnection as unknown as ChannelModel);
   });
@@ -64,7 +70,7 @@ describe('RabbitMqCommandPublisher', () => {
     await publisher.connect();
 
     expect(mockedConnect).toHaveBeenCalledTimes(1);
-    expect(mockedConnect).toHaveBeenCalledWith(URL);
+    expect(mockedConnect.mock.calls[0][0]).toBe(URL);
     expect(mockConnection.createConfirmChannel).toHaveBeenCalledTimes(1);
     expect(mockChannel.assertExchange).toHaveBeenCalledWith(EXCHANGE, 'direct', { durable: true });
   });
@@ -120,6 +126,8 @@ describe('RabbitMqCommandPublisher', () => {
   });
 
   it('throws ServiceUnavailableError when publishing before connect() has succeeded', async () => {
+    // publish() now makes its own lazy attempt, so "not connected" means the broker is down.
+    mockedConnect.mockRejectedValue(new Error(`connection refused: ${URL}`));
     const publisher = buildPublisher();
 
     await expect(publisher.publish(buildCommand())).rejects.toThrow(ServiceUnavailableError);
@@ -209,6 +217,182 @@ describe('RabbitMqCommandPublisher', () => {
       // Second call is a no-op rather than a double close on an already-closed channel.
       expect(mockChannel.close).toHaveBeenCalledTimes(1);
       expect(mockConnection.close).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  /**
+   * Spec 15 (Project 8, Task 4): an unavailable broker is a 503, never a crash, and the
+   * publisher reconnects lazily - one attempt per request, shared by concurrent callers.
+   */
+  describe('lazy single-flight reconnect', () => {
+    const FIXED_CONNECT_MESSAGE = 'Unable to connect to the message broker';
+
+    it('makes one new attempt on the next publish() after connect() failed, and confirms', async () => {
+      mockedConnect.mockRejectedValueOnce(new Error(`refused: ${URL}`));
+      const publisher = buildPublisher();
+      await expect(publisher.connect()).rejects.toThrow(ServiceUnavailableError);
+      expect(mockedConnect).toHaveBeenCalledTimes(1);
+
+      await publisher.publish(buildCommand());
+
+      expect(mockedConnect).toHaveBeenCalledTimes(2);
+      expect(mockChannel.publish).toHaveBeenCalledTimes(1);
+      expect(mockChannel.waitForConfirms).toHaveBeenCalledTimes(1);
+    });
+
+    it('three concurrent publishes with no channel cause exactly one connect call', async () => {
+      mockedConnect.mockImplementation(async () => {
+        await new Promise(resolve => setImmediate(resolve));
+        return mockConnection as unknown as ChannelModel;
+      });
+      const publisher = buildPublisher();
+
+      await Promise.all([
+        publisher.publish(buildCommand()),
+        publisher.publish(buildCommand()),
+        publisher.publish(buildCommand()),
+      ]);
+
+      expect(mockedConnect).toHaveBeenCalledTimes(1);
+      expect(mockChannel.publish).toHaveBeenCalledTimes(3);
+    });
+
+    it('a failed attempt is not cached: the next publish tries again', async () => {
+      mockedConnect.mockRejectedValue(new Error(`refused: ${URL}`));
+      const publisher = buildPublisher();
+
+      await expect(publisher.publish(buildCommand())).rejects.toThrow(ServiceUnavailableError);
+      await expect(publisher.publish(buildCommand())).rejects.toThrow(ServiceUnavailableError);
+
+      expect(mockedConnect).toHaveBeenCalledTimes(2);
+    });
+
+    it('a failed reconnect rejects with exactly the fixed message, no URL, amqp or password', async () => {
+      mockedConnect.mockRejectedValue(new Error(`refused: ${URL}`));
+      const publisher = buildPublisher();
+
+      let caught: unknown;
+      try {
+        await publisher.publish(buildCommand());
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(ServiceUnavailableError);
+      expect((caught as Error).message).toBe(FIXED_CONNECT_MESSAGE);
+    });
+
+    it('passes the connect timeout to amqplib as a socket option', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+
+      expect(mockedConnect).toHaveBeenCalledWith(
+        URL,
+        expect.objectContaining({ timeout: CONSTANTS.BROKER_CONNECT_TIMEOUT_MS })
+      );
+    });
+  });
+
+  describe('connection and channel events', () => {
+    let warnSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      warnSpy = jest.spyOn(Logger.getInstance(), 'warn').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+    });
+
+    it('registers error and close listeners on both the connection and the channel', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+
+      for (const emitter of [mockConnection, mockChannel]) {
+        expect(emitter.listenerCount('error')).toBeGreaterThan(0);
+        expect(emitter.listenerCount('close')).toBeGreaterThan(0);
+      }
+    });
+
+    it('error then close on the connection does not throw, and the next publish reconnects', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+
+      expect(() => {
+        mockConnection.emit('error', new Error('socket hang up'));
+        mockConnection.emit('close');
+      }).not.toThrow();
+
+      await publisher.publish(buildCommand());
+
+      expect(mockedConnect).toHaveBeenCalledTimes(2);
+      expect(mockChannel.publish).toHaveBeenCalledTimes(1);
+    });
+
+    it('a channel close drops the channel, closes the old connection and the next publish reconnects', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+
+      mockChannel.emit('close');
+      await publisher.publish(buildCommand());
+
+      expect(mockConnection.close).toHaveBeenCalledTimes(1);
+      expect(mockedConnect).toHaveBeenCalledTimes(2);
+    });
+
+    it('never logs the error message, which can carry the connection URL', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+
+      mockConnection.emit('error', new Error(`ECONNRESET ${URL} hunter2-password`));
+
+      expect(warnSpy).toHaveBeenCalled();
+      const logged = JSON.stringify(warnSpy.mock.calls);
+      expect(logged).not.toContain('hunter2-password');
+      expect(logged).not.toContain(URL);
+      expect(logged).not.toContain('ECONNRESET');
+      expect(logged).toContain(URL_REDACTED);
+    });
+
+    it("our own close() logs no 'connection lost' warning", async () => {
+      mockChannel.close.mockImplementation(async () => {
+        mockChannel.emit('close');
+      });
+      mockConnection.close.mockImplementation(async () => {
+        mockConnection.emit('close');
+      });
+      const publisher = buildPublisher();
+      await publisher.connect();
+
+      await publisher.close();
+
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('a late event from a replaced connection does not drop the new one', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+      const oldConnection = mockConnection;
+      mockConnection.emit('close');
+
+      const newChannel = Object.assign(new EventEmitter(), {
+        assertExchange: jest.fn().mockResolvedValue(undefined),
+        publish: jest.fn().mockReturnValue(true),
+        waitForConfirms: jest.fn().mockResolvedValue(undefined),
+        close: jest.fn().mockResolvedValue(undefined),
+      });
+      const newConnection = Object.assign(new EventEmitter(), {
+        createConfirmChannel: jest.fn().mockResolvedValue(newChannel),
+        close: jest.fn().mockResolvedValue(undefined),
+      });
+      mockedConnect.mockResolvedValue(newConnection as unknown as ChannelModel);
+      await publisher.publish(buildCommand());
+
+      oldConnection.emit('close');
+      await publisher.publish(buildCommand());
+
+      expect(mockedConnect).toHaveBeenCalledTimes(2);
+      expect(newChannel.publish).toHaveBeenCalledTimes(2);
     });
   });
 });

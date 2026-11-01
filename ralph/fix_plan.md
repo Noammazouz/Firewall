@@ -140,7 +140,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **15** — Task 4 (Node): broker unavailable → degraded start and 503 → `ralph/specs/15-task4-node-broker-unavailable.md`
   Promise: `<promise>NODE-DEGRADED-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 15")
   - [ ] Reviewed (Opus)
 
 - **16** — Task 5: the reliability test suite → `ralph/specs/16-task5-reliability-tests.md`
@@ -212,6 +212,17 @@ believe is needed. Then stop **without** emitting a completion promise.
 
 Append here when a brief is genuinely ambiguous and the reading changes the structure of the work.
 Continue with the rest of the spec rather than guessing.
+
+- **Spec 15 (2026-11-01): "Spec 08's tests must all still pass unmodified" vs the spec's own
+  requirements.** Passing a second `connect` argument (socket `timeout`) makes
+  `toHaveBeenCalledWith(URL)` fail, and a lazy reconnect in `publish()` makes "publishing before
+  connect() has succeeded" succeed against a mock whose `connect` resolves. I changed the first to
+  `mockedConnect.mock.calls[0][0]).toBe(URL)` (same claim) and gave the second a rejecting `connect`
+  in its setup (assertions untouched). Reviewer: say if you read it differently.
+- **Spec 15 criterion 10 asks for SIGINT shutdown lines.** SIGINT cannot be delivered to node on
+  this Windows host (Git Bash `kill -INT`, a Python CTRL_C_EVENT harness both failed). I ran the same
+  built dist in a throwaway Linux container and used `docker stop` (SIGTERM, same handler): 1 s,
+  exit 0, "SIGTERM received, shutting down gracefully".
 
 ## Notes for the next iteration
 
@@ -324,6 +335,17 @@ particular way.
 - Mutation harness that worked on Windows: a `python -` heredoc that asserts `s.count(old) == 1`
   and rewrites with `newline=''`, then `git checkout -- <files>` after each run.
 - `pdftoppm` is not installed, so the Read tool cannot render the brief PDF; `pdftotext` works.
+
+### Added by spec 15 (2026-11-01)
+
+- Counts now: Node 250 tests / 19 suites, Python 173 unit / 184 total, overall 434.
+- After our own `close()`, `publish()` does NOT reconnect (`closed` flag; `connect()` clears it) -
+  the existing "clears the handles even when closing failed" test relies on it.
+- A lost *channel* closes its connection in the background; a late event from a replaced
+  connection/channel is ignored by an identity check.
+- Dev `backend` container holds port 3000; run the real-process check with `PORT=3010`.
+- Windows host cannot send SIGINT to node from bash/python; use a Linux container + `docker stop`.
+- Low: during an outage each POST makes one connect attempt of up to 5 s (timeout-bounded).
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 

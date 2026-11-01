@@ -4,7 +4,7 @@ import { createServer } from '../adapters/in/http/server';
 import { createFirewallRoutes } from '../adapters/in/http/routes/firewallRoutes';
 //import { InMemoryRuleRepository } from '../adapters/out/persistence/InMemoryRuleRepository';
 import { PostgresRuleRepository } from '../adapters/out/persistence/PostgresRuleRepository';
-import { RabbitMqCommandPublisher } from '../adapters/out/messaging/RabbitMqCommandPublisher';
+import { createCommandPublisher, connectOrStartDegraded } from './brokerStartup';
 import { PublishIpRulesUseCase } from '../application/use-cases/PublishIpRulesUseCase';
 import { AddDomainRulesUseCase } from '../application/use-cases/AddDomainRulesUseCase';
 import { AddPortRulesUseCase } from '../application/use-cases/AddPortRulesUseCase';
@@ -67,13 +67,9 @@ async function main(): Promise<void> {
   //const repository = new InMemoryRuleRepository();
   const repository = new PostgresRuleRepository();
 
-  const commandPublisher = new RabbitMqCommandPublisher(
-    config.CLOUDAMQP_URL,
-    config.CLOUDAMQP_URL_REDACTED,
-    config.RABBITMQ_EXCHANGE,
-    config.RABBITMQ_ROUTING_KEY
-  );
-  await commandPublisher.connect();
+  // Outside any try: missing or malformed broker settings must still fail fast.
+  const commandPublisher = createCommandPublisher(config);
+  await connectOrStartDegraded(commandPublisher, config.CLOUDAMQP_URL_REDACTED);
 
   const publishIpRules = new PublishIpRulesUseCase(commandPublisher);
   const addDomainRules = new AddDomainRulesUseCase(repository);

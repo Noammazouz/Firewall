@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**417 tests across two services.** They are separate toolchains with different rules about
+**434 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **233** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **250** across 19 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **173** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **11** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 233 tests, 17 suites
+## Node service — 250 tests, 19 suites
 
 ### Test Structure
 
@@ -50,7 +50,8 @@ node-service/tests/
 │   │   ├── UpdateRuleStatusUseCase.test.ts
 │   │   └── CheckHealthUseCase.test.ts
 │   ├── main/
-│   │   └── env.test.ts              # ENV-keyed database selection, broker names per ENV, credential handling
+│   │   ├── env.test.ts              # ENV-keyed database selection, broker names per ENV, credential handling
+│   │   └── brokerStartup.test.ts    # Degraded start when the broker is down; missing settings still fail fast
 │   └── adapters/
 │       ├── database/
 │       │   ├── Database.test.ts         # Singleton guard on the connection handle
@@ -60,7 +61,8 @@ node-service/tests/
 │
 └── integration/adapters/in/http/
     ├── api.test.ts                  # Full request/response cycle via supertest
-    └── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
+    ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
+    └── brokerUnavailable.test.ts    # Real adapter, amqplib always rejecting: degraded start still answers 503
 ```
 
 ### What is NOT covered
@@ -194,20 +196,22 @@ copied from an older version of this file. Re-measure rather than edit by hand w
 There is no `AddIpRulesUseCase` test in Node any more: Add IP no longer writes to the database
 from Node, so that use case was deleted with its tests (Python's `AddIpRulesUseCase` has its own).
 
-### 3. Adapters and configuration - 48 tests
+### 3. Adapters and configuration - 79 tests
 
 | File | Tests | What it covers |
 |---|---|---|
-| `RabbitMqCommandPublisher.test.ts` | 11 | `amqplib` replaced by `jest.mock` - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice |
+| `RabbitMqCommandPublisher.test.ts` | 22 | `amqplib` replaced by `jest.mock` (mock connection and channel are `EventEmitter`s) - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice; lazy single-flight reconnect (3 concurrent publishes = 1 connect); connect timeout option; `error`/`close` events drop the handles and never log the error message |
+| `brokerStartup.test.ts` | 5 | `connectOrStartDegraded` returns `degraded` and logs one redacted warning when connect fails; missing `RABBITMQ_QUEUE` throws before any connect; a degraded publisher closes cleanly |
 | `connectWithRetry.test.ts` | 7 | Connection-failure message formatting: never empty (postgres.js leaves it blank), `AggregateError` causes, de-duplication |
 | `Database.test.ts` | 4 | Using the handle before `init()` fails by name; the constructor is private |
 | `env.test.ts` | 41 | `ENV`-keyed database selection, identical or wrong-environment database names refused, broker settings, broker names refused for the wrong `ENV` (ruling 13), `CLOUDAMQP_URL_REDACTED` (malformed shapes included), missing-variable errors |
 
-### 4. HTTP / E2E - 57 tests (real Express app, supertest, in-memory repository)
+### 4. HTTP / E2E - 58 tests (real Express app, supertest, in-memory repository)
 
 | File | Tests | What it covers |
 |---|---|---|
 | `api.test.ts` | 25 | Domains, ports, GET / DELETE / PATCH, health, error handling, CORS, rate limiting; and `POST /ips` shape (5). The GET / DELETE / PATCH tests **seed through the repository**, not through `POST /ips`, because that endpoint no longer persists |
+| `brokerUnavailable.test.ts` | 1 | The real `RabbitMqCommandPublisher` over an `amqplib` whose `connect` always rejects, started via `connectOrStartDegraded`: `POST /ips` answers **503** `MESSAGE_BROKER_UNAVAILABLE`, body has no URL, `amqp`, host or password |
 | `ipPublishing.test.ts` | 32 | The Add IP contract against a recording `FakeCommandPublisher`: **202** with a UUID `operation_id` (6); **400 and nothing published** for a malformed IP (8), an unsupported mode (5) and a malformed request shape (9); **503** when publishing fails, with no broker text in the body (4) |
 
 The "nothing published" tests are only meaningful because the 202 test asserts the same recorder saw
