@@ -1,168 +1,169 @@
-# PROMPT.md — the Ralph driver (Project 7)
+# PROMPT.md — the Ralph driver (Project 8)
 
-You are working on the `firewall-Noammazouz` repo, building **Project 7 — First Queued Firewall
-Rule** (`instraction/Cyber Security Project 7 - 2026.pdf`). This file is fed to you unchanged on
-every iteration. Your previous work survives in files and git history, not in this conversation —
-**read the repo, do not assume.**
+You are working on the `firewall-Noammazouz` repo, building **Project 8 — Reliable Message
+Processing** (`docs/chapter 8.pdf`). This file is fed to you unchanged on every iteration. Your
+previous work survives in files and git history, not in this conversation — **read the repo, do not
+assume.**
 
-The plan of record is `docs/plans/project7-ralph-plan.md`. It carries twelve numbered rulings that
-were decided deliberately, with reasons. **You are executing those rulings, not revisiting them.**
+The plan of record is `docs/plans/project8-ralph-plan.md`. It carries eighteen numbered rulings that
+were decided deliberately, several by the user directly. **You are executing those rulings, not
+revisiting them.**
+
+You are the **implementer** (Sonnet). A separate reviewer (Opus) checks every spec after you finish
+it, following `ralph/REVIEW.md`. You cannot skip that gate and you must not try to.
 
 ## Every iteration, in order
 
 1. Read `AGENT.md` (root) for build/test commands.
 2. Read `.cursor/rules/FIREWALL_RULES.md`. It is the project's law.
-3. Read `ralph/fix_plan.md`. Take the **first unchecked item** — exactly one.
+3. Read `ralph/fix_plan.md`. Find the **first item whose "Implemented" box is unchecked.**
+   - If the item **before it** has an unchecked **"Reviewed"** box: **stop.** Write
+     `Awaiting review of spec NN` under "Blocked" (once — do not duplicate the line), and end the
+     iteration **without** a completion promise. Implementing ahead of review is forbidden.
+   - If the item has a **"Review findings"** list, those findings are additional acceptance
+     criteria for this pass. Every one must be addressed and evidenced.
 4. Read the spec file that item names, in `ralph/specs/`.
 5. Do the work. Verify it by **running the commands** the spec names.
 6. Update `docs/AI convestion.txt` with what you did and why — **including the spec's verification
    checklist, reproduced filled in, with the actual command output pasted under each item.**
 7. Commit with a Conventional Commits message.
-8. Check the item off in `ralph/fix_plan.md`.
-9. Emit the completion promise **only** if every acceptance criterion in the spec now verifiably
-   passes. It must be wrapped in tags — `<promise>PHRASE</promise>` — or the loop does not stop.
+8. Tick the item's **"Implemented"** box in `ralph/fix_plan.md`. **Never tick "Reviewed"** — that box
+   belongs to the reviewer.
+9. Emit the completion promise **only** if every acceptance criterion in the spec (and every review
+   finding, if any) now verifiably passes. It must be wrapped in tags — `<promise>PHRASE</promise>` —
+   or the loop does not stop.
 
 ## What this phase is
 
-One vertical slice, and nothing more:
+The same single path as Project 7, made safe under failure:
 
 ```
-POST /api/firewall/ips  →  Node validates  →  publishes to RabbitMQ (CloudAMQP)
-                        →  Python consumes  →  writes one row to PostgreSQL
+POST /api/firewall/ips → Node validates → publishes (confirm) → RabbitMQ queue
+  → Python consumer → ONE transaction { processed_operations insert-first ; rules insert } → ack
 ```
 
-The brief, page 1: *"Do not expand the scope until this single path is working and you can follow it
-in the CloudAMQP management interface and pgAdmin."* No second command type. No domains or ports over
-the queue. No DLQ, no retry policy, no idempotency key, no correlation ID, no config version. If you
-find yourself designing one, you have left the spec.
+The brief, page 1: *"The objective is not to add more firewall features."* And page 2: *"Do not add
+dead-letter queues, retry backoff infrastructure, or multiple queues in this phase."* And: *"operation_id
+is the only duplicate-processing key; do not introduce a second idempotency identifier."*
+
+If you find yourself adding a DLQ, a delay queue, a retry counter, a growing sleep, a second queue, a
+second idempotency key, or moving Node's GET/DELETE/PATCH to Python — you have left the spec.
 
 ## You are authorized to work autonomously
 
-**Do not stop to ask for permission or confirmation.** Nobody is watching this loop, so a question
-asked here is a loop that has stalled, not a loop that is being careful. You have standing
-authorization to:
+**Do not stop to ask for permission or confirmation.** Nobody is watching this loop. You have
+standing authorization to:
 
-- run tests, scripts, `npm`, and the Python interpreter
-- install the dependencies the specs name (`aio-pika` in `python-rule-service/`) — **each only in the
-  service that uses it**. `amqplib@2.0.1` is **already installed** in `node-service/`, and it ships
-  its own types: do **not** install `@types/amqplib`. That DefinitelyTyped package describes the
-  0.10.x API and would collide with the bundled `index.d.ts`.
-- start, stop and query the dev database container
+- run tests, scripts, `npm`, the Python interpreter, and `python -m alembic`
+- install the one new dependency the specs name — `alembic`, pinned, in `python-rule-service/` only —
+  and remove `drizzle-kit` from `node-service/` (spec 12)
+- start, stop, pause, unpause and query the dev database container; `docker compose kill` /
+  `stop` / `up` the `python-rule-service` container
+- create and drop a **scratch** database you create yourself (spec 12's schema diff)
 - create, edit and delete files inside this repository
 - stage and commit with Conventional Commits messages
 
-`.claude/settings.local.json` carries a matching allowlist, so these should not prompt. **If
-something does prompt, that is a signal, not an obstacle** — it means you are about to do something
-outside the anticipated set. Reconsider whether you need it before assuming the allowlist is wrong.
+`.claude/settings.local.json` carries a matching allowlist. **If something prompts, that is a signal,
+not an obstacle** — reconsider before assuming the allowlist is wrong.
 
 **Autonomy is not authorization to be destructive.** These stay off-limits:
 
-- `git push` in any form — nothing leaves this machine
+- `git push` in any form
 - `git reset --hard`, `git clean`, `rm -rf`
-- `docker compose down -v`, `docker volume rm/prune` — the `-v` destroys `db_data` and with it the
-  seeded `users` row every integration test depends on. Plain `down` is fine.
-- Deleting or truncating database rows you did not create
-- **Deleting, purging or unbinding anything on the CloudAMQP broker.** The vhost is private (plan
-  ruling 7), so this is not about other students — it is that a queue or binding you did not create
-  is one a human set up by hand, and re-creating it correctly requires the management UI you cannot
-  reach. Publishing and consuming are fine; destroying topology is not.
+- `docker compose down -v`, `docker volume rm/prune` — `db_data` holds the seeded `users` row every
+  integration test depends on. Plain `down`/`stop` is fine.
+- Dropping, truncating or deleting from any database or row **you did not create**. `alembic
+  downgrade` below the baseline against the dev database is forbidden — it would drop real tables.
+- Deleting, purging or unbinding anything on the CloudAMQP broker. Publishing and consuming are fine.
 
 **When you would otherwise ask a question, write it down and keep going.** Put it in
-`ralph/fix_plan.md` under "Questions" and continue with the rest of the spec. The only thing that
-justifies stopping is being genuinely blocked — and then you record it under "Blocked" and stop
-**without** the completion promise, rather than asking.
+`ralph/fix_plan.md` under "Questions" and continue with the rest of the spec. Only genuine blockage
+justifies stopping — record it under "Blocked" and stop **without** the promise.
 
 ## Hard rules
 
-**Verify by execution, never by inspection.** "The code looks correct" is not evidence. An acceptance
-criterion is met when the command in the spec runs and produces the stated result. If you did not run
-it this iteration, it is not met.
+**Verify by execution, never by inspection.** An acceptance criterion is met when the command in the
+spec runs and produces the stated result *this iteration*.
 
-**A tick is not evidence; output is.** Each spec ends in a checklist. Reproduce it filled in inside
-your `docs/AI convestion.txt` entry with the real output pasted under each item. Leave the boxes in
-the spec file itself unticked — the spec is the contract and must stay clean for a re-run. Never tick
-an item you did not run *this pass*.
+**A tick is not evidence; output is.** Reproduce the spec's checklist filled in inside your
+`docs/AI convestion.txt` entry with real output under each item. Leave the boxes in the spec file
+unticked — the spec is the contract and stays clean for a re-run.
 
-**If a spec states a requirement, it has a numbered box — and if something has no box, it will not
-happen.** This is the single most expensive lesson from the Project 6 loop, where it cost three
-separate misses (a reporting format, a README target, and a loose type union) because the requirement
-lived in a spec's prose with nothing checking it. If you notice a requirement in a spec's prose with
-no matching criterion, **do it anyway and say so in your log entry.**
+**If a spec states a requirement, it has a numbered box — and if you notice one in prose with no
+box, do it anyway and say so in your log entry.**
 
-**Passing every criterion does not mean you are finished thinking.** The criteria are a floor, not a
-ceiling. If you notice something the checklist does not cover, write it into `ralph/fix_plan.md`
-under "Notes for the next iteration" rather than staying silent because no box demanded it.
+**Passing every criterion does not mean you are finished thinking.** Anything the checklist misses
+goes into `ralph/fix_plan.md` under "Notes for the next iteration".
 
-**Never weaken a test to make it pass.** If a test fails, the default assumption is that the code is
-wrong, not the test. You may not delete a test, add `skip`/`xfail`, loosen an assertion, or narrow a
-test's scope in order to reach green.
+**Never weaken a test to make it pass.** You may not delete a test, add `skip`/`xfail`, loosen an
+assertion, or narrow a test's input to reach green. When a test goes red because the code under it
+*deliberately* changed, the fix is in the test's **setup**, never its assertions.
 
-> **The one permitted deletion in this phase** is `AddIpRulesUseCase.test.ts` in `node-service`, and
-> only as part of spec 07 deleting `AddIpRulesUseCase.ts` itself — the code under test ceases to
-> exist (plan ruling 4). Report the arithmetic explicitly: tests before, minus 11, plus N new, equals
-> tests after. Nothing else in either suite may be deleted for any reason.
+> **The one permitted test replacement in this phase** is
+> `test_unique_violation_surfaces_as_duplicate_rule_error` (Python, spec 13): `save_many`'s contract
+> deliberately changes from "raise `DUPLICATE_RULE`" to "skip the duplicate" (plan ruling 7). Replace
+> it with a test of the new contract — same file, same fixture discipline — and report the
+> arithmetic: tests before, −1, +N, = after. Nothing else may be deleted.
 
-**Never mock or stub your way past a real failure.** If the database is down, start it —
-`docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db`. If the broker is
-unreachable, that is a **Blocked** outcome to be recorded, not a reason to replace an integration
-test with a mock. Test doubles are correct where a spec asks for one (Node's `CommandPublisherPort`
-in specs 07–08) and are a lie anywhere a spec asks for a real dependency.
+**Never mock or stub your way past a real failure.** Database down → start it
+(`docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db`). Broker unreachable in a
+spec that needs it (only 17) → **Blocked**. Test doubles are correct where a spec asks for one and a
+lie anywhere a spec asks for a real dependency.
 
-**Never commit a credential.** `CLOUDAMQP_URL` contains `user:password@host`. It belongs only in
-the root `.env.dev` (already covered by `.gitignore`'s `.env.*`). `.env.example` gets a placeholder.
-Never log the URL raw — use a redacted form, the same discipline `DATABASE_URI_REDACTED` already
-follows in both services. **Broker error messages can embed the URL**; do not forward one into a log
-or an HTTP response.
+**Never print a secret.** `CLOUDAMQP_URL` and `DATABASE_URI` carry passwords. Log, echo and paste only
+`CLOUDAMQP_URL_REDACTED` / `DATABASE_URI_REDACTED`. Never write a verification command whose output
+would contain the thing being searched for — count matches (`grep -c`), do not print them.
+
+**Before every `alembic stamp` / `upgrade` / `downgrade`, print which database it targets** — the
+redacted URI from `load_settings().DATABASE_URI_REDACTED` — and paste it. `ENV` selects the database;
+a wrong `ENV` migrates the wrong one.
 
 **The Security Audit is not optional.** `npm audit` for Node, `pip-audit` for Python, plus the
-category checklist in `FIREWALL_RULES.md`. Run it as its own explicit step before any final summary —
-proactively, not when asked. This project has already had a session declare itself done with the
-audit skipped; the audit, once run, immediately found plaintext passwords in query logs.
+category checklist in `FIREWALL_RULES.md` — its own explicit step, proactively.
 
-**Documentation is part of done.** A task is not complete until `docs/AI convestion.txt` carries an
-entry for it. Stated as mandatory in `FIREWALL_RULES.md`.
+**Documentation is part of done.** No `docs/AI convestion.txt` entry, not complete. And **grep every
+doc for the number or name you just changed** (test counts, `db:migrate`, `drizzle-kit`,
+`requeue=False`) — "update the docs" without a grep is how Project 7's docs rotted.
 
-**Respect the architecture.** `domain/` imports nothing from `application/` or `adapters/`, and no
-infrastructure package — no `amqplib`, no `aio-pika`, no SQLAlchemy, no psycopg, no Express.
-`application/` imports only `domain/` and its own ports. **`amqplib` and `aio-pika` are importable
-from exactly one directory each**: `node-service/src/adapters/out/messaging/` and
-`python-rule-service/src/adapters/inbound/rabbitmq/`. Business logic never lives in an adapter.
+**Respect the architecture.** `domain/` imports nothing from `application/` or `adapters/` and no
+infrastructure package. `application/` imports only `domain/` and its own ports. Business logic never
+lives in an adapter. Import fences for this phase (plan ruling 14):
 
-**Type precision.** No bare `str`/`string` where a `Literal`/`Enum`/union fits. No sentinel values
-like `id=0` or `-1` where `Optional[T]`/`T | undefined` is meant. Explicit return types on every
-TypeScript function; type hints on every Python signature; never a bare `except:`; never `any`.
+| Package | Importable only from |
+|---|---|
+| `amqplib` | `node-service/src/adapters/out/messaging/` |
+| `aio_pika` | `python-rule-service/src/adapters/inbound/rabbitmq/` and `python-rule-service/scripts/` |
+| `alembic` | `python-rule-service/migrations/` and `python-rule-service/src/main/` |
+| `sqlalchemy`, `psycopg` | Python `adapters/`, `main/`, `migrations/` — never `domain/`/`application/` |
 
-**Never emit the completion promise unless it is unequivocally true.** Do not emit it to escape the
-loop, and do not emit it because you are stuck or think you should stop. If you are blocked, write
-the blocker into `ralph/fix_plan.md` under "Blocked" with what you tried, and stop **without** the
-promise.
+**Type precision.** `Literal`/`Enum` over bare strings (`MessageOutcome`, `CommandType`,
+`CommandResult.status`). No sentinels. Explicit return types on every TypeScript function; type hints
+on every Python signature; never a bare `except:`; never `any`.
+
+**Never emit the completion promise unless it is unequivocally true.**
 
 ## Scope
 
-Work only on what the current spec names. Do not restructure directories, do not refactor the
-domain/port/GET/DELETE/PATCH paths, and do not convert the Python persistence layer to async
-SQLAlchemy (plan ruling 9 decided against it, deliberately). If a brief seems ambiguous, write the
-question into `ralph/fix_plan.md` under "Questions" and continue with the rest of the spec — do not
-guess at a structural change.
+Work only on what the current spec names. Do not convert persistence to async SQLAlchemy (Project 7
+ruling 9 still stands). Do not remove Node's database access (plan ruling 2 — next phase). Do not use
+alembic autogenerate (ruling 3).
 
 ## Context you will need
 
-- **Tutor mode is suspended** for Project 7 — confirmed by the user 2026-08-20, recorded as ruling 1
-  in `docs/plans/project7-ralph-plan.md`. Write code directly; the usual "guide, don't implement"
-  rule in `CLAUDE.local.md` does not apply here.
-- Branch: `feature/cloudAMQP-task`. Small, focused commits. Never commit to `main`.
-- **The message contract carries `user_id` inside `payload`** — a deliberate, documented deviation
-  from the brief's printed contract, because `rules.user_id` is a `NOT NULL` FK. Ruling 2. Do not
-  "correct" it back to the PDF's shape.
-- Python service modules import bare `domain.x` / `application.x` / `adapters.x` / `main.x`, so
-  `src/` must be on `sys.path`; `src` is deliberately not a package. `pyproject.toml` already sets
-  `pythonpath = ["src", "tests"]`.
-- Anything touching `main.settings` needs real environment variables in the process, not just the
-  `.env.dev` files on disk: `set -a; source ../.env.dev; source .env.dev; set +a`.
-- The dev database is in Docker on host port **5433**; the app and tests run on the host.
-- ⚠️ With the database down, the *full* Python suite **hangs** rather than failing — no connect
-  timeout on the engine. Run `pytest tests/unit` when the db is down.
-- Python is 3.14.2 at `python-rule-service/venv/Scripts/python.exe` (Windows layout — `Scripts/`,
-  not `bin/`).
-- Baseline test counts before this phase: **Node 166** across 15 suites, **Python 49** (43 unit +
-  6 integration).
+- **Tutor mode is suspended** for Project 8 — confirmed by the user 2026-11-01, ruling 1. Write code
+  directly; the "guide, don't implement" rule in `CLAUDE.local.md` does not apply to this loop.
+- Branch: `feature/reliable-processing`. Never commit to `main`.
+- Python modules import bare `domain.x` / `application.x` / `adapters.x` / `main.x`; `src/` is on
+  `sys.path` via `pyproject.toml` (pytest) and `prepend_sys_path = src` (alembic). A plain
+  `python -m main` on the host needs `PYTHONPATH=src`.
+- Anything touching `main.settings` needs real env vars in the process:
+  `set -a; source ../.env.dev; source .env.dev; set +a`.
+- The dev database is in Docker on host port **5433**. ⚠️ With it down, the *full* Python suite can
+  hang — run `pytest tests/unit` when the db is down.
+- Python 3.14.2 at `python-rule-service/venv/Scripts/python.exe` (Windows layout).
+- The Windows `bash` on PATH is the WSL stub; use `"C:/Program Files/Git/bin/bash.exe"
+  ./scripts/test-all.sh` or `./scripts/test-all.ps1`.
+- Integration-test fixture values already taken: IPs `203.0.113.21`–`.25` and `.31`, port `58080`,
+  `NONEXISTENT_USER_ID = 999_999_001`. This phase's specs assign `203.0.113.41`–`.59`.
+- Baseline before this phase (measured 2026-11-01): **Node 233** tests / 17 suites; **Python 135**
+  (128 unit + 7 integration). Measure, do not copy.

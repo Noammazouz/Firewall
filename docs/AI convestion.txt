@@ -9180,3 +9180,85 @@ SECURITY AUDIT (separate step)
 GATES
   Nothing stubbed ........ yes; Docker was started, not skipped
   Committed .............. see the reply (fix(scripts) commit)
+
+================================================================================
+2026-11-01 - Project 8 (Reliable Message Processing) planned as a Ralph loop with a review gate
+================================================================================
+
+USER ASKED
+  1. "go over the docs/plans and see that all the plans in the ralph folder meet the criteria;
+     go over CLAUDE.local.md and check the rules" - a review, no files changed.
+  2. "lets start to build a plan for chapter 8.pdf ... I want it to work in ralph loop ... plan all
+     the plans in high model, implement each task in a lower model like sonnet 5.5, and then the
+     upper model will check the work."
+
+PART 1 - REVIEW OF THE PROJECT 7 RALPH SPECS (06-11) AND THE RULES
+  Re-ran the broker-free criteria rather than trusting the ticks:
+    tsc clean; npm run lint 0 errors / 5 warnings; npm test 233 passed (17 suites);
+    python unit 128 passed; every grep criterion of specs 06/07/09/11 still holds (import fences,
+    no AddIpRulesUseCase in Node, confirm channel + persistent + SIGTERM/SIGINT, no no_ack /
+    message.process / async SQLAlchemy, fullmatch in IPv4, .env files ignored, no tracked .pyc,
+    only placeholder amqps:// URLs); doc test counts (233 / 128+7 / 368) match the measured ones.
+    Integration tests and the live broker runs were NOT re-run (need Docker / broker).
+  Findings:
+    - npm audit --omit=dev now reports 3 production advisories (body-parser high, zod <4.6.6 high,
+      qs moderate). Spec 11 recorded 0 - the advisory database moved. Now a pre-loop gate for P8.
+    - ralph/PROMPT.md said "twelve numbered rulings"; the P7 plan has 14. (Archived as is.)
+    - Pre-existing lint warnings break FIREWALL_RULES "Don'ts": `any` in PostgresRuleRepository.ts:168,
+      missing return types in migrate.ts/seed.ts, console.log in seed.ts.
+    - CLAUDE.local.md mirrors tutor.mdc correctly but as a copy (can drift), and does NOT import
+      .cursor/rules/preflight.mdc, so Claude Code never sees the preflight rule. Left to the user
+      (tutor mode was on for that part).
+
+PART 2 - PROJECT 8 PLAN
+  Decisions the user made (asked per the PDF-ambiguity rule, with options explained):
+    - Tutor mode suspended for all of Project 8 (as in P6/P7).
+    - Alembic owns the WHOLE schema (baseline = drizzle SQL, dev DB stamped), because the target
+      is "Python is the only service that talks to the DB". Node keeps drizzle-orm as a query
+      library this phase; removing Node's DB access is the next phase (brief: no new features).
+    - Temporary DB failure: nack(requeue=True) + pause consuming + fixed-interval DB probe + resume
+      (option B; plain requeue = tight loop; closing the channel conflates DB and broker faults).
+    - Task 1 live demo: both a real SIGKILL during a paused DB and a scripts/ demo that takes one
+      message and closes without acking - no fault-injection flag in production code.
+  Design facts found by reading the code (not assumed), each now a ruling:
+    - save_many commits by itself -> the brief's "duplicate check and rule mutation in one
+      transaction" is impossible today; the transaction moves to ONE session.begin() in handler.py,
+      with ack() the line after it (this pair is Task 6's "exact boundary").
+    - Insert-first idempotency (INSERT ... ON CONFLICT (operation_id) DO NOTHING RETURNING) instead
+      of select-first, so concurrent deliveries of one operation serialize on the primary key.
+    - Rules insert becomes ON CONFLICT DO NOTHING: otherwise two operations racing on one IP would
+      roll back a whole batch and drop the message (a lost command). One permitted test replacement.
+    - Node exits at startup when the broker is unreachable, so "invalid broker config -> 503" could
+      never be observed: Node now starts degraded, reconnects lazily (single-flight, one attempt per
+      request, connect timeout), and listens to connection/channel error/close (closes a P7 gap).
+    - amqplib v2's built-in `recovery` option is exponential backoff with jitter - exactly the
+      "retry backoff infrastructure" the brief forbids. Spec 15 forbids it explicitly.
+    - A missing processed_operations table would make every insert a ProgrammingError, classified
+      permanent -> every message dropped. Hence a startup check that the schema is at alembic head.
+  Ralph workflow (P7 lesson: every spec needed a second pass):
+    - Each fix_plan item has two boxes: Implemented (Sonnet) and Reviewed (Opus). PROMPT.md forbids
+      starting item N+1 before item N is Reviewed. ralph/REVIEW.md is the reviewer's protocol:
+      re-run every criterion, hunt weakened tests / hostile inputs / stale docs / secrets / scope
+      creep, send findings BACK to the implementer (untick Implemented) instead of fixing code.
+    - Operated manually (the plugin has no model flag): fresh session, /model sonnet, /ralph-loop
+      "Read ralph/PROMPT.md and follow it exactly." --completion-promise <PHRASE> --max-iterations N;
+      then a fresh /model opus session: "Review the last implemented spec per ralph/REVIEW.md".
+
+FILES
+  New:      docs/plans/project8-ralph-plan.md (18 rulings), ralph/REVIEW.md,
+            ralph/specs/12-task2a-alembic-schema.md, 13-task2b-idempotent-transaction.md,
+            14-task1-3-4-failure-handling.md, 15-task4-node-broker-unavailable.md,
+            16-task5-reliability-tests.md, 17-task0-1-3-4-live-failures.md, 18-task6-closeout.md
+  Rewritten: ralph/PROMPT.md, ralph/fix_plan.md (Project 8)
+  Archived:  ralph/archive/project7-PROMPT.md, ralph/archive/project7-fix_plan.md
+
+SECURITY AUDIT (separate step)
+  Docs-only session: no code or dependency changed, so no new attack surface. npm audit
+  --omit=dev = 3 (above) recorded as a pre-loop gate; pip-audit clean. The plan adds a security
+  table (DB URL in alembic, requeue loops, poison-after-redelivery, reconnect storms, error
+  leakage on reconnect, demo scripts with real credentials, alembic added / drizzle-kit removed).
+
+OPEN BEFORE THE FIRST LOOP
+  - Cut branch feature/reliable-processing.
+  - Get npm audit --omit=dev back to 0.
+  - Nothing committed yet - awaiting the user.
