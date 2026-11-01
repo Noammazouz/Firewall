@@ -282,6 +282,63 @@ describe('RabbitMqCommandPublisher', () => {
       expect((caught as Error).message).toBe(FIXED_CONNECT_MESSAGE);
     });
 
+    it('closes the connection it opened when assertExchange fails, and the next publish retries', async () => {
+      mockChannel.assertExchange.mockRejectedValueOnce(new Error(`PRECONDITION_FAILED ${URL}`));
+      const publisher = buildPublisher();
+
+      await expect(publisher.publish(buildCommand())).rejects.toThrow(ServiceUnavailableError);
+      expect(mockConnection.close).toHaveBeenCalledTimes(1);
+
+      await publisher.publish(buildCommand());
+      expect(mockedConnect).toHaveBeenCalledTimes(2);
+    });
+
+    it('closes the connection it opened when createConfirmChannel fails, and the next publish retries', async () => {
+      mockConnection.createConfirmChannel.mockRejectedValueOnce(new Error(`channel limit ${URL}`));
+      const publisher = buildPublisher();
+
+      await expect(publisher.publish(buildCommand())).rejects.toThrow(ServiceUnavailableError);
+      expect(mockConnection.close).toHaveBeenCalledTimes(1);
+
+      await publisher.publish(buildCommand());
+      expect(mockedConnect).toHaveBeenCalledTimes(2);
+    });
+
+    it('a failed cleanup close does not change the error the caller sees', async () => {
+      mockChannel.assertExchange.mockRejectedValueOnce(new Error('boom'));
+      mockConnection.close.mockRejectedValueOnce(new Error(`already closed ${URL}`));
+      const publisher = buildPublisher();
+
+      let caught: unknown;
+      try {
+        await publisher.publish(buildCommand());
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(ServiceUnavailableError);
+      expect((caught as Error).message).toBe(FIXED_CONNECT_MESSAGE);
+    });
+
+    it('close() during an in-flight connect: publish rejects and the late connection is closed once', async () => {
+      let release: () => void = () => undefined;
+      mockedConnect.mockImplementation(
+        () =>
+          new Promise<ChannelModel>(resolve => {
+            release = (): void => resolve(mockConnection as unknown as ChannelModel);
+          })
+      );
+      const publisher = buildPublisher();
+
+      const pending = publisher.publish(buildCommand());
+      await publisher.close();
+      release();
+
+      await expect(pending).rejects.toThrow(ServiceUnavailableError);
+      expect(mockChannel.publish).not.toHaveBeenCalled();
+      expect(mockConnection.close).toHaveBeenCalledTimes(1);
+    });
+
     it('passes the connect timeout to amqplib as a socket option', async () => {
       const publisher = buildPublisher();
       await publisher.connect();

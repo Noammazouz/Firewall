@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
 - ✅ **Add IP is asynchronous (Project 7):** `POST /ips` validates, publishes a command to RabbitMQ (CloudAMQP) and returns **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (250 Node + 184 Python = 434 tests)
+- ✅ Comprehensive test suite (254 Node + 184 Python = 438 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -285,7 +285,7 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 ⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them. An *unreachable* broker is different: Node logs `Message broker unavailable at startup - starting degraded`, starts anyway, answers `POST /api/firewall/ips` with **503** `MESSAGE_BROKER_UNAVAILABLE`, and reconnects on the next publish (one attempt per request, 5 s timeout, no backoff).
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 250 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 254 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
@@ -611,7 +611,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **250 Node tests** covering all layers (plus 184 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **254 Node tests** covering all layers (plus 184 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)

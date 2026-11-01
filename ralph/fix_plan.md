@@ -140,7 +140,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **15** — Task 4 (Node): broker unavailable → degraded start and 503 → `ralph/specs/15-task4-node-broker-unavailable.md`
   Promise: `<promise>NODE-DEGRADED-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 15"); **sent back 2026-11-01, R1 below**
+  - [x] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 15"); sent back R1; re-run 2026-11-01 fixed R1 (AI log "SPEC 15 RE-RUN")
   - [ ] Reviewed (Opus)
   - **Review findings (2026-11-01, REVIEW.md §0-§8)** - every criterion 1-15, all gates and the
     12-row audit reproduced (Node 250 / 19 suites, Python 173 unit / 184 total, pip-audit clean,

@@ -11183,3 +11183,85 @@ S7 not applicable (spec 17 only).
 S8 VERDICT: SENT BACK - 1 finding (R1, Medium). Everything else reproduced; do not redo it.
   R1 is in ralph/fix_plan.md under spec 15 with a checkable "Done when". Implemented unticked,
   Reviewed unticked.
+
+
+================================================================================
+SPEC 15 RE-RUN (2026-11-01) - review finding R1: a failed attempt leaked its connection
+================================================================================
+Implementer: Sonnet. Spec: ralph/specs/15-task4-node-broker-unavailable.md. Only R1 + gates; the
+rest of spec 15 was reproduced by the reviewer and was not redone.
+
+WHAT: RabbitMqCommandPublisher.openChannel now remembers the connection its attempt opened
+  (`opened`). If any later step fails (createConfirmChannel, assertExchange) or close() ran while the
+  attempt was in flight, the catch clears the handles and closes that connection through the new
+  private closeQuietly (close errors swallowed, nothing logged), then throws the same fixed
+  ServiceUnavailableError('Unable to connect to the message broker').
+WHY: with a half-working broker (PRECONDITION_FAILED, channel limit) every POST made a fresh attempt
+  and left its connection open, until the broker's connection limit locked even a repaired broker out.
+  A connect that settled after shutdown also published through a connection nobody would close.
+BEST PRACTICE: Yes - the resource is released by the code that acquired it; no timer, loop or recovery
+  option added. Gap: during an outage each POST still makes one attempt of up to 5 s (known, Low).
+
+R1 criteria
+  (1) failure after connect() closes the connection, fixed error:
+      tests 'closes the connection it opened when assertExchange fails ...' and '... createConfirmChannel
+      fails ...' -> mockConnection.close called 1x, next publish makes connect call #2. PASS
+      'a failed cleanup close does not change the error the caller sees' -> message === fixed text. PASS
+  (2) close() during an in-flight connect: 'close() during an in-flight connect: publish rejects and the
+      late connection is closed once' -> rejects ServiceUnavailableError, channel.publish not called,
+      connection.close 1x. PASS
+  (3) mutation (replace `await this.closeQuietly(opened)` with `void opened`):
+        Tests: 3 failed, 23 passed, 26 total          <- the two new close tests + the late-connect test red
+      revert:
+        Tests: 26 passed, 26 total                     <- green
+  counts: Node 250 + 4 new tests = 254 (19 suites). Python unchanged: 173 unit / 184 total.
+          Overall 254 + 184 = 438 (was 434).
+  docs: grep -rnE "\b(250|434)\b" README.md AGENT.md docs/TESTING.md scripts/ BEFORE: 11 hits
+        (README 24/288/614, AGENT 19/44/78, TESTING 5/10/28, test-all.ps1:107, test-all.sh:32);
+        AFTER: 0 hits; the same lines now read 254 / 438. TESTING.md publisher row 22 -> 26 and
+        describes the cleanup behaviour.
+
+GATES G1-G10
+ G1 Preflight: AGENT.md (build/test commands), FIREWALL_RULES.md (Security Audit mandatory, 12 rows),
+    preflight.mdc (verify by execution), CLAUDE.local.md (tutor suspended for ralph; audit not deferred),
+    ralph/PROMPT.md, fix_plan.md, spec 15 - all read with the Read tool this iteration. PASS
+ G2 R1 criteria run this pass (above). PASS
+ G3 Full gates: npx tsc --noEmit -> exit 0; npm run lint -> "0 errors, 4 warnings" (pre-existing: any in
+    PostgresRuleRepository.ts:168, seed/migrate-era ones; none new); npm test -> Test Suites 19 passed,
+    Tests 254 passed; pytest tests/unit -q -rw -> 173 passed, no warnings; pytest -q -rw (db up, env
+    sourced) -> 184 passed. PASS
+ G4 Nothing stubbed: the amqplib mock is the spec's own test double for this unit; real-process
+    behaviour was reproduced by the reviewer. PASS
+ G5 No test weakened: git diff -- '*test*' is additions only (+57 lines, 4 new tests); no existing
+    assertion touched. PASS
+ G6 Security Audit - see below. PASS
+ G7 Rules: amqplib still imported only in adapters/out/messaging (grep -rln "from 'amqplib'" src -> 1
+    file); explicit return types on openChannel/closeQuietly; no any/console.log (grep -c -> 0);
+    bindingless catch; no setTimeout/setInterval (grep -c -> 0 in messaging/); `recovery` appears only in
+    the explanatory comment (RabbitMqCommandPublisher.ts:95); no duplication. PASS
+ G8 Docs: this entry; stale-count grep above (0 hits left); CHANGELOG deferred to spec 18 per plan. PASS
+ G9 Ambiguity: none new; earlier spec-15 questions stay in fix_plan.md. PASS
+ G10 Committed with a Conventional Commit on feature/reliable-processing; git status --short clean
+    afterwards (see commit). PASS
+
+G6 SECURITY AUDIT (scope: this pass's diff + whole spec 15 surface)
+  npm audit --omit=dev -> found 0 vulnerabilities
+  npm audit            -> 31 vulnerabilities (4 low, 27 moderate), dev-tooling only, 0 high/critical
+                          (was 35 at the prerequisite step; unchanged by this pass: package files not touched)
+  pip-audit -r requirements.txt -> No known vulnerabilities found
+  | Input Validation | no new input path; the change is internal connection lifecycle; Zod/value objects untouched (diff touches 1 src file) | none |
+  | ReDoS | no regex added (git diff -U0 src | grep -c '^+.*/.*/[gimsuy]*[;,)]' not applicable; the diff has no regex literal) | none |
+  | Error Leakage | cleanup close error is swallowed, thrown error is the fixed text; test asserts equality with 'Unable to connect to the message broker' | none |
+  | Injection | no command/SQL built from input; diff adds no exec/query | none |
+  | Path Traversal | no file path from input in the diff | none |
+  | XSS | no response content added | none |
+  | Sensitive Data | logs only this.urlRedacted; grep -c "error.message|reason.message" in the publisher -> 1, a comment forbidding it | none |
+  | Rate Limiting | unchanged; Low carried: each POST during an outage makes one 5 s attempt | Low (known) |
+  | CORS | untouched | none |
+  | Dependencies | audits above; no package.json change | none |
+  | Authentication | X-User-Id remains a trusted unauthenticated header (known, out of scope) | High, carried, out of scope |
+  | Logging | cleanup close logs nothing; connect failure logs only the redacted URL | none |
+  Fixed in this pass: the connection leak (Medium, R1).
+
+RETROSPECTIVE note for the user: the hard part was ordering - handles must be cleared before the
+cleanup close so the connection's own 'close' event cannot double-release it.

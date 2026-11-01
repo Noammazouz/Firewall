@@ -88,6 +88,9 @@ export class RabbitMqCommandPublisher implements CommandPublisherPort {
   }
 
   private async openChannel(): Promise<ConfirmChannel> {
+    // Kept outside the `try` so the `catch` can close what this attempt opened: a failure
+    // after connect() succeeded would otherwise leak an open AMQP connection per request.
+    let opened: ChannelModel | null = null;
     try {
       // Deliberately NOT amqplib's `recovery` option: that is exponential backoff with
       // jitter and a retry cap - the "retry backoff infrastructure" the brief forbids in
@@ -95,17 +98,35 @@ export class RabbitMqCommandPublisher implements CommandPublisherPort {
       const connection = await connect(this.url, {
         timeout: CONSTANTS.BROKER_CONNECT_TIMEOUT_MS,
       });
+      opened = connection;
       this.connection = connection;
       const channel = await connection.createConfirmChannel();
       this.channel = channel;
       this.registerListeners(connection, channel);
       await channel.assertExchange(this.exchange, 'direct', { durable: true });
+      if (this.closed) {
+        // close() ran while this attempt was in flight: it found nothing (or only part) to
+        // close, so this connection is ours to release - never hand it out after shutdown.
+        throw new ServiceUnavailableError('Message broker channel is not open');
+      }
       return channel;
     } catch {
       this.connection = null;
       this.channel = null;
+      if (opened) {
+        await this.closeQuietly(opened);
+      }
       logger.error('Failed to connect to the message broker', { broker: this.urlRedacted });
       throw new ServiceUnavailableError('Unable to connect to the message broker');
+    }
+  }
+
+  /** Closes a connection whose error is of no use to anyone; the error is not logged. */
+  private async closeQuietly(connection: ChannelModel): Promise<void> {
+    try {
+      await connection.close();
+    } catch {
+      // Already closed, or the broker is gone: either way there is nothing left to release.
     }
   }
 

@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**434 tests across two services.** They are separate toolchains with different rules about
+**438 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **250** across 19 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **254** across 19 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **173** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **11** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 250 tests, 19 suites
+## Node service — 254 tests, 19 suites
 
 ### Test Structure
 
@@ -200,7 +200,7 @@ from Node, so that use case was deleted with its tests (Python's `AddIpRulesUseC
 
 | File | Tests | What it covers |
 |---|---|---|
-| `RabbitMqCommandPublisher.test.ts` | 22 | `amqplib` replaced by `jest.mock` (mock connection and channel are `EventEmitter`s) - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice; lazy single-flight reconnect (3 concurrent publishes = 1 connect); connect timeout option; `error`/`close` events drop the handles and never log the error message |
+| `RabbitMqCommandPublisher.test.ts` | 26 | `amqplib` replaced by `jest.mock` (mock connection and channel are `EventEmitter`s) - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice; lazy single-flight reconnect (3 concurrent publishes = 1 connect); a failed attempt closes the connection it opened, and a connection that arrives after `close()` is closed instead of used; connect timeout option; `error`/`close` events drop the handles and never log the error message |
 | `brokerStartup.test.ts` | 5 | `connectOrStartDegraded` returns `degraded` and logs one redacted warning when connect fails; missing `RABBITMQ_QUEUE` throws before any connect; a degraded publisher closes cleanly |
 | `connectWithRetry.test.ts` | 7 | Connection-failure message formatting: never empty (postgres.js leaves it blank), `AggregateError` causes, de-duplication |
 | `Database.test.ts` | 4 | Using the handle before `init()` fails by name; the constructor is private |
