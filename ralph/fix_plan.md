@@ -140,8 +140,36 @@ Review spec NN per ralph/REVIEW.md.
 
 - **15** — Task 4 (Node): broker unavailable → degraded start and 503 → `ralph/specs/15-task4-node-broker-unavailable.md`
   Promise: `<promise>NODE-DEGRADED-COMPLETE</promise>` · max iterations 25
-  - [x] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 15")
+  - [ ] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 15"); **sent back 2026-11-01, R1 below**
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-11-01, REVIEW.md §0-§8)** - every criterion 1-15, all gates and the
+    12-row audit reproduced (Node 250 / 19 suites, Python 173 unit / 184 total, pip-audit clean,
+    npm audit prod 0; mutations a-g red; real process: degraded warn + 503 in 0.058 s, empty
+    `RABBITMQ_QUEUE` exits 1 before any connect). **Do not redo the code that works.** Re-run = R1 +
+    the gates + a new log entry with G1-G10 and the full audit (G6):
+    - **R1 (Medium). A failed connection attempt leaks the connection it opened.**
+      `openChannel`'s `catch` sets `this.connection = null` / `this.channel = null` but never closes
+      the connection that `connect()` returned. Probe (mocked amqplib, throwaway test): (P1)
+      `assertExchange` rejects, two publishes -> `connect` called 2x, `connection.close` called
+      **0x**; (P2) `createConfirmChannel` rejects -> `close` called **0x**; (P3) `close()` while a
+      connect is in flight, then the connect resolves -> the publish *resolves* after shutdown and the
+      late connection is never closed. Before this spec the flaw ran once at startup and the
+      process exited; now it runs **once per request** while the broker half-works (exchange exists
+      with different arguments -> PRECONDITION_FAILED; channel limit; permissions), so each POST
+      leaks an open AMQP connection until the broker's connection limit is hit, after which even a
+      repaired broker refuses us until Node is restarted.
+      **Done when:** (1) when any step after `connect()` succeeds fails (`createConfirmChannel`,
+      `assertExchange`), the attempt closes the connection it opened (close errors swallowed, nothing
+      from the error logged) before throwing the same fixed `ServiceUnavailableError`; (2) a
+      connection/channel obtained by an attempt that settles **after** `close()` was called is closed
+      and `publish()` rejects with `ServiceUnavailableError` instead of publishing; (3) unit tests:
+      `assertExchange` rejects -> `mockConnection.close` called once and the next publish makes a new
+      attempt; `createConfirmChannel` rejects -> same; `close()` during an in-flight connect ->
+      publish rejects and `mockConnection.close` called once. Mutate (drop the close in the catch) ->
+      the first two go **red** (paste), revert -> green (paste); the counts become 250 + N with the
+      arithmetic reported and **every doc that states 250 / 434 / 22** (`grep -rnE "\b(250|434)\b"
+      README.md AGENT.md docs/TESTING.md scripts/` and the TESTING.md publisher row) updated, before
+      and after hits pasted. Still no timer, no loop, no `recovery` option.
 
 - **16** — Task 5: the reliability test suite → `ralph/specs/16-task5-reliability-tests.md`
   Promise: `<promise>RELIABILITY-TESTS-COMPLETE</promise>` · max iterations 20
@@ -346,6 +374,21 @@ particular way.
 - Dev `backend` container holds port 3000; run the real-process check with `PORT=3010`.
 - Windows host cannot send SIGINT to node from bash/python; use a Linux container + `docker stop`.
 - Low: during an outage each POST makes one connect attempt of up to 5 s (timeout-bounded).
+
+### From the spec 15 review (2026-11-01) - carried, not sent back
+
+- **Accepted as written:** the two edits to existing publisher tests (`toHaveBeenCalledWith(URL)` ->
+  `mock.calls[0][0]` toBe(URL); a rejecting `connect` in the "publishing before connect()" setup)
+  - both forced by the spec's own requirements, logged under Questions, no assertion weakened.
+  SIGINT could not be delivered on Windows; the Linux-container `docker stop` run is accepted.
+- Windows trap: `node dist/main/index.js &` from Git Bash reports the shell's PID, not node's;
+  `taskkill //F //PID $!` misses it. Find it with `netstat -ano | grep :PORT.*LISTENING` and check
+  the listener count is 0 afterwards.
+- `dotenv` re-reads the `.env.dev` file, so `unset RABBITMQ_QUEUE` does not unset it for node; set
+  it to the empty string (`RABBITMQ_QUEUE=''`) to exercise the fail-fast path.
+- Mutation set that worked for the publisher (all red): `if (true)` for single-flight, rethrow in
+  `connectOrStartDegraded`, `reason.message` in the log, drop the identity check, drop the timeout
+  option, drop the `closed` guard in `reportLost`, drop `this.closed = true`.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 

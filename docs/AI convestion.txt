@@ -11053,3 +11053,133 @@ G1-G10
       SIGINT; shown with SIGTERM in a container because SIGINT cannot be delivered on this Windows
       host -> Questions. Neither decided silently.
   G10 Committed on feature/reliable-processing (see commit below); git status --short clean after.
+
+SESSION - 2026-11-01 - SPEC 15 REVIEW: sent back (1 finding)   [first review, REVIEW.md S0-S8]
+Reviewer: Opus 5.5 per ralph/REVIEW.md - scope a07c9e0..HEAD (878d37f, the whole of spec 15).
+================================================================================
+
+S0 PREFLIGHT (read with the Read tool this session)
+  AGENT.md (gate 2: the Security Audit is its own step), FIREWALL_RULES.md (Documentation Is Part of
+  Done: log entry + stale-doc grep), preflight.mdc (@file mentions are hints, not loads),
+  CLAUDE.local.md + tutor.mdc (tutor mode suspended for Project 8, plan ruling 1; audit never
+  skipped, 2026-08-16), ralph/PROMPT.md (G1-G10), ralph/REVIEW.md, ralph/specs/15-*.md,
+  ralph/fix_plan.md, docs/plans/project8-ralph-plan.md (ruling 13: degraded start + lazy
+  single-flight reconnect, no timer). Brief: instraction/chapter 8.pdf Task 4 bullet 1 and Task 5
+  bullet "RabbitMQ publication failure is surfaced as 503 by Node.js" (pdftotext).
+
+S1 ORIENT
+  Full diff a07c9e0..HEAD read (14 files): RabbitMqCommandPublisher.ts, new main/brokerStartup.ts,
+  env.ts (BROKER_CONNECT_TIMEOUT_MS), index.ts, 3 test files, docs, scripts. Implementer entry:
+  "SPEC 15 (Ralph, Sonnet)". First review of this spec.
+
+S2 RE-RUN (this session)
+  tsc --noEmit                      exit 0
+  npm run lint                      0 errors, 4 warnings (all pre-existing)
+  npm test                          Tests: 250 passed / Suites: 19 passed (233 + 11 publisher + 5
+                                    brokerStartup + 1 brokerUnavailable = 250, matches the log)
+  npm audit --omit=dev              found 0 vulnerabilities
+  npm audit                         31 vulnerabilities (4 low, 27 moderate), dev-only, 0 high/critical
+  pytest tests/unit -q -rw          173 passed (no warnings)
+  pytest -q -rw                     184 passed (no warnings)
+  pip-audit -r requirements.txt     No known vulnerabilities found
+  alembic current                   0002_processed_operations (head)
+  Criterion 2: grep -rn recovery src/ -> only the explanatory comment (RabbitMqCommandPublisher.ts:92);
+    grep -rnE "setTimeout|setInterval" src/adapters/out/messaging/ -> no match (rc 1).
+  Criterion 3: .on('error') / .on('close') on connection AND channel, RabbitMqCommandPublisher.ts:142-145.
+  Criterion 8: HTTP test body equals {status, code: MESSAGE_BROKER_UNAVAILABLE, message: fixed text}.
+  Criterion 9: unit test (RABBITMQ_QUEUE unset -> createCommandPublisher throws, connect not called)
+    AND a real process: RABBITMQ_QUEUE='' -> "Environment variable validation failed", exit=1, no
+    "Failed to connect" line (so it fails before any connect attempt).
+  Criterion 10 (my own run, built dist, PORT=3010, CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none):
+    warn "Message broker unavailable at startup - starting degraded" {"broker":"amqps://nobody:****@127.0.0.1:1/none"}
+    then "Firewall API listening on port 3010"; curl -i POST /api/firewall/ips -> HTTP/1.1 503,
+    body {"status":"error","code":"MESSAGE_BROKER_UNAVAILABLE","message":"Unable to connect to the
+    message broker"}, elapsed 0.058 s. Stopped with taskkill (SIGINT cannot be delivered from this
+    host - the implementer's Linux-container SIGTERM run is accepted, same handler); netstat: 0
+    listeners left on 3010.
+
+S3 HUNT
+  Weakened tests: git diff a07c9e0..HEAD -- tests; removed lines = the mock type declarations, the
+    mock object literals (now EventEmitter-based) and toHaveBeenCalledWith(URL) -> mock.calls[0][0] toBe(URL).
+    No assert removed, no skip/only/xit (grep: none). The "publishing before connect()" test gained a
+    rejecting connect in SETUP only. Both edits conflict with the spec's own "unmodified" line and
+    are logged under Questions - accepted.
+  Mutations (each reverted with git checkout; reverted suite green):
+    a) if (!this.connectAttempt) -> if (true)                  RabbitMqCommandPublisher: 1 failed
+    b) connectOrStartDegraded: return 'degraded' -> throw       brokerStartup|brokerUnavailable: 3 failed
+    c) errorType uses reason.message                            1 failed (no-password test)
+    d) identity check removed in onConnectionLost               1 failed (late-event test)
+    e) connect timeout option removed                           1 failed
+    f) "if (this.closed) return" removed from reportLost        1 failed
+    g) "this.closed = true" removed from close()                2 failed
+  Hostile / failure-path probe (throwaway jest file, deleted; mocks shaped like amqplib):
+    P1 assertExchange rejects, two publishes: connect called 2x, connection.close called 0x
+    P2 createConfirmChannel rejects:          connect called 1x, connection.close called 0x
+    P3 close() while a connect is in flight, then the connect resolves: publish RESOLVES (a publish
+       after shutdown) and the late connection is never closed.
+    -> FINDING R1. openChannel's catch nulls the handles but never closes the connection the
+       attempt opened. Before this spec the same flaw ran once, at startup, then the process exited.
+       Now it runs once per request while the broker half-works (exchange exists with different
+       arguments -> PRECONDITION_FAILED on assertExchange; channel limit; permissions), so every
+       POST leaks an open AMQP connection (socket + heartbeats) until the broker's connection limit
+       is reached - after which even a fixed broker refuses us until the Node process is restarted.
+  Two implementations of one rule: none (no rule duplicated across Node/Python this spec).
+  Scope creep: none. No DLQ, no timer, no retry counter, no second queue, no recovery option.
+  Stale docs: grep -rnE "\b(233|417)\b" README.md AGENT.md docs/TESTING.md scripts/ -> no hits;
+    250/434/173/184 consistent in README, AGENT.md, TESTING.md (per-file rows 22/5/1 match
+    a per-file count of it( blocks), scripts/test-all.{sh,ps1}. AGENT.md 159-161 and README 162
+    describe the degraded start correctly.
+  Unrecorded notes: the implementer recorded the 5 s per-request cost during an outage (Low,
+    accepted). Not recorded and now carried: P3 (see Notes in fix_plan.md).
+
+S4 SECURITY AUDIT (own step)
+  4a. The implementer's entry has its own G6 section with all 12 rows, evidence per row, and all
+      three audits. Present - no automatic finding.
+  4b. npm audit --omit=dev: 0. npm audit: 31 (4 low, 27 moderate), dev-only, 0 high/critical.
+      pip-audit: no known vulnerabilities.
+  | Category | Finding | Severity |
+  | Input Validation | No new input path; nothing under src/adapters/in in the diff (git diff --stat). Broker settings still validated by the env schema: empty RABBITMQ_QUEUE exits 1 before any connect (run above). | none |
+  | ReDoS | No regex added in RabbitMqCommandPublisher.ts or brokerStartup.ts (diff read; grep for RegExp / .match( : 0). | none |
+  | Error Leakage | 503 body is the fixed text (live curl above + HTTP test equality). Warnings carry the class name only. | none |
+  | Injection | No SQL/shell in the diff. Exchange and routing key come from validated config, not from requests; the command body is JSON.stringify'd. | none |
+  | Path Traversal | No file path built from input in the diff. | none |
+  | XSS | JSON responses with fixed messages. | none |
+  | Sensitive Data | Only CLOUDAMQP_URL_REDACTED logged (live log above shows ****); mutation (c) proves the no-password test bites. My own run used a placeholder password. | none |
+  | Rate Limiting | server.ts untouched; the 503 response still carries RateLimit-* headers. During an outage each request holds a socket up to 5 s - bounded by the limiter (100 per 15 min per client). | Low (carried, implementer's note) |
+  | CORS | unchanged (Vary: Origin / Allow-Credentials headers as before). | none |
+  | Dependencies | Three audits above; no new dependency (package.json not in the diff). | none |
+  | Authentication | X-User-Id still trusted and unauthenticated - carried High, nothing worse. | carried |
+  | Logging | New lines: broker (redacted), handle, event, errorType. No message, URL, password. operation_id still absent from Node logs (carried). | none |
+  Availability / resource leak (no listed category, recorded here): R1, Medium.
+
+S5 RULES COMPLIANCE
+  Hexagonal: amqplib imported only in adapters/out/messaging (grep -rln "from 'amqplib'" src -> 1 file).
+    brokerStartup.ts is composition-root code in main/. No business logic in controllers. OK
+  Coding standards: explicit return types on every new function; no any; async/await; no console.log. OK
+  Type precision: BrokerStartupOutcome = 'connected' | 'degraded'; handle 'connection' | 'channel';
+    reportLost's `event` is a bare string (callers pass only 'error' | 'close') - trivial. OK
+  Naming: createCommandPublisher / connectOrStartDegraded / BrokerConfig. OK
+  Error handling: ServiceUnavailableError with the fixed message -> central handler -> 503. OK
+  Duplication: the EventEmitter mock set-up is repeated once inside the late-event test. Not 3+ files. OK
+  Don'ts: no Express types in domain/application; the timeout is in CONSTANTS; no silent catch (the
+    .catch in releaseConnection logs a warning). OK
+  Dependencies: none added. OK
+  PDF ambiguity: both readings written under Questions, not decided silently. OK
+  Docs part of done: log entry has G1-G10 and criteria 1-15; CHANGELOG deferred to spec 18 by plan. OK
+  Git: one Conventional commit on feature/reliable-processing; nothing on main; nothing pushed. OK
+  G1-G10 in the log: all ten present with evidence. OK
+
+S6 CRITERIA SELF-CHECK vs chapter 8
+  | Criteria | Status | Evidence |
+  | Task 4 b1: unavailable RabbitMQ config in Node -> 503, not 202 | Met | live curl above (503, 0.058 s); HTTP test |
+  | Task 5: publication failure surfaced as 503 | Met | brokerUnavailable.test.ts + publisher tests |
+  | Brief: no retry backoff infrastructure | Met | no recovery option, no timer (greps above) |
+  | Misconfiguration still fails fast | Met | exit 1 run + unit test |
+  | A broker that comes back is used without restart | Partial | works on the happy path; a half-failing attempt leaks its connection -> R1 |
+  | Shutdown clean in degraded state | Met | implementer's container run + unit test (close() resolves) |
+
+S7 not applicable (spec 17 only).
+
+S8 VERDICT: SENT BACK - 1 finding (R1, Medium). Everything else reproduced; do not redo it.
+  R1 is in ralph/fix_plan.md under spec 15 with a checkable "Done when". Implemented unticked,
+  Reviewed unticked.
