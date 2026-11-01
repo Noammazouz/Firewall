@@ -80,8 +80,26 @@ Review spec NN per ralph/REVIEW.md.
 
 - **13** — Task 2b: one transaction, insert-first idempotency → `ralph/specs/13-task2b-idempotent-transaction.md`
   Promise: `<promise>IDEMPOTENCY-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet) - 2026-11-01, see AI log "SPEC 13"
+  - [ ] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 13"); **sent back by the review below**
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-11-01, REVIEW.md §0-§8)** - all code, gates and the 12-row audit
+    reproduced (Python 142 unit / 153 total, Node 233, pip-audit clean, npm audit prod 0; mutations
+    M1-M3 red; a 6-thread same-operation_id run gave 1 applied + 5 duplicate and 1 row). **Do not redo
+    the code.** The re-run is docs only, plus the G1-G10 table and the full audit in a new log entry:
+    - **R1. `docs/TESTING.md` per-file table and tree are stale.** `pytest --collect-only -q` per file:
+      `test_rabbitmq_handler.py` 33 (doc says 29), `test_postgres_rule_repository.py` 7 (doc 6),
+      `test_rabbitmq_handler_integration.py` 4 (doc 1), `test_main_entrypoint.py` 10 (doc 9, left over
+      from spec 12), and `test_apply_create_rules_command_use_case.py` (4) is in neither the table nor
+      the tree; the tree's `fixtures/` lists only `fake_rule_repository.py` (add
+      `fake_processed_operation_repository.py` and `fake_session.py`). **Done when:** the table rows
+      and the tree match `pytest --collect-only -q | grep :: | cut -d: -f1 | sort | uniq -c` (paste it)
+      and the rows sum to 153.
+    - **R2. `README.md` still describes the old write path.** Line 158 `PostgresRuleRepository -> INSERT
+      -> commit -> ack`; line 122 lists only `PostgresRuleRepository`; line 129 omits the ledger and the
+      duplicate-is-acked rule. **Done when:** 158 shows the real path (ledger insert-first + rules
+      insert in ONE transaction, commit, then ack; a duplicate is acked without touching `rules`),
+      122 names `PostgresProcessedOperationRepository`, and 129 mentions the ledger. Paste
+      `grep -nE "PostgresRuleRepository|commit -> ack" README.md` before and after.
 
 - **14** — Tasks 1, 3, 4 (Python): classification, requeue-once, pause/resume → `ralph/specs/14-task1-3-4-failure-handling.md`
   Promise: `<promise>FAILURE-HANDLING-COMPLETE</promise>` · max iterations 30
@@ -127,7 +145,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Awaiting review of spec 13. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 sent back by its review (R1, R2 - docs only); see the item. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`

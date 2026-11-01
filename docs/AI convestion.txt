@@ -10117,3 +10117,109 @@ SECURITY AUDIT (G6) - scope: whole spec diff 4e53da4..HEAD
 
 RETROSPECTIVE NOTE (tutor mode is suspended for Project 8): hardest part was mutation (c) - the literal
 mutation does not reach the atomicity test, so a different, honest mutation was needed.
+
+
+================================================================================
+2026-11-01 - SPEC 13 REVIEW: sent back (2 findings, both stale docs)
+Reviewer: Opus 5.5 per ralph/REVIEW.md - commit reviewed: 463bea9 (4e53da4..HEAD)
+================================================================================
+
+§0 PREFLIGHT (read with the Read tool this session)
+  AGENT.md (gate 6: Ralph is gated twice); FIREWALL_RULES.md (Security Audit: all 12 categories, not
+  just npm audit); preflight.mdc (counts in docs are measured; grep every doc for what changed);
+  CLAUDE.local.md (audit is its own step, proactively); tutor.mdc (suspended for Project 8, ruling 1);
+  ralph/PROMPT.md (one permitted test replacement; G1-G10); ralph/REVIEW.md; ralph/specs/13;
+  docs/plans/project8-ralph-plan.md rulings 6-8 (insert-first, handler-owned transaction, ON CONFLICT);
+  brief instraction/chapter 8.pdf via pdftotext (Task 1 ack timing, Task 2 idempotency, Task 5, Task 6).
+
+§1 ORIENT  One implementation commit, 463bea9 (22 files, +796/-80), on top of 4e53da4. Read the full
+  diff and the implementer's "SPEC 13" log entry (G1-G10 and an audit section are present).
+
+§2 RE-RUN (db up; env sourced)
+  tsc --noEmit ............................ exit 0
+  npm run lint ............................ 0 errors, 4 warnings (pre-existing)
+  npm test ................................ 17 suites, 233 passed
+  npm audit ............................... 31 vulnerabilities (4 low, 27 moderate) - dev-only
+  npm audit --omit=dev .................... found 0 vulnerabilities
+  pytest tests/unit -q -rw ................ 142 passed in 4.18s, no warnings
+  pytest -q -rw ........................... 153 passed in 5.13s, no warnings
+  pip-audit -r requirements.txt ........... No known vulnerabilities found
+  alembic current ......................... 0002_processed_operations (head)
+  Criteria 2-5 re-run: no commit()/rollback() under adapters/outbound (exit 1); one session.begin() at
+  handler.py:112; on_conflict_do_nothing with index_elements in both repositories; no
+  sqlalchemy/psycopg/pydantic/aio_pika under domain/ or application/ (exit 1); add_ip_rules_use_case.py
+  diff 0 bytes. Counts 142 / 153 / 386 reproduce.
+  Not re-run: criterion 1's "unit suite with the db stopped" (the db stayed up for the other gates; the
+  unit suite needs no db by design and the implementer logged the stopped-db run).
+
+§3 HUNT
+  Weakened tests: git diff 4e53da4..HEAD -- python-rule-service/tests read in full. The one permitted
+  replacement is present and correct (old DUPLICATE_RULE test -> skip-contract test). The persist_command
+  test's `saved` assertion became `result == CommandResult("applied", 1)` plus a stored-values check -
+  stronger. Other changes are setup only (_save_and_commit, FakeSession). No skip/xfail.
+  Mutations (each reverted with git checkout; final run 153 passed, git status clean):
+    M1 delete ON CONFLICT from the rule insert -> 2 red (test_saving_an_existing_rule_skips_it_...,
+       test_a_batch_containing_an_existing_rule_inserts_only_the_new_ones).
+    M2 record_if_new commits on its own -> 4 red incl. test_a_failed_rule_insert_rolls_back_the_ledger_row_too.
+    M3 use case ignores record_if_new's answer -> 3 red (integration twice-delivered, unit duplicate,
+       handler duplicate-ack).
+  Hostile inputs (scratch script, fresh IPs 203.0.113.47-.49, absence asserted first, deleted after):
+    6 threads, ONE operation_id -> statuses [applied, duplicate x5]; 1 rule row. This is ruling 6's
+    concurrent-delivery claim, and it holds.
+    same IP twice inside one message -> applied, rules_saved=1, one row (ON CONFLICT handles it).
+    reused operation_id with a different payload -> duplicate, nothing written (known, Low, carried).
+    Cleanup verified: 0/0/0 rows left.
+  Failure paths: persist_command raises -> begin() rolls back -> handler nacks requeue=False as before
+  (spec 14 owns that change); ack() is the first statement after the block and outside the try. A crash
+  after commit but before ack redelivers and is acked as a duplicate.
+  Scope creep: none (no DLQ / retry / second key). Two implementations of one rule: none added.
+  Stale docs: FOUND - see R1, R2.
+  Unrecorded notes: none; the implementer's notes (extra IPs .45/.46, mutation (c) caveat, unreachable
+  DUPLICATE_RULE branch) are recorded in fix_plan.md.
+
+§4 SECURITY AUDIT (own step; scope 4e53da4..HEAD)
+  4a. The implementer's audit exists in its log entry with 12 rows - OK.
+  4b. Audit outputs are in §2. Rows (evidence = grep over the added lines of the spec diff):
+  | Input Validation | operation_id is a pydantic UUID (messages.py untouched); values pass parse_ip_values BEFORE the transaction (test_a_malformed_ipv4_never_opens_a_transaction); all SQL parameters bound | none |
+  | ReDoS | added lines matching re. / Regex / pattern: 0 | none |
+  | Error Leakage | handler failure logs unchanged (code / error_type only); FK -> USER_NOT_FOUND text unchanged; the Python service has no HTTP responses | none |
+  | Injection | added f-string SQL: 0; new statements are insert().values() with bound params; text( / execute(f in outbound, application, domain: 0 | none |
+  | Path Traversal | added open( / Path( / os.system / subprocess / eval / exec: 0 | none |
+  | XSS | no HTTP output in the Python service; git diff --stat -- node-service = empty | none |
+  | Sensitive Data | added lines matching password|secret|token|amqp URL|DATABASE_URI|CLOUDAMQP_URL: 0 | none |
+  | Rate Limiting | node-service untouched (diff --stat empty) | none |
+  | CORS | node-service untouched (same) | none |
+  | Dependencies | manifests and lockfiles untouched (diff --stat empty); audits in §2: prod 0, dev-only 31, pip-audit clean | none |
+  | Authentication | X-User-Id still trusted and unauthenticated (Node, unchanged) | High, pre-existing, carried |
+  | Logging | only new fields status ("applied"/"duplicate"), rules_saved (int), values_received (int); operation_id already bound | none |
+  Carried: a reused operation_id with a different payload is acked as a duplicate (Low; the brief
+  forbids a second key; the producer is trusted Node with fresh uuid4s).
+
+§5 RULES COMPLIANCE
+  Hexagonal ........ OK   (domain/application import no sqlalchemy; alembic / aio_pika fence grep exit 1)
+  Standards ........ OK   (new defs typed; no print, no bare except; the one `except Exception` at
+                           handler.py:157 is pre-existing, logs and nacks, not swallowed)
+  Type precision ... OK   (CommandType StrEnum, Literal["applied","duplicate"], UUID)
+  Naming ........... OK   (ApplyCreateRulesCommandUseCase, ProcessedOperationRepositoryPort)
+  Duplication ...... OK
+  Dependencies ..... OK   (none added)
+  PDF ambiguity .... OK   (spec said CommandType(str, Enum) and "match existing enums"; StrEnum chosen, harmless)
+  Docs part of done  FAIL (R1, R2). AI log entry present and thorough; CHANGELOG deferred to spec 18.
+  Git .............. OK   (Conventional commit, feature/reliable-processing, nothing pushed)
+  G1-G10 ........... present with evidence
+
+§6 CRITERIA vs BRIEF (chapter 8)
+  | Task 1 - ack only after the transaction completes | ✅ Met | ack() follows the begin() block; unit tests on commit / rollback |
+  | Task 2 - alembic + processed_operations | ✅ Met | spec 12 (reviewed) |
+  | Task 2 - uniqueness constraint; check and mutation in one transaction | ✅ Met | PK + insert-first inside one begin(); M2/M3 red |
+  | Task 2 - first delivery applies and records | ✅ Met | integration test, status applied |
+  | Task 2 - redelivery inserts nothing | ✅ Met | integration + 6-thread race: 1 applied, 5 duplicate |
+  | Task 2 - duplicate acknowledged | ✅ Met | handler unit + integration, acks [1,1] |
+  | Task 5 - same operation_id twice = one effect | ✅ Met | integration test |
+  | Task 6 - point to the transaction and ack boundary | ⚠️ Partial | code is pointable; README flow still says INSERT -> commit -> ack (R2); write-up is spec 18 |
+  | Task 1 controlled failure, Tasks 3, 4, remaining Task 5 bullets | ❌ not this spec | specs 14-17 |
+
+FINDINGS - VERDICT: SENT BACK
+  R1 docs/TESTING.md per-file table and tree are stale (counts must be measured, not copied).
+  R2 README.md still describes the pre-spec-13 write path.
+  Everything else reproduced. Do not redo the code.
