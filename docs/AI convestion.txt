@@ -10562,3 +10562,6 @@ NOTES
   connection normally restores consumers on reconnect, so the window is narrow. Spec 17 should
   observe it live.
   Integration fixture IPs: none added in this spec (.47 onward still free).
+
+ADDENDUM (criterion 1, db-down proof): stopped the dev db container (docker ps shows 0 db containers), ran
+  `pytest tests/unit -q -rw` -> 169 passed in 4.08s with no warnings; db started again afterwards (Up).
