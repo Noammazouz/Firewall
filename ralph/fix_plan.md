@@ -80,7 +80,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **13** — Task 2b: one transaction, insert-first idempotency → `ralph/specs/13-task2b-idempotent-transaction.md`
   Promise: `<promise>IDEMPOTENCY-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - 2026-11-01, see AI log "SPEC 13"
   - [ ] Reviewed (Opus)
 
 - **14** — Tasks 1, 3, 4 (Python): classification, requeue-once, pause/resume → `ralph/specs/14-task1-3-4-failure-handling.md`
@@ -127,7 +127,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01; spec 13 may start.) (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Awaiting review of spec 13. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -244,3 +244,12 @@ particular way.
 - **Spec 12's pending re-review must use the new protocol.** Known going in: the re-run's log says
   the Security Audit was deferred to spec 18 (now gate G6 / criterion G), and the first review
   skipped `pip-audit` and the 12-row table.
+
+### Added by spec 13 (2026-11-01)
+
+- Integration fixture IPs used beyond the assigned .41-.44: `203.0.113.45` and `.46` (repository batch-skip test). Spec 14+ should start from `.47`.
+- `session.begin()` on a session that already autobegan raises; repository integration tests therefore commit with `_save_and_commit` rather than wrapping in `begin()`.
+- `FakeSession` (tests/fixtures/fake_session.py) is class-based on purpose: `@contextmanager` re-raises through code that assigns `__traceback__`, which fails on the frozen-dataclass `ApplicationError`.
+- The literal mutation "remove session.begin()" does not turn the FK-atomicity test red (an uncommitted session rolls back on close); mutating the ledger to commit on its own does. Reviewer: use that mutation.
+- `_translate_error`'s DUPLICATE_RULE branch is unreachable through `save_many` now; leave or remove in spec 18.
+- A reused operation_id with a different payload is acked as a duplicate (Low, by design of the brief).

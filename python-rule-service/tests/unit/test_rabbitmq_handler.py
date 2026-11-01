@@ -10,8 +10,7 @@ pytest plugin is needed.
 import asyncio
 import json
 from collections.abc import Callable
-from contextlib import nullcontext
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -27,11 +26,17 @@ from adapters.inbound.rabbitmq.handler import (
 )
 from adapters.inbound.rabbitmq.messages import CreateRulesCommand
 from application.use_cases.add_ip_rules_use_case import AddIpRulesUseCase
+from application.use_cases.apply_create_rules_command_use_case import (
+    ApplyCreateRulesCommandUseCase,
+    CommandResult,
+)
 from domain.entities import FirewallRule
 from domain.enums import RuleMode
 from domain.errors import ApplicationError
 from domain.value_objects.ip_address import IPv4Address
+from fixtures.fake_processed_operation_repository import FakeProcessedOperationRepository
 from fixtures.fake_rule_repository import FakeRuleRepository
+from fixtures.fake_session import FakeSession, as_session
 
 _OPERATION_ID = "0b5f7b8e-3c0e-4c53-9d2a-6a1f2b7c9d10"
 
@@ -57,8 +62,8 @@ def _body(message: dict[str, Any] | None = None) -> bytes:
 
 
 def _session_factory() -> Any:
-    # The handler only opens and closes a session; the fake repository never touches it.
-    return nullcontext(cast(Session, object()))
+    # The handler opens a session and a transaction on it; the fake repositories never touch it.
+    return as_session(FakeSession())
 
 
 class _FakeMessage:
@@ -99,8 +104,14 @@ class _SpyUseCase(AddIpRulesUseCase):
         return super().execute(values, mode, user_id)
 
 
-def _factory_for(repository: FakeRuleRepository) -> Callable[[Session], AddIpRulesUseCase]:
-    return lambda session: AddIpRulesUseCase(repository)
+def _factory_for(
+    repository: FakeRuleRepository,
+    processed: FakeProcessedOperationRepository | None = None,
+    rules_use_case: AddIpRulesUseCase | None = None,
+) -> Callable[[Session], ApplyCreateRulesCommandUseCase]:
+    ledger = processed if processed is not None else FakeProcessedOperationRepository()
+    inner = rules_use_case if rules_use_case is not None else AddIpRulesUseCase(repository)
+    return lambda session: ApplyCreateRulesCommandUseCase(ledger, inner)
 
 
 def _handle(message: _FakeMessage, repository: FakeRuleRepository) -> None:
@@ -181,7 +192,11 @@ def test_the_use_case_receives_trusted_ipv4_address_objects_not_strings() -> Non
     repository = FakeRuleRepository()
     spy = _SpyUseCase(repository)
 
-    persist_command(_command(["203.0.113.50", "203.0.113.51"]), _session_factory, lambda s: spy)
+    persist_command(
+        _command(["203.0.113.50", "203.0.113.51"]),
+        _session_factory,
+        _factory_for(repository, rules_use_case=spy),
+    )
 
     assert len(spy.calls) == 1
     values, mode, user_id = spy.calls[0]
@@ -194,9 +209,10 @@ def test_the_use_case_receives_trusted_ipv4_address_objects_not_strings() -> Non
 def test_persist_command_saves_the_rules_through_the_use_case() -> None:
     repository = FakeRuleRepository()
 
-    saved = persist_command(_command(["203.0.113.50"]), _session_factory, _factory_for(repository))
+    result = persist_command(_command(["203.0.113.50"]), _session_factory, _factory_for(repository))
 
-    assert [rule.value for rule in saved] == ["203.0.113.50"]
+    assert result == CommandResult(status="applied", rules_saved=1)
+    assert [rule.value for rule in repository.stored] == ["203.0.113.50"]
     assert len(repository.received_batches) == 1
 
 
@@ -369,3 +385,59 @@ def test_an_unparseable_message_is_still_logged_with_a_null_operation_id() -> No
 
     assert all("operation_id" in entry for entry in logs)
     assert logs[0]["operation_id"] is None
+
+
+# --- idempotency: a duplicate is acked, the transaction wraps the use case --------------
+
+
+def test_a_duplicate_operation_is_acked_exactly_once_and_never_nacked() -> None:
+    repository = FakeRuleRepository()
+    ledger = FakeProcessedOperationRepository()
+    factory = _factory_for(repository, processed=ledger)
+    first, second = _FakeMessage(_body()), _FakeMessage(_body())
+
+    with capture_logs() as logs:
+        asyncio.run(handle_message(first, _session_factory, factory))
+        asyncio.run(handle_message(second, _session_factory, factory))
+
+    assert (first.ack_calls, first.nack_calls) == (1, [])
+    assert (second.ack_calls, second.nack_calls) == (1, [])
+    assert len(repository.received_batches) == 1
+    persisted = [entry for entry in logs if entry["event"] == "message.persisted"]
+    assert [entry["status"] for entry in persisted] == ["applied", "duplicate"]
+    assert [entry["rules_saved"] for entry in persisted] == [2, 0]
+
+
+def test_persist_command_runs_the_use_case_inside_one_committed_transaction() -> None:
+    session = FakeSession()
+
+    persist_command(
+        _command(["203.0.113.50"]), lambda: as_session(session), _factory_for(FakeRuleRepository())
+    )
+
+    assert (session.begin_calls, session.commits, session.rollbacks) == (1, 1, 0)
+
+
+def test_a_failure_inside_the_use_case_rolls_the_transaction_back() -> None:
+    session = FakeSession()
+    error = ApplicationError(code="USER_NOT_FOUND", message="User not found.")
+
+    with pytest.raises(ApplicationError):
+        persist_command(
+            _command(["203.0.113.50"]),
+            lambda: as_session(session),
+            _factory_for(_RaisingRepository(error)),
+        )
+
+    assert (session.begin_calls, session.commits, session.rollbacks) == (1, 0, 1)
+
+
+def test_a_malformed_ipv4_never_opens_a_transaction() -> None:
+    session = FakeSession()
+
+    with pytest.raises(ApplicationError):
+        persist_command(
+            _command(["999.1.1.1"]), lambda: as_session(session), _factory_for(FakeRuleRepository())
+        )
+
+    assert session.begin_calls == 0

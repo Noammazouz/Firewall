@@ -2,8 +2,12 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from adapters.outbound.persistence.postgres_processed_operation_repository import (
+    PostgresProcessedOperationRepository,
+)
 from adapters.outbound.persistence.postgres_rule_repository import PostgresRuleRepository
 from application.use_cases.add_ip_rules_use_case import AddIpRulesUseCase
+from application.use_cases.apply_create_rules_command_use_case import ApplyCreateRulesCommandUseCase
 from main.db import build_engine, build_session_factory
 from main.logger import configure_logging
 from main.settings import Settings, load_settings
@@ -22,7 +26,16 @@ class App:
     session_factory: sessionmaker[Session]
 
     def add_ip_rules_use_case(self, session: Session) -> AddIpRulesUseCase:
+        # Still used by scripts/verify_task4.py, which has no operation_id to record.
         return AddIpRulesUseCase(PostgresRuleRepository(session))
+
+    def apply_create_rules_command_use_case(self, session: Session) -> ApplyCreateRulesCommandUseCase:
+        # Both repositories share the one session, so the caller's transaction covers the
+        # ledger row and the rules alike.
+        return ApplyCreateRulesCommandUseCase(
+            PostgresProcessedOperationRepository(session),
+            AddIpRulesUseCase(PostgresRuleRepository(session)),
+        )
 
 
 def bootstrap() -> App:

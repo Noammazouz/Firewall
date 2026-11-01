@@ -40,9 +40,11 @@ def main() -> int:
     with app.session_factory() as session:
         use_case = app.add_ip_rules_use_case(session)
         try:
-            inserted = use_case.execute(
-                parse_ip_values([_TEST_IP]), RuleMode.BLACKLIST, _SEEDED_USER_ID
-            )
+            # save_many no longer commits - the transaction is the caller's (spec 13).
+            with session.begin():
+                inserted = use_case.execute(
+                    parse_ip_values([_TEST_IP]), RuleMode.BLACKLIST, _SEEDED_USER_ID
+                )
         except ApplicationError as error:
             logger.error("verify_task4.insert_failed", code=error.code, message=error.message)
             return 1
@@ -56,15 +58,15 @@ def main() -> int:
             return 1
 
         rule = inserted[0]
-        # save_many() has already committed by this point, so the row outlives any
+        # The insert's transaction has already committed by this point, so the row outlives any
         # failure below. Cleanup therefore belongs in `finally`, not after the last
         # statement - otherwise a crash between here and the delete leaves test data
         # in the database. Anything added later must stay inside this `try`.
         try:
             print(f"Inserted rule: {rule}")
         finally:
-            session.execute(delete(RuleRow).where(RuleRow.id == rule.id))
-            session.commit()
+            with session.begin():
+                session.execute(delete(RuleRow).where(RuleRow.id == rule.id))
             print(f"Cleaned up rule id={rule.id}")
 
     return 0

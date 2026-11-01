@@ -9948,3 +9948,172 @@ S8 VERDICT: PASS. Nothing Critical/High introduced by this spec. Carried with re
   - Low: criterion-14 explanation incomplete in the implementer log (the other hits are all spec/protocol text) - explained above.
   - Low: AGENT.md:82 / PROMPT.md stale connect-timeout note -> spec 18.
   - Low: check_schema_is_current maps any SQLAlchemyError to OUTDATED -> spec 18 may reword.
+
+
+================================================================================
+2026-11-01 - Project 8, SPEC 13 (Task 2b): one transaction, insert-first idempotency
+Implementer: Sonnet 5.5 - branch feature/reliable-processing - start commit 4e53da4
+================================================================================
+
+PREFLIGHT (G1): AGENT.md (gate 6: Ralph work is gated twice), FIREWALL_RULES.md (domain/application
+import no sqlalchemy/psycopg), preflight.mdc (verify by executing), CLAUDE.local.md (Security Audit is a
+hard requirement every pass), ralph/PROMPT.md (never weaken a test; one permitted replacement),
+ralph/fix_plan.md (spec 12 Implemented + Reviewed, so spec 13 is the first unchecked), spec 13.
+
+WHAT / WHY / BEST PRACTICE
+  What: CommandType enum; ProcessedOperationRepositoryPort; ApplyCreateRulesCommandUseCase
+  (+ CommandResult); PostgresProcessedOperationRepository (INSERT .. ON CONFLICT DO NOTHING
+  RETURNING); PostgresRuleRepository.save_many lost commit/rollback and became ON CONFLICT DO NOTHING
+  RETURNING; handler.persist_command opens the ONE transaction (`with session_factory() as session,
+  session.begin()`); App.apply_create_rules_command_use_case wires both repos on one session.
+
+  Why - insert-first vs select-first: select-first ("SELECT processed? -> no -> insert rules -> insert
+  ledger") interleaves badly. Two deliveries A and B of the same operation_id: A SELECTs (none), B
+  SELECTs (none), A inserts the rules, B inserts the rules (or fails on the rule unique index and loses
+  its whole batch), both then write a ledger row - one hits the primary key too late, after its rule
+  side effects. Insert-first: A inserts the ledger row; B's identical INSERT blocks on A's uncommitted
+  row, and once A commits, B's ON CONFLICT DO NOTHING returns no row = "duplicate", before B touched a
+  single rule. The primary key is the arbiter, not a racy read.
+
+  Why the transaction moved to the handler: the ledger row and the rules must commit or roll back
+  together. While save_many committed itself nothing could share its transaction; now repositories only
+  add statements, and the one place that knows "this is the unit of work" (persist_command) owns
+  begin/commit/rollback. The ack stays after the block, so an ack happens only after the commit.
+
+  Why rules use ON CONFLICT DO NOTHING: find_duplicate is check-then-act; a rival commit between the
+  check and the insert made the old INSERT fail the WHOLE batch (and with requeue=False lose every other
+  value). Skipping only the conflicting value repairs that; RETURNING yields just the inserted rows.
+
+  A duplicate operation is ACKED: its intended effect is already present, so redelivery is pointless.
+
+  Best practice: Yes - the DB constraint is the arbiter, hexagonal fences intact (domain/application
+  import no sqlalchemy), no second idempotency key. Gap: the DUPLICATE_RULE branch of _translate_error
+  is now unreachable through save_many (kept; the spec said exactly three changes).
+
+SPEC 13 CHECKLIST, FILLED IN (this pass, outputs real)
+ [1] unit with db DOWN, full with db UP; arithmetic
+     db stopped (docker compose stop db): `pytest tests/unit -q -rw` -> 142 passed in 4.43s
+     db up:                               `pytest -q -rw`           -> 153 passed in 5.35s (no warnings)
+     Python: before 141 (134 unit + 7 integration) - 1 (old DUPLICATE_RULE test) + 13 new = 153.
+       13 new = 4 use-case unit + 4 handler unit + 1 replacement + 1 repo batch-skip + 3 handler integration.
+       unit 134+8 = 142; integration 7-1+1+1+3 = 11. Overall 233 Node + 153 Python = 386.
+ [2] `grep -rn "commit()\|rollback()" src/adapters/outbound/` -> (no output, exit 1)
+     `grep -n "session.begin()" src/adapters/inbound/rabbitmq/handler.py`
+       -> 112:    with session_factory() as session, session.begin():
+ [3] grep on_conflict_do_nothing in persistence/:
+     postgres_processed_operation_repository.py:21: .on_conflict_do_nothing(index_elements=["operation_id"])
+     postgres_rule_repository.py:48: .on_conflict_do_nothing(index_elements=["user_id", "type", "value"])
+ [4] `grep -rnE "sqlalchemy|psycopg|pydantic|aio_pika" src/domain src/application` -> (no output, exit 1)
+ [5] `git diff HEAD -- src/application/use_cases/add_ip_rules_use_case.py | wc -c` -> 0
+ [6] tests/unit/test_apply_create_rules_command_use_case.py:
+       test_first_delivery_is_applied_and_calls_the_rule_use_case_once PASSED
+       test_a_redelivered_operation_id_is_a_duplicate_and_never_reaches_the_rule_use_case PASSED
+       (first.status == "applied"; second == CommandResult("duplicate", 0); len(rules.received_batches) == 1)
+ [7] test_record_if_new_is_called_before_any_rule_repository_call PASSED:
+       assert events == ["record_if_new", "find_duplicate", "find_duplicate", "save_many"]
+ [8] tests/integration/test_rabbitmq_handler_integration.py::
+       test_the_same_message_delivered_twice_creates_one_rule_and_one_ledger_row PASSED
+       (one rules row, one processed_operations row, both acks, logged status ["applied", "duplicate"])
+     Absence is asserted before the run; cleanup is try/finally by id / operation_id. The two SQL counts
+     are the test's own _rows_for / _ledger_count (SELECT count(*)) read through a separate session:
+     before the run 0 and 0, after both deliveries 1 and 1.
+     By hand too (psql counts around two handle_message deliveries of one fresh operation_id, value
+     203.0.113.59, user 1; rows I created, then deleted by value / operation_id):
+       BEFORE rules=0 ledger=0  |  acks [1, 1] nacks [0, 0]  |  AFTER rules=1 ledger=1  |  CLEAN rules=0 ledger=0
+ [9] test_a_failed_rule_insert_rolls_back_the_ledger_row_too PASSED:
+       assert message.nack_calls == [False]; assert _ledger_count(session, operation_id) == 0
+ [10] test_a_batch_with_one_existing_rule_still_inserts_the_new_one PASSED (.43 pre-existing, message
+      [.43, .44] -> one .43, one .44, acked). The use case's find_duplicate pre-check would already skip
+      .43 there, so the REAL race (check passes, rival commits in between) is pinned one level down by
+      test_a_batch_containing_an_existing_rule_inserts_only_the_new_ones (repository level, using .45 and
+      .46 - two fixture IPs beyond the .41-.44 this spec was assigned).
+ [11] MUTATIONS (each reverted; final `pytest -q` -> 153 passed):
+      (a) record_if_new always True (real repository + fake): 3 failed -
+          test_the_same_message_delivered_twice_creates_one_rule_and_one_ledger_row,
+          test_a_redelivered_operation_id_is_a_duplicate_and_never_reaches_the_rule_use_case,
+          test_a_duplicate_operation_is_acked_exactly_once_and_never_nacked.
+      (b) record_if_new moved after the rule insert: 3 failed, including
+          test_record_if_new_is_called_before_any_rule_repository_call.
+      (c) as literally written (`session.begin()` removed): 3 failed (the happy-path integration tests,
+          since nothing ever commits) but the FK-atomicity test STAYED GREEN. Honest finding: a Session
+          that is never committed rolls back on close, so "no transaction" trivially leaves no ledger
+          row. The failure the atomicity test guards is the ledger committing on its own, so I mutated
+          that instead:
+      (c') record_if_new calls self._session.commit(): 4 failed, including
+          test_a_failed_rule_insert_rolls_back_the_ledger_row_too (a commit inside begin() raises
+          InvalidRequestError). So that test is load-bearing for "the ledger must not commit separately",
+          not for the literal removal of begin().
+      During (a) my `git checkout` on an untracked file was a no-op and left the mutation in the real
+      repository for one run (1 failed in the next `pytest -q`); I restored it by hand and re-ran green
+      (153 passed). No mutation is left in the tree.
+ [12] Permitted replacement. Assertion lines removed anywhere in python-rule-service/tests (git diff
+      4e53da4, lines starting with "-" that contain assert / raises):
+        - with pytest.raises(ApplicationError) as excinfo:
+        - assert excinfo.value.code == "DUPLICATE_RULE"
+          (the old test; replaced by test_saving_an_existing_rule_skips_it_without_raising_and_leaves_one_row)
+        - assert [rule.value for rule in saved] == ["203.0.113.50"]
+          (unit persist_command test: its return type deliberately became CommandResult; now asserts
+          `result == CommandResult("applied", 1)`, `[r.value for r in repository.stored] == [...]` and the
+          unchanged `len(received_batches) == 1` - strictly stronger.)
+      Every other integration assertion is unchanged; setup now commits via a _save_and_commit helper.
+      Unit tests' session factory changed from nullcontext(object()) to FakeSession (it has begin()), and
+      the use-case factory now builds ApplyCreateRulesCommandUseCase - setup only.
+ [13] scripts/verify_task4.py (now wraps insert and delete in `with session.begin():`):
+        Connecting to: DATABASE_URI_REDACTED
+        Inserted rule: FirewallRule(id=354, ... value='203.0.113.77' ...)
+        Cleaned up rule id=354
+ [14] `grep -rn "DUPLICATE_RULE\|save_many" --include=*.md .` (outside ralph/ and docs/plans/) -> no hits.
+      Count grep (134|141|374|133|140|373 in README, AGENT.md, docs/TESTING.md, scripts/):
+        BEFORE: README.md:24,123,356,613; AGENT.md:19,57,58,79,90; TESTING.md:5,11,102,108,133,134,214;
+                test-all.ps1:147; test-all.sh:60
+        AFTER: no hits (exit 1). Also "7 integration" -> 11 in README:123, AGENT.md:20/79,
+        TESTING.md:12/117, test-all.ps1:13/114/147, test-all.sh:12/60.
+ [15] this entry: insert-first vs select-first interleaving, transaction move, ON CONFLICT, duplicate acked.
+ [16] this checklist.
+
+Prose-without-box requirement done anyway: the handler's message.persisted log now carries status and
+rules_saved (spec section 3) - covered by the duplicate-ack unit test and the integration test.
+
+G1-G10
+ G1  Preflight: files and one rule each listed above.
+ G2  Every criterion run this pass: outputs under [1]-[14].
+ G3  Full gates: tsc --noEmit exit 0; npm run lint 0 errors / 4 warnings (pre-existing; was 5, migrate.ts
+     went in spec 12); npm test 17 suites / 233 passed; pytest tests/unit -q -rw 142 passed, no warnings;
+     pytest -q -rw 153 passed, no warnings; alembic current -> 0002_processed_operations (head).
+ G4  Nothing stubbed past a real failure: the db was stopped only for criterion 1, then restarted
+     (pg_isready: accepting connections). Integration tests use real Postgres; fakes only in unit tests.
+ G5  No test weakened: see [12] - one permitted replacement and one contract-forced assertion change
+     (stronger). git diff 4e53da4 -- python-rule-service/tests reviewed: 3 test files modified, 3 new.
+ G6  Security Audit: see section below.
+ G7  Rules compliance: fences ok (criterion 4; sqlalchemy only in adapters/ and main/); every new def
+     typed; no any; no bare except; no print() in new code (the print hits in src/ are pre-existing
+     main/settings.py stderr output); CommandType and Literal for fixed sets; naming
+     <Verb><Noun>UseCase / <Noun>Port ok; duplication none.
+ G8  Docs: this entry; stale-doc greps in [14]; CHANGELOG deferred to spec 18 (ruling 17).
+ G9  Ambiguity: none needing a question. One reading: the spec writes `CommandType(str, Enum)` but also
+     says "match the style of the existing enums" - those are StrEnum, so I used StrEnum.
+ G10 Committed: Conventional Commit on feature/reliable-processing, git status --short clean after.
+
+SECURITY AUDIT (G6) - scope: whole spec diff 4e53da4..HEAD
+ npm audit:                      31 vulnerabilities (4 low, 27 moderate) - dev-only, 0 high/critical
+ npm audit --omit=dev:           found 0 vulnerabilities
+ pip-audit -r requirements.txt:  No known vulnerabilities found (no dependency added this spec)
+  | Category | Evidence | Severity |
+  | Input Validation | No new input path. operation_id is a pydantic-validated UUID (messages.py, unchanged) passed as a bound parameter. parse_ip_values still runs BEFORE the transaction (test_a_malformed_ipv4_never_opens_a_transaction). | none |
+  | ReDoS | `grep -rn "re\.\(compile\|match\|search\)" src/adapters/outbound src/application src/domain` -> 1 hit, domain/value_objects/ip_address.py:9, pre-existing, not in this diff (anchored fixed-width octets, no nested quantifier). Added regexes: 0. | none |
+  | Error Leakage | Handler failure logs unchanged (code / error_type only); FK failure still maps to USER_NOT_FOUND "User not found."; test_failure_logs_do_not_contain_the_rejected_value_or_driver_text still passes. | none |
+  | Injection | New SQL is SQLAlchemy Core insert().values() with bound parameters; `grep -rn "text(\|execute(f" src/adapters src/application` -> only the pre-existing constant statements in __main__.py. | none |
+  | Path Traversal | No file path from input touched. | none |
+  | XSS | python-rule-service has no HTTP responses; none touched. | none |
+  | Sensitive Data | `grep -c "password\|secret"` on handler.py and the new repository -> 0 and 0; verify_task4 output shows DATABASE_URI_REDACTED only. | none |
+  | Rate Limiting | node-service/src untouched this spec. | none |
+  | CORS | Unchanged (same). | none |
+  | Dependencies | No manifest change; audits above. | none |
+  | Authentication | X-User-Id remains a trusted unauthenticated header (Node, out of scope). | High, pre-existing, carried |
+  | Logging | New log fields: status ("applied" / "duplicate"), rules_saved (int) - no PII or secrets. | none |
+ New finding to carry: a command that reuses an operation_id with a DIFFERENT payload is acked as a
+ duplicate and writes nothing (the ledger keys on operation_id only, by the brief). Low - the producer is
+ trusted Node and ids are fresh uuid4. For spec 18's audit.
+
+RETROSPECTIVE NOTE (tutor mode is suspended for Project 8): hardest part was mutation (c) - the literal
+mutation does not reach the atomicity test, so a different, honest mutation was needed.

@@ -1,5 +1,5 @@
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from adapters.outbound.persistence.models import RuleRow
@@ -17,6 +17,8 @@ _IP_FIND_DUPLICATE = "203.0.113.22"
 _IP_FIND_DUPLICATE_ABSENT = "203.0.113.23"
 _IP_UNIQUE_VIOLATION = "203.0.113.24"
 _IP_USER_NOT_FOUND = "203.0.113.25"
+_IP_BATCH_EXISTING = "203.0.113.45"  # spec 13 extra: beyond the .41-.44 it was assigned
+_IP_BATCH_NEW = "203.0.113.46"
 _PORT_TO_DOMAIN = 58080
 
 
@@ -32,6 +34,15 @@ def _new_rule(value: str | int, user_id: int, rule_type: RuleType = RuleType.IP)
     )
 
 
+def _save_and_commit(
+    session: Session, repository: PostgresRuleRepository, rules: list[FirewallRule]
+) -> list[FirewallRule]:
+    # save_many no longer commits - the caller's transaction owns that (spec 13). Setup only.
+    saved = repository.save_many(rules)
+    session.commit()
+    return saved
+
+
 def _delete_by_id(session: Session, rule_id: int) -> None:
     session.execute(delete(RuleRow).where(RuleRow.id == rule_id))
     session.commit()
@@ -42,7 +53,7 @@ def test_save_many_inserts_and_returns_rules_with_real_auto_generated_ids(
 ) -> None:
     inserted: list[FirewallRule] = []
     try:
-        inserted = repository.save_many([_new_rule(_IP_SAVE_MANY, seeded_user_id)])
+        inserted = _save_and_commit(db_session, repository, [_new_rule(_IP_SAVE_MANY, seeded_user_id)])
 
         assert len(inserted) == 1
         assert inserted[0].id is not None
@@ -59,7 +70,9 @@ def test_find_duplicate_finds_an_existing_rule_and_returns_none_when_there_is_no
 ) -> None:
     inserted: list[FirewallRule] = []
     try:
-        inserted = repository.save_many([_new_rule(_IP_FIND_DUPLICATE, seeded_user_id)])
+        inserted = _save_and_commit(
+            db_session, repository, [_new_rule(_IP_FIND_DUPLICATE, seeded_user_id)]
+        )
 
         found = repository.find_duplicate(RuleType.IP, _IP_FIND_DUPLICATE, seeded_user_id)
         assert found is not None
@@ -73,16 +86,54 @@ def test_find_duplicate_finds_an_existing_rule_and_returns_none_when_there_is_no
             _delete_by_id(db_session, rule.id)
 
 
-def test_unique_violation_surfaces_as_duplicate_rule_error(
+def test_saving_an_existing_rule_skips_it_without_raising_and_leaves_one_row(
     db_session: Session, repository: PostgresRuleRepository, seeded_user_id: int
 ) -> None:
     inserted: list[FirewallRule] = []
     try:
-        inserted = repository.save_many([_new_rule(_IP_UNIQUE_VIOLATION, seeded_user_id)])
+        inserted = _save_and_commit(
+            db_session, repository, [_new_rule(_IP_UNIQUE_VIOLATION, seeded_user_id)]
+        )
 
-        with pytest.raises(ApplicationError) as excinfo:
-            repository.save_many([_new_rule(_IP_UNIQUE_VIOLATION, seeded_user_id)])
-        assert excinfo.value.code == "DUPLICATE_RULE"
+        again = repository.save_many([_new_rule(_IP_UNIQUE_VIOLATION, seeded_user_id)])
+        db_session.commit()
+
+        assert again == []
+        count = db_session.scalar(
+            select(func.count())
+            .select_from(RuleRow)
+            .where(
+                RuleRow.user_id == seeded_user_id,
+                RuleRow.type == "ip",
+                RuleRow.value == _IP_UNIQUE_VIOLATION,
+            )
+        )
+        assert count == 1
+    finally:
+        for rule in inserted:
+            _delete_by_id(db_session, rule.id)
+
+
+def test_a_batch_containing_an_existing_rule_inserts_only_the_new_ones(
+    db_session: Session, repository: PostgresRuleRepository, seeded_user_id: int
+) -> None:
+    # The race the use case's find_duplicate pre-check cannot close: if the check passed and a
+    # rival committed in between, a plain INSERT would fail the WHOLE batch. ON CONFLICT DO
+    # NOTHING skips just the conflicting value (spec 13, plan ruling 7).
+    inserted: list[FirewallRule] = []
+    try:
+        inserted = _save_and_commit(
+            db_session, repository, [_new_rule(_IP_BATCH_EXISTING, seeded_user_id)]
+        )
+
+        saved = _save_and_commit(
+            db_session,
+            repository,
+            [_new_rule(_IP_BATCH_EXISTING, seeded_user_id), _new_rule(_IP_BATCH_NEW, seeded_user_id)],
+        )
+
+        assert [rule.value for rule in saved] == [_IP_BATCH_NEW]
+        inserted += saved
     finally:
         for rule in inserted:
             _delete_by_id(db_session, rule.id)
@@ -101,8 +152,10 @@ def test_to_domain_converts_a_ports_stored_string_back_to_an_int(
 ) -> None:
     inserted: list[FirewallRule] = []
     try:
-        inserted = repository.save_many(
-            [_new_rule(_PORT_TO_DOMAIN, seeded_user_id, rule_type=RuleType.PORT)]
+        inserted = _save_and_commit(
+            db_session,
+            repository,
+            [_new_rule(_PORT_TO_DOMAIN, seeded_user_id, rule_type=RuleType.PORT)],
         )
 
         assert inserted[0].value == _PORT_TO_DOMAIN

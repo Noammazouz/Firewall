@@ -10,18 +10,24 @@ and its real use-case factory over PostgresRuleRepository.
 
 import asyncio
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
+from structlog.testing import capture_logs
 from sqlalchemy.orm import Session
 
 from adapters.inbound.rabbitmq.handler import handle_message
-from adapters.outbound.persistence.models import RuleRow
+from adapters.outbound.persistence.models import ProcessedOperationRow, RuleRow
 from main.app import bootstrap
 
 # RFC 5737 TEST-NET-3, like every other integration fixture. Taken by other tests:
 # 203.0.113.21 - .25. Unique per test under UniqueConstraint("user_id", "type", "value").
 _IP_HANDLER_HAPPY_PATH = "203.0.113.31"
+# This spec's fixtures (spec 13): .41 twice-delivered, .42 FK failure, .43 pre-existing + .44 new.
+_IP_REDELIVERED = "203.0.113.41"
+_IP_ATOMICITY = "203.0.113.42"
+_IP_RACE_EXISTING = "203.0.113.43"
+_IP_RACE_NEW = "203.0.113.44"
 
 
 class _RecordingMessage:
@@ -75,7 +81,7 @@ def test_a_valid_message_consumed_creates_the_expected_database_row(
     message = _RecordingMessage(body)
 
     try:
-        asyncio.run(handle_message(message, app.session_factory, app.add_ip_rules_use_case))
+        asyncio.run(handle_message(message, app.session_factory, app.apply_create_rules_command_use_case))
 
         rows = _rows_for(db_session, seeded_user_id, _IP_HANDLER_HAPPY_PATH)
 
@@ -95,3 +101,117 @@ def test_a_valid_message_consumed_creates_the_expected_database_row(
         for leftover in _rows_for(db_session, seeded_user_id, _IP_HANDLER_HAPPY_PATH):
             db_session.execute(delete(RuleRow).where(RuleRow.id == leftover.id))
         db_session.commit()
+
+
+def _body_for(operation_id: UUID, values: list[str], user_id: int) -> bytes:
+    return json.dumps(
+        {
+            "operation_id": str(operation_id),
+            "command_type": "create_rules",
+            "payload": {"type": "ip", "mode": "blacklist", "values": values, "user_id": user_id},
+        }
+    ).encode()
+
+
+def _ledger_count(session: Session, operation_id: UUID) -> int:
+    session.expire_all()
+    return int(
+        session.scalar(
+            select(func.count())
+            .select_from(ProcessedOperationRow)
+            .where(ProcessedOperationRow.operation_id == operation_id)
+        )
+        or 0
+    )
+
+
+def _cleanup(session: Session, operation_id: UUID, user_id: int, values: list[str]) -> None:
+    # Safe only because every caller proved the rows absent before the run.
+    for value in values:
+        for leftover in _rows_for(session, user_id, value):
+            session.execute(delete(RuleRow).where(RuleRow.id == leftover.id))
+    session.execute(
+        delete(ProcessedOperationRow).where(ProcessedOperationRow.operation_id == operation_id)
+    )
+    session.commit()
+
+
+def test_the_same_message_delivered_twice_creates_one_rule_and_one_ledger_row(
+    db_session: Session, seeded_user_id: int
+) -> None:
+    operation_id = uuid4()
+    assert _rows_for(db_session, seeded_user_id, _IP_REDELIVERED) == []
+    assert _ledger_count(db_session, operation_id) == 0
+
+    app = bootstrap()
+    body = _body_for(operation_id, [_IP_REDELIVERED], seeded_user_id)
+    first, second = _RecordingMessage(body), _RecordingMessage(body)
+
+    try:
+        with capture_logs() as logs:
+            asyncio.run(handle_message(first, app.session_factory, app.apply_create_rules_command_use_case))
+            asyncio.run(handle_message(second, app.session_factory, app.apply_create_rules_command_use_case))
+
+        assert len(_rows_for(db_session, seeded_user_id, _IP_REDELIVERED)) == 1
+        assert _ledger_count(db_session, operation_id) == 1
+        assert (first.ack_calls, first.nack_calls) == (1, [])
+        assert (second.ack_calls, second.nack_calls) == (1, [])
+        persisted = [entry for entry in logs if entry["event"] == "message.persisted"]
+        assert [entry["status"] for entry in persisted] == ["applied", "duplicate"]
+    finally:
+        _cleanup(db_session, operation_id, seeded_user_id, [_IP_REDELIVERED])
+
+
+def test_a_failed_rule_insert_rolls_back_the_ledger_row_too(nonexistent_user_id: int) -> None:
+    # The insert-first ledger row is written BEFORE the FK failure; atomicity means it must
+    # not survive it. Without the transaction the ledger row would commit on its own and the
+    # redelivery would be wrongly treated as a duplicate of an operation that never happened.
+    operation_id = uuid4()
+    app = bootstrap()
+    message = _RecordingMessage(_body_for(operation_id, [_IP_ATOMICITY], nonexistent_user_id))
+
+    with app.session_factory() as session:
+        assert _ledger_count(session, operation_id) == 0
+
+        try:
+            asyncio.run(handle_message(message, app.session_factory, app.apply_create_rules_command_use_case))
+
+            assert message.ack_calls == 0
+            assert message.nack_calls == [False]
+            assert _ledger_count(session, operation_id) == 0
+        finally:
+            session.rollback()
+            session.execute(
+                delete(ProcessedOperationRow).where(
+                    ProcessedOperationRow.operation_id == operation_id
+                )
+            )
+            session.commit()
+
+
+def test_a_batch_with_one_existing_rule_still_inserts_the_new_one(
+    db_session: Session, seeded_user_id: int
+) -> None:
+    operation_id = uuid4()
+    assert _rows_for(db_session, seeded_user_id, _IP_RACE_EXISTING) == []
+    assert _rows_for(db_session, seeded_user_id, _IP_RACE_NEW) == []
+    assert _ledger_count(db_session, operation_id) == 0
+
+    app = bootstrap()
+    # The rival writer: a rule for .43 committed by someone else before our message lands.
+    db_session.add(
+        RuleRow(user_id=seeded_user_id, type="ip", mode="blacklist", value=_IP_RACE_EXISTING, active=True)
+    )
+    db_session.commit()
+    message = _RecordingMessage(
+        _body_for(operation_id, [_IP_RACE_EXISTING, _IP_RACE_NEW], seeded_user_id)
+    )
+
+    try:
+        asyncio.run(handle_message(message, app.session_factory, app.apply_create_rules_command_use_case))
+
+        assert len(_rows_for(db_session, seeded_user_id, _IP_RACE_EXISTING)) == 1
+        assert len(_rows_for(db_session, seeded_user_id, _IP_RACE_NEW)) == 1
+        assert (message.ack_calls, message.nack_calls) == (1, [])
+    finally:
+        _cleanup(db_session, operation_id, seeded_user_id, [_IP_RACE_EXISTING, _IP_RACE_NEW])

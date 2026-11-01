@@ -9,7 +9,7 @@
 # orchestrates two independent toolchains plus Postgres, so requiring npm to invoke it
 # would make a Node package manager a prerequisite for running Python tests.
 #
-# Starts the dev database if it is not already up, because 7 of the Python tests are
+# Starts the dev database if it is not already up, because 11 of the Python tests are
 # integration tests against real Postgres by design (Project 6 Task 5). The container is
 # left running afterwards - stopping something the caller may have started themselves
 # would be a surprise, and starting it is cheap to undo.
@@ -57,7 +57,7 @@ if ! "${COMPOSE[@]}" exec -T db pg_isready -q 2>/dev/null; then
   exit 1
 fi
 
-# ---- Python: 141 tests (134 unit + 7 integration) --------------------------------------
+# ---- Python: 153 tests (142 unit + 11 integration) --------------------------------------
 # Settings reads os.environ and its model_config points at a literal .env that does not
 # exist here, so both env files must be in the process before pytest starts. Without
 # this the integration tests fail on config validation, which looks nothing like the

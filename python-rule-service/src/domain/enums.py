@@ -10,3 +10,7 @@ class RuleType(StrEnum):
     IP = "ip"
     DOMAIN = "domain"
     PORT = "port"
+
+
+class CommandType(StrEnum):
+    CREATE_RULES = "create_rules"

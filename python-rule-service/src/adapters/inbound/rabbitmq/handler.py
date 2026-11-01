@@ -19,8 +19,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from adapters.inbound.rabbitmq.messages import CreateRulesCommand
-from application.use_cases.add_ip_rules_use_case import AddIpRulesUseCase
-from domain.entities import FirewallRule
+from application.use_cases.apply_create_rules_command_use_case import (
+    ApplyCreateRulesCommandUseCase,
+    CommandResult,
+)
 from domain.errors import ApplicationError
 from main.boundary import parse_ip_values
 from main.logger import get_logger
@@ -29,9 +31,9 @@ from main.logger import get_logger
 # the handler takes a factory rather than a Session. A sessionmaker satisfies this: a
 # Session is a context manager that closes itself on exit.
 SessionFactory = Callable[[], AbstractContextManager[Session]]
-# Builds the use case around a session - App.add_ip_rules_use_case in production. Injected
+# Builds the use case around a session - App.apply_create_rules_command_use_case in production. Injected
 # so this adapter never imports main.app (the composition root) or a concrete repository.
-UseCaseFactory = Callable[[Session], AddIpRulesUseCase]
+UseCaseFactory = Callable[[Session], ApplyCreateRulesCommandUseCase]
 
 
 class IncomingMessage(Protocol):
@@ -93,7 +95,7 @@ def persist_command(
     command: CreateRulesCommand,
     session_factory: SessionFactory,
     use_case_factory: UseCaseFactory,
-) -> list[FirewallRule]:
+) -> CommandResult:
     """
     The synchronous half: strings -> trusted IPv4Address objects -> use case -> commit.
 
@@ -104,9 +106,12 @@ def persist_command(
     """
     payload = command.payload
     values = parse_ip_values(list(payload.values))
-    with session_factory() as session:
+    # THIS is the transaction: the processed_operations row and the rules commit together on
+    # exiting the block, or roll back together on any exception. The ack in handle_message
+    # runs only after this function returns, i.e. after the commit.
+    with session_factory() as session, session.begin():
         use_case = use_case_factory(session)
-        return use_case.execute(values, payload.mode, payload.user_id)
+        return use_case.execute(command.operation_id, values, payload.mode, payload.user_id)
 
 
 async def handle_message(
@@ -136,7 +141,7 @@ async def handle_message(
         command = parse_command(message.body)
         # Blocking the event loop here would starve aio-pika's heartbeats and make the
         # broker drop the connection - a failure that looks like a network fault.
-        saved = await asyncio.to_thread(persist_command, command, session_factory, use_case_factory)
+        result = await asyncio.to_thread(persist_command, command, session_factory, use_case_factory)
     except ApplicationError as error:
         # INVALID_MESSAGE's text is only a list of failing field paths (see parse_command),
         # which is what makes a rejected message diagnosable. Any other code's message may
@@ -157,5 +162,11 @@ async def handle_message(
         await message.nack(requeue=False)
         return
 
-    log.info("message.persisted", rules_saved=len(saved), values_received=len(command.payload.values))
+    log.info(
+        "message.persisted",
+        status=result.status,
+        rules_saved=result.rules_saved,
+        values_received=len(command.payload.values),
+    )
+    # Applied and duplicate alike: a recognised duplicate's intended effect is already present.
     await message.ack()

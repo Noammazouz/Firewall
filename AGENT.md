@@ -16,8 +16,8 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 374 (233 Node + 141 Python). Starts the dev database if it is not already
-up — 7 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
+One command for all 386 (233 Node + 153 Python). Starts the dev database if it is not already
+up — 11 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
 ```bash
@@ -54,8 +54,8 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 ```bash
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
-python -m pytest tests/unit -v     # 134 tests; MUST pass with no database or broker running
-python -m pytest -v                # 141; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 142 tests; MUST pass with no database or broker running
+python -m pytest -v                # 153; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
 python -m alembic current          # schema gate - expect 0002_processed_operations (head)
 python -m alembic upgrade head     # apply migrations (alembic owns the whole schema)
@@ -76,8 +76,8 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 233 | not needed (nor a broker) |
-| Python unit, 134 | not needed (nor a broker, nor any env var) |
-| Python integration, 7 | **required** — real Postgres by design |
+| Python unit, 142 | not needed (nor a broker, nor any env var) |
+| Python integration, 11 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite **hangs** rather than failing — no connect
 timeout on the engine. Run `pytest tests/unit` when the db is down.
@@ -87,7 +87,7 @@ timeout on the engine. Run `pytest tests/unit` when the db is down.
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 141 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 153 tests
 ```
 
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue

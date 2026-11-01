@@ -1,5 +1,6 @@
 import psycopg.errors
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,27 +27,32 @@ class PostgresRuleRepository:
         if not rules:
             return []
 
-        rows = [
-            RuleRow(
-                user_id=rule.user_id,
-                type=rule.type.value,
-                mode=rule.mode.value,
-                value=str(rule.value),
-                active=rule.active,
-                expires_at=rule.expires_at,
-            )
+        values = [
+            {
+                "user_id": rule.user_id,
+                "type": rule.type.value,
+                "mode": rule.mode.value,
+                "value": str(rule.value),
+                "active": rule.active,
+                "expires_at": rule.expires_at,
+            }
             for rule in rules
         ]
 
+        # No commit and no rollback: the caller's transaction owns both. ON CONFLICT DO
+        # NOTHING skips a value that already exists instead of failing the whole batch, so
+        # RETURNING yields only the rows this call actually inserted.
+        stmt = (
+            insert(RuleRow)
+            .values(values)
+            .on_conflict_do_nothing(index_elements=["user_id", "type", "value"])
+            .returning(RuleRow)
+        )
         try:
-            self._session.add_all(rows)
-            self._session.commit()
+            rows = list(self._session.execute(stmt).scalars())
         except IntegrityError as error:
-            self._session.rollback()
             raise self._translate_error(error) from error
 
-        for row in rows:
-            self._session.refresh(row)
         return [self._to_domain(row) for row in rows]
 
     def _translate_error(self, error: IntegrityError) -> ApplicationError:

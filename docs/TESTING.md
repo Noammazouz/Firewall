@@ -2,14 +2,14 @@
 
 ## Test Coverage
 
-**374 tests across two services.** They are separate toolchains with different rules about
+**386 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **233** across 17 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **134** unit | pytest | ❌ no — nor a broker, nor any environment variable |
-| `python-rule-service/` | **7** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
+| `python-rule-service/` | **142** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `python-rule-service/` | **11** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
 
@@ -99,13 +99,13 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 141 tests
+## Python service — 153 tests
 
 ```
 python-rule-service/tests/
 ├── fixtures/
 │   └── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
-├── unit/                                # 134 tests - no database, no broker
+├── unit/                                # 142 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -114,7 +114,7 @@ python-rule-service/tests/
 │   ├── test_rabbitmq_messages.py        # Message contract: strict, extra="forbid"
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, logs carry operation_id
 │   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket
-└── integration/                         # 7 tests - REAL Postgres required, no broker
+└── integration/                         # 11 tests - REAL Postgres required, no broker
     ├── conftest.py
     ├── test_postgres_rule_repository.py # The adapter, incl. error translation
     └── test_rabbitmq_handler_integration.py # A valid message through handle_message -> a real row
@@ -130,8 +130,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 141; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 134; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 153; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 142; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -211,7 +211,7 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 141 tests
+### 5. Python service - 153 tests
 
 | Group | Tests | Needs |
 |---|---|---|
