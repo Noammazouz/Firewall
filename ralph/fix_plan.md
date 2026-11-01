@@ -28,7 +28,7 @@ Review spec NN per ralph/REVIEW.md.
 - **12** — Task 2a: alembic owns the schema → `ralph/specs/12-task2a-alembic-schema.md`
   Promise: `<promise>SCHEMA-OWNERSHIP-COMPLETE</promise>` · max iterations 30
   - [x] Implemented (Sonnet) — re-run #2 done: R3 (G1–G10 + audit in log) and R4 (two-row test) addressed
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - third review 2026-11-01: PASS (R1-R4 verified; see AI log)
   - **Re-review findings (2026-11-01, second review, REVIEW.md §0–§8)** — R1 and R2 are **verified
     fixed** (no warnings in `pytest tests/unit -q -rw` / `pytest -q -rw`; `DB_PORT=1 alembic current`
     exit 1 in 12 s on localhost (::1 + 127.0.0.1, 5 s each), 7 s on a black-holed host, password count
@@ -127,9 +127,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-Awaiting review of spec 12
-
-(Spec 12 was re-run for R3+R4 on 2026-11-01; the next item, spec 13, may not start until "Reviewed" is ticked.) (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01; spec 13 may start.) (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`

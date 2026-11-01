@@ -9807,3 +9807,144 @@ GATE CHECKLIST G1-G10
  G10 Committed as docs/test Conventional Commit on feature/reliable-processing; status clean after commit.
 
 Carried unchanged (not this pass): AGENT.md:82 stale "no connect timeout" note (spec 18 re-measures).
+
+================================================================================
+SESSION - 2026-11-01 - SPEC 12 REVIEW: pass   [third review, REVIEW.md S0-S8]
+================================================================================
+
+REVIEWER  Opus 5.5, fresh VS Code chat. Range a019ac3..HEAD (f0fc46a). Spec commits 0af42cc,
+          18d9775, 333cf4c (R4 test); the rest are docs/protocol. Working tree clean at start and end.
+
+S0 PREFLIGHT (read with the Read tool this session; one applicable rule each)
+  AGENT.md ............... gate 6: spec done only when Reviewed ticked; counts must be 134/141/374
+  FIREWALL_RULES.md ...... Security Audit (MANDATORY) + Major Change Explanations (given in chat)
+  preflight.mdc .......... "Verify by executing"; stale docs grepped before the final summary
+  CLAUDE.local.md ........ audit is its own explicit step; tutor mode suspended for ralph/ (ruling 1)
+  ralph/PROMPT.md ........ G1-G10 on every pass incl. re-runs; the one permitted test replacement is spec 13's
+  ralph/REVIEW.md ........ S0-S8 all required in this entry
+  project8-ralph-plan.md . rulings 2-5 (alembic owns schema, no autogenerate, refuse outdated schema, 3 columns)
+  spec 12 ................ criteria 1-18 + G
+  brief .................. instraction/chapter 8.pdf - NOT READABLE this session (the Read tool needs
+                           pdftoppm, which is not installed). S6 therefore checks Task 2 against the plan's
+                           and spec's quotation of the brief, not the PDF itself. Recorded honestly.
+
+S1 ORIENT
+  Full diff a019ac3..HEAD read (python-rule-service, node-service, Dockerfile, docs). Since the second
+  review only 333cf4c touched code: +1 unit test and 133/140/373 -> 134/141/374 in docs/scripts.
+  R1/R2 (verified fixed by review 2) re-checked below; R3/R4 are this pass's subject.
+
+S2 RE-RUN (output summaries)
+  npx tsc --noEmit ............................ exit 0
+  npm run lint ................................ 0 errors, 4 warnings (seed.ts:5,6,26 + PostgresRuleRepository.ts:168; all pre-existing)
+  npm test .................................... Tests: 233 passed, 233 total; Suites: 17 passed
+  npm audit ................................... 31 vulnerabilities (4 low, 27 moderate), 0 high/critical, dev-only
+  npm audit --omit=dev ........................ found 0 vulnerabilities
+  pytest tests/unit -q -rw .................... 134 passed in 5.05s  (no warnings section)
+  pytest -q -rw (db up) ....................... 141 passed in 4.64s  (no warnings section)
+  pip-audit -r requirements.txt ............... No known vulnerabilities found
+  python -m alembic current ................... 0002_processed_operations (head)
+  python -m alembic history ................... 0001_baseline -> 0002_processed_operations (head)
+  Spec criteria reproduced this pass:
+   1  alembic==1.20.1 (one pinned line); pip-audit clean ........................ OK
+   2  grep -c sqlalchemy.url alembic.ini = 0; script_location=migrations, prepend_sys_path=src, path_separator=os  OK
+   3  grep -rn "DATABASE_URI\b" migrations/ = no hits (env.py goes through main.db.build_engine) ......... OK
+   4  history exactly 0001 -> 0002 .............................................. OK
+   5  dev DB current = 0002_processed_operations (head) ......................... OK
+   6  \d processed_operations: operation_id uuid not null PK; command_type text not null;
+      processed_at timestamptz not null default now(); index processed_operations_pkey ........... OK
+   7  scratch DB firewall_schema_check created (absence asserted first: count 0), `alembic upgrade head`
+      with POSTGRES_DB_DEV override, pg_dump --schema-only --no-owner --no-privileges -N drizzle
+      -T alembic_version of both, 196 lines each (>100, so not a vacuous diff). The diff differs ONLY in
+      the random \restrict/\unrestrict tokens (pg_dump 18, 4 lines); apart from those: empty.
+      Scratch DB dropped ("DROP DATABASE"). ...................................................... OK
+   8  (diff can fail) not re-mutated this pass: the second review mutated the baseline and saw a non-empty
+      diff; 0001_baseline.py is unchanged since (git diff 18d9775..HEAD -- migrations = empty). OK (carried, evidenced)
+   9a dev DB at head: `service.schema_current` then `service.ready`, then BROKER_UNAVAILABLE (dead broker) ... OK
+   9b scratch DB stamped 0001_baseline: `service.schema_outdated code=DATABASE_SCHEMA_OUTDATED message='Database
+      schema is not at revision 0002_processed_operations. Run `alembic upgrade head` and restart.'`, exit 1 ... OK
+   9c unit tests cover older version / missing table / empty table / two rows ........................ OK
+   10 134 unit (db-independent) / 141 full ..................................... OK
+   11 docker compose build ok; `ls /app` = alembic.ini migrations requirements-dev.txt src (no scripts, no tests) OK
+   12 node-service/src/adapters/database = QueryLogger connectWithRetry db schema seed (no migrate.ts, no
+      migrations/); drizzle.config.ts absent; grep -c drizzle-kit|db:migrate|db:generate package.json = 0; 233 pass  OK
+   13 npm audit --omit=dev = 0; full audit 31 dev-only (was 35 before spec 12; drizzle-kit gone) .... OK
+   14 the spec's grep still returns hits, but only in: docs/SECURITY_AUDIT.md:420 (historical audit record) and
+      ralph/fix_plan.md, PROMPT.md, specs/11,12,18 (protocol/specs that name the removed tool). None is a live
+      instruction. (The implementer's log explains only the SECURITY_AUDIT hit - see Low note.)   OK
+   15 alembic importers: src/main/__main__.py, migrations/{env.py,script.py.mako,versions/*} only ...... OK
+   16 models.py header and enum comments now say alembic owns the schema ..................... OK
+   17-18 log entries exist for first pass, re-run 1, re-run 2 ................................ OK
+   G  re-run #2 entry contains G1-G10 and a 12-row audit (see 4a) ........................... OK
+  R1 verified: no warnings in -rw runs; `alembic current` without PYTHONPATH works.
+  R2 verified: `DB_PORT=1 alembic current` -> exit 1 after 12 s (connect_timeout; localhost tries ::1 and
+     127.0.0.1); password count in its output = 0.
+
+S3 HUNT
+  Weakened tests ...... git diff a019ac3..HEAD -- tests: 1 changed line (the import, extended), +6 tests
+                        incl. the new two-row case. No removed assert, no skip/xfail/.only. NONE.
+  Tests that cannot fail (mutations by hand, each reverted with `git checkout`, tree clean after):
+    M1 `if versions != [head]:` -> `if head not in versions:` ........ 1 failed, 9 passed  (RED:
+       test_check_schema_is_current_refuses_a_table_holding_the_head_and_another_row); reverted -> 10 passed
+    M2 `except SQLAlchemyError: versions = []` -> `versions = [head]` .. 1 failed, 9 passed  (RED:
+       ...refuses_a_missing_alembic_version_table); reverted -> 10 passed.
+    R4 is therefore genuinely closed: the test that was missing now kills the exact survivor.
+  Hostile inputs ...... the only new boundary is the alembic_version content: [], [older], [head, other],
+                        missing table - all refuse; message never contains driver text (asserted).
+  Two implementations . schema.ts vs alembic: schema.ts diff in this spec is +3 comment lines; the Postgres-level
+                        diff is the criterion-7 proof. Drift risk is already recorded (plan ruling 2).
+  Failure paths ....... check_schema_is_current's only except maps SQLAlchemyError -> refuse start (fail
+                        safe; already carried 2026-11-01). main() logs a structured error and returns 1.
+  Scope creep ......... none: no DLQ/retry/second queue/second key; handler/use cases/repos untouched.
+  Stale docs .......... grep -rnE "\b(133|140|373)\b" README.md AGENT.md docs/TESTING.md scripts/ CHANGELOG.md -> 0;
+                        134/141/374 present in README (24,123,356,613), AGENT.md, TESTING.md, both test-all scripts.
+                        Still stale, carried (not caused by spec 12): AGENT.md:82 and PROMPT.md "no connect
+                        timeout" note -> spec 18.
+  Unrecorded notes .... none found beyond those already in fix_plan.
+
+S4 SECURITY AUDIT (separate step)
+ 4a. Implementer ran it: YES. The re-run #2 entry has G6 with all three audit outputs and a 12-row table with
+     per-row greps scoped to a019ac3..HEAD. I re-derived the key rows (below); the numbers match mine.
+     Weakness (Low): several rows quote the grep's result ("0") but not its output; acceptable here because
+     every one that matters was reproduced by me.
+ 4b. Mine:
+  npm audit: 31 (4 low, 27 moderate, 0 high, 0 critical) dev-only; --omit=dev: 0; pip-audit: none.
+  | Category | Finding (evidence) | Severity |
+  | Input Validation | The only new boundary is the DB's alembic_version content; check_schema_is_current requires exactly [head]; M1 proves the test pins it. No new HTTP/queue input (node-service/src diff = comments only). | none |
+  | ReDoS | no new regexes (added lines in src/ and migrations/ matching re.compile / RegExp: 0) | none |
+  | Error Leakage | DATABASE_SCHEMA_OUTDATED message = head name + fix; unit test asserts driver text absent; 9b output shows exactly that. The alembic CLI prints psycopg host/port to the operator's terminal (operator tool, password count 0). | Low, carried (fix_plan 2026-11-01) |
+  | Injection | migrations use static op.execute strings (read 0001/0002 in full); the one text() in __main__ is a constant; no f-string SQL | none |
+  | Path Traversal | alembic.ini/migrations paths derive from __file__, no user input | none |
+  | XSS | no response content added | none |
+  | Sensitive Data | no sqlalchemy.url (count 0); DATABASE_URI not referenced in migrations/; build_engine logs only the redacted URI; R2 output password count 0; this review printed no secret | none |
+  | Rate Limiting | no endpoint changed (node-service/src diff = env.ts comment, schema.ts comment) | none |
+  | CORS | unchanged (same diff) | none |
+  | Dependencies | alembic 1.20.1 pinned, pip-audit clean; drizzle-kit removal: dev-only 35 -> 31; --omit=dev 0 | none |
+  | Authentication | X-User-Id remains trusted/unauthenticated; nothing worse | High, pre-existing, carried (out of scope) |
+  | Logging | new lines: service.schema_outdated (code, message), service.schema_current - no URL/PII/raw exception | none |
+
+S5 RULES COMPLIANCE
+  Hexagonal ........... alembic only in src/main + migrations (fence ok); domain/application untouched; adapters: models.py comment + one class
+  Coding standards .... every new def typed (-> None / -> str); structlog; no print, no bare except
+  Type precision ...... `expected_head: str | None` is a deliberate Optional; code string reuses ApplicationError
+  Naming / errors ..... ok; ApplicationError, no internals
+  Duplication ......... none; Dependencies: one new, pinned, purpose documented
+  PDF ambiguity ....... none resolved silently
+  Docs part of done ... log entries for every pass; CHANGELOG deferred to spec 18 by ruling 17
+  Git ................. all commits Conventional, branch feature/reliable-processing, nothing pushed
+  G1-G10 in log ....... present in re-run #2 with evidence on each line
+
+S6 CRITERIA vs BRIEF (Task 2, as quoted in plan/spec; PDF unreadable here)
+  | Criteria | Status | Evidence |
+  | alembic installed and initialised in the Python service | Met | requirements.txt alembic==1.20.1; alembic.ini; migrations/ |
+  | migration creates processed_operations (small table) | Met | 0002; \d output above |
+  | DB uniqueness constraint on operation_id | Met | PRIMARY KEY processed_operations_pkey |
+  | existing schema not broken by adopting alembic | Met | criterion 7: empty schema diff |
+  | outdated schema cannot silently drop messages | Met | 9b + two mutations |
+  | Using the table (insert-first, transaction) | Not this spec | spec 13 |
+
+S7 not applicable (spec 12).
+
+S8 VERDICT: PASS. Nothing Critical/High introduced by this spec. Carried with reasons:
+  - Low: criterion-14 explanation incomplete in the implementer log (the other hits are all spec/protocol text) - explained above.
+  - Low: AGENT.md:82 / PROMPT.md stale connect-timeout note -> spec 18.
+  - Low: check_schema_is_current maps any SQLAlchemyError to OUTDATED -> spec 18 may reword.
