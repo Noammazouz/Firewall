@@ -103,8 +103,40 @@ Review spec NN per ralph/REVIEW.md.
 
 - **14** — Tasks 1, 3, 4 (Python): classification, requeue-once, pause/resume → `ralph/specs/14-task1-3-4-failure-handling.md`
   Promise: `<promise>FAILURE-HANDLING-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet) - 2026-11-01 (AI log "SPEC 14")
+  - [ ] Implemented (Sonnet) - first pass 2026-11-01 (AI log "SPEC 14"); sent back by review 2026-11-01
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-11-01, REVIEW.md §0-§8)** - every criterion 1-16, all gates and the
+    12-row audit reproduced (Python 169 unit / 180 total, Node 233, pip-audit clean, npm audit prod 0;
+    mutations a, b, c, d, e, f red). **Do not redo the code that works.** Re-run = R1 + R2 + the
+    gates + a new log entry with G1-G10 and the full audit (G6):
+    - **R1 (Low). The "stop requested while re-consuming" guard is untested.** Mutation: in
+      `consumer.py` `_pause_until_database_returns`, change the `if self._stopping:` that follows
+      `queue.consume(...)` to `if False:` -> `pytest tests/unit -q -x` still **169 passed**. That
+      guard is what stops a shutdown that lands during `consume()` from leaving a live consumer tag.
+      **Done when:** a unit test makes `consume` wait (e.g. on an `asyncio.Event`), calls `stop()`
+      while it waits, lets it finish, and asserts the new tag was cancelled and `consumer.resumed`
+      was **not** logged; the mutation above turns it **red** (paste), reverting turns it **green**
+      (paste).
+    - **R2 (Medium). A pause that fails leaves the consumer deaf, and nothing restarts it.** If
+      `queue.cancel` or `queue.consume` raises a `CONNECTION_EXCEPTIONS` error during a pause, the
+      pause logs `consumer.pause_failed` and *ends*; the service keeps running but consumes nothing
+      until someone restarts it. The implementer's note says the robust connection "normally
+      restores consumers on reconnect" - it does not here: `aio_pika/robust_queue.py:193`
+      (`RobustQueue.cancel`) pops the tag from `_consumers` before the RPC, and a failed `consume`
+      is never stored. Task 4 bullet 3 asks that the command "can eventually complete" after
+      PostgreSQL returns. The `pause_failed` and `pause_crashed` branches have no test.
+      **Done when:** a pause that hits a connection error during cancel or re-consume does **not**
+      end with a deaf consumer - it keeps waiting out the **same fixed interval** and tries again
+      until it resumes or `stop()` is called (still no counter, no growing sleep, no new queue);
+      a unit test using a fake queue whose `consume` raises `ConnectionError` once and then
+      succeeds ends with `consumer.resumed` and a consumer tag; a second test shows `stop()` during
+      such a failing pause still returns promptly. Mutate (make the loop end on the first
+      connection error again) -> the first test goes **red** (paste), revert -> green (paste). If
+      you read the brief differently, write it under "Questions" instead of deciding silently.
+    - **Gates for the re-run:** counts are re-measured, not guessed: `pytest --collect-only -q`
+      per file, `tests/unit` and the full suite, then **every doc that states 169 / 180 / 413**
+      (`grep -rnE "\b(169|180|413)\b" README.md AGENT.md docs/TESTING.md scripts/` - paste the
+      before and after hits, and update the TESTING.md per-file table and the sum).
 
 - **15** — Task 4 (Node): broker unavailable → degraded start and 503 → `ralph/specs/15-task4-node-broker-unavailable.md`
   Promise: `<promise>NODE-DEGRADED-COMPLETE</promise>` · max iterations 25
@@ -279,3 +311,16 @@ particular way.
 - A pause whose cancel/re-consume hits a connection error logs `consumer.pause_failed` and stays unconsumed (the robust connection normally restores consumers on reconnect). Spec 17: watch for it.
 - `stop()` waits for an in-progress pause, up to the 5 s connect timeout if it is mid-probe.
 - Unit tests that call `_on_message` directly must run it in its own task: it registers the current task as in flight, and `stop()` would wait on the test itself.
+
+### From the spec 14 review (2026-11-01) - carried, not sent back
+
+- **Deterministic `OperationalError`s are classified temporary** (plan ruling 9 says so). psycopg maps
+  `ProgramLimitExceeded`, `QueryCanceled`, `InvalidPassword`, `InvalidAuthorizationSpecification` and
+  `DeadlockDetected` to `OperationalError`. With a healthy `SELECT 1` the consumer pauses and resumes
+  immediately, so a deterministic one requeues forever with no delay. 🟢 Low: IPv4 values cannot
+  reach `ProgramLimitExceeded` and no `statement_timeout` is set. Spec 18's audit or Phase 9 may
+  narrow the rule (e.g. look at `error.orig.sqlstate`).
+- `consumer.py` imports `main.logger` (pre-existing, from Project 6/7); only the probe is injected.
+- Mutation harness that worked on Windows: a `python -` heredoc that asserts `s.count(old) == 1`
+  and rewrites with `newline=''`, then `git checkout -- <files>` after each run.
+- `pdftoppm` is not installed, so the Read tool cannot render the brief PDF; `pdftotext` works.

@@ -10565,3 +10565,123 @@ NOTES
 
 ADDENDUM (criterion 1, db-down proof): stopped the dev db container (docker ps shows 0 db containers), ran
   `pytest tests/unit -q -rw` -> 169 passed in 4.08s with no warnings; db started again afterwards (Up).
+
+
+================================================================================
+SESSION - 2026-11-01 - SPEC 14 REVIEW: sent back (2 findings)
+Reviewer: Opus 5.5 per ralph/REVIEW.md - scope 9216fdb..HEAD (62e6c89, d3e80b7)
+================================================================================
+
+§0 PREFLIGHT (read with the Read tool this session)
+  AGENT.md (every service gate; rule used: the Security Audit is its own step), FIREWALL_RULES.md
+  (ack only after commit; never expose driver text), preflight.mdc ("@file mentions are hints, not
+  loads"), CLAUDE.local.md + tutor.mdc (tutor mode is suspended for Project 8, plan ruling 1; the
+  2026-08-16 lesson that the audit is never skipped), ralph/PROMPT.md (G1-G10), ralph/REVIEW.md,
+  docs/plans/project8-ralph-plan.md (rulings 9-12, 14), ralph/specs/14-*.md, ralph/fix_plan.md,
+  instraction/chapter 8.pdf (text extracted with pdftotext: Tasks 1, 3, 4, 5).
+
+§1 ORIENT
+  Spec start 9216fdb (spec 13 review pass). Full source diff read: outcomes.py (new), handler.py,
+  consumer.py, main/db.py, main/__main__.py, scripts/demo_crash_before_ack.py, tests, docs.
+  Implementer entry: "SPEC 14 (Ralph, Sonnet)" + ADDENDUM. First review of spec 14.
+
+§2 RE-RUN (every criterion and every gate, this session)
+  tsc --noEmit                      exit 0
+  npm run lint                      0 errors, 4 warnings (all pre-existing)
+  npm test                          Tests: 233 passed / Suites: 17 passed
+  npm audit                         31 vulnerabilities (4 low, 27 moderate), dev-only
+  npm audit --omit=dev              found 0 vulnerabilities
+  pytest tests/unit -q -rw          169 passed (no warnings)
+  pytest -q -rw (db up)             180 passed (no warnings)
+  pip-audit -r requirements.txt     No known vulnerabilities found
+  alembic current                   0002_processed_operations (head)
+  Criteria 1-16 reproduced: 2 (every requeue=True -> REQUEUED_*, every requeue=False -> REJECTED /
+  DROPPED_UNEXPECTED; only comments elsewhere), 8 (only the comment that says "not retry backoff" and
+  pre-existing "attempt" wording; interval defined once at consumer.py:38, used once as a default),
+  11 (imports ok; CLOUDAMQP_URL_REDACTED x1; get_secret_value only at line 47; .dockerignore line 24
+  `scripts/`), 12 (consumer.py, handler.py, scripts/demo only), 13 (comments only). Counts: 169/180/413;
+  `pytest --collect-only -q` per file: 7,4,5,4,3,18,10,9,55,17,48 = 180, equal to TESTING.md's table.
+  Stale-doc grep for 142|153|386 and for "provisional"/"Phase 8's": no stale hit; AGENT.md:95,
+  README:156, pdf-compliance-plan:131 describe the new behaviour.
+
+§3 HUNT
+  Weakened tests: git diff 9216fdb..HEAD -- '*test*' removed lines = the OperationalError import, one
+  setup line each in two tests (OperationalError -> DataError; redelivered=False -> True) and the
+  stale count comments. Assertions are unchanged and the setup change is forced: OperationalError is
+  deliberately requeued now. No skip/xfail/.only. Accepted.
+  Mutations (unit run, `-x`, each reverted with git checkout; final run 169 passed):
+    a OperationalError removed from the temporary tuple        -> RED test_outcome_temporary_database_error_is_requeued
+    b `if not redelivered` -> `if True`                        -> RED test_an_unexpected_exception_still_releases_the_message
+    c single-flight guard removed                              -> RED test_two_concurrent_temporary_failures_produce_one_pause
+    d stop() no longer sets _stop_requested                    -> RED test_stop_during_a_pause_returns_promptly... (30 s interval is not woken)
+    e duplicate reported as APPLIED                            -> RED test_outcome_duplicate_acks
+    f `redelivered = message.redelivered is True` -> False     -> RED test_an_unexpected_exception_still_releases_the_message
+    g the `if self._stopping:` re-check after `queue.consume`  -> 169 passed (SURVIVED) -> finding R1
+  Hostile inputs: redelivered None/missing counts as first delivery (tested); malformed JSON, schema-invalid
+  and INVALID_IPV4 are REJECTED with no ledger call (tested); a probe that raises is False (tested).
+  Failure paths: every except in handler.py nacks exactly once and returns an outcome; ack is only
+  reachable after the transaction block. consumer.py: pause_failed / pause_crashed end the pause and
+  leave the consumer with no working consumer tag - see R2. Neither branch has a test.
+  Two implementations of one rule: none new (the probe's SELECT 1 repeats wait_for_database's
+  statement, one line, documented).
+  Scope creep: none. No counter, header, second queue, DLQ, x-delay or growing sleep.
+  Unrecorded notes:
+  (1) R2's premise. The implementer's note says "aio-pika's robust connection normally restores
+      consumers on reconnect". venv/Lib/site-packages/aio_pika/robust_queue.py:193 shows
+      `RobustQueue.cancel` pops the tag from `_consumers` BEFORE the RPC, and a failed `consume` is
+      never stored, so a pause that fails in either call is not restored by a reconnect.
+  (2) psycopg maps several deterministic server errors to OperationalError (ProgramLimitExceeded,
+      InvalidPassword, InvalidAuthorizationSpecification, QueryCanceled, DeadlockDetected; checked via
+      psycopg.errors.<name>.__mro__). With `SELECT 1` healthy, a deterministic one pauses and resumes
+      at once and requeues forever with no delay. Carried, not sent back: plan ruling 9 fixes
+      OperationalError as temporary, validated IPv4 values cannot reach ProgramLimitExceeded, and no
+      statement_timeout is set (db.py). Revisit in Phase 9 or spec 18's audit.
+  (3) consumer.py still imports main.logger (pre-existing, not this spec). The spec's "must not import
+      main" is about the probe, which is injected.
+
+§4 SECURITY AUDIT (own step)
+  4a  The implementer's entry has a G6 section with the three audits and 12 rows, each with a grep or
+      diff statement. Present, not deferred. Accepted.
+  4b  Audits: npm audit 31 (4 low, 27 moderate, 0 high/critical, dev-only); --omit=dev 0; pip-audit clean.
+  | Category | Finding (scoped to 9216fdb..HEAD) | Severity |
+  | Input Validation | pydantic strict model + parse_ip_values still run before session.begin(); the handler diff touches only the except chain and return values | none |
+  | ReDoS | added-line grep for re.compile/match/search/fullmatch over src, scripts, node-service: 0 hits | none |
+  | Error Leakage | grep -c "str(error)|str(e)": handler.py 0, consumer.py 0, db.py 0; logs carry error_type / code only | none |
+  | Injection | added-line grep for f-string SQL, subprocess, os.system, open(): 0; the probe is the constant `SELECT 1` | none |
+  | Path Traversal | the one path use is Path(__file__) in the demo script for sys.path; nothing user-supplied | none |
+  | XSS | `git diff --stat -- node-service` empty; Python adds no HTTP output | none |
+  | Sensitive Data | demo script: get_secret_value once (line 47), logs CLOUDAMQP_URL_REDACTED; scripts/ excluded from the image (.dockerignore:24); no secret pasted in the log | none |
+  | Rate Limiting | node-service untouched (empty diff stat) | none |
+  | CORS | node-service untouched | none |
+  | Dependencies | three audits above; requirements.txt and package*.json have an empty diff | none |
+  | Authentication | X-User-Id still a trusted, unauthenticated header (Node, unchanged); nothing worse | High, pre-existing, carried |
+  | Logging | new fields outcome / redelivered / error_type; dropped_after_redelivery and probe_failed log the type only; operation_id comes from extract_operation_id, which validates a UUID before logging | none |
+  Plan "Requeue loops" risk: see §3 note (2) - Low, carried with reason.
+
+§5 RULES COMPLIANCE
+  | Rule | Result |
+  | Hexagonal / import fences | domain/ and application/ import nothing from adapters, aio_pika, sqlalchemy or alembic; aio_pika only in consumer.py, handler.py (docstring) and scripts/; sqlalchemy only in adapters/main - OK |
+  | Coding standards | type hints on every new def; no print, no bare except; the one broad `except Exception` (_probe_database) logs error_type and returns False, as the spec requires - OK |
+  | Type precision | MessageOutcome is an Enum; `redelivered` is `bool | None`, normalised once - OK |
+  | Naming | OK |
+  | Error handling | ApplicationError path unchanged; no driver text outward - OK |
+  | Duplication | the two silenced-logger lines in the script are documented duplication - OK |
+  | Don'ts | no hardcoded interval (module constant); no silent catch - OK, except R2 (a pause that fails is logged but the consumer is left deaf) |
+  | Dependencies | none added |
+  | PDF ambiguity | none decided silently; the pause-failure gap was written under Notes, not Questions - see R2 |
+  | Docs part of done | AI log entry exists; CHANGELOG deferred to spec 18 by the plan |
+  | Git | Conventional commits, branch feature/reliable-processing, nothing on main, nothing pushed |
+  | G1-G10 | all ten present in the implementer's entry with evidence |
+
+§6 CRITERIA vs chapter 8
+  | Criteria | Status | Evidence |
+  | Task 1: ack only after the transaction | ✅ Met | handler.py: ack is the line after the `with ... session.begin()` block; classification tests |
+  | Task 1: a failure before ack can be redelivered | ✅ Met (unit), live in spec 17 | first delivery -> nack(requeue=True) |
+  | Task 3: malformed message rejected, logged, no DB effect, not requeued | ✅ Met (unit), live in spec 17 | 3 shapes -> REJECTED, nack False, no repo/ledger call |
+  | Task 4: DB outage -> no ack of uncommitted work | ✅ Met (unit) | OperationalError -> nack(requeue=True), nothing persisted |
+  | Task 4: restore the DB and the command eventually completes | ⚠️ Partial | pause/probe/resume works with a fake queue, but a failed cancel/re-consume leaves the consumer deaf - R2 |
+  | Task 5: ack after persistence; a temporary failure does not lose the command | ✅ Met (unit) | handler tests; spec 16 builds the deliberate suite |
+  | Task 6 write-up | ⚠️ Pending | spec 18 |
+
+VERDICT: SENT BACK - 2 findings (R1 Low, R2 Medium). The code, gates and audit otherwise reproduce;
+the Security Audit has no Critical/High. Findings are in ralph/fix_plan.md under spec 14.
