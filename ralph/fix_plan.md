@@ -190,3 +190,15 @@ particular way.
   revisit the wording.
 - Production dependency tree is byte-identical across spec 12 (the 11k-line lockfile diff is all
   dev tooling: `drizzle-kit` and its `esbuild` tree). Dev-only audit 35 → 31.
+
+### Protocol tightened (2026-11-01) — applies from the next pass on
+
+- `ralph/PROMPT.md` now has a **mandatory gate checklist G1–G10** (G6 = full Security Audit: `npm
+  audit` full + `--omit=dev`, `pip-audit`, all 12 `FIREWALL_RULES.md` categories) for **every pass**,
+  re-runs included; every spec 12–18 gained criterion **G** for it. Deferring the audit is a
+  guaranteed send-back.
+- `ralph/REVIEW.md` is rewritten as §0–§8 (preflight, re-run, hunt, **own 12-row audit**, rules
+  compliance, criteria table vs the PDF, spec-17 human steps, verdict + What/Why/Best-practice).
+- **Spec 12's pending re-review must use the new protocol.** Known going in: the re-run's log says
+  the Security Audit was deferred to spec 18 (now gate G6 / criterion G), and the first review
+  skipped `pip-audit` and the 12-row table.

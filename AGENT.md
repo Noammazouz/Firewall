@@ -174,3 +174,7 @@ From `.cursor/rules/FIREWALL_RULES.md` and `CLAUDE.local.md`:
 4. **Conventional Commits** (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`). Never commit
    directly to `main`.
 5. **When a brief is ambiguous, stop and ask** rather than guessing a structural change.
+6. **Ralph work is gated twice.** The implementer reproduces `ralph/PROMPT.md`'s gate checklist
+   G1–G10 (Security Audit = G6, every pass, never deferred); the reviewer follows `ralph/REVIEW.md`
+   §0–§8 (its own audit with all 12 categories + `npm audit` full and `--omit=dev` + `pip-audit`).
+   A spec is done only when **Reviewed** is ticked in `ralph/fix_plan.md`.

@@ -9500,3 +9500,81 @@ VERIFICATION (actual output)
   Security: no new dependency, no new input path; migration env still logs only the redacted URI.
   Note: env.py's docstring says the URL is "never printed or logged here" - still true of env.py itself;
   build_engine logs the redacted form.
+
+================================================================================
+2026-11-01 - Review and implementer protocols brought into line with every project rule
+================================================================================
+
+USER ASKED
+  "does ralph/REVIEW.md follow the rules of checking security etc' like I wrote in
+  FIREWALL_RULES.md and in claude.local.md?" -> answered: no, not fully. Then: "I want you to follow
+  all the rules that I put in place so go over all the code base read the rules and make sure this
+  never happens again. then give the commands that I need for the review in a new session."
+
+WHAT WENT WRONG (the trigger)
+  - Spec 12's re-run (Sonnet) wrote "I didn't run the full Security Audit ... left it to spec 18."
+  - The first spec 12 review (Opus, this chat) ran npm audit but NOT pip-audit, and produced no
+    12-category table - though REVIEW.md's own gate list named pip-audit.
+  - Root cause: REVIEW.md mixed the audit into "gates" and a "Secrets" row; never required the 12
+    categories, the Criteria Self-Check, code-quality/naming/duplication, Git, PDF-ambiguity or the
+    What/Why/Best-practice explanation. PROMPT.md said "not optional" but had no per-pass checklist
+    and no box in the specs. CLAUDE.local.md did not import preflight.mdc, so Claude Code sessions
+    never saw its gate table.
+
+RULE SOURCES READ (with the tool, this session)
+  .cursor/rules/FIREWALL_RULES.md, .cursor/rules/preflight.mdc, .cursor/rules/tutor.mdc,
+  CLAUDE.local.md, AGENT.md (gates), the security-audit memory. No other rule files exist
+  (searched for CLAUDE*, AGENT*, *.mdc, .cursorrules).
+
+WHAT CHANGED
+  ralph/REVIEW.md  rewritten as §0-§8: §0 preflight (read 7 rule/plan/brief files with the tool,
+                   Preflight block); §1 orient; §2 full gates incl. npm audit full + --omit=dev,
+                   pip-audit, pytest -rw (new warnings = finding), alembic current; §3 hunt;
+                   §4 SECURITY AUDIT as its own step - 4a implementer's audit missing/deferred =
+                   automatic finding, 4b reviewer's own 12-row table with evidence + severity;
+                   §5 rules compliance point by point (hexagonal, coding standards, type precision,
+                   naming, error handling, duplication/utilities, Don'ts, dependencies, PDF
+                   ambiguity, docs-part-of-done, Git, implementer's G1-G10); §6 Criteria Self-Check
+                   vs the chapter 8 tasks; §7 spec-17 human steps; §8 verdict + What/Why/Best
+                   practice + preflight gate table in chat. "Valid only if every section appears."
+  ralph/PROMPT.md  preflight step (read FIREWALL_RULES, preflight.mdc, CLAUDE.local.md with the tool);
+                   new MANDATORY GATE CHECKLIST G1-G10 for every pass incl. re-runs; promise forbidden
+                   unless all gates pass; audit "never deferred", citing the 2026-11-01 incident.
+  ralph/specs/12-18  each gained acceptance criterion G (the G1-G10 table incl. the full audit).
+  AGENT.md         non-negotiable gate 6: Ralph is gated twice (G1-G10 + REVIEW.md §0-§8).
+  CLAUDE.local.md  (private, gitignored) now imports .cursor/rules/preflight.mdc and points at
+                   PROMPT.md / REVIEW.md for Ralph work.
+  ralph/fix_plan.md  note: protocol tightened; spec 12's pending re-review uses it.
+  memory           security-audit memory updated: every pass, reviews and small fixes included.
+
+WHAT / WHY / BEST PRACTICE
+  What: process docs only - REVIEW.md, PROMPT.md, specs 12-18, AGENT.md, CLAUDE.local.md, memory.
+  Why: the Security Audit was skipped by both the implementer and the reviewer on spec 12; the
+       protocol had no section or box forcing it.
+  Best practice: Yes - every mandatory rule now has a named section and a checkable box at both
+       stages (implementer and reviewer), consistent with this repo's lesson "if it has no box it
+       will not happen". Known gap: still relies on the model following the protocol; the reviewer
+       stage exists precisely to catch an implementer that does not.
+
+SECURITY AUDIT (separate step - docs/rules-only change, run anyway)
+  npm audit ............ 31 dev-only (4 low, 27 moderate), 0 high/critical - deferred by ruling
+  npm audit --omit=dev . 0
+  pip-audit ............ No known vulnerabilities found
+  Input Validation ..... no code changed (git diff --name-only: no .ts/.py/.js/.json/.yml/.ini)
+  ReDoS ................ no regex added to code
+  Error Leakage ........ no code changed
+  Injection ............ no code changed; no commands added that interpolate input
+  Path Traversal ....... no code changed
+  XSS .................. no code changed
+  Sensitive Data ....... diff grep for amqps userinfo / password= / POSTGRES_PASSWORD= -> 0
+  Rate Limiting ........ unchanged
+  CORS ................. unchanged
+  Dependencies ......... none added or removed
+  Authentication ....... unchanged (X-User-Id High finding still carried)
+  Logging .............. no logging changed
+
+CRITERIA SELF-CHECK (user's request)
+  REVIEW.md covers every FIREWALL_RULES/CLAUDE.local.md/preflight rule ...... Met (§0-§8 table)
+  Implementer cannot defer the audit ........................................ Met (G6 + criterion G)
+  Claude Code sessions load preflight.mdc ................................... Met (CLAUDE.local.md)
+  Review commands for a new session ......................................... given in the reply

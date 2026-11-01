@@ -119,6 +119,11 @@ command that was run or a spec/review log entry, not memory. Anything ⚠️/❌
 - [ ] **21.** The `docs/AI convestion.txt` entry **contains this checklist, reproduced filled in**,
       with the command output pasted under each item.
 
+- [ ] **G.** `ralph/PROMPT.md`'s **mandatory gate checklist G1–G10** is reproduced in the
+      `docs/AI convestion.txt` entry with evidence on every line — including **G6, the full Security
+      Audit** (`npm audit`, `npm audit --omit=dev`, `pip-audit` + all 12 `FIREWALL_RULES.md`
+      categories). Applies to every pass, re-runs included; never deferred to a later spec.
+
 ## If blocked
 
 If spec 17 ended Blocked or its human checklist is still outstanding, do everything else, state

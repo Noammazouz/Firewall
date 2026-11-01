@@ -15,7 +15,9 @@ it, following `ralph/REVIEW.md`. You cannot skip that gate and you must not try 
 ## Every iteration, in order
 
 1. Read `AGENT.md` (root) for build/test commands.
-2. Read `.cursor/rules/FIREWALL_RULES.md`. It is the project's law.
+2. Read `.cursor/rules/FIREWALL_RULES.md` (the project's law), `.cursor/rules/preflight.mdc`, and
+   `CLAUDE.local.md` — **with the Read tool, this iteration**. `@file` mentions are not loads.
+   Open your first reply with a **Preflight** block: each file read + one rule from it that applies.
 3. Read `ralph/fix_plan.md`. Find the **first item whose "Implemented" box is unchecked.**
    - If the item **before it** has an unchecked **"Reviewed"** box: **stop.** Write
      `Awaiting review of spec NN` under "Blocked" (once — do not duplicate the line), and end the
@@ -25,13 +27,34 @@ it, following `ralph/REVIEW.md`. You cannot skip that gate and you must not try 
 4. Read the spec file that item names, in `ralph/specs/`.
 5. Do the work. Verify it by **running the commands** the spec names.
 6. Update `docs/AI convestion.txt` with what you did and why — **including the spec's verification
-   checklist, reproduced filled in, with the actual command output pasted under each item.**
+   checklist, reproduced filled in, with the actual command output pasted under each item, AND the
+   mandatory gate checklist G1–G10 below, also filled in with evidence.**
 7. Commit with a Conventional Commits message.
 8. Tick the item's **"Implemented"** box in `ralph/fix_plan.md`. **Never tick "Reviewed"** — that box
    belongs to the reviewer.
 9. Emit the completion promise **only** if every acceptance criterion in the spec (and every review
-   finding, if any) now verifiably passes. It must be wrapped in tags — `<promise>PHRASE</promise>` —
-   or the loop does not stop.
+   finding, if any) **and every gate G1–G10** now verifiably passes. It must be wrapped in tags —
+   `<promise>PHRASE</promise>` — or the loop does not stop.
+
+## Mandatory gate checklist — every spec, every pass, including re-runs for review findings
+
+These come from `FIREWALL_RULES.md`, `CLAUDE.local.md` and `preflight.mdc`. They apply **no matter
+how small the change** — a two-line config fix gets the same gates as a new feature. Reproduce this
+table in your log entry with evidence on every line. **A missing or deferred line ("left to spec
+18", "not needed") is a review finding and means the promise must not be emitted.**
+
+| # | Gate | Evidence required |
+|---|---|---|
+| G1 | Rule files read this iteration (Preflight block) | the file list + one rule each |
+| G2 | Every acceptance criterion / review finding run **this pass** | output pasted under each |
+| G3 | Full gates | `npx tsc --noEmit`, `npm run lint`, `npm test`, `pytest tests/unit -q -rw`, `pytest -q -rw` (db up) — summary lines; **no new warnings** |
+| G4 | Nothing stubbed or mocked past a real failure | or: what was Blocked and why |
+| G5 | No test weakened | `git diff <start>..HEAD -- '*test*'` reviewed; say what changed in tests and why |
+| G6 | **Security Audit, its own section** | `npm audit`, `npm audit --omit=dev`, `pip-audit -r requirements.txt` outputs **plus all 12 `FIREWALL_RULES.md` categories**, one finding per row with evidence (a grep or diff hunk); "no change" only with that evidence; severity for anything found |
+| G7 | Rules compliance | hexagonal boundaries + import fences; explicit TS return types / Python type hints; no `any`, bare `except:`, swallowed `Exception`, `print()`; Enum/Literal over strings; naming conventions; duplication — one line each |
+| G8 | Docs part of done | AI log entry; stale-doc grep for every count/name you changed (paste it); CHANGELOG only where the spec says |
+| G9 | Ambiguity handled by the rules | any brief point you had to interpret is under "Questions", not decided silently |
+| G10 | Committed correctly | Conventional Commit(s) on `feature/reliable-processing`; `git status --short` clean |
 
 ## What this phase is
 
@@ -118,8 +141,12 @@ would contain the thing being searched for — count matches (`grep -c`), do not
 redacted URI from `load_settings().DATABASE_URI_REDACTED` — and paste it. `ENV` selects the database;
 a wrong `ENV` migrates the wrong one.
 
-**The Security Audit is not optional.** `npm audit` for Node, `pip-audit` for Python, plus the
-category checklist in `FIREWALL_RULES.md` — its own explicit step, proactively.
+**The Security Audit is not optional, and it is never deferred.** `npm audit` (full and
+`--omit=dev`) for Node, `pip-audit` for Python, plus **all twelve** categories in
+`FIREWALL_RULES.md` — its own explicit section in every log entry (gate G6), on every pass, including
+a re-run that fixes one line. On 2026-11-01 spec 12's re-run wrote "I didn't run the full Security
+Audit … I left it to spec 18." That is exactly the failure `CLAUDE.local.md` records from
+2026-08-16, and it is now a guaranteed send-back.
 
 **Documentation is part of done.** No `docs/AI convestion.txt` entry, not complete. And **grep every
 doc for the number or name you just changed** (test counts, `db:migrate`, `drizzle-kit`,

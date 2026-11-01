@@ -188,6 +188,11 @@ Fake message with `body`, `redelivered`, `ack`, `nack` recording calls — exten
 - [ ] **16.** The `docs/AI convestion.txt` entry **contains this checklist, reproduced filled in**,
       with the command output pasted under each item.
 
+- [ ] **G.** `ralph/PROMPT.md`'s **mandatory gate checklist G1–G10** is reproduced in the
+      `docs/AI convestion.txt` entry with evidence on every line — including **G6, the full Security
+      Audit** (`npm audit`, `npm audit --omit=dev`, `pip-audit` + all 12 `FIREWALL_RULES.md`
+      categories). Applies to every pass, re-runs included; never deferred to a later spec.
+
 ## If blocked
 
 Nothing here needs the broker. If aio-pika's API makes cancel/re-consume awkward on a robust channel,
