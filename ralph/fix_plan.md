@@ -27,7 +27,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **12** — Task 2a: alembic owns the schema → `ralph/specs/12-task2a-alembic-schema.md`
   Promise: `<promise>SCHEMA-OWNERSHIP-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) — **sent back by review 2026-11-01 (2 findings below)**
+  - [x] Implemented (Sonnet) — re-run 2026-11-01 addressed R1+R2 (commit 18d9775); awaiting re-review
   - [ ] Reviewed (Opus)
   - **Review findings (2026-11-01)** — each is an extra acceptance criterion for the re-run. Everything
     else in spec 12 reproduced and does **not** need redoing: re-run only what these touch, plus the
