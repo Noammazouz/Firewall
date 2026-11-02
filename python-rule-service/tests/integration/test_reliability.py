@@ -21,14 +21,14 @@ from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import create_engine, delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from adapters.inbound.rabbitmq.handler import handle_message
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome
 from adapters.outbound.persistence.models import ProcessedOperationRow, RuleRow
 from main.app import App, bootstrap
-from main.db import build_engine, build_session_factory
+from main.db import build_session_factory
 
 _IP_ACK_AFTER_COMMIT = "203.0.113.51"
 _IP_NOT_ACKED_ON_FAILURE = "203.0.113.52"
@@ -40,10 +40,14 @@ _IP_DB_DOWN = "203.0.113.56"
 # if a regression ever lets it through.
 _INVALID_IPV4 = "999.1.1.1"
 
-# Nothing listens on port 1 of the loopback: the connection is refused at once, which is an
+# Nothing listens on port 1 of the loopback, so the connection never succeeds. It is not
+# instant: Windows retries after the RST and refuses after ~2 s (Linux refuses at once), and
+# libpq may report it as "timeout expired" instead of "refused". Either way it is an
 # OperationalError - the same class a database that went away produces.
 _UNREACHABLE_HOST = "127.0.0.1"
 _UNREACHABLE_PORT = 1
+# libpq's floor is 2 s; build_engine's 5 s would make each outage test take 5 s for nothing.
+_OUTAGE_CONNECT_TIMEOUT_SECONDS = 2
 
 
 class _RecordingMessage:
@@ -128,11 +132,15 @@ def _handle(app: App, message: _RecordingMessage) -> MessageOutcome:
 
 def _handle_with_unreachable_database(app: App, message: _RecordingMessage) -> MessageOutcome:
     # Derived from the real settings with only host and port replaced, so no URL (and no
-    # password) is written in this file. build_engine logs the redacted URI only.
+    # password) is written in this file; nothing is logged.
     dead_settings = app.settings.model_copy(
         update={"DB_HOST": _UNREACHABLE_HOST, "DB_PORT": _UNREACHABLE_PORT}
     )
-    dead_engine = build_engine(dead_settings)
+    dead_engine = create_engine(
+        dead_settings.DATABASE_URI,
+        connect_args={"connect_timeout": _OUTAGE_CONNECT_TIMEOUT_SECONDS},
+        pool_pre_ping=True,
+    )
     try:
         return asyncio.run(
             handle_message(

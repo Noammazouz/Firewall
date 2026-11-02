@@ -11682,3 +11682,79 @@ fake-only coverage, whole-table counts vs a live consumer, mutation form, helper
 ralph/fix_plan.md "From the spec 16 review".
 What I looked for and did not find: a test that cannot fail, a weakened assertion, a leaked row, a
 password in the diff, a broker dependency in the Python suite, stale counts, scope creep.
+
+
+================================================================================
+SPEC 16 RE-RUN (2026-11-02) - review finding R1: outage engine connect_timeout
+================================================================================
+
+WHAT: tests/integration/test_reliability.py only (no production change). The outage engine is now
+  create_engine(dead_settings.DATABASE_URI, connect_args={"connect_timeout": 2}, pool_pre_ping=True)
+  instead of build_engine (5 s). New constant _OUTAGE_CONNECT_TIMEOUT_SECONDS = 2; unused build_engine
+  import dropped, create_engine imported. The comment above _UNREACHABLE_HOST now says what really
+  happens: not instant - Windows refuses after ~2 s of retries (Linux at once), libpq may report
+  "timeout expired"; either way an OperationalError.
+WHY: spec 16 bullet 5 says "set connect_timeout low"; review R1 measured 5.2 s per outage test.
+  libpq's floor is 2 s, so 2 is the lowest effective value.
+BEST PRACTICE: Yes. URL derived from Settings (no literal/password), nothing logged. Trade-off: the
+  engine no longer goes through build_engine, because the test needs a different timeout; accepted
+  by the finding itself.
+
+--- R1 acceptance (run this pass) ---
+(1) engine built in the test with connect_timeout 2 - see edit above.
+(2) comment corrected - see above.
+(3) pytest tests/integration/test_reliability.py --durations=8:
+    2.25s bullet5_...  2.16s bullet2b_...  0.31s bullet1 ... (all others <= 0.21 s)   8 passed in 5.96s
+    both outage tests <= 2.5 s.
+(4) 8 tests pass. M5 (is_temporary_database_error: isinstance branch -> `if False:`):
+    FAILED ...bullet2b_...  FAILED ...bullet5_...   2 failed, 6 passed
+    reverted (git diff --stat -- src empty): 8 passed in 5.08s
+(5) grep -c real POSTGRES_PASSWORD in the file -> 0.
+Counts unchanged: Python 173 unit / 192 total; Node 256 / 20 suites; overall 448.
+Spec 16 criteria 1-14 were reproduced by the reviewer and not redone; re-checked this pass: 1 (173 unit
+  with the new file present, 192 full), 8 (CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none ->
+  8 passed; grep aio_pika|connect_robust tests/integration -> 0), 10 (create_all in tests -> 0;
+  rules/processed_operations 2/24 before and 2/24 after the full suite), 2 (npm test 256/256).
+
+--- G1-G10 ---
+G1  Read this iteration: AGENT.md (448 = 256 Node + 192 Python; sourcing env is not optional),
+    FIREWALL_RULES.md (Security Audit is mandatory, every category), preflight.mdc (verify by
+    executing, paste output), CLAUDE.local.md (Ralph: audit never deferred), ralph/PROMPT.md, fix_plan.md,
+    specs/16.
+G2  R1 items (1)-(5) above, each with output.
+G3  tsc --noEmit: clean. npm run lint: 0 errors, 4 warnings (pre-existing; none new). npm test: 20 suites,
+    256 passed. pytest tests/unit -q -rw: 173 passed, no warnings. pytest -q -rw (db up): 192 passed,
+    no warnings.
+G4  Nothing stubbed or mocked; real dev DB used. Nothing Blocked.
+G5  Test diff reviewed: only test_reliability.py; the change swaps the engine factory and timeout, no
+    assertion touched, no test added/removed/skipped.
+G6  SECURITY AUDIT (scope: this pass's diff, one file; whole spec diff reviewed in the spec 16 pass)
+    npm audit: 31 vulnerabilities (4 low, 27 moderate), 0 high/critical, dev-only.
+    npm audit --omit=dev: found 0 vulnerabilities.
+    pip-audit -r requirements.txt: No known vulnerabilities found.
+     #  Category          Evidence                                                              Severity
+     1  Input Validation  diff touches only an engine factory; bullet 3 tests still pass          none
+     2  ReDoS             added-lines grep for regex literals -> 0                                 none
+     3  Error Leakage     no src change; test asserts outcomes only                                none
+     4  Injection         added-lines grep subprocess|child_process|eval(|os.system -> 0          none
+     5  Path Traversal    added-lines grep readFile|open( -> 0                                     none
+     6  XSS               added-lines grep innerHTML|res.send -> 0                                 none
+     7  Sensitive Data    grep -c real POSTGRES_PASSWORD in diff -> 0; CLOUDAMQP password -> 0;    none
+                         URI derived from Settings, never printed
+     8  Rate Limiting     grep rateLimit -> 0; no endpoint change                                  none
+     9  CORS              grep cors -> 0; server untouched                                         none
+    10  Dependencies      dependency files in diff (package*/requirements*) -> 0; audits above     none
+    11  Authentication    X-User-Id still trusted/unauthenticated (out of scope, unchanged)        HIGH, carried
+    12  Logging           added-lines grep print(|console.log -> 0; engine built without logging   none
+G7  Rules: test-only change; no layer/import fence touched (create_engine in tests is allowed); all
+    signatures typed; no print/bare except/any; constant instead of literal 2; naming unchanged; no
+    duplication added.
+G8  Counts unchanged, so no doc edits needed: grep -rnE "\b(173|192|448)\b" README.md AGENT.md
+    docs/TESTING.md scripts/ -> 19 hits, all already current. docs/TESTING.md:238 row still correct (8).
+    CHANGELOG: spec 18 only.
+G9  Interpretation: none this pass. (Review noted the prior pass decided R1's deviation silently; here it
+    is written down above.)
+G10 Conventional Commit `test:` on feature/reliable-processing; git status clean after commit (below).
+
+--- Retro-note for fix_plan "Notes" ---
+libpq clamps connect_timeout below 2 to 2; a connection to 127.0.0.1:1 takes ~2 s on Windows either way.
