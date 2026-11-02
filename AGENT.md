@@ -16,8 +16,8 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 438 (254 Node + 184 Python). Starts the dev database if it is not already
-up — 11 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
+One command for all 448 (256 Node + 192 Python). Starts the dev database if it is not already
+up — 19 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
 ```bash
@@ -41,7 +41,7 @@ make npm a prerequisite for running Python tests.
 cd node-service
 npm install
 npx tsc --noEmit       # typecheck — must be clean
-npm test               # jest — expect 254/254 across 19 suites
+npm test               # jest — expect 256/256 across 20 suites
 npm run lint
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
@@ -55,7 +55,7 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
 python -m pytest tests/unit -v     # 173 tests; MUST pass with no database or broker running
-python -m pytest -v                # 184; needs the dev database up (see below)
+python -m pytest -v                # 192; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
 python -m alembic current          # schema gate - expect 0002_processed_operations (head)
 python -m alembic upgrade head     # apply migrations (alembic owns the whole schema)
@@ -75,9 +75,9 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 | Suite | Docker |
 |---|---|
-| Node, all 254 | not needed (nor a broker) |
+| Node, all 256 | not needed (nor a broker) |
 | Python unit, 173 | not needed (nor a broker, nor any env var) |
-| Python integration, 11 | **required** — real Postgres by design |
+| Python integration, 19 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite **hangs** rather than failing — no connect
 timeout on the engine. Run `pytest tests/unit` when the db is down.
@@ -87,7 +87,7 @@ timeout on the engine. Run `pytest tests/unit` when the db is down.
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 184 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 192 tests
 ```
 
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue

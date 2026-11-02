@@ -2,14 +2,14 @@
 
 ## Test Coverage
 
-**438 tests across two services.** They are separate toolchains with different rules about
+**448 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **254** across 19 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **256** across 20 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **173** unit | pytest | ❌ no — nor a broker, nor any environment variable |
-| `python-rule-service/` | **11** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
+| `python-rule-service/` | **19** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 254 tests, 19 suites
+## Node service — 256 tests, 20 suites
 
 ### Test Structure
 
@@ -62,7 +62,8 @@ node-service/tests/
 └── integration/adapters/in/http/
     ├── api.test.ts                  # Full request/response cycle via supertest
     ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
-    └── brokerUnavailable.test.ts    # Real adapter, amqplib always rejecting: degraded start still answers 503
+    ├── brokerUnavailable.test.ts    # Real adapter, amqplib always rejecting: degraded start still answers 503
+    └── negativeConfirm.test.ts      # Real adapter, publisher confirm rejected: 503, never 202
 ```
 
 ### What is NOT covered
@@ -101,7 +102,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 184 tests
+## Python service — 192 tests
 
 ```
 python-rule-service/tests/
@@ -119,10 +120,11 @@ python-rule-service/tests/
 │   ├── test_rabbitmq_messages.py        # Message contract: strict, extra="forbid"
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, outcome classification, logs carry operation_id + redelivered
 │   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket; pause/probe/resume with a fake queue
-└── integration/                         # 11 tests - REAL Postgres required, no broker
+└── integration/                         # 19 tests - REAL Postgres required, no broker
     ├── conftest.py
     ├── test_postgres_rule_repository.py # The adapter, incl. error translation
-    └── test_rabbitmq_handler_integration.py # A valid message through handle_message -> a real row
+    ├── test_rabbitmq_handler_integration.py # A valid message through handle_message -> a real row
+    └── test_reliability.py              # Project 8 Task 5: ack-after-commit, one effect per operation_id, malformed = no effect, DB outage = requeued
 ```
 
 ### Running them
@@ -135,7 +137,7 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 184; needs the database
+./venv/Scripts/python.exe -m pytest -v          # all 192; needs the database
 ./venv/Scripts/python.exe -m pytest tests/unit  # 173; needs no database or broker
 ```
 
@@ -196,29 +198,30 @@ copied from an older version of this file. Re-measure rather than edit by hand w
 There is no `AddIpRulesUseCase` test in Node any more: Add IP no longer writes to the database
 from Node, so that use case was deleted with its tests (Python's `AddIpRulesUseCase` has its own).
 
-### 3. Adapters and configuration - 79 tests
+### 3. Adapters and configuration - 80 tests
 
 | File | Tests | What it covers |
 |---|---|---|
-| `RabbitMqCommandPublisher.test.ts` | 26 | `amqplib` replaced by `jest.mock` (mock connection and channel are `EventEmitter`s) - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice; lazy single-flight reconnect (3 concurrent publishes = 1 connect); a failed attempt closes the connection it opened, and a connection that arrives after `close()` is closed instead of used; connect timeout option; `error`/`close` events drop the handles and never log the error message |
+| `RabbitMqCommandPublisher.test.ts` | 27 | `amqplib` replaced by `jest.mock` (mock connection and channel are `EventEmitter`s) - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice; lazy single-flight reconnect (3 concurrent publishes = 1 connect); a failed attempt closes the connection it opened, and a connection that arrives after `close()` is closed instead of used; connect timeout option; no reconnect after our own `close()`; `error`/`close` events drop the handles and never log the error message |
 | `brokerStartup.test.ts` | 5 | `connectOrStartDegraded` returns `degraded` and logs one redacted warning when connect fails; missing `RABBITMQ_QUEUE` throws before any connect; a degraded publisher closes cleanly |
 | `connectWithRetry.test.ts` | 7 | Connection-failure message formatting: never empty (postgres.js leaves it blank), `AggregateError` causes, de-duplication |
 | `Database.test.ts` | 4 | Using the handle before `init()` fails by name; the constructor is private |
 | `env.test.ts` | 41 | `ENV`-keyed database selection, identical or wrong-environment database names refused, broker settings, broker names refused for the wrong `ENV` (ruling 13), `CLOUDAMQP_URL_REDACTED` (malformed shapes included), missing-variable errors |
 
-### 4. HTTP / E2E - 58 tests (real Express app, supertest, in-memory repository)
+### 4. HTTP / E2E - 59 tests (real Express app, supertest, in-memory repository)
 
 | File | Tests | What it covers |
 |---|---|---|
 | `api.test.ts` | 25 | Domains, ports, GET / DELETE / PATCH, health, error handling, CORS, rate limiting; and `POST /ips` shape (5). The GET / DELETE / PATCH tests **seed through the repository**, not through `POST /ips`, because that endpoint no longer persists |
 | `brokerUnavailable.test.ts` | 1 | The real `RabbitMqCommandPublisher` over an `amqplib` whose `connect` always rejects, started via `connectOrStartDegraded`: `POST /ips` answers **503** `MESSAGE_BROKER_UNAVAILABLE`, body has no URL, `amqp`, host or password |
+| `negativeConfirm.test.ts` | 1 | The real adapter whose `waitForConfirms` rejects (negative publisher confirm): `POST /ips` answers **503**, never 202, no `operation_id`, no URL, `amqp`, host, password or broker text; the positive control is that `channel.publish` was called once |
 | `ipPublishing.test.ts` | 32 | The Add IP contract against a recording `FakeCommandPublisher`: **202** with a UUID `operation_id` (6); **400 and nothing published** for a malformed IP (8), an unsupported mode (5) and a malformed request shape (9); **503** when publishing fails, with no broker text in the body (4) |
 
 The "nothing published" tests are only meaningful because the 202 test asserts the same recorder saw
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 184 tests
+### 5. Python service - 192 tests
 
 | Group | Tests | Needs |
 |---|---|---|
@@ -232,6 +235,24 @@ every negative test.
 | `test_boundary.py` | 3 | nothing |
 | `test_postgres_rule_repository.py` | 7 | **real Postgres** |
 | `test_rabbitmq_handler_integration.py` | 4 | **real Postgres**, no broker: a valid message creates the expected row; the same message twice leaves one row and one ledger row; an FK failure leaves no ledger row; a batch with one pre-existing value inserts the rest |
+| `test_reliability.py` | 8 | **real Postgres**, no broker: the Task 5 suite, see "Reliability (Project 8, Task 5)" below |
+
+## Reliability (Project 8, Task 5)
+
+The brief's five Task 5 bullets, each mapped to the tests that prove it. The Python tests run
+against the **real dev database** (no broker): messages go straight into `handle_message` with
+`bootstrap()`'s real session factory and use-case factory; only the message object is fake, and it
+only records `ack`/`nack`. Each one was mutated to prove it can fail (see the AI log).
+
+| # | Brief bullet | Python (`tests/integration/test_reliability.py`) | Node |
+|---|---|---|---|
+| 1 | Acknowledged only after successful persistence | `test_bullet1_the_ack_happens_after_the_row_is_committed_and_visible_to_another_session` (a *separate* session sees the rule and the ledger row **inside** `ack`); `test_bullet1_a_persistence_failure_is_never_acked` (FK failure: `REJECTED`, no ack, both tables unchanged) | - |
+| 2 | Same `operation_id` twice = one effect | `test_bullet2_the_same_operation_id_twice_creates_one_rule_and_one_ledger_row` (`APPLIED` then `DUPLICATE`, both acked); `test_bullet2b_a_command_redelivered_after_a_temporary_failure_is_applied_once_then_a_duplicate` (`REQUEUED_TEMPORARY` -> `APPLIED` -> `DUPLICATE`, one row) | - |
+| 3 | Malformed input = no database effect | `test_bullet3_malformed_input_is_rejected_and_writes_nothing_to_either_table` x3 (`malformed-json`, `schema-invalid`, `invalid-ipv4`): `REJECTED`, `nack(requeue=False)`, `count(*)` of **both** tables unchanged | - |
+| 4 | Publication failure = 503 from Node | - | `ipPublishing.test.ts` > "publishing failure: 503" (`FakeCommandPublisher` failing: 503 `MESSAGE_BROKER_UNAVAILABLE`, nothing leaked, never 202); `brokerUnavailable.test.ts` (real adapter, `connect` rejects: 503 through the full HTTP stack); `negativeConfirm.test.ts` (real adapter, `waitForConfirms` rejects: 503, never 202); unit: `RabbitMqCommandPublisher.test.ts` > "throws ServiceUnavailableError on a negative confirm ..." |
+| 5 | Temporary DB failure does not lose the command | `test_bullet5_an_unreachable_database_requeues_the_command_and_the_same_bytes_apply_later` (engine at `127.0.0.1:1`: `REQUEUED_TEMPORARY`, `nack(requeue=True)`, no ack, no row; the **same bytes** through the real factory: `APPLIED`, exactly one row) | - |
+
+Fixture IPs `203.0.113.51` - `.56`; every test asserts absence first and deletes only what it created.
 
 ## Test Principles
 

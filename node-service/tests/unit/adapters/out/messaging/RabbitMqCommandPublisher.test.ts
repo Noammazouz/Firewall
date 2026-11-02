@@ -218,6 +218,17 @@ describe('RabbitMqCommandPublisher', () => {
       expect(mockChannel.close).toHaveBeenCalledTimes(1);
       expect(mockConnection.close).toHaveBeenCalledTimes(1);
     });
+
+    it('does not reconnect after our own close(): publish rejects and connect is not called again', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+      await publisher.close();
+      mockedConnect.mockClear();
+
+      await expect(publisher.publish(buildCommand())).rejects.toThrow(ServiceUnavailableError);
+
+      expect(mockedConnect).not.toHaveBeenCalled();
+    });
   });
 
   /**

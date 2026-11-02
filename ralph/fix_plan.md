@@ -173,7 +173,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **16** — Task 5: the reliability test suite → `ralph/specs/16-task5-reliability-tests.md`
   Promise: `<promise>RELIABILITY-TESTS-COMPLETE</promise>` · max iterations 20
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - first pass 2026-11-02 (AI log "SPEC 16")
   - [ ] Reviewed (Opus)
 
 - **17** — Tasks 0, 1, 3, 4 live, against the real broker → `ralph/specs/17-task0-1-3-4-live-failures.md`
@@ -412,6 +412,21 @@ particular way.
 - When a channel is closed by the broker (e.g. PRECONDITION_FAILED), its `error`/`close` events fire
   before `assertExchange` rejects, so the connection is closed twice (`releaseConnection` and
   `closeQuietly`). The second close is swallowed; harmless.
+
+### Added by spec 16 (2026-11-02)
+
+- Counts now: Node 256 tests / 20 suites, Python 173 unit / 192 total (19 integration), overall 448.
+- Integration fixture IPs `.51`-`.56` used; spec 17 can start from `.57`.
+- **Integration tests leaked rows**: the spec 13 happy-path handler test never deleted its
+  `processed_operations` row (one leaked per run). Fixed in the test cleanup. Always compare
+  `count(*)` of `rules` and `processed_operations` before and after the whole suite (psql in the db
+  container: `docker compose ... exec -T db psql -U $POSTGRES_USER -d $POSTGRES_DB_DEV`).
+- A permission classifier refuses `git checkout -- <dir>` as a mutation revert; revert with the inverse
+  edit (helper in scratchpad) and confirm with `git diff --stat -- src`.
+- Windows Python cannot read `/tmp/...` paths made in Git Bash; keep helper scripts in the scratchpad dir.
+- Mutating `parse_ip_values` only turns bullet 3's `invalid-ipv4` case red; mutate `parse_command` for
+  the malformed-json and schema-invalid cases.
+- Spec 15 review note L1 (no reconnect after our own `close()`) is now tested.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 

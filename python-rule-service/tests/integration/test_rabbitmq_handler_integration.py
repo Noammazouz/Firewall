@@ -67,9 +67,11 @@ def test_a_valid_message_consumed_creates_the_expected_database_row(
     assert _rows_for(db_session, seeded_user_id, _IP_HANDLER_HAPPY_PATH) == []
 
     app = bootstrap()
+    operation_id = uuid4()
+    assert _ledger_count(db_session, operation_id) == 0
     body = json.dumps(
         {
-            "operation_id": str(uuid4()),
+            "operation_id": str(operation_id),
             "command_type": "create_rules",
             "payload": {
                 "type": "ip",
@@ -99,9 +101,8 @@ def test_a_valid_message_consumed_creates_the_expected_database_row(
     finally:
         # Deleted by id, re-read here rather than captured above so that a failed assertion
         # cannot leak the row. Safe only because the row was proven absent before the run.
-        for leftover in _rows_for(db_session, seeded_user_id, _IP_HANDLER_HAPPY_PATH):
-            db_session.execute(delete(RuleRow).where(RuleRow.id == leftover.id))
-        db_session.commit()
+        # The ledger row is this test's too: leaving it would change the table the next run counts.
+        _cleanup(db_session, operation_id, seeded_user_id, [_IP_HANDLER_HAPPY_PATH])
 
 
 def _body_for(operation_id: UUID, values: list[str], user_id: int) -> bytes:

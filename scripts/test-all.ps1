@@ -10,7 +10,7 @@
 # PowerShell 7+ and are parser errors here, which is exactly the trip-up that motivated
 # this file.
 #
-# Starts the dev database if it is not already up - 11 of the Python tests are integration
+# Starts the dev database if it is not already up - 19 of the Python tests are integration
 # tests against real Postgres by design. The container is left running afterwards;
 # stopping something the caller may have started themselves would be a surprise.
 #
@@ -104,7 +104,7 @@ function Invoke-AllSuites {
         return
     }
 
-    # ---- Node: 254 tests, needs no database ------------------------------------------
+    # ---- Node: 256 tests, needs no database ------------------------------------------
     Write-Banner 'node-service (Jest)'
     Push-Location (Join-Path $RepoRoot 'node-service')
     npm test
@@ -144,7 +144,7 @@ function Invoke-AllSuites {
         return
     }
 
-    # ---- Python: 184 tests (173 unit + 11 integration) ----------------------------------
+    # ---- Python: 192 tests (173 unit + 19 integration) ----------------------------------
     Write-Banner 'python-rule-service (pytest)'
     Import-EnvFile (Join-Path $RepoRoot '.env.dev')                      # shared POSTGRES_*
     Import-EnvFile (Join-Path $RepoRoot 'python-rule-service\.env.dev')  # ENV/LOG_LEVEL/DB location

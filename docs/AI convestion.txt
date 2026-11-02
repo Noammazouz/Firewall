@@ -11403,3 +11403,164 @@ S8 VERDICT: PASS
   What I looked for and did not find: double-release races beyond the benign second close (P-A), a late
   connection published through after close() (M2 catches it), error text in any log or response, a
   changed HTTP contract, new dependencies, weakened tests.
+
+================================================================================
+SPEC 16 (2026-11-02) - Task 5: the reliability test suite
+================================================================================
+
+WHAT: one named Python file against the REAL dev database (no broker), one new Node HTTP test, one
+Node unit test (spec 15 review note L1), the bullet -> test mapping in docs/TESTING.md, counts updated.
+  python-rule-service/tests/integration/test_reliability.py   (new, 8 tests)
+  node-service/tests/integration/adapters/in/http/negativeConfirm.test.ts   (new, 1 test)
+  node-service/tests/unit/.../RabbitMqCommandPublisher.test.ts   (+1: no reconnect after our own close())
+  python-rule-service/tests/integration/test_rabbitmq_handler_integration.py   (cleanup fix, see G5)
+WHY: Task 5 of the brief; a reliability test that only talks to a fake proves the fake is reliable.
+BEST PRACTICE: yes. Messages go through handle_message with bootstrap()'s real session factory and
+use-case factory; only the message is fake and it records ack/nack. "Acked after commit" is checked from
+a SEPARATE session inside the fake's ack(). The DB outage is a real engine at 127.0.0.1:1 derived from
+Settings.model_copy (no URL or password written into the test). No production code changed.
+
+BULLET -> TESTS
+  1 ack only after persistence : test_bullet1_the_ack_happens_after_the_row_is_committed_and_visible_to_another_session,
+                                 test_bullet1_a_persistence_failure_is_never_acked
+  2 same operation_id twice    : test_bullet2_the_same_operation_id_twice_creates_one_rule_and_one_ledger_row,
+                                 test_bullet2b_a_command_redelivered_after_a_temporary_failure_is_applied_once_then_a_duplicate
+  3 malformed = no effect      : test_bullet3_malformed_input_is_rejected_and_writes_nothing_to_either_table x3
+                                 (malformed-json, schema-invalid, invalid-ipv4)
+  4 publish failure = 503      : Node: ipPublishing.test.ts "publishing failure: 503" (FakeCommandPublisher failing,
+                                 existing, referenced not copied); brokerUnavailable.test.ts (real adapter, connect
+                                 rejects, existing); negativeConfirm.test.ts (NEW: real adapter, waitForConfirms
+                                 rejects -> 503 through the HTTP stack, never 202)
+  5 temporary DB failure       : test_bullet5_an_unreachable_database_requeues_the_command_and_the_same_bytes_apply_later
+
+VERIFICATION CHECKLIST (spec 16), filled in
+[1] pytest tests/unit with the database DOWN (docker compose stop db first):
+      173 passed in 4.97s   (no warnings with -rw; unit count unchanged, new file did not leak in)
+    full pytest with the database UP (test-all):  192 passed in 17.70s
+    delta: Python 184 -> 192 (+8 new reliability tests); integration 11 -> 19; unit 173 -> 173.
+[2] npm test: Test Suites: 20 passed, 20 total / Tests: 256 passed, 256 total.
+    delta: 254 -> 256 = +1 negativeConfirm.test.ts, +1 publisher "does not reconnect after our own close()";
+    suites 19 -> 20. Overall 438 -> 448 (256 + 192).
+[3] Bullet 1: PASSED test_bullet1_the_ack_happens_after_the_row_is_committed_and_visible_to_another_session
+    (asserts seen_at_ack == [(1, 1)]: at the instant of ack a different session saw 1 rule and 1 ledger row);
+    PASSED test_bullet1_a_persistence_failure_is_never_acked (REJECTED, ack_calls 0, nack [False], both
+    tables' counts unchanged).
+[4] Bullet 2 / 2b: PASSED both. Outcomes [APPLIED, DUPLICATE]; 2b outcomes [REQUEUED_TEMPORARY, APPLIED,
+    DUPLICATE], one rule row, one ledger row. By-hand SQL (psql in the db container):
+      before the run:  rules=2 processed_operations=24
+      after the run:   rules=2 processed_operations=24
+[5] Bullet 3: PASSED x3 [malformed-json] [schema-invalid] [invalid-ipv4]; each asserts REJECTED,
+    nack [False], ack 0 and _counts(before) == _counts(after) for BOTH tables.
+[6] Bullet 4, Node: ipPublishing.test.ts "publishing failure: 503" (4 tests) PASS; brokerUnavailable.test.ts
+    (1) PASS; negativeConfirm.test.ts "answers 503 MESSAGE_BROKER_UNAVAILABLE, never 202, and leaks nothing"
+    PASS (positive control: channel.publish called once).
+[7] Bullet 5: PASSED. first outcome REQUEUED_TEMPORARY (nack [True], ack 0, no rule, no ledger row);
+    second, same bytes through the real factory: APPLIED (ack 1), exactly one rule and one ledger row.
+    Outcome sequence REQUEUED_TEMPORARY -> APPLIED.
+[8] CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none pytest tests/integration/test_reliability.py
+    -> 8 passed in 10.68s.  grep -rn "aio_pika\|connect_robust" tests/integration/ | wc -l -> 0
+[9] MUTATIONS (each applied, run, reverted by the inverse edit; git diff --stat -- src empty afterwards):
+    M1 ack before to_thread (handler.py):        6 failed, 2 passed - bullet1 x2, bullet2, bullet2b,
+         bullet3[invalid-ipv4], bullet5 FAILED (the ack-first line also acks bad/failed messages)
+    M2 record_if_new always True:                2 failed, 6 passed - bullet2, bullet2b FAILED
+    M3 skip validation (values = list(payload.values), no parse_ip_values): 1 failed, 7 passed -
+         bullet3[invalid-ipv4] FAILED (malformed-json/schema-invalid are rejected earlier by parse_command,
+         which this mutation does not touch)
+    M4 swallow in RabbitMqCommandPublisher.publish() (drop the throw in the catch and swallow ensureChannel):
+         negativeConfirm + brokerUnavailable: "Expected: 503 Received: 202", 2 failed, 2 total
+    M5 OperationalError treated as permanent (outcomes.py): 2 failed, 6 passed - bullet2b, bullet5 FAILED
+    Reverted: pytest 8 passed; jest negativeConfirm + brokerUnavailable 2 passed.
+[10] grep -rn "create_all" tests/ | wc -l -> 0. Whole-suite row counts via ./scripts/test-all.sh:
+       before: rules=2 processed_operations=24     after: rules=2 processed_operations=24  (identical)
+[11] docs/TESTING.md "Reliability (Project 8, Task 5)" section holds the mapping above. Stale-count grep
+     (below, G8) is empty.
+[12] "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh -> exit 0, "node-service PASS /
+     python-rule-service PASS / All suites passed.", Python 192 passed.
+[13] This entry maps each bullet and records the mutation results.   [14] This checklist, filled in.
+
+PROBLEMS FOUND AND HOW (mutation runs and the whole-suite count check exposed them)
+ - test_a_valid_message_consumed_creates_the_expected_database_row (spec 9/13) deleted its rule but never
+   its processed_operations row, so every run left one ledger row (24 -> 25 -> 26 observed). Fixed in the
+   TEST cleanup only (now uses the module _cleanup and asserts the ledger row absent first); no
+   assertion touched. Leaked rows from my own runs were deleted by key (2 ledger rows dated today).
+ - My first draft of the bullet 3 cleanup did not remove "999.1.1.1" or its operation_id, so the M3
+   mutation run leaked rule id 741 and one ledger row; fixed (operation_id + both values in cleanup) and
+   re-ran M3: counts stayed at 2/24. Rule 741 and that ledger row were created by me and deleted by key.
+ - Spec 15 review note L1 done: publisher test "does not reconnect after our own close(): publish rejects
+   and connect is not called again".
+ - Tooling: the first mutation attempt used `git checkout -- src` to revert and was refused by the
+   permission classifier; reverts were done with the inverse edit instead (verified by git diff --stat).
+
+QUESTIONS: none new. (Spec 16 says "Node: tests/integration/.../reliability OR extend existing suites";
+I extended the existing suites and added one file, negativeConfirm.test.ts, for the one case no HTTP-level
+test covered.)
+
+NOTES for the next iteration: Python fixture IPs .51-.56 used (spec 17 can use .57-.59 or .61+).
+M3 shows bullet 3 malformed-json and schema-invalid cases are guarded by parse_command, not by the
+parse_ip_values mutation; mutate parse_command to turn those red.
+
+--------------------------------------------------------------------------------
+GATE CHECKLIST G1-G10 (spec 16)
+--------------------------------------------------------------------------------
+G1  Rule files read this iteration with the Read tool: ralph/PROMPT.md, ralph/fix_plan.md, AGENT.md,
+    .cursor/rules/FIREWALL_RULES.md ("never mark work complete without updating docs/AI convestion.txt"),
+    .cursor/rules/preflight.mdc ("never stub or mock past a real failure"), CLAUDE.local.md (tutor mode
+    suspended for ralph/ work), ralph/specs/16-task5-reliability-tests.md.
+G2  Every criterion run this pass: [1]-[14] above, output pasted.
+G3  Full gates: npx tsc --noEmit -> exit 0, no output. npm run lint -> 0 errors, 4 warnings (all
+    pre-existing, none new). npm test -> 256 passed / 20 suites. pytest tests/unit -q -rw -> 173 passed,
+    no warnings. pytest -q -rw (db up) -> 192 passed, no warnings.
+G4  Nothing stubbed past a real failure: database was down at the start (Docker Desktop not running) ->
+    started Docker Desktop and `compose up -d db`; the DB-outage test uses a real refused connection.
+    No broker needed or used.
+G5  Test diff (git diff b99b5a4 -- '*test*'): ONE removed test line group, in
+    test_rabbitmq_handler_integration.py: the happy-path test cleanup loop was replaced by the ledger-aware
+    _cleanup() (+ an `operation_id` variable and an absence assert). No assertion loosened, none deleted,
+    no skip/xfail. Other test changes are additions (new file, +1 publisher test, +1 negativeConfirm).
+G6  SECURITY AUDIT (own section, below).
+G7  Rules compliance: no production file changed (git diff --name-only b99b5a4 | grep -c '/src/' -> 0), so
+    hexagonal boundaries untouched; test code has explicit return types / type hints on every function,
+    no any / bare except / print (grep -ciE "console\.log|print\(|except:|: any\b|as any" on the added
+    lines -> 0); Enum used (MessageOutcome); names follow test_bulletN_* convention; shared helpers inside
+    the file (no 3+ duplicate blocks).
+G8  Docs part of done: this entry; docs/TESTING.md (mapping section, tree, per-file rows, headings),
+    README.md, AGENT.md, scripts/test-all.sh/.ps1 comments. Stale grep (empty = clean):
+      grep -rnE "\b(254|184|438)\b|\b11 (integration|tests - REAL|of the Python)|integration, 11|\*\*11\*\*|19 suites|79 tests|58 tests" README.md AGENT.md docs/TESTING.md scripts/*.sh scripts/*.ps1
+      -> (no output)
+    Before the edit it hit README 24/288/357/614, AGENT 19/20/44/58/78/80/90, TESTING 5/10/12/28/104/122/138/221
+    and both scripts. CHANGELOG: the spec does not ask for one (spec 18).
+G9  Ambiguity: none decided silently (see QUESTIONS).
+G10 Committed on feature/reliable-processing with a Conventional Commit (see git log); git status clean.
+
+--------------------------------------------------------------------------------
+G6 SECURITY AUDIT (spec 16; scope = whole spec diff b99b5a4..working tree, tests + docs only)
+--------------------------------------------------------------------------------
+npm audit            : 31 vulnerabilities (4 low, 27 moderate) - 0 high / 0 critical, all dev-only
+npm audit --omit=dev : found 0 vulnerabilities
+pip-audit -r requirements.txt : No known vulnerabilities found
+dependency files touched: git diff --name-only b99b5a4 | grep -E "package(-lock)?\.json|requirements" | wc -l -> 0
+
+ #  Category         Evidence                                                                     Severity
+ 1  Input Validation no src change (grep -c '/src/' on the diff file list -> 0); the suite itself   none
+                     feeds malformed JSON / schema-invalid / INVALID_IPV4 and asserts REJECTED
+ 2  ReDoS            grep -ciE "re\.compile|new RegExp|RegExp\(" on the added lines -> 0            none
+ 3  Error Leakage    negativeConfirm.test.ts asserts no 'amqp', 'hunter2', 'broker.invalid',        none
+                     'nack' in the 503 body (fake password only)
+ 4  Injection        grep -ciE "eval\(|exec\(|subprocess|os\.system|child_process|execute\(f" on     none
+                     added lines -> 0; the only execute( hits are SQLAlchemy delete() constructs
+                     bound by id/operation_id, no string-built SQL
+ 5  Path Traversal   grep -ciE "readFile|writeFile|open\(|path\.(join|resolve)|from 'fs'" -> 0       none
+ 6  XSS              grep -ciE "res\.(send|write|render)|innerHTML" on added lines -> 0             none
+ 7  Sensitive Data   only credential-like strings: the fake 'hunter2-password' fixture URL and a     none
+                     comment; the unreachable-DB engine is built from Settings.model_copy and its
+                     URI is never printed (build_engine logs DATABASE_URI_REDACTED); placeholder
+                     broker URL has password 'placeholder'
+ 8  Rate Limiting    grep -ciE "cors|rateLimit|rate_limit" on added lines -> 0; no endpoint change   none
+ 9  CORS             same grep -> 0; app/server untouched                                           none
+ 10 Dependencies     the three audits above; dependency files untouched (0)                          none
+ 11 Authentication   no auth code touched; X-User-Id remains a trusted unauthenticated header        HIGH, carried,
+                     (carried from Project 7, out of scope)                                          out of scope
+ 12 Logging          no new log call in src; tests log only through the production handler, which    none
+                     logs error codes/types, never payload values (existing behaviour)
+Data hygiene finding (Low, fixed): two test-cleanup gaps left rows in the dev database (see PROBLEMS);
+fixed, and criterion 10 now proves the tables are unchanged by the whole suite.
