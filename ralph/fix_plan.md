@@ -174,7 +174,7 @@ Review spec NN per ralph/REVIEW.md.
 - **16** — Task 5: the reliability test suite → `ralph/specs/16-task5-reliability-tests.md`
   Promise: `<promise>RELIABILITY-TESTS-COMPLETE</promise>` · max iterations 20
   - [x] Implemented (Sonnet) - first pass 2026-11-02 (AI log "SPEC 16"); sent back (R1); re-run 2026-11-02 fixed R1 (AI log "SPEC 16 RE-RUN")
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - second review 2026-11-02: PASS (R1 verified fixed; see AI log)
   - **Review findings (2026-11-02, REVIEW.md §0-§8)** - criteria 1-14, all gates and the 12-row
     audit reproduced (Node 256 / 20 suites, Python 173 unit with the db DOWN / 192 total, pip-audit
     clean, npm audit prod 0, test-all.sh exit 0, `rules`/`processed_operations` 2/24 before and after
@@ -229,7 +229,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -485,3 +485,12 @@ particular way.
 
 - libpq clamps `connect_timeout` below 2 to 2; connecting to `127.0.0.1:1` takes ~2 s on Windows
   either way. The outage tests now take ~2.2 s each (was 5.2 s). Counts unchanged: 173 / 192 / 448.
+
+### From the spec 16 second review (2026-11-02) - carried, not sent back
+
+- **The outage engine in `test_reliability.py` copies `build_engine`'s options by hand** (`pool_pre_ping`,
+  plus its own `connect_timeout` 2). If `build_engine` gains an option, the test copy will not get it.
+  This is test-only and R1's done-when asked for it. 🟢 Low. If it ever matters, let `build_engine` take
+  an optional timeout.
+- Mutation that proves the low timeout is wired: `_OUTAGE_CONNECT_TIMEOUT_SECONDS = 5` puts bullet 2b and
+  bullet 5 back at ~5.2 s and ~5.1 s. M5 still turns both red.

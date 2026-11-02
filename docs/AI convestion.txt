@@ -11758,3 +11758,113 @@ G10 Conventional Commit `test:` on feature/reliable-processing; git status clean
 
 --- Retro-note for fix_plan "Notes" ---
 libpq clamps connect_timeout below 2 to 2; a connection to 127.0.0.1:1 takes ~2 s on Windows either way.
+
+
+
+================================================================================
+SESSION - 2026-11-02 - SPEC 16 REVIEW: pass (second review, R1 verified fixed)
+================================================================================
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md S0-S8. Re-review. Scope: 07a6c6b..7409700
+(66a4724 "test: lower the outage engine connect_timeout ... (spec 16 R1)", 7409700 docs). Tutor mode
+suspended (plan ruling 1, confirmed 2026-11-01); this session wrote only this entry + fix_plan.md.
+
+S0 PREFLIGHT (read with the Read tool this session, one applicable rule each)
+  AGENT.md                          - unit suite "MUST pass with no database" (criterion 1 re-run with db stopped)
+  .cursor/rules/FIREWALL_RULES.md   - Security Audit MANDATORY: npm audit + pip-audit + all 12 categories
+  .cursor/rules/preflight.mdc       - "Verify by executing, paste real output"; counts measured, not copied
+  CLAUDE.local.md + tutor.mdc       - tutor mode applies unless ralph/ work; audit is its own step every pass
+  ralph/PROMPT.md                   - "Never weaken a test" + G6 every pass incl. re-runs (checked in 4a)
+  ralph/REVIEW.md                   - on a re-review, run every finding's command (S2)
+  docs/plans/project8-ralph-plan.md - line 349: spec 16 = Task 5, no live broker; line 176 ruling 9:
+                                      OperationalError = temporary
+  ralph/specs/16-task5-reliability-tests.md - bullet 5 row "OperationalError fast; set connect_timeout low"
+  instraction/chapter 8.pdf (pdftotext -layout, lines 85-89) - Task 5's five bullets
+
+S1 ORIENT
+  Diff 07a6c6b..HEAD: tests/integration/test_reliability.py (+12/-6), AI log (+76), fix_plan.md (+6/-1).
+  Production code: git diff --name-only 07a6c6b..HEAD | grep /src/ -> none.
+  The change: build_engine(dead_settings) -> create_engine(dead_settings.DATABASE_URI,
+  connect_args={"connect_timeout": _OUTAGE_CONNECT_TIMEOUT_SECONDS}, pool_pre_ping=True), constant = 2;
+  comment above _UNREACHABLE_HOST rewritten (Windows ~2 s after RST retries, Linux at once, libpq may say
+  "timeout expired", either way OperationalError). Implementer's entry "SPEC 16 RE-RUN": R1 (1)-(5) with
+  output, G1-G10, G6 with npm audit full/--omit=dev, pip-audit and 12 rows.
+
+S2 RE-RUN (this session)
+  npx tsc --noEmit -> rc 0 | npm run lint -> 0 errors, 4 warnings (pre-existing) | npm test -> 256 passed,
+  20 suites | npm audit -> 31 vulnerabilities (4 low, 27 moderate), dev-only | npm audit --omit=dev -> found 0
+  pytest tests/unit -q -rw -> 173 passed in 4.92s, no warnings (db up); after `compose stop db`
+    (docker ps -q | wc -l -> 0) -> 173 passed in 4.60s, no warnings            [criterion 1]
+  pytest -q -rw -> 192 passed in 10.15s, no warnings | pip-audit -r requirements.txt -> No known
+  vulnerabilities found | alembic current -> 0002_processed_operations (head)
+  R1 (1) engine built in the test with connect_timeout 2, URL derived from Settings - diff read. OK
+  R1 (2) comment matches what was measured in the first review. OK
+  R1 (3) pytest test_reliability.py --durations=8: 2.15s bullet5, 2.09s bullet2b, every other <= 0.09s;
+         8 passed in 4.64s. Both <= 2.5 s. OK (was 5.11 / 5.20)
+  R1 (4) M5 (temporary branch `return True` -> `return False` in outcomes.py):
+           FAILED ...test_bullet2b_...  FAILED ...test_bullet5_...  2 failed, 6 passed in 5.05s
+         reverted (original bytes restored + asserted, git status clean) -> 8 passed in 4.98s. OK
+  R1 (5) grep -cF "$POSTGRES_PASSWORD" test_reliability.py -> 0; same over git diff 07a6c6b..HEAD -> 0. OK
+  [8]  CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none -> 8 passed; aio_pika|connect_robust
+       grep in tests/integration -> 0
+  [10] create_all in tests/ -> 0; psql rules|processed_operations: 2|24 before, 2|24 after mutations,
+       2|24 after test-all.sh
+  [12] test-all.sh (Git bash) -> rc 0, 256 + 192, "All suites passed." (it restarted the stopped db)
+
+S3 HUNT
+  Mutations (byte-exact harness in scratchpad mutate16b.py, original restored and asserted):
+    M5 is_temporary_database_error -> False        -> 2 failed (2b, 5); reverted 8 passed
+    T1 _OUTAGE_CONNECT_TIMEOUT_SECONDS 2 -> 5       -> 5.22s / 5.11s again; reverted 2.15s / 2.13s
+       (proves the constant is what is wired into the engine, not a property of the host)
+  Weakened tests: diff hunks touch only the import line, the comment, a new constant and the engine
+    construction; no assert removed or changed, no skip/xfail, no test added or removed (8 -> 8).
+  Hostile inputs: no new boundary (test-only change).
+  Two implementations of one rule: the test now builds its own engine instead of build_engine, so the
+    outage engine copies build_engine's pool_pre_ping by hand. Intended by R1's done-when; a test-only
+    copy that a future build_engine option would not reach. Carried note, not a finding.
+  Failure paths: dead_engine.dispose() still in the helper's finally (unchanged).
+  Scope creep: none - no production change, no new dependency, no retry/sleep/queue.
+  Stale docs: grep "refused at once|connect_timeout|5.2 s" in README/AGENT/TESTING/scripts -> 0;
+    counts unchanged (173/192/448: 19 hits, all current; old 254|184|438 -> 0); TESTING.md:238 row "8" correct.
+  Unrecorded notes: the libpq floor of 2 s is recorded in fix_plan "Added by the spec 16 re-run". Nothing else.
+
+S4 SECURITY AUDIT (own step)
+  4a: implementer's G6 present: npm audit full + --omit=dev, pip-audit, 12 rows each with a grep. OK.
+  4b: npm audit 31 (4 low/27 moderate, 0 high/critical, dev-only) | --omit=dev 0 | pip-audit clean.
+   #  Category         Finding (scope 07a6c6b..7409700)                                        Severity
+   1  Input Valid.     no /src/ in diff; bullet 3 (3 malformed cases) still REJECTED, 8 passed      none
+   2  ReDoS            added lines contain no regex (re.compile / RegExp) -> 0                     none
+   3  Error Leakage    no src change; test asserts outcomes/ack/nack only                         none
+   4  Injection        added lines: no subprocess/os.system/eval/text(); URL comes from            none
+                       Settings.DATABASE_URI (host/port from typed constants, not input)
+   5  Path Traversal   added lines: no open( / Path( -> 0                                         none
+   6  XSS              no response code in diff                                                   none
+   7  Sensitive Data   real POSTGRES_PASSWORD count in file 0, in diff 0; no URL literal; the     none
+                       engine is built without build_engine's log line, so nothing is logged
+   8  Rate Limiting    node-service not in diff                                                   none
+   9  CORS             node-service not in diff                                                   none
+  10  Dependencies     package*.json / requirements*.txt not in diff; three audits above          none
+  11  Authentication   X-User-Id still trusted/unauthenticated, nothing worse                     HIGH, carried
+  12  Logging          added lines: no print( / logger. / log( -> 0                               none
+
+S5 RULES COMPLIANCE
+  Hexagonal/import fences: sqlalchemy imported in tests/ (allowed; fence covers domain/application). OK
+  Coding standards: helper signature typed (unchanged); no print/bare except/any. OK
+  Type precision / no hardcoded values: the 2 is a named constant with its reason. OK
+  Naming: unchanged. Duplication: see S3 (one test-side copy of engine options). OK
+  Error handling: unchanged. Dependencies: none added. PDF ambiguity: none.
+  Docs part of done: AI log entry "SPEC 16 RE-RUN"; fix_plan note; CHANGELOG -> spec 18 per plan. OK
+  Git: 66a4724 `test:`, 7409700 `docs(ralph):` on feature/reliable-processing; ahead 4, not pushed. OK
+  G1-G10 reproduced with evidence, G9 now explicit. OK
+
+S6 CRITERIA vs THE BRIEF (chapter 8, Task 5)
+  Bullet 1 ack only after persistence      | Met | bullet1 x2 pass; M1/M7b red (first review)
+  Bullet 2 same operation_id = one effect  | Met | bullet2/2b pass; M2 red (first review); 2|24 counts
+  Bullet 3 malformed = no DB effect        | Met | bullet3 x3 pass; M3/M3b red (first review)
+  Bullet 4 publish failure = 503           | Met | Node 256 pass; N4a/N4b/N5 red (first review)
+  Bullet 5 temp DB failure not lost        | Met | bullet5/2b pass in ~2.1 s; M5 red this session;
+                                                   T1 shows the low timeout is wired
+
+VERDICT: PASS. Reviewed ticked in ralph/fix_plan.md. Next: spec 17 (needs the human prerequisite:
+queue noammazouz.rules empty and bound before the loop starts).
+What I looked for and did not find: a changed assertion, a production edit, a password or URL literal,
+a timing claim that does not reproduce, a leaked row, a new warning, stale counts.
