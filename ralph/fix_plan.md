@@ -173,7 +173,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **16** — Task 5: the reliability test suite → `ralph/specs/16-task5-reliability-tests.md`
   Promise: `<promise>RELIABILITY-TESTS-COMPLETE</promise>` · max iterations 20
-  - [ ] Implemented (Sonnet) - first pass 2026-11-02 (AI log "SPEC 16"); sent back 2026-11-02 (R1)
+  - [x] Implemented (Sonnet) - first pass 2026-11-02 (AI log "SPEC 16"); sent back (R1); re-run 2026-11-02 fixed R1 (AI log "SPEC 16 RE-RUN")
   - [ ] Reviewed (Opus)
   - **Review findings (2026-11-02, REVIEW.md §0-§8)** - criteria 1-14, all gates and the 12-row
     audit reproduced (Node 256 / 20 suites, Python 173 unit with the db DOWN / 192 total, pip-audit
@@ -480,3 +480,8 @@ particular way.
 - Mutation set that worked for the pause code (all red): stop guard to `if False`, resume's error
   branch to `return True`, cancel's catch to `KeyError`, remove `_wait_for_next_probe()`, do not forget
   the tag before cancel.
+
+### Added by the spec 16 re-run (2026-11-02)
+
+- libpq clamps `connect_timeout` below 2 to 2; connecting to `127.0.0.1:1` takes ~2 s on Windows
+  either way. The outage tests now take ~2.2 s each (was 5.2 s). Counts unchanged: 173 / 192 / 448.
