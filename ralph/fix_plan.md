@@ -173,8 +173,32 @@ Review spec NN per ralph/REVIEW.md.
 
 - **16** — Task 5: the reliability test suite → `ralph/specs/16-task5-reliability-tests.md`
   Promise: `<promise>RELIABILITY-TESTS-COMPLETE</promise>` · max iterations 20
-  - [x] Implemented (Sonnet) - first pass 2026-11-02 (AI log "SPEC 16")
+  - [ ] Implemented (Sonnet) - first pass 2026-11-02 (AI log "SPEC 16"); sent back 2026-11-02 (R1)
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-11-02, REVIEW.md §0-§8)** - criteria 1-14, all gates and the 12-row
+    audit reproduced (Node 256 / 20 suites, Python 173 unit with the db DOWN / 192 total, pip-audit
+    clean, npm audit prod 0, test-all.sh exit 0, `rules`/`processed_operations` 2/24 before and after
+    every run; mutations M1, M2, M3, M3b, M5, M6, M7b, N4a, N4b, N5, N6 all red). **Do not redo the
+    tests that work.** Re-run = R1 + the gates + a new log entry with G1-G10 and the full audit (G6):
+    - **R1 (Low). The outage engine does not set `connect_timeout` low, and the test says it is
+      instant.** The spec's bullet 5 row says "`127.0.0.1:1` (nothing listens - `OperationalError`
+      fast; **set `connect_timeout` low**)". `_handle_with_unreachable_database` uses `build_engine`
+      unchanged (5 s), and the comment above `_UNREACHABLE_HOST` says "the connection is refused at
+      once". On this host it is not: `pytest tests/integration/test_reliability.py --durations=8` ->
+      `5.20s ... test_bullet2b_...`, `5.11s ... test_bullet5_...` (every other test <= 0.10 s). A raw
+      socket to `127.0.0.1:1` is refused after **2.06 s** (Windows retries after RST); psycopg with
+      `connect_timeout=5` fails at **5.01 s** with "timeout expired", with `=2` at **2.02 s**, with
+      `=1` at **2.03 s** (libpq's floor is 2). Neither done nor written down in the log - PROMPT.md:
+      "if you notice [a requirement] in prose with no box, do it anyway and say so".
+      **Done when:** (1) the outage engine is built in the test with `connect_timeout` 2 (no
+      production change, no URL or password literal in the file - derive it from `dead_settings`
+      as now, e.g. `create_engine(dead_settings.DATABASE_URI, connect_args={"connect_timeout": 2})`,
+      and log nothing but the redacted URI if anything); (2) the comment says what actually happens
+      (refused after ~2 s of retries on Windows / at once on Linux, libpq may report it as a timeout;
+      either way an `OperationalError`); (3) `--durations=8` pasted, both outage tests **<= 2.5 s**;
+      (4) the 8 tests still pass and M5 (`is_temporary_database_error` returns `False`) still turns
+      bullet 2b and bullet 5 **red** (paste), revert -> green (paste); (5) `grep -c` of the real
+      `POSTGRES_PASSWORD` in the file -> 0 (print the count only). Counts do not change (192).
 
 - **17** — Tasks 0, 1, 3, 4 live, against the real broker → `ralph/specs/17-task0-1-3-4-live-failures.md`
   Promise: `<promise>LIVE-FAILURES-COMPLETE</promise>` · max iterations 25
@@ -427,6 +451,23 @@ particular way.
 - Mutating `parse_ip_values` only turns bullet 3's `invalid-ipv4` case red; mutate `parse_command` for
   the malformed-json and schema-invalid cases.
 - Spec 15 review note L1 (no reconnect after our own `close()`) is now tested.
+
+### From the spec 16 review (2026-11-02) - carried, not sent back
+
+- **The permanent-`SQLAlchemyError` branch is covered by fakes only.** Mutation: that branch's
+  `nack(requeue=False)` -> `ack()` leaves `test_reliability.py` at 8 passed (the FK failure there
+  surfaces as an `ApplicationError`, not a raw `IntegrityError`); two unit tests in
+  `test_rabbitmq_handler.py` go red. Guarded, just not against the real database. Low.
+- **Whole-table `count(*)` checks (bullet 1b, bullet 3) assume nobody else writes to the dev DB.**
+  Spec 17 runs the real consumer: do not run the integration suite while `python-rule-service` is
+  consuming, or those tests can fail spuriously.
+- Mutation-form note: "ack before `to_thread`" that also *removes* the final ack gives 5 red
+  (bullet 2 stays green); leaving the final ack in (double ack) gives 6. Both turn bullet 1 red.
+- `_ledger_count` / `_cleanup` exist in both handler integration files (different signatures:
+  session vs factory). Two copies, below the 3+ extraction threshold; a third copy -> `conftest.py`.
+- Harness that worked (Windows): byte-exact replace asserting `count(old) == 1`, restore the original
+  bytes in `finally` and assert they match; subprocess output needs `encoding="utf-8",
+  errors="replace"` (cp1255 console otherwise crashes the reader thread).
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 
