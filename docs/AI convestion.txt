@@ -12784,3 +12784,195 @@ GIT STATE (criteria 18-19, G10):
   commit: this one (amended once to add this block; see git log -1) on feature/reliable-processing
   git status --short before the amend -> (empty), 0 lines
   git log --oneline a019ac3..HEAD | wc -l -> 36 including this commit; non-Conventional subjects 0
+
+
+================================================================================
+SESSION - 2026-11-04 - SPEC 18 REVIEW: sent back (first review, 2 findings, both Low docs)
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md section 0-8. Branch feature/reliable-processing.
+Spec 18 = ONE commit d99bfa4 (docs, CHANGELOG, plans, version 4.0.0). No change to src/ or tests/.
+================================================================================
+
+SECTION 0 - PREFLIGHT (files read with the Read tool this session, one applicable rule each)
+  AGENT.md                          "Security Audit is a separate, explicit step"; counts gate -> reviewed 448/256/192/173.
+  .cursor/rules/FIREWALL_RULES.md   "Documentation Is Part of Done" + "Security Audit (MANDATORY)" 12-row table.
+  .cursor/rules/preflight.mdc       "Counts in docs are measured, never copied; after changing a count grep every doc".
+  CLAUDE.local.md / tutor.mdc       tutor mode is suspended for Project 8 by plan ruling 1 (user, 2026-11-01), so the
+                                    reviewer may write the entry, edit fix_plan.md and commit - nothing else.
+  ralph/PROMPT.md + REVIEW.md       G1-G10; "a criterion the log claims but you cannot reproduce is a finding".
+  docs/plans/project8-ralph-plan.md rulings 7, 9, 10, 11 (the boundary Task 6 must point at) + the closing section.
+  ralph/specs/18-task6-closeout.md  21 criteria + G.
+  Brief: instraction/chapter 8.pdf  read via pdftotext (Task 6: "point to the exact database transaction and
+                                    acknowledgement boundary").
+  ralph/fix_plan.md and the memory note on proactive audits.
+
+SECTION 1 - ORIENT
+  git log: d99bfa4 is the only spec 18 commit (previous: b9a708d, f092a84, acf2b4a review of spec 17).
+  git show HEAD --stat: 11 docs/version files, 0 files under src/ or tests/
+  (git show HEAD --stat | grep -E "src|tests/" | wc -l -> 0).
+  The implementer's entry was read in full (SPEC 18 + CHECKLIST + G1-G10 + G6/Part B + Part D + Part E).
+
+SECTION 2 - RE-RUN, NOT RE-READ (my own output)
+  cd node-service
+    npx tsc --noEmit            exit 0, no output
+    npm run lint                0 errors, 4 warnings (seed.ts x3, PostgresRuleRepository.ts:168 `any`), none new
+    npm test                    Test Suites: 20 passed, 20 total / Tests: 256 passed, 256 total
+    npm audit                   31 vulnerabilities (4 low, 27 moderate), 0 high/critical, all dev tooling
+    npm audit --omit=dev        found 0 vulnerabilities
+  cd python-rule-service (env sourced, db up)
+    pytest tests/unit -q -rw    173 passed in 4.88s   (no warnings section)
+    pytest -q -rw               192 passed in 9.68s   (no warnings section)
+    pip-audit -r requirements.txt   No known vulnerabilities found
+    target, printed first       postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+    alembic current             0002_processed_operations (head)
+    alembic history             <base> -> 0001_baseline -> 0002_processed_operations (head)
+  Collected per file (pytest --collect-only -q): unit 5+4+3+18+10+13+55+17+48 = 173; integration 7+4+8 = 19;
+  total 192. The docs/TESTING.md tree and per-file rows agree.
+
+  Spec 18 criteria, one by one:
+   1  test-all.sh: not re-run as a script; both halves reproduced above (npm test 256, pytest 192).
+   2  tsc + lint: reproduced.   3  npm audit x2: reproduced.   4  pip-audit: reproduced.
+   5  12-row checklist: re-derived in section 4.
+   6  No credential: git grep -c "amqps://[^<]*:[^@*<]*@" -- ':!*.lock' -> 15 files, the same placeholder / test /
+      spec family the log lists; git check-ignore -v .env.dev .env.prod -> .gitignore:4 matches both;
+      grep -c sqlalchemy.url alembic.ini -> 0.
+      REAL dev Postgres password: git grep -c -F -> 0 files; git log --all -S -> 0 commits.
+      REAL broker password (taken from CLOUDAMQP_URL, non-empty checked): 0 files, 0 commits. Counts only.
+   7  Line numbers, current tree (sed -n): handler.py:116 `with session_factory() as session, session.begin():`,
+      :118 use_case.execute(...), :154 `result = await asyncio.to_thread(persist_command, ...)`,
+      :161/:177/:199 nack(requeue=False), :170/:192 nack(requeue=True), :211 `await message.ack()`;
+      apply_create_rules_command_use_case.py:42 `if not self._processed_operations.record_if_new(...)`;
+      postgres_processed_operation_repository.py:14-24 (insert ... on_conflict_do_nothing ... returning);
+      postgres_rule_repository.py:48 on_conflict_do_nothing(["user_id","type","value"]);
+      consumer.py:38 `_DATABASE_PROBE_INTERVAL_SECONDS = 5.0`, :200 pause guard, :203 add_done_callback, :206-207.
+      Every quoted line number is current. Commit-before-ack holds: the block at 116-118 ends before the ack at 211.
+   8-9 Part A points 1-6 are present (A1-A6). Every test named in the W1-W4 mapping exists (12 test names,
+      grep -rl "def <name>" tests -> 1 definition each). W4 says honestly that no live scenario creates true
+      concurrency.
+  10  CHANGELOG [4.0.0] present; its first section is "BREAKING - the database schema is now owned and migrated by
+      alembic, not drizzle", with a before/after table. OK.
+  11  grep -rn "db:migrate|db:generate|drizzle-kit" README.md AGENT.md docs/TESTING.md -> 0 lines. requeue=False
+      appears at AGENT.md:99 and TESTING.md:252, both scoped to the malformed case. OK.
+  12  *** DOES NOT REPRODUCE *** see finding R1.
+  13  alembic current / history reproduced (above).
+  14  pdf-compliance-plan.md: "Project 8 - Tasks 0-6 COMPLETE" table + the three interpretations (ruling 10 probe is
+      not backoff; ruling 13 degraded start; ruling 2 alembic scope). OK.
+  15  project8-ralph-plan.md closing section: per-spec passes match fix_plan.md (12: 3+3, 13/14/15: 2+2, 16: 2+3,
+      17: 1+1). OK.
+  16-17 Part D and Part E present; every note in fix_plan.md is accounted for.
+  18  git log --oneline a019ac3..HEAD | wc -l -> 36; subjects not matching feat|fix|refactor|docs|test|chore -> 0;
+      branch feature/reliable-processing; git log main --not HEAD -> 0 commits; this review pushed nothing.
+  19  git status --short -> 0 lines at the start of this review.
+  20  node-service/package.json "version": "4.0.0".
+  21  checklist reproduced in the entry.   G  G1-G10 table present; G6 is its own section.
+
+  Extra: the claim behind the corrected docs. docker compose stop db, then pytest -q -rw ->
+      "18 failed, 174 passed in 192.12s (0:03:12)", non-zero exit, no hang (implementer: 197.34 s).
+      "Does not hang; fails at ~10 s per integration test" is TRUE. db started again; rules /
+      processed_operations = 2/24 before and after (psql count(*)).
+
+SECTION 3 - HUNT
+  Weakened tests       git show HEAD --stat: no file under tests/ -> nothing to weaken. N/A, with evidence.
+  Tests that cannot fail  No new test and no new code in this spec, so no hand mutation was run. The guards Task 6
+                       cites were each mutation-tested in the reviews of specs 12-16 (see fix_plan.md).
+  Hostile inputs       No new boundary. N/A.
+  Two implementations  No code change. N/A.
+  Failure paths        No new except/catch. N/A.
+  Scope creep          grep -rniE "dead.?letter|x-dead-letter|delay.?queue|retry_count|attempts" python-rule-service/src
+                       node-service/src -> only the consumer.py:120 comment about dead-letter ARGUMENTS and the
+                       pre-existing START-UP connect retries (__main__.py _CONNECT_MAX_ATTEMPTS, connectWithRetry.ts).
+                       No DLQ, delay queue, retry counter, growing sleep, second queue or second idempotency key.
+  Stale docs  ** FOUND **
+                       scripts/test-all.sh:36    "# ---- Database: required by the 6 Python integration tests"
+                       scripts/test-all.ps1:114  "# ---- Database: required by the 11 Python integration tests"
+                       README.md:258  "source, tests, lint/drizzle config - takes effect immediately"
+                                      (drizzle.config.ts was deleted in spec 12).
+                       Measured integration count = 19. The implementer's stale-number grep
+                       (233|135|128|368|250|434|169|180|413|153|142) did not include 6 or 11, and its criterion-12 line
+                       says the scripts "all state ... 19 integration": true at test-all.sh:60 and test-all.ps1:147,
+                       false at the two lines above.
+  Unrecorded notes     (a) AGENT.md:133, TESTING.md:82 and README.md:287 quote "~107 s on the host vs ~433 s in the
+                       container". README says it was measured at 155 Node tests, so it is a dated Node figure;
+                       AGENT.md:133 says "the same suite" without naming it. Not re-measured (container run ~7 min).
+                       Carried, Low. (b) The audit cites RabbitMqCommandPublisher.ts:26 for the single-flight field;
+                       `connectAttempt` is on line 27 (26 is its comment). Off by one, harmless.
+
+SECTION 4 - SECURITY AUDIT (its own step; phase diff a019ac3..HEAD plus the whole tree where noted)
+  4a. Did the implementer run it? YES. G6 / Part B has npm audit, --omit=dev, pip-audit and all twelve rows, each with
+      a command, plus the whole-tree and history password count the spec 17 review asked for. Not a finding.
+  4b. Mine. Automated: npm audit 31 (4 low, 27 moderate, 0 high/critical, dev-only); npm audit --omit=dev 0;
+      pip-audit "No known vulnerabilities found".
+
+   #  Category          Finding (command -> result)                                                         Severity
+   1  Input Validation  messages.py:21 ConfigDict(extra="forbid", strict=True, frozen=True); parse_command at   Low/none
+                        handler.py:151 runs before persist_command at :154; processed_operations is written
+                        only inside persist_command (:116). git show HEAD --stat | grep src -> 0 files.
+   2  ReDoS             git diff a019ac3..HEAD -U0 -- node-service/src python-rule-service/src                  none
+                        python-rule-service/migrations | grep -E added re.compile/match/fullmatch/search or
+                        new RegExp | wc -l -> 0.
+   3  Error Leakage     errorHandler.ts:41-43 ServiceUnavailableError -> fixed 503 body (logged message is a    none
+                        fixed literal). Python: grep -rnE "str\((error|e|exc)\)|\{error\}|\.exception\(" src
+                        -> only consumer.py:206-207, which logs type(task.exception()).__name__.
+   4  Injection         grep for execute(f"/text(f"/.format( with SELECT|INSERT over python src, node src and    none
+                        migrations -> 0. text( appears 3x, all static ("SELECT 1" db.py:48 and __main__.py:60;
+                        "SELECT version_num FROM alembic_version" __main__.py:106). grep "op.execute(f" in
+                        migrations -> 0.
+   5  Path Traversal    grep for open(/readFile/createReadStream/path.join over python src and node src -> only  none
+                        env.ts:448 err.path.join('.') (a Zod issue path). scripts/publish_raw.py takes a file
+                        argument: an operator tool, python-rule-service/.dockerignore:24 `scripts/`.
+   6  XSS               grep for res.send(/res.render(/text/html over node-service/src | wc -l -> 0 (all         none
+                        responses are res.json).
+   7  Sensitive Data    dev Postgres password and broker password: git grep -c -F -> 0 files, git log --all -S   none
+                        -> 0 commits (section 2, crit. 6). alembic.ini sqlalchemy.url -> 0; migrations/env.py
+                        grep -c DATABASE_URI -> 0; .env.dev/.env.prod ignored (.gitignore:4). The RETIRED
+                        password stays in history on three pushed branches: Low, the user's call (spec 17).
+   8  Rate Limiting     adapters/in/http/server.ts:35 rateLimit({, :49 app.use(limiter); git diff a019ac3..HEAD  none
+                        --stat -- server.ts -> 0 lines. Degraded 503s still pass the limiter; one single-flight
+                        connect attempt of <= 5 s per POST.
+   9  CORS              server.ts:13 cors({ ... allow-list callback; same empty diff.                           none
+  10  Dependencies      three audit outputs above; alembic==1.20.1 pinned and pip-audit clean; drizzle-kit gone; Low
+                        dev audit 35 -> 31, prod 0. The 31 need `npm audit fix --force` (breaking dev majors);
+                        none ships in the image.
+  11  Authentication    requestHelpers.ts: Number(req.headers['x-user-id']) - still a trusted, unauthenticated   High
+                        header. Unchanged since Project 7, out of scope, carried. Nothing worse found.         (carried)
+  12  Logging           scripts/*.py: get_secret_value() only inside aio_pika.connect(...)                       Low
+                        (demo_crash_before_ack.py:47, publish_raw.py:48, queue_status.py:43); logs use
+                        CLOUDAMQP_URL_REDACTED. Python failure logs carry code/type (row 3). Carried Low:
+                        rejected field NAMES reach the log unbounded.
+  No Critical or High introduced by this spec; row 11 is the pre-existing carried High.
+  Dependencies: 0 production npm advisories, 0 Python advisories.
+
+SECTION 5 - RULES COMPLIANCE (spec 18 changed no code; the import fences were re-run anyway)
+  Hexagonal / fences   grep -rlE "import|from (sqlalchemy|psycopg|aio_pika|alembic)" domain/ application/ -> 0 files;
+                       node domain/application import no express/amqplib/drizzle -> 0 files.                  OK
+  Coding standards     no code touched; lint 0 errors; no `any` added.                                         OK
+  Type precision, naming, error handling, duplication, Don'ts, dependencies: unchanged.                        OK
+  PDF ambiguity        none resolved silently; the three interpretations are recorded in the compliance plan.   OK
+  Docs part of done    AI log entry and CHANGELOG [4.0.0] present, BUT criterion 12 / G8 are overstated:        FAIL
+                       three stale numbers/names remain (R1, R2).
+  Git                  36 commits, all Conventional; branch correct; nothing on main; nothing pushed.           OK
+  G1-G10 in the entry  present, evidence on every line, G6 its own section.                                    OK
+
+SECTION 6 - CRITERIA SELF-CHECK against the brief (chapter 8)
+  Criteria                                                          Status    Evidence
+  Task 0 offline consumer, redelivery visible                       Met       spec 17 review (S0, S1a observed)
+  Task 1 ack only after commit; failure -> redelivered              Met       handler.py:116 -> :211; unit + live S1a/S1b
+  Task 2 alembic, ledger table, one transaction, duplicate acked    Met       alembic current head; 192 tests; spec 16 bullet 2
+  Task 3 malformed: structured log, no DB effect, no loop           Met       spec 16 bullet 3; spec 17 S3
+  Task 4 broker down -> 503; DB down -> not acked; eventually done  Met       spec 15 + 14 tests; spec 17 S4a/S4b; db-down run above
+  Task 5 the five test bullets                                      Met       test_reliability.py, 8 tests, green in the 192
+  Task 6 delivery != exactly-once; point at the boundary            Met       Part A; quoted line numbers re-checked by sed -n
+  No DLQ / backoff / second queue / second idempotency key          Met       forbidden-terms grep, section 3
+  Spec 18 criterion 12 (counts in docs AND both scripts)            Partial   two script comments say 6 and 11 -> R1
+  Docs free of removed-tool references                              Partial   README.md:258 "drizzle config" -> R2
+  The substance of Task 6 and the audit is sound and does NOT need redoing; R1 and R2 are the whole re-run.
+
+SECTION 7 - spec 17 human checklist: not applicable to spec 18 (done in the spec 17 review).
+
+SECTION 8 - VERDICT: SENT BACK (2 findings, both Low, both docs-only)
+  Why not "pass with a direct fix": criterion 12 names the scripts explicitly and the implementer's log says the grep
+  was clean; a claimed criterion that does not reproduce is a finding (REVIEW.md section 2), and I am authorised to
+  edit only this entry and ralph/fix_plan.md, not scripts. Same call as the spec 13 R1 docs send-back.
+  Findings are in ralph/fix_plan.md under spec 18.
+  Looked for and did not find: weakened tests (no test touched), a new regex, injection, error leakage, any password
+  in the tree or history, a forbidden feature, a wrong line number in Part A, a wrong failure-window explanation,
+  a wrong pass count in the plan's closing table.

@@ -207,8 +207,36 @@ Review spec NN per ralph/REVIEW.md.
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [x] Implemented (Sonnet) - 2026-11-04 (AI log "SPEC 18"); no code change; docs, 4.0.0, audit, Task 6 write-up
+  - [ ] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); sent back (R1, R2) by the first review 2026-11-04
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-11-04, REVIEW.md §0-§8)** - Task 6 (every quoted line number re-checked with `sed -n`,
+    all 12 named tests exist), the 12-row audit, CHANGELOG `[4.0.0]`, both plans, 4.0.0, and every gate
+    reproduced (Node 256 / 20 suites, Python 173 unit / 192 total, pip-audit clean, npm audit prod 0, the
+    whole-tree + history password counts 0 / 0, the db-down run 18 failed / 174 passed in 192 s with no hang,
+    `rules`/`processed_operations` 2/24 before and after). **Do not redo Task 6, the audit or the plans.** The
+    re-run is two docs-only fixes plus a new log entry with G1-G10 and the full audit (G6, run again, not
+    quoted from the first pass):
+    - **R1 (Low). Criterion 12 does not reproduce: two script comments still carry old integration counts.**
+      `grep -rnE "\b[0-9]+ (Python )?integration" scripts/` shows `scripts/test-all.sh:36`
+      "required by the **6** Python integration tests" and `scripts/test-all.ps1:114` "required by the
+      **11** Python integration tests". Measured: 19 (`pytest --collect-only -q`: 7 + 4 + 8). The first
+      pass's stale-number grep (`233|135|128|368|...`) did not include 6 or 11, and its criterion-12 line
+      says both scripts "all state 256 / 173 / 192 / 448 (19 integration)" - true at `test-all.sh:60` and
+      `test-all.ps1:147`, false at these two lines.
+      **Done when:** both comments say 19; `grep -rnE "\b[0-9]+ (Python )?integration|[0-9]+ tests are
+      integration" scripts/ README.md AGENT.md docs/TESTING.md` is pasted before and after and every hit
+      says 19; `git diff --stat -- scripts/` shows comment lines only (no behaviour change; paste it);
+      `bash -n scripts/test-all.sh` exits 0 and `test-all.ps1` still parses (paste how you checked); the
+      log entry names the grep pattern it used this time.
+    - **R2 (Low). `README.md:258` still lists a `drizzle` config.** "so any edit - source, tests,
+      lint/drizzle config - takes effect immediately": `drizzle.config.ts` was deleted in spec 12 and
+      criterion 11's grep (`db:migrate|db:generate|drizzle-kit`) could not see it.
+      **Done when:** the sentence names only files that exist (`ls node-service/` pasted);
+      `grep -rniE "drizzle" README.md AGENT.md docs/TESTING.md` is pasted before and after and every
+      remaining hit is `drizzle-orm`, `schema.ts` or the "database drizzle built" stamp wording.
+    - **Gates for the re-run:** counts unchanged (256 / 173 / 192 / 448 - say so after re-measuring); the
+      G1-G10 table and a fresh G6 (full `npm audit`, `--omit=dev`, `pip-audit`, 12 rows each with its own
+      command, and the whole-tree + history password count) in a new log entry. No code changes.
 
 ---
 
@@ -236,7 +264,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only) - awaiting its re-run. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -505,6 +533,21 @@ particular way.
   message's, and a key in the wrong one gives "published, but not routed".
 - Dead address and wrong password both give Node's 503 (0.04 s and 0.91 s). No hanging POST (spec 15 L2 not seen).
 - The UI shows a consumer timeout of 7200000 ms (2 h): a delivery held unacked for longer would have its channel closed.
+
+### From the spec 18 review (2026-11-04) - carried, not sent back
+
+- **Stale-count greps must be built from the measured numbers, not from the old ones.** Spec 18's grep looked for the
+  *previous* totals (233, 135, ...) and so missed "6" and "11" in script comments. Search by *topic* instead:
+  `grep -rnE "\b[0-9]+ (Python )?integration" scripts/ README.md AGENT.md docs/TESTING.md`.
+- **🟢 Low - `~107 s host vs ~433 s container`** (AGENT.md:133, docs/TESTING.md:82, README.md:287) is a dated Node
+  figure (README says "measured when it was 155 tests"); AGENT.md:133 says "the same suite" without naming it. Not
+  re-measured (the container run takes ~7 min). Re-measure or label it as Node-only next time the docs are touched.
+- **🟢 Low - the audit's single-flight citation is one line off** (`RabbitMqCommandPublisher.ts:26` is the comment,
+  `connectAttempt` is line 27). Harmless.
+- Db-down measurement reproduced by the reviewer: `pytest -q -rw` with the container stopped -> **18 failed, 174 passed
+  in 192.12 s**, no hang; `docker compose ... up -d db` and the 2/24 counts came back unchanged.
+- A bash heredoc with a very long body failed in this shell ("unexpected EOF"); write the text with the Write tool to the
+  scratchpad and `cat >>` it instead.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 
