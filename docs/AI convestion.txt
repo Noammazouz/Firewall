@@ -12018,3 +12018,129 @@ SECURITY AUDIT (G6) - scope: the spec diff (2 new scripts, AGENT.md, docs)
   12  Logging         every pasted log line carried only the redacted URL; the broker username       Low
                       (vhost name) is visible in the redacted form by existing design of
                       CLOUDAMQP_URL_REDACTED - password masked. Carried, not new.
+
+
+================================================================================
+SESSION - 2026-11-04 - SPEC 16 REVIEW: pass (third review, requested after the second review's pass)
+================================================================================
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md S0-S8. Tutor mode suspended (plan ruling 1, restated
+by the user in the request). This session wrote only this entry + ralph/fix_plan.md.
+WHY A THIRD REVIEW: the user asked "Review spec 16" although fix_plan.md already had Reviewed ticked (second
+review 2026-11-02, 627704e) and the open review in the queue is spec 17. Spec 16 was reviewed as named; the
+mismatch was reported to the user. Spec 17 is NOT reviewed by this entry and its Reviewed box is untouched.
+
+S0 PREFLIGHT (read with the Read tool this session, one applicable rule each)
+  AGENT.md                          - "Python unit, 173: not needed (nor a broker, nor any env var)" (criterion 1 run db-down)
+  .cursor/rules/FIREWALL_RULES.md   - Security Audit MANDATORY: npm audit + pip-audit + all 12 categories
+  .cursor/rules/preflight.mdc       - "Verify by executing, paste real output"; counts measured, never copied
+  CLAUDE.local.md + tutor.mdc       - tutor mode is the default; suspended for Project 8; audit is its own step every pass
+  ralph/PROMPT.md                   - "Never weaken a test"; G6 on every pass, re-runs included (checked in 4a)
+  ralph/REVIEW.md                   - a review is valid only if S0-S8 all appear in the entry
+  docs/plans/project8-ralph-plan.md - ruling 9: OperationalError = temporary (M5/M8); ruling 15: findings sent back
+  ralph/specs/16-task5-reliability-tests.md - bullet table + criteria 1-14, G; "no production code changes"
+  instraction/chapter 8.pdf (pdftotext -layout) - Task 5's five bullets
+
+S1 ORIENT
+  Spec diff b99b5a4..627704e: commits 3e68351, 07a6c6b, 66a4724, 7409700, 627704e. Test files: test_reliability.py
+  (new, 8), negativeConfirm.test.ts (new, 1), publisher unit test +1, handler integration test cleanup. /src/ files: 0.
+  After the second review (627704e..HEAD): spec 17's scripts and docs only;
+  git diff --stat 627704e..HEAD over python/node src + tests -> empty, so HEAD runs the same code that was reviewed.
+  Implementer's entries read: "SPEC 16 (2026-11-02)", "SPEC 16 RE-RUN (2026-11-02)". Both reviews' entries read; R1 re-checked below.
+
+S2 RE-RUN (this session)
+  npx tsc --noEmit -> rc 0 | npm run lint -> 0 errors, 4 warnings (pre-existing) | npm test -> 256 passed, 20 suites
+  npm audit -> 31 vulnerabilities (4 low, 27 moderate), 0 high/critical | npm audit --omit=dev -> found 0
+  pytest tests/unit -q -rw -> 173 passed in 5.41s, no warnings | pytest -q -rw -> 192 passed in 9.83s, no warnings
+  pip-audit -r requirements.txt -> No known vulnerabilities found | alembic current -> 0002_processed_operations (head)
+  [1]  compose stop db (docker ps -q | wc -l -> 0): pytest tests/unit -q -rw -> 173 passed in 5.49s
+  [2]  256/256 (above)
+  [3][4][5][7] test_reliability.py -v -> 8 PASSED: bullet1 x2, bullet2, bullet2b, bullet3 x3, bullet5
+  [4]  by-hand psql rules|processed_operations: 2|24 before, 2|24 after
+  [6]  Node bullet 4: ipPublishing "publishing failure: 503", brokerUnavailable, negativeConfirm -> 34 passed in those 3 suites
+  [8]  CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none -> 8 passed in 4.56s; aio_pika|connect_robust grep in tests/integration -> no match
+  [10] create_all grep in tests/ -> no match; 2|24 after the full suite, the mutations, hostile inputs and test-all
+  [11] TESTING.md mapping present (lines 240-255); per-file rows == pytest --collect-only (55/48/18/17/13/10/8/7/5/4/4/3 = 192);
+       stale grep \b(254|184|438)\b|19 suites in README/AGENT/TESTING/scripts -> no match
+  [12] test-all.sh -> rc 0, Tests: 256 passed, 192 passed in 10.81s, "All suites passed."
+  [13][14][G] implementer's entries hold the mapping, the mutation results, the filled checklist, G1-G10.
+  R1 (from the first review): --durations=8 -> bullet2b 2.09s, bullet5 2.08s, every other <= 0.10s; both <= 2.5 s.
+       password count in the file -> 0.
+
+S3 HUNT
+  Mutations (byte-exact harness in the scratchpad, original bytes restored + asserted; git status clean after every set):
+    M1  ack before to_thread, final ack kept  -> 6 failed (bullet1 x2, 2, 2b, 3[invalid-ipv4], 5)
+    M2  record_if_new result ignored          -> 2 failed (2, 2b)
+    M3  skip parse_ip_values                  -> 1 failed (3[invalid-ipv4])
+    M3b parse_command = model_construct       -> 8 failed
+    M5  OperationalError permanent            -> 2 failed (2b, 5)
+    M6  temporary branch acks                 -> 2 failed (2b, 5)
+    M8  temporary branch nack(requeue=False)  -> 2 failed (2b, 5)         [new this review]
+    M9  ApplicationError branch requeues      -> 4 failed (1b, 3 x3)      [new: the endless requeue the brief forbids]
+    M10 duplicate not acked                   -> 2 failed (2, 2b)         [new]
+    M11 session.begin() dropped (no commit)   -> 4 failed (1a, 2, 2b, 5)  [new]
+    reverted -> 8 passed in 4.81s
+    N4a publish() catch returns               -> 1 failed (negativeConfirm)
+    N4b ensureChannel failure swallowed       -> 1 failed (brokerUnavailable)
+    N5  waitForConfirms dropped               -> 1 failed (negativeConfirm)
+    N7  errorHandler res.status(503) -> 500   -> 4 failed across all 3 suites  [new]
+    reverted -> 34 passed
+  Weakened tests: git diff b99b5a4..627704e -- '*test*' | removed assert/expect, added skip/xfail/.only -> none. The one edit
+    to an existing test is the handler happy-path cleanup (also deletes its ledger row; adds an absence assert).
+  Tests that cannot fail: with the db DOWN one integration test passes,
+    test_save_many_empty_list_returns_empty_without_touching_the_database; passing is what it claims. The other 18 fail, as they must.
+  Hostile inputs (no new production boundary; run anyway, real handler + real App, scratchpad script):
+    empty, null, [], non-UTF-8, 100k nested arrays, 5 MB garbage, empty values, values as string, values [1], unicode digits,
+    trailing newline, leading zero, 100k invalid values, user_id string/bool/10**30, operation_id not a UUID, bad mode:
+    all 18 -> REJECTED, acks=0, nacks=[False], counts unchanged. Duplicate JSON key: parse_command and the log id both take the last.
+  Two implementations of one rule: none added. Outage engine's hand copy of build_engine's options: carried by the second review.
+  Failure paths: no new except/catch in src; dead_engine.dispose() in finally.
+  Scope creep: none (no DLQ, delay queue, retry counter, growing sleep, second queue/key, Node DB removal; /src/ files 0).
+  Stale docs: nothing this spec changed is stale. NOT caused by this spec, measured and carried (see fix_plan): the "full suite hangs
+    with the db down" claim is false today: pytest -q with the db stopped -> 18 failed, 174 passed in 187.60s, exit 1, no hang.
+  Unrecorded notes: 2 Low items, both in fix_plan "From the spec 16 third review".
+
+S4 SECURITY AUDIT (own step)
+  4a: implementer's G6 present in both passes: npm audit full + --omit=dev, pip-audit, 12 rows. Correction to the second review, which
+      said "12 rows each with a grep": rows 1 and 3 of the re-run's G6 cite no command. Both claims hold (src files in diff: 0).
+      Low, process, same as spec 15's L3; carried.
+  4b: npm audit 31 (4 low/27 moderate, 0 high/critical) | --omit=dev 0 | pip-audit clean.
+   #  Category         Finding (scope b99b5a4..627704e, added lines excluding the AI log and ralph/)      Severity
+   1  Input Valid.     src files in diff -> 0; 3 malformed cases REJECTED; 18 hostile inputs REJECTED          none
+   2  ReDoS            grep re\.compile|new RegExp|RegExp\( -> 0                                            none
+   3  Error Leakage    negativeConfirm asserts no amqp/hunter2/broker.invalid/nack in the 503 body; N4a/N5    none
+                       red proves it runs; src files in diff -> 0
+   4  Injection        grep subprocess|child_process|eval\(|exec\(|os\.system|text\(|execute\(f -> 0; SQL is  none
+                       SQLAlchemy select()/delete() bound by id/operation_id
+   5  Path Traversal   grep readFile|writeFile|open\(|Path\(|path\.(join|resolve) -> 0                      none
+   6  XSS              grep innerHTML|res\.(send|write|render) -> 0                                         none
+   7  Sensitive Data   real POSTGRES_PASSWORD in diff -> 0; real CLOUDAMQP password in diff -> 0, in the      none
+                       test file -> 0; only fake 'hunter2-password' / 'placeholder' (2 lines)
+   8  Rate Limiting    grep rateLimit|rate_limit -> 0; server/config files in diff -> 0                     none
+   9  CORS             grep cors -> 0; server.ts not in diff                                                none
+  10  Dependencies     dependency files in diff -> 0; the three audits above                                none
+  11  Authentication   X-User-Id still trusted/unauthenticated, nothing worse                               HIGH, carried
+  12  Logging          grep print\(|console\.log|logger\.|log\.(info|error|warning) on added lines -> 0      none
+
+S5 RULES COMPLIANCE
+  Hexagonal/import fences: sqlalchemy|psycopg|aio_pika|alembic in src/domain + src/application -> 0; domain importing outer layers -> 0;
+    real amqplib import only in RabbitMqCommandPublisher.ts (the env.ts / index.ts hits are comments). OK
+  Coding standards: every helper and test typed; grep : any|as any|except:|except Exception|.only|xfail|skip on added lines -> 0. OK
+  Type precision: MessageOutcome compared with `is`; frozen _Counts. OK   Naming: test_bulletN_*; duplicate test basenames -> none. OK
+  Error handling: no src change. Dependencies: none added. PDF ambiguity: none. Duplication: 2 copies of _ledger_count/_cleanup, below 3+. OK
+  Docs part of done: AI log entries, TESTING.md mapping, counts; CHANGELOG -> spec 18 per plan. OK
+  Git: test: x2, docs(ralph): x3 on feature/reliable-processing; main does not contain 3e68351; ahead of origin 7, nothing pushed. OK
+  G1-G10 reproduced in both implementer entries (see 4a for the one precision note). OK
+
+S6 CRITERIA vs THE BRIEF (chapter 8, Task 5)
+  Bullet 1 ack only after persistence      | Met | bullet1 x2; separate session sees (1, 1) inside ack; M1, M9, M11 red
+  Bullet 2 same operation_id = one effect  | Met | bullet2, 2b; M2, M10 red; 2|24 unchanged
+  Bullet 3 malformed = no DB effect        | Met | bullet3 x3, both tables' counts; M3, M3b, M9 red; 18 hostile inputs
+  Bullet 4 publish failure = 503           | Met | 3 HTTP suites, 34 passed; N4a, N4b, N5, N7 red
+  Bullet 5 temp DB failure not lost        | Met | bullet5, 2b at ~2.1 s; M5, M6, M8 red
+  Scope limit: this is the test half. The live behaviour against the real broker is spec 17, still awaiting review with its Part B open.
+
+S7 HUMAN CHECKLIST: spec 17 only; not applicable to spec 16.
+
+S8 VERDICT: PASS. Reviewed stays ticked in ralph/fix_plan.md. No production or test code changed by this review.
+What I looked for and did not find: a test that cannot fail, a weakened assertion, a leaked row, a password in the diff, a broker
+dependency in the Python suite, a hostile input that reached the database, stale counts, scope creep.

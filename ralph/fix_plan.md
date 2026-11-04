@@ -174,7 +174,7 @@ Review spec NN per ralph/REVIEW.md.
 - **16** — Task 5: the reliability test suite → `ralph/specs/16-task5-reliability-tests.md`
   Promise: `<promise>RELIABILITY-TESTS-COMPLETE</promise>` · max iterations 20
   - [x] Implemented (Sonnet) - first pass 2026-11-02 (AI log "SPEC 16"); sent back (R1); re-run 2026-11-02 fixed R1 (AI log "SPEC 16 RE-RUN")
-  - [x] Reviewed (Opus) - second review 2026-11-02: PASS (R1 verified fixed; see AI log)
+  - [x] Reviewed (Opus) - second review 2026-11-02: PASS (R1 verified fixed; see AI log); third review 2026-11-04, on request: PASS, no findings
   - **Review findings (2026-11-02, REVIEW.md §0-§8)** - criteria 1-14, all gates and the 12-row
     audit reproduced (Node 256 / 20 suites, Python 173 unit with the db DOWN / 192 total, pip-audit
     clean, npm audit prod 0, test-all.sh exit 0, `rules`/`processed_operations` 2/24 before and after
@@ -229,7 +229,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -494,3 +494,21 @@ particular way.
   an optional timeout.
 - Mutation that proves the low timeout is wired: `_OUTAGE_CONNECT_TIMEOUT_SECONDS = 5` puts bullet 2b and
   bullet 5 back at ~5.2 s and ~5.1 s. M5 still turns both red.
+
+### From the spec 16 third review (2026-11-04) - carried, not sent back
+
+- **The "full suite hangs with the db down" claim is false today - spec 18 should correct it.** This
+  extends the spec 12 re-review note, which named only AGENT.md and PROMPT.md. Measured with the db
+  stopped: `pytest -q` -> 18 failed, 174 passed in 187.60 s, exit 1, no hang (~10 s per integration
+  test). Fix `AGENT.md:84-85`, `docs/TESTING.md:150-154` (also its "0.3s": unit is now ~5 s) and
+  `ralph/PROMPT.md:188-189`. Not caused by spec 16.
+- **The `app` fixture in `test_reliability.py` never disposes `bootstrap()`'s engine**, so each test leaves
+  a pool behind until GC. No warning under `-rw`, and `test_rabbitmq_handler_integration.py` does the same.
+  🟢 Low. Only worth fixing if the suite grows enough to approach the connection limit.
+- Process (🟢 Low): rows 1 and 3 of the spec 16 re-run's G6 cite no command. Both claims hold, but G6 wants
+  a grep on every row; same as spec 15's L3.
+- Mutations added to the known-good set (all red): temporary branch `nack(requeue=False)`, rejected
+  branch `nack(requeue=True)`, duplicate not acked, `session.begin()` dropped, `errorHandler` 503 -> 500.
+- With the db down, the one integration test that passes is
+  `test_save_many_empty_list_returns_empty_without_touching_the_database`. That is expected.
+- Mutation harness on this console: set `PYTHONIOENCODING=utf-8`, or printing jest's `●` crashes on cp1255.
