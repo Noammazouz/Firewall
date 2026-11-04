@@ -207,7 +207,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [x] Implemented (Sonnet) - Part A run live 2026-11-04 (AI log "SPEC 17"); Part B human UI checklist outstanding
+  - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
 ---
