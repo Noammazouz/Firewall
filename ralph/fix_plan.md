@@ -207,7 +207,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); re-run fixed R1 + R2; re-run #2 2026-11-04 fixed R3-R5 and part of R6 (AI log "SPEC 18 RE-RUN 2"); sent back (R7, R8) by the third review 2026-11-04; re-run #3 2026-11-04 fixed R8 and most of R7 (AI log "SPEC 18 RE-RUN 3"); sent back (R9, R10) by the fourth review 2026-11-04
+  - [x] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); re-run fixed R1 + R2; re-run #2 2026-11-04 fixed R3-R5 and part of R6 (AI log "SPEC 18 RE-RUN 2"); sent back (R7, R8) by the third review 2026-11-04; re-run #3 2026-11-04 fixed R8 and most of R7 (AI log "SPEC 18 RE-RUN 3"); sent back (R9, R10) by the fourth review 2026-11-04; re-run #4 2026-11-04 fixed R9 + R10 (AI log "SPEC 18 RE-RUN 4")
   - [ ] Reviewed (Opus)
   - **Fourth-review findings (2026-11-04, REVIEW.md §0-§8)** - R8 is **verified fixed**. R7 is fixed on rows 1-6, 8, 9, 10 and 11:
     every one of those commands was pasted as written from the repo root and printed what the log says. What remains of it is R9.
@@ -375,7 +375,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only), re-run, sent back again 2026-11-04 (second review; R1, R2 fixed; R3-R6, all Low, docs and process), re-run, sent back a third time 2026-11-04 (third review; R3-R5 fixed, the rest of R6 is R7; R7, R8, both Low), re-run, sent back a fourth time 2026-11-04 (fourth review; R8 fixed, the rest of R7 is R9; R9, R10, both Low) - awaiting its re-run. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only), re-run, sent back again 2026-11-04 (second review; R1, R2 fixed; R3-R6, all Low, docs and process), re-run, sent back a third time 2026-11-04 (third review; R3-R5 fixed, the rest of R6 is R7; R7, R8, both Low), re-run, sent back a fourth time 2026-11-04 (fourth review; R8 fixed, the rest of R7 is R9; R9, R10, both Low), re-run 2026-11-04 (AI log "SPEC 18 RE-RUN 4") - awaiting its fifth review. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -421,6 +421,20 @@ Continue with the rest of the spec rather than guessing.
   this Windows host (Git Bash `kill -INT`, a Python CTRL_C_EVENT harness both failed). I ran the same
   built dist in a throwaway Linux container and used `docker stop` (SIGTERM, same handler): 1 s,
   exit 0, "SIGTERM received, shutting down gracefully".
+- **Spec 18 R9 (2026-11-04): the finding's list of codes does not match the measurement.** R9 asks the row to
+  say `errorHandler.ts:12` logs the client's value for `INVALID_IPV4`, `INVALID_DOMAIN` and `INVALID_PORT`, "raw newline
+  and all". Measured: true for the first two. `INVALID_PORT` cannot carry a newline over HTTP, and was not reached: `schemas.ts:17`
+  (`z.number().int().min(1).max(65535)`) runs first and accepts the same range as `Port.isValid`. `INVALID_TYPE`
+  (`RulesController.ts:55`, through the query string) does forge a line and was not named. Row 12 states what was measured.
+  Reviewer: say if you read R9 differently.
+- **For the user (2026-11-04), two related decisions, neither made by this loop; no code changed:**
+  (1) Should Node log the code alone for client-value errors, as `handler.py:157-159` does? (R9's carried Low.)
+  (2) A malformed or oversized JSON body returns **500** and **skips the rate limiter**, because `server.ts:47` runs `express.json()`
+  before `requestLogger` and `limiter`: 125 of 125 malformed requests got 500, including after the same IP was at 429, each writing about
+  1.1 kB of error-level stack to the log. Fixing it means moving the limiter above the parser and mapping body-parser errors to 400/413,
+  which changes `api.test.ts:334` (it pins the 500) - a deliberate test change, so yours to approve. `README.md:591` says malformed
+  input is a 400; it is left alone until you rule, because the answer decides which side is wrong. Graded 🟢 Low (log volume, no data,
+  no database work); it predates Project 8.
 
 ## Notes for the next iteration
 
@@ -698,6 +712,16 @@ particular way.
 - The Node probe needs no repo file: `npx tsc --outDir <scratchpad>/dist`, then `NODE_PATH=$PWD/node_modules PORT=3010
   CLOUDAMQP_URL=<dead placeholder> node <scratchpad>/dist/main/index.js` from `node-service/`. Stop it via `netstat -ano` and `taskkill`.
 - On this console, Python printing a Node log line needs `PYTHONIOENCODING=utf-8` (the log holds a check mark; cp1255 cannot encode it).
+
+### Added by the spec 18 re-run 4 (2026-11-04)
+
+- Counts unchanged: Node 256 / 20 suites, Python 173 unit / 192 total, overall 448.
+- **`curl --retry` retries a 500.** A probe that uses it to wait for start-up sent one oversized body 31 times. Wait with a separate
+  request, then send the probe without `--retry`.
+- **Audit rows that only grep cannot see order.** `rateLimit(` is found at `server.ts:35`, and that says nothing about what reaches it.
+  Send the hostile request and read the status code.
+- The production log format can be checked without a production database: in a scratchpad script, require the built `main/env`, set
+  `config.IS_DEVELOPMENT = false`, then require `main/Logger`.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 

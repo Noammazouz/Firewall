@@ -13839,3 +13839,170 @@ SECTION 8 - VERDICT: SENT BACK (2 findings, both Low; R8 verified fixed, the res
   Not done this review: the regex timings, Part A's prose and Parts D and E were not re-derived, for the reasons given above.
 
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-04 - SPEC 18 RE-RUN 4: review findings R9, R10 (docs only)
+================================================================================
+
+Preflight (G1), read with the Read tool this iteration: AGENT.md (gate 2: Security Audit is its own step),
+.cursor/rules/FIREWALL_RULES.md (Security Audit, 12 categories; Severity Levels), .cursor/rules/preflight.mdc (verify by
+executing; counts are measured), CLAUDE.local.md (the audit is never deferred; tutor mode suspended by PROMPT.md, ruling 1),
+ralph/PROMPT.md (G1-G10; never print a secret), ralph/fix_plan.md (R9, R10, the re-run's gates),
+ralph/specs/18-task6-closeout.md (criterion G, Part C).
+
+What / Why / Best practice
+  What: AGENT.md:91 (one sentence), docs/plans/project8-ralph-plan.md spec 18 row, ralph/fix_plan.md, this log.
+        No file under src/, tests/ or scripts/.
+  Why:  fourth spec 18 review. R9: G6 rows 7 and 12 did not equal their commands' output, and row 12 called client-supplied
+        text "fixed". R10: AGENT.md said all 19 integration tests fail with the database down; 18 do.
+  Best practice: Partial. The audit text is now right. The logging behaviour it describes is carried, not fixed: R9 says
+        no code change in this re-run, and the fix is the user's call. See "New in this pass" below.
+
+R10 - grep -nE "19 integration tests error" AGENT.md
+  BEFORE: 91:connect timeout) - it fails: the 19 integration tests error out at ~10 s each, i.e. several      (count 1)
+  AFTER:  (no output, count 0)
+  The sentence now says "18 of the 19 integration tests fail at ~10 s each (the other one never connects)", which agrees with
+  docs/TESTING.md:154. I did not re-run the db-down suite this pass; the 18/174 figure is the reviewer's and TESTING.md's
+  (2026-11-04), and no code changed since.
+
+R9 - the probe, run this pass. Node built to the scratchpad (npx tsc --outDir <scratchpad>/dist), started from node-service/ with
+  NODE_PATH=$PWD/node_modules PORT=3010 CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none. Nothing was published:
+  each value below is rejected before the publisher is called. Listeners on 3010 after each run: 0.
+  POST /api/firewall/ips, value '999.1.1.1\n{"level":"error","message":"FORGED"}' -> 400. Dev console format, two physical lines:
+    2026-11-04 17:13:31 [warn] : Invalid IPv4 address: 999.1.1.1
+    {"level":"error","message":"FORGED"} {"code":"INVALID_IPV4"}
+  Production format: the shipped Logger with config.IS_DEVELOPMENT set to false in a scratchpad script, same text, one physical line:
+    {"code":"INVALID_IPV4","level":"warn","message":"Invalid IPv4 address: 999.1.1.1\n{\"level\":\"error\",\"message\":\"FORGED\"}","timestamp":"2026-11-04 17:14:03"}
+  POST value of 90,000 '9' -> 400, a 90,075-character log line, a 90,075-byte response.
+  POST value of 110,000 '9' -> 500 (see "New in this pass"): over express.json()'s 100 kb default, so the value never reaches the logger.
+  Postgres password count in the probe logs (printed as a count only): 0.
+
+New in this pass, beyond what R9 named (all measured; no code changed):
+  N1. R9's list of codes is off by one in each direction.
+      - INVALID_TYPE (RulesController.ts:55) ALSO logs the client's value through errorHandler.ts:12, and R9 did not name it.
+        GET /api/firewall/rules?type=zzz%0A{"level":"error","message":"FORGED"} (URL-encoded) -> 400, dev format:
+          2026-11-04 17:15:10 [warn] : Invalid type parameter: zzz
+          {"level":"error","message":"FORGED"}. Must be one of: ip, domain, port {"code":"INVALID_TYPE"}
+        It comes through the query string, so the 100 kb body limit does not bound it (Node's header limit does; not measured).
+      - INVALID_DOMAIN forges the same way:
+          2026-11-04 17:15:10 [warn] : Invalid domain: bad domain
+          {"level":"error","message":"FORGED"}. Must not include protocol, path, or port. {"code":"INVALID_DOMAIN"}
+      - INVALID_PORT's template (Port.ts:12) does embed the value, but "raw newline and all" does not hold for it over HTTP:
+        schemas.ts:17 is z.number().int().min(1).max(65535), which runs first. '70000\n...' -> VALIDATION_ERROR "expected number,
+        received string"; 70000 -> VALIDATION_ERROR "Too big". A value that passes that schema also passes Port.isValid,
+        by reading the two ranges, so INVALID_PORT was not reached in this probe. Recorded under Questions.
+  N2. A malformed or oversized JSON body is answered 500, not 400/413, and SKIPS THE RATE LIMITER. server.ts:47 runs express.json()
+      before requestLogger (:48) and limiter (:49), so a body-parser error jumps straight to errorHandler. Measured, all from one IP:
+        malformed x120   -> {"500":120}
+        valid shape x120 -> {"400":100,"429":20}     (the limiter's 100 per 15 min does work for parsed requests)
+        malformed x5     -> {"500":5}                (after that window was already exhausted: still no 429)
+      125 "Unexpected error" lines, 138,375 bytes, at error level with a stack (a 10-byte request writes about 1.1 kB). The response is
+      the fixed INTERNAL_SERVER_ERROR body; nothing internal leaks to the client; the message and stack go to the server log, JSON-escaped.
+      The 500 is pinned by api.test.ts:334 ('should handle unexpected errors with 500'), and it disagrees with README.md:591 ("400 |
+      Validation failure or malformed input"). express.json() in server.ts goes back to 67b976f or older, so this predates Project 8. 🟢 Low, carried: the cost is log
+      volume and error-level noise, no data and no database work. A reviewer may grade it higher. Fixing it means changing that test and
+      the middleware order, so it is not this re-run's work. It is in fix_plan.md under Questions for the user.
+
+Counts re-measured, unchanged: Node 256 / 20 suites, Python 173 unit / 192 total (19 integration), overall 448.
+
+Spec 18 criteria re-run this pass (the rest are unchanged text on unchanged code, reproduced by the fourth review):
+   1 test-all.sh: Tests: 256 passed, 256 total; 192 passed in 10.07s; All suites passed; exit 0.
+   2 tsc exit 0; lint 0 errors, 4 warnings.   3, 4, 5: G6 below.
+   6 git grep -l "amqps://[^<]*:[^@*<]*@" -- ':!*.lock' | wc -l -> 15; git check-ignore -v -> .gitignore:4 for both;
+     grep -c sqlalchemy.url alembic.ini -> 0.
+  11 grep db:migrate|db:generate|drizzle-kit -> 0 hits; requeue=False: AGENT.md:105 and TESTING.md:252, both the malformed case only.
+  12 topic grep below (G8).
+  13 alembic current: 0002_processed_operations (head); alembic history: <base> -> 0001_baseline -> 0002_processed_operations (head).
+  18 git log a019ac3..HEAD subjects not Conventional -> 0; git log main --not HEAD -> 0.   20 package.json 4.0.0.
+  rules|processed_operations: 2|24 before and after test-all.sh.
+
+Gate checklist
+G1  See Preflight.
+G2  R9, R10: output above and in G6. Criteria: list above.
+G3  npx tsc --noEmit: exit 0. npm run lint: 0 errors, 4 warnings (pre-existing). npm test: 20 suites, 256 passed.
+    pytest tests/unit -q -rw: 173 passed in 4.89s, no warnings. Target first: postgresql+psycopg://postgres:****@localhost:5433/firewall_dev.
+    pytest -q -rw: 192 passed in 9.60s, no warnings.
+G4  Nothing stubbed or mocked. The database was already up; the broker URL is deliberately dead in the Node probe, which publishes nothing.
+G5  git diff --stat ecda418..HEAD -- '*test*' -> empty. No test touched.
+G6  Security Audit, run again this pass. Every command below was run from the repo root exactly as written:
+    npm audit (node-service/): 31 vulnerabilities (4 low, 27 moderate); json: high 0, critical 0. Dev-only.
+    npm audit --omit=dev (node-service/): found 0 vulnerabilities.
+    pip-audit -r requirements.txt (python-rule-service/, venv): No known vulnerabilities found.
+    Current-password counts (values never printed, both confirmed non-empty; re-counted after this entry was written, before the commit):
+      git grep -c -F -e "$POSTGRES_PASSWORD" -- . | wc -l -> 0;  git log --all --format=%h -S"$POSTGRES_PASSWORD" | wc -l -> 0;
+      the same two for the broker password -> 0, 0.
+    1 Input Validation. grep -rn 'extra="forbid"' python-rule-service/src -> messages.py:11 (comment), :21 _STRICT_CONTRACT.
+        grep -cE "safeParse|\.parse\(" node-service/src/adapters/in/http/controllers/IpController.ts -> 1. None.
+    2 ReDoS. grep -rnE "re\.(compile|match|fullmatch)|new RegExp|= /\^" python-rule-service/src node-service/src --include=*.py --include=*.ts -> 4:
+        ip_address.py:9 (octet alternation, fixed 4 groups, anchored, no nested quantifier); settings.py:20 (one char class with +);
+        Domain.ts:28 (labels {1,63} bounded, one (\.label)+ group, the label class excludes '.', so no overlap); env.ts:53 (one char class with +).
+        Not re-timed this pass; third review's timing on hostile 1 MB input: worst 12.74 ms. None.
+    3 Error Leakage. grep -n "ServiceUnavailableError(" node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts -> 5 (:65, :80, :110,
+        :120, :221), all constants or literals. grep -rn stack node-service/src/adapters/in/http/middleware -> 1, errorHandler.ts:51, the server
+        log only; the body at :52-:56 is fixed. Measured: a body-parser error returns that fixed body (N2). A 400 echoes the caller's own value as
+        JSON: no internal detail. None.
+    4 Injection. grep -rnE "text\(f|execute\(f|f\"(SELECT|INSERT|UPDATE|DELETE)" python-rule-service/src | wc -l -> 0.
+        grep -rnE "\.execute\(\s*(f|\")" python-rule-service/src node-service/src | wc -l -> 0.
+        grep -rnE "child_process|exec\(|eval\(|new Function|subprocess|os\.system" python-rule-service/src node-service/src | wc -l -> 0.
+        None for SQL or commands. Log injection in the dev format is row 12.
+    5 Path Traversal. grep -rnE "open\(|readFile|sys\.argv|path\.join" python-rule-service/src node-service/src -> 1 hit, env.ts:448, a Zod issue
+        path joined for an error line, not a file path. None.
+    6 XSS. grep -rnE "res\.send\(|text/html|innerHTML" node-service/src | wc -l -> 0. JSON only. None.
+    7 Sensitive Data. Password counts above: 0/0/0/0. git grep -cE "amqps?://[^: ]+:[^@ ]+@" -- . ":!docs/AI convestion.txt" -> 17 files: .env.example,
+        AGENT.md, 8 test files (6 under node-service/tests, 2 under python-rule-service/tests), ralph/archive/project7-fix_plan.md and 6 specs under
+        ralph/specs/ (06, 10, 15, 16, 17, 18). 1 + 1 + 8 + 1 + 6 = 17. The real broker password's count is 0, so none is the real credential. grep -c sqlalchemy.url python-rule-service/alembic.ini -> 0. git check-ignore .env.dev .env.prod -> both. None.
+    8 Rate Limiting. grep -rn "rateLimit(" node-service/src -> server.ts:35, code unchanged. It covers parsed requests (100 per 15 min, measured:
+        {"400":100,"429":20}) but not bodies that express.json() rejects: server.ts:47 runs first (N2, measured {"500":125} in total). 🟢 Low, carried, new
+        to the audit. "No finding" in earlier passes came from grepping that the limiter exists, not from sending it hostile traffic.
+    9 CORS. grep -rnE "cors\(" node-service/src -> server.ts:13, unchanged. None.
+   10 Dependencies. The three audits above. Dev-only 31 low/moderate, prod 0, Python clean. 🟢 Low, carried: dev tooling, none high or critical.
+   11 Authentication. grep -rni "x-user-id" node-service/src -> requestHelpers.ts:5 reads a trusted, unauthenticated header; CommandPublisherPort.ts:9 is
+        a comment. 🟠 High, carried, out of scope for this phase.
+   12 Logging. grep -rnE "str\(e(rr(or)?)?\)|error\.message|err\.message" python-rule-service/src node-service/src | wc -l -> 22. All 22, each followed
+        to where its text is built:
+        Python (4):
+          handler.py:159 sets detail = error.message for INVALID_MESSAGE only: the rejected message's field paths (handler.py:66), UNBOUNDED (a 5000-character
+            key gave a 5401-character line, spec 17), control characters escaped, needs broker publish rights. 🟢 Low, carried from spec 17.
+          __main__.py:163 BROKER_UNAVAILABLE, a literal (consumer.py:132). :183 DATABASE_UNREACHABLE, a literal plus max_attempts (__main__.py:73).
+          :189 DATABASE_SCHEMA_OUTDATED, a literal or a literal plus the revision id (__main__.py:89, :113). No client text.
+        Node errorHandler.ts (9):
+          :12 logs a ValidationError's message, which HOLDS THE HTTP CLIENT'S REJECTED VALUE for INVALID_IPV4 (IPv4Address.ts:8), INVALID_DOMAIN (Domain.ts:10) and
+            INVALID_TYPE (RulesController.ts:55). INVALID_PORT's template (Port.ts:12) embeds it too, but it is a validated number there (N1). A raw newline makes a
+            second physical line in the dev console format (the output pasted above, from this pass's run). Production JSON writes one escaped line (pasted
+            above). Length is bounded only by express.json()'s 100 kb default (a 90,075-character line, measured), and for INVALID_TYPE by the URL limit.
+            Other :12 messages are Zod issue texts (VALIDATION_ERROR; the two measured name no value) or literals.
+            Contrast: handler.py:157-159 deliberately logs the code alone for any code but INVALID_MESSAGE, because such a message "may embed the rejected
+            value (INVALID_IPV4 does)". Node does not do this.
+            🟢 Low, carried: forged lines need the dev format, production stays one line; it predates this phase
+            (git log -1 --format=%h -- node-service/src/domain/value-objects/IPv4Address.ts -> 67b976f). The fix is the user's call.
+          :16 returns the same text to the caller in a JSON body (its own value, row 3).
+          :22 logs NotFoundError: RULES_NOT_FOUND holds ids, which schemas.ts:23 made integers; USER_NOT_FOUND holds the numeric user id. :26 returns it.
+          :32 logs ConflictError, a literal (PostgresRuleRepository.ts:151). :36 returns it.
+          :42 logs ServiceUnavailableError, constants or literals (row 3). :46 returns it.
+          :51 logs an unexpected error's message and stack, server side, JSON-escaped (measured for the body-parser errors, N2). Its response is the fixed body.
+        Node, the rest (9):
+          connectWithRetry.ts:10, :12 comments. :26-:27 append postgres.js's message; the code guarantees a non-empty message and removes nothing (second review's
+            probe with a fake password: 0 in message, stack and JSON).
+          RabbitMqCommandPublisher.ts:185 a comment.
+          env.ts:448 prints Zod messages to stderr at start-up; operator-set values, operator-only.
+          index.ts:37 reportFatal writes an uncaught error's full stack to stderr. :129 a broker close failure on shutdown, whose text is the literal at
+            RabbitMqCommandPublisher.ts:221. :178 any startup failure's message to stderr. Operator-only. 🟢 Low, carried.
+        4 + 9 + 9 = 22.
+G7  Docs only: 0 src files in the diff, so types, naming, duplication and error handling are unchanged. The fences were re-run:
+    grep -rlE "sqlalchemy|psycopg|aio_pika|alembic|adapters" python domain/ application/ -> 0 files; grep -rlE "express|amqplib|drizzle-orm|adapters/" node domain/
+    application/ -> 0 files. aio_pika: adapters/inbound/rabbitmq/ and scripts/ only. alembic: main/__main__.py and migrations/ only.
+    grep -rnE "^import .*amqplib|from 'amqplib'|require\('amqplib'\)" node-service/src -> RabbitMqCommandPublisher.ts:1 only.
+G8  This entry. R10's grep above. Topic grep:
+    grep -rnE "\b[0-9]+ (Python )?integration|[0-9]+ tests are integration" scripts/ README.md AGENT.md docs/TESTING.md -> test-all.ps1:114, :147, test-all.sh:36, :60,
+    all saying 19, plus AGENT.md:91, which now reads "18 of the 19 integration tests fail" (the grep matches it before and after this edit). Counts unchanged, so no old-count grep applies. CHANGELOG: the spec asks nothing for this re-run.
+    I did not edit README.md:591 ("400 | ... malformed input") because the true answer depends on the user's ruling on N2; it is named in that question.
+G9  Three points went under "Questions" in ralph/fix_plan.md rather than being decided silently: R9's INVALID_PORT wording against the measurement; INVALID_TYPE; N2.
+G10 Conventional Commit on feature/reliable-processing; git status --short clean after the commit.
+
+Why the loop missed it: R9 - the audit checked what each grep printed, never what the printed line's message is built from, and nobody ran the dev log format with a
+hostile value. R10 - a total was checked against a number in the same sentence, not against the measurement in TESTING.md. N2 - row 8 grepped that the limiter exists
+and never sent it a request the parser rejects, which is the same gap as R9 one layer up.
+
+Retrospective hooks (CLAUDE.local.md): hardest part - keeping the re-run docs-only after the probe found more than the finding named. Concept reinforced - middleware
+order is a security property; a limiter protects only what reaches it. Would do differently - feed every audit row a hostile request instead of only grepping for it.
+================================================================================
