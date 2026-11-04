@@ -13348,3 +13348,201 @@ G10 Conventional Commit docs(...) on feature/reliable-processing; git status --s
 
 Retrospective hooks (CLAUDE.local.md): hardest part - noticing that totals can be right while breakdowns are
 wrong; concept reinforced - verify by summing, search by topic; would do differently - sum every table up front.
+
+================================================================================
+SESSION - 2026-11-04 - SPEC 18 REVIEW: sent back (third review, 2 findings, both Low: audit text and one doc line)
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md section 0-8. Branch feature/reliable-processing.
+Re-run under review = ONE commit c5d6595 (README.md, docs/TESTING.md, the plan row, this log, the fix_plan tick).
+R3, R4, R5 are VERIFIED FIXED. R6 is fixed for row 12's index.ts and connectWithRetry.ts lines; the rest of it is R7.
+Task 6, the audit's conclusions and the code do NOT need redoing.
+================================================================================
+
+SECTION 0 - PREFLIGHT (files read with the Read tool this session, one applicable rule each)
+  AGENT.md                          Gate 6 "Ralph work is gated twice"; "448 (256 Node + 192 Python)".
+  .cursor/rules/FIREWALL_RULES.md   Docs are part of done; Security Audit is its own step, 12 categories.
+  .cursor/rules/preflight.mdc       "Verify by executing"; "Counts in docs are measured, never copied".
+  CLAUDE.local.md / tutor.mdc       Tutor mode is suspended for Project 8 (plan ruling 1, repeated by the user in this
+                                    request): reviewer may write this entry, edit fix_plan.md and commit, nothing else.
+  ralph/PROMPT.md + REVIEW.md       "if you notice one in prose with no box, do it anyway"; section 2 "a criterion the log
+                                    claims but you cannot reproduce is a finding".
+  docs/plans/project8-ralph-plan.md ruling 1 and the closing section (criterion 15); those parts only, the re-run changed
+                                    one row there.
+  ralph/specs/18-task6-closeout.md  21 criteria + G, and Part C's table (the source of R8).
+  Brief: instraction/chapter 8.pdf  via pdftotext. Task 6: "point to the exact database transaction and acknowledgement
+                                    boundary".
+  ralph/fix_plan.md                 R3-R6 and the re-run's gates.
+
+SECTION 1 - ORIENT
+  git log 436cee5..HEAD -> c5d6595 only.
+  git diff --stat 436cee5..HEAD -> 5 files, 82 insertions, 7 deletions. Files under src/, tests/, migrations/, scripts/: 0.
+  Full non-log diff read; the SPEC 18 RE-RUN 2 entry read in full; the second review's entry and findings read.
+
+SECTION 2 - RE-RUN, NOT RE-READ (my own output)
+  cd node-service
+    npx tsc --noEmit          exit 0
+    npm run lint              4 problems (0 errors, 4 warnings), the same pre-existing 4
+    npm test                  Test Suites: 20 passed, 20 total / Tests: 256 passed, 256 total
+    npm audit                 json: info 0, low 4, moderate 27, high 0, critical 0, total 31
+    npm audit --omit=dev      found 0 vulnerabilities
+    per file (jest --json)    domain 20+21+11+2 = 54; application 17+16+8+5+7+2+4 = 59; adapters 27+5+7+4+41 = 84;
+                              HTTP 25+32+1+1 = 59; total 256
+  cd python-rule-service
+    pytest tests/unit -q -rw  173 passed in 4.97s   (env NOT sourced; no warnings)
+    target, printed first     postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+    pytest -q -rw             192 passed in 9.96s   (no warnings)
+    per file                  unit 5+4+3+18+10+13+55+17+48 = 173; integration 7+4+8 = 19; total 192
+    pip-audit -r requirements.txt   No known vulnerabilities found
+    alembic current           0002_processed_operations (head)
+    alembic history           <base> -> 0001_baseline -> 0002_processed_operations (head)
+  scripts
+    bash scripts/test-all.sh  exit 0; 256 passed; 192 passed in 10.60s; "All suites passed."
+    scripts/test-all.ps1      exit 0; 256 passed; 192 passed in 9.23s; "All suites passed."
+  rules / processed_operations = 2|24 before, 2|24 after the mutations and both scripts.
+  git status --short -> 0 lines after the mutations and after both scripts.
+
+  R3, reproduced: VERIFIED FIXED.
+    awk over TESTING.md:202-211 -> 84; heading :202 says 84. README.md:615-621 sum -> 256; the same command on 436cee5 -> 239,
+    so it can fail. TESTING sections sum 54 / 59 / 84 / 59 = 256; every row matches my jest --json run.
+  R4, reproduced: VERIFIED FIXED.
+    grep -nEi "migrat": before (436cee5) README 37, 171, 388; AGENT 61. After: README 37, 388; AGENT 61; all about alembic.
+    README.md:171 now says "build, test, lint, format, database seeding". package.json has format and db:seed.
+  R5, reproduced: VERIFIED FIXED at the time of the re-run. The row said "3 implementations, 2 reviews" and defers to
+    fix_plan for the outcome; this review makes it 3 reviews, so the re-run's gates ask for it to be updated.
+  R6, reproduced: PART FIXED. Row 12's index.ts:37,129,178 and connectWithRetry.ts:26 are now described correctly. Rows 8,
+    9 and 11 now carry a command that works. But "the exact command on all 12 rows" does not reproduce -> R7.
+
+  Spec 18 criteria, one by one:
+   1  test-all.sh exit 0: reproduced (above).   2 tsc + lint: reproduced.   3 npm audit x2: reproduced.
+   4  pip-audit: reproduced.                    5 12 rows: section 4.
+   6  git grep -l "amqps://[^<]*:[^@*<]*@" -- ':!*.lock' -> 15 files: .env.example, AGENT.md, the AI log, tests, ralph specs
+      and archive (same 15 as the second review). git check-ignore -v -> .gitignore:4 for both. alembic.ini sqlalchemy.url -> 0.
+   7  sed -n: handler.py:116 `with session_factory() as session, session.begin():`, :118 use_case.execute(...), :154
+      `result = await asyncio.to_thread(persist_command, ...)`, :211 `await message.ack()`;
+      apply_create_rules_command_use_case.py:42 `if not self._processed_operations.record_if_new(...)`. All current.
+   8-9 Part A: unchanged text on unchanged code, reproduced by the first review; not re-derived.
+  10  CHANGELOG.md:5 [4.0.0], "### BREAKING" section first; :48 states 256 / 192 / 173 / 19 / 448.
+  11  grep for db:migrate, db:generate, drizzle-kit -> nothing, exit 1. requeue=False: AGENT.md:99 and TESTING.md:252, both
+      scoped to the malformed case. Drizzle topic grep: all 8 hits are ORM use, schema.ts or the stamp wording.
+  12  Totals, integration topic grep (all 19), and now the subtotals: all agree. REPRODUCED.
+  13  alembic current / history reproduced.     14 compliance plan :10, :140, :158, :162, :166: present.
+  15  Present; spec 18's row needs the third review added (re-run gate).
+  16-17 Part D, Part E: unchanged, reproduced by the first review.
+  18  git log a019ac3..HEAD -> 40 commits; subjects not Conventional -> 0; git log main --not HEAD -> 0.
+  19  git status --short -> 0 lines.    20 node-service/package.json and package-lock.json: 4.0.0.
+  21  checklist present (first pass entry).
+  G   G1-G10 present in the re-run entry; G6 is its own section, but see R7.
+  Not a numbered box: Part C's AGENT.md row "how to run the demo scripts" -> NOT MET. See R8.
+
+SECTION 3 - HUNT
+  Weakened tests     git diff --stat 436cee5..HEAD -- '*test*' -> 0 lines. Nothing to weaken.
+  Tests that cannot fail  No new code, so I mutated what Task 6 and Task 4 point at, in handler.py, over test_reliability +
+                     test_rabbitmq_handler (byte-exact harness, restore in finally, bytes asserted identical):
+                       baseline                                        63 passed
+                       M1 `await message.ack()` before persist_command 22 failed, 41 passed
+                       M2 temporary branch nack(requeue=True) -> False  4 failed, 59 passed
+                       reverted                                        63 passed; git status 0 lines
+  Hostile inputs     No new boundary (docs only). Because of R7 row 2 I timed all 4 regexes on hostile input instead (a million
+                     'a', 'a.' x 500k with and without '!', a million '-', 63-char labels x 20k + '!'):
+                     Domain.ts:28 worst 12.74 ms; env.ts:53 worst 1.13 ms; ip_address.py:9 0.00 ms; settings.py:20 worst
+                     5.94 ms. No backtracking blowup, so R7 is about the text and not about ReDoS.
+  Two implementations  Host pattern: settings.py:87 uses .match, env.ts:94 uses .test; Python's `$` accepts "x\n" (pattern tried
+                     on its own, not through the validator). Operator-set, predates spec 18. Low, carried in fix_plan.
+  Failure paths      No new except/catch: same diff.
+  Scope creep        grep -rniE "dead.?letter|delay.?queue|retry_count|x-death" both src trees -> only the consumer.py:120 comment.
+  Stale docs  ** FOUND ONE **
+    a) Part C says AGENT.md covers "how to run the demo scripts". AGENT.md:64-65 names queue_status.py and publish_raw.py, not
+       demo_crash_before_ack.py. git grep outside the log and ralph/ -> CHANGELOG.md:45, the plan :264 and :362, the script's
+       own docstring, which opens "Task 1 demo". -> R8.
+    Checked and fine: topic grep for "idles", "Phase 7 adds", "not yet", TODO -> none about this work; TESTING's Python table
+    and tree match the per-file counts; AGENT's documented scripts all exist.
+    Carried, not re-measured: ~107 s vs ~433 s (fix_plan, spec 18 first review).
+  Unrecorded notes   Pushed state: origin/feature/reliable-processing..HEAD = d99bfa4, 64db7ae, 7f5ed54, 436cee5, c5d6595. Nothing
+                     from spec 18 has been pushed.
+  Not a regression: R8 dates from the first pass (c5d6595's diff does not touch AGENT.md), and neither earlier review's entry
+  raises it. They could have caught it; so could the implementer.
+
+SECTION 4 - SECURITY AUDIT (its own step; the re-run's diff, plus the whole tree where noted)
+  4a. Did the implementer run it? YES: three audit outputs and 12 rows, run this pass; every summary line and every severity
+      reproduced. Row 3 even says what it did not re-read. But rows do not reproduce as written:
+        row 1   `grep -c "safeParse|.parse(" IpController.ts` -> prints 0 (no -E); the log says 1. With -E: 1.
+        row 2   "2 regex sites": the command is blind to JS literals; 4 sites exist (Domain.ts:28, env.ts:53 missed).
+        row 3   names :65,:80,:110; the command prints 5 (:120 and :221 too; all fixed literals).
+        row 4,7 a literal "..." stands in for a path or a pattern.
+        row 12  "Python logs ApplicationError code/message (fixed texts, ...)": handler.py:159 logs INVALID_MESSAGE's text,
+                which holds the rejected message's field names (handler.py:66), unbounded (spec 17 note).
+      R6 asked for "the exact command on all 12 rows" -> R7. No conclusion was wrong.
+  4b. Mine. npm audit 31 (4 low, 27 moderate, 0 high/critical, dev-only); npm audit --omit=dev 0; pip-audit clean.
+
+   #  Category          Finding (command -> result)                                                         Severity
+   1  Input Validation  grep -rn 'extra="forbid"' python-rule-service/src -> messages.py:11 (comment), :21 ConfigDict;   none
+                        grep -n "parse_command\|persist_command" handler.py -> :151 parse before :154 persist;
+                        grep -cE "safeParse|\.parse\(" IpController.ts -> 1. 0 src files in the diff.
+   2  ReDoS             grep -rnE "re\.(compile|match|fullmatch)|new RegExp|= /\^" both src trees -> 4 sites; timed on    none
+                        hostile input (section 3), worst 12.74 ms; npx jest Domain.ReDoS -> 2 passed.
+   3  Error Leakage     grep -n "ServiceUnavailableError(" RabbitMqCommandPublisher.ts -> 5, all a fixed literal/constant;  none
+                        sed -n 38,58p errorHandler.ts: 503 returns err.code + err.message, 500 a fixed body, err.stack
+                        goes only to the log at :51.
+   4  Injection         grep -rnE 'text\(f|execute\(f|f"(SELECT|INSERT|UPDATE|DELETE)' python src, migrations, scripts -> 0;  none
+                        grep -rnE "child_process|\beval\(|Invoke-Expression" both src trees + scripts/ -> 0.
+   5  Path Traversal    grep -rnE "open\(|readFile|sys\.argv|path\.join" both src -> only env.ts:448 (a Zod issue path).    none
+                        grep -n "argv\|open(" python-rule-service/scripts/*.py -> publish_raw.py:69,:72: an operator's
+                        file argument on a dev CLI, unchanged, seen in spec 17's review.
+   6  XSS               grep -rnE "res\.send\(|text/html|innerHTML|res\.render\(" node src | wc -l -> 0.                     none
+   7  Sensitive Data    Counts only, values never printed. Current dev Postgres password: tree 0 files, history 0 commits.  none
+                        Current broker password (non-empty confirmed): tree 0, history 0. Either value in c5d6595: 0 lines.
+                        alembic.ini sqlalchemy.url 0; .gitignore:4 matches both env files. The RETIRED password stays in
+                        history (Low, the user's call, spec 17).
+   8  Rate Limiting     grep -rnE "rateLimit\(" node src -> server.ts:35; git diff --stat b9a708d..HEAD -- both src trees    none
+                        -> 0 lines.
+   9  CORS              grep -rnE "cors\(" node src -> server.ts:13; same empty diff.                                       none
+  10  Dependencies      three audits above; package files absent from c5d6595. The 31 are dev tooling and none is           Low
+                        high/critical. Carried with that reason.
+  11  Authentication    grep -rni "x-user-id" node src -> requestHelpers.ts:5 Number(req.headers['x-user-id']), plus a port   High
+                        comment. Still trusted, unauthenticated. Unchanged, out of scope for this phase, carried.        (carried)
+  12  Logging           grep -rnE "str\((e|err|error|exc)\)|\.exception\(|(error|err|reason)\.message|\bprint\(" both src:     Low
+                        Node as the second review listed. Python: consumer.py:206-207 type name only; handler.py:159 detail =
+                        INVALID_MESSAGE's field names, escaped but unbounded (spec 17, carried); __main__.py:163,183,189 log
+                        ApplicationError messages; settings.py:268-272 validation errors to stderr at start-up. No password:
+                        counts in row 7, fake-password probe in the second review. Operator-facing, carried.
+  No Critical or High from this spec; row 11 is the pre-existing carried High.
+
+SECTION 5 - RULES COMPLIANCE (the re-run changed no code; the fences were re-run anyway)
+  Hexagonal / fences   grep python domain/ application/ for sqlalchemy|psycopg|aio_pika|alembic|adapters -> 0 files; node
+                       domain/ application/ for express|amqplib|drizzle-orm|adapters/ -> 0 files.                      OK
+  amqplib / aio_pika   amqplib import: only RabbitMqCommandPublisher.ts:1. aio_pika: only adapters/inbound/rabbitmq/ and
+                       scripts/.                                                                                       OK
+  Coding standards, type precision, naming, error handling, duplication, Don'ts, dependencies:
+                       0 src files in the diff; lint 0 errors.                                                         OK
+  PDF ambiguity        nothing interpreted; nothing under Questions from this re-run.                                  OK
+  Docs part of done    log entry present; subtotals and "migrat" now right; Part C's demo line still missing (R8).     FAIL
+  Git                  c5d6595 is Conventional, right branch, not on main, not pushed; tree clean.                     OK
+  G1-G10 in the entry  present on every line; G6 not to the letter of R6 (R7).                                         PARTIAL
+
+SECTION 6 - CRITERIA SELF-CHECK against the brief (chapter 8)
+  Criteria                                                          Status    Evidence
+  Task 0 offline consumer                                           Met       spec 17 review (S0, S1a observed); code unchanged
+  Task 1 ack only after commit; failure -> redelivered              Met       handler.py:116 -> :211; M1 22 red
+  Task 2 alembic, ledger, one transaction, duplicate acked          Met       alembic current head; 192 tests; bullet 2 tests
+  Task 3 malformed: structured log, no DB effect, no loop           Met       bullet 3 tests; spec 17 S3
+  Task 4 broker down -> 503; DB down -> not acked; eventually done  Met       spec 14/15 tests; spec 17 S4a/S4b; M2 4 red
+  Task 5 the five test bullets                                      Met       test_reliability.py 8 tests, green in 192
+  Task 6 delivery != exactly-once; point at the boundary            Met       Part A; five quoted lines re-checked with sed -n
+  No DLQ / backoff / second queue / second idempotency key          Met       forbidden-terms grep, section 3
+  Spec 18 criterion 12 (counts in docs)                             Met       subtotals and totals reproduced
+  Spec 18 Part C (AGENT.md: how to run the demo scripts)            Partial   demo_crash_before_ack.py missing -> R8
+  Spec 18 criterion G / R6 (G6 commands reproduce)                  Partial   five rows -> R7
+  Every chapter 8 TASK is met. The partial rows are the close-out's docs and audit text; R7 and R8 are the whole re-run.
+
+SECTION 7 - spec 17 human checklist: not applicable to spec 18 (done in the spec 17 review).
+
+SECTION 8 - VERDICT: SENT BACK (2 findings, both Low; R3, R4, R5 verified fixed, the rest of R6 is R7)
+  Why not pass and carry them: section 4 lets a Low audit item be carried with a reason, and R7 alone might qualify, since no
+  conclusion is wrong. But it was an explicit done-when of the last send-back, section 2 makes a claim that does not reproduce
+  a finding, and R8 is a spec requirement still unmet in a file I am not allowed to edit in this review. Section 8's pass
+  path requires section 3 to find nothing. The re-run is small: one AGENT.md addition and a rerun of G6.
+  Findings are in ralph/fix_plan.md under spec 18. Implemented is unticked.
+  Looked for and did not find: a wrong R3/R4/R5 fix, a subtotal that does not add up, a test touched, a code or script change,
+  any current password in the tree or history, a slow regex, a forbidden feature, a wrong Part A line number, a wrong severity
+  on any audit row.
+
+================================================================================

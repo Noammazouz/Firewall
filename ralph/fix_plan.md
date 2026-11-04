@@ -207,8 +207,44 @@ Review spec NN per ralph/REVIEW.md.
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [x] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); re-run fixed R1 + R2; re-run #2 2026-11-04 fixed R3-R6 (AI log "SPEC 18 RE-RUN 2")
+  - [ ] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); re-run fixed R1 + R2; re-run #2 2026-11-04 fixed R3-R5 and part of R6 (AI log "SPEC 18 RE-RUN 2"); sent back (R7, R8) by the third review 2026-11-04
   - [ ] Reviewed (Opus)
+  - **Third-review findings (2026-11-04, REVIEW.md §0-§8)** - R3, R4 and R5 are **verified fixed**; R6 is fixed for row 12's
+    `index.ts` and `connectWithRetry.ts` lines, and what remains of it is R7. Every gate reproduced (Node 256 / 20 suites,
+    Python 173 unit / 192 total, pip-audit clean, npm audit prod 0, both `test-all` scripts exit 0, current-password counts
+    0 / 0, `rules`/`processed_operations` 2/24 before and after; mutations M1 22 red, M2 4 red, reverted 63 green). All of
+    chapter 8's tasks are met. **Do not redo Task 6, R1-R5, any code or any audit conclusion.** The re-run is one AGENT.md
+    addition and a new log entry.
+    - **R7 (Low, process). Five G6 rows still do not reproduce as written** (R6 asked for "the exact command on all 12 rows").
+      No conclusion is wrong: the reviewer's own commands reached the same severity on every row.
+      Row 1: `grep -c "safeParse|.parse(" IpController.ts` has no `-E`, so it prints **0**; the log says 1.
+      Row 2: "2 regex sites". The command cannot see JavaScript regex literals; there are **4** sites (add `Domain.ts:28`,
+      `env.ts:53`).
+      Row 3: names `:65,:80,:110`; the command prints **5** (add `:120`, `:221`).
+      Rows 4 and 7: contain a literal `...` in place of the path or pattern.
+      Row 12: "Python logs ApplicationError code/message (fixed texts...)". `handler.py:159` logs `INVALID_MESSAGE`'s message,
+      which holds the rejected message's field names (`handler.py:66`) and is unbounded (spec 17 note: a 5401-character line).
+      **Done when:** a new G6 (run again, not quoted) has on all 12 rows a command that can be pasted and run from the repo
+      root, with no `...` and with real paths, and each row's stated result equals that command's output. Row 1 prints 1
+      (`grep -cE "safeParse|\.parse\("`). Row 2 finds all 4 sites (e.g. `grep -rnE "re\.(compile|match|fullmatch)|new RegExp|=
+      /\^" python-rule-service/src node-service/src --include=*.py --include=*.ts` -> 4) with one line of ReDoS reasoning for
+      each. Row 3 accounts for all 5. Row 12 states that `INVALID_MESSAGE` carries unbounded field names, Low, carried from
+      spec 17.
+    - **R8 (Low). Spec 18 Part C: `AGENT.md` does not say how to run the demo script.** Part C's `AGENT.md` row asks for "how
+      to run the demo scripts". `AGENT.md:64-65` names `queue_status.py` and `publish_raw.py`, but not
+      `demo_crash_before_ack.py`, whose own docstring opens "Task 1 demo". `git grep -n demo_crash_before_ack -- .
+      ':!docs/AI convestion.txt' ':!ralph/'` -> only `CHANGELOG.md:45`, the plan and the script itself. It has no numbered box,
+      and PROMPT.md says "if you notice one in prose with no box, do it anyway". Both earlier reviews missed it too.
+      **Done when:** `AGENT.md`'s Python block has the command as the script's docstring gives it (`PYTHONPATH=src python
+      scripts/demo_crash_before_ack.py`) and says, in one or two lines: consumer stopped first; exit 1 = crashed before ack as
+      intended (a non-zero exit is the expected result), exit 2 = queue empty; run it twice to see `redelivered=False` then
+      `True`. The grep above now also hits `AGENT.md`. The command is exercised only if it cannot take a message:
+      `queue_status.py` pasted first; if `messages=0` run the demo and paste exit 2; otherwise do not run it and say so.
+    - **Gates for the re-run:** counts unchanged (256 / 173 / 192 / 448; say so after re-measuring); G1-G10 in a new log entry;
+      `git diff --stat` shows docs only, no file under `src/`, `tests/` or `scripts/`; the plan's spec 18 row updated to 4
+      implementations, 3 reviews, what the third found (R7, R8) and why the loop missed it (R7: log commands were shortened
+      after they were run, so the text was never run as written; R8: the requirement was a Part C table cell with no box, the
+      same cause as spec 16 R1).
   - **Re-review findings (2026-11-04, second review, REVIEW.md §0-§8)** - R1 and R2 are **verified fixed**. Every gate
     reproduced (Node 256 / 20 suites, Python 173 unit / 192 total, pip-audit clean, npm audit prod 0, both `test-all`
     scripts exit 0, current-password counts 0 / 0, `rules`/`processed_operations` 2/24 before and after; ack-before-commit
@@ -299,7 +335,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only), re-run, sent back again 2026-11-04 (second review; R1, R2 fixed; R3-R6, all Low, docs and process) - awaiting its re-run. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only), re-run, sent back again 2026-11-04 (second review; R1, R2 fixed; R3-R6, all Low, docs and process), re-run, sent back a third time 2026-11-04 (third review; R3-R5 fixed, the rest of R6 is R7; R7, R8, both Low) - awaiting its re-run. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -596,6 +632,16 @@ particular way.
 - Ack-order mutation that worked: insert `await message.ack()` before `asyncio.to_thread(persist_command, ...)` in `handler.py`:
   22 red across `test_reliability.py` + `test_rabbitmq_handler.py`. Harness: byte-exact replace, restore in `finally`, assert equal.
 - In `node -e '...'` under Git Bash, a backslash in the JS gets mangled; put the script in a scratchpad file.
+
+### From the spec 18 third review (2026-11-04) - carried, not sent back
+
+- **🟢 Low - `settings.py:87` uses `_SAFE_HOST_PATTERN.match(value)`, Node's `env.ts:94` uses `.test`.** The Python pattern's
+  `$` matches before a trailing newline, so that pattern accepts `"host\n"` and the JS one does not (pattern tried on its own,
+  not through the settings validator). Only the operator sets this value, it predates spec 18, and the Project 7 note above
+  says to use `fullmatch` for every validator. Fix when `settings.py` is next touched.
+- **Regex greps must also match JS literals.** `re\.compile|new RegExp` misses `/^.../`. All 4 sites were timed on hostile
+  inputs up to 1 MB (`Domain.ts:28`, `env.ts:53`, `ip_address.py:9`, `settings.py:20`): worst 12.74 ms, no backtracking blowup.
+- **Copy a command into the log only after running that exact text.** G6 row 1's `grep -c "a|b"` prints 0 without `-E`.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 
