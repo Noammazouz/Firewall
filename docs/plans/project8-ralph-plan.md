@@ -425,3 +425,35 @@ pip-audit -r requirements.txt
   breach the brief. Spec 14 greps for it.
 - **The review gate is skipped** because the loop "obviously" passed. Project 7 says it never does.
 - **`--max-iterations` is the real stop.** The completion promise cannot express "blocked".
+
+---
+
+## How the loop actually went (closing section, 2026-11-04)
+
+Seven specs (12–18), each implemented by Sonnet and then reviewed by Opus against `ralph/REVIEW.md`.
+**Every spec but 17 needed at least one re-run after the implementer said it was done** — the same
+lesson as Project 7, and the reason the review gate is a box rather than a courtesy.
+
+| Spec | Passes (implement + reviews) | What the review found | Why the loop missed it |
+|---|---|---|---|
+| 12 alembic schema | 3 implementations, 3 reviews | R1 new `DeprecationWarning` (`path_separator`); R2 `env.py` built its engine without `connect_timeout` (silent hang on a wrong host); R3 no G1–G10 / Security Audit in the re-run log ("left to spec 18"); R4 "exact match" schema check untested (mutation survived) | warnings were not diffed against the baseline; `env.py` bypassed `build_engine`; the audit was treated as a final-spec chore; no mutation run on the new guard |
+| 13 idempotent transaction | 2 + 2 | R1 TESTING.md per-file table stale; R2 README still described the old write path | docs updated from memory, not from `--collect-only` |
+| 14 failure handling | 2 + 2 | R1 "stop during re-consume" guard untested; R2 a failed pause left a deaf consumer (aio-pika's `RobustQueue` does not restore a failed consume) | the happy pause path was tested, the failing-pause path was not |
+| 15 Node degraded start | 2 + 2 | R1 a failed attempt leaked the connection it opened (per request, once the broker half-works); later notes L1–L3 (unbounded post-connect step, audit rows with no command) | probe with a throwaway mock found it; the implementer tested outcomes, not resource ownership |
+| 16 reliability tests | 2 + 3 | R1 outage engine did not set a low `connect_timeout` while a comment claimed an instant refusal (5.2 s vs 2 s); the third review was on request and passed | a requirement in the spec's table prose with no numbered box |
+| 17 live failures | 1 + 1 | none; Part B observed with the user. Process notes: audit rows cited no command; a dev Postgres password found committed in an *earlier* log entry (rotated, redacted; the retired value stays in history) | earlier audits counted the password only in files each spec changed — the whole-tree and history search is now part of this spec's G6 |
+| 18 close-out | 1 (this pass) | pending review | — |
+
+**What was missed and why, in one line each:** (1) *untested guards* — three findings (12 R4, 14 R1,
+15 L1) were a branch whose removal left the suite green; mutation runs, not coverage, caught them.
+(2) *prose without a box* — spec 16 R1. (3) *audit rows as claims* — specs 15, 16, 17; fixed by
+requiring the grep or diff hunk on every row. (4) *a secret outside the diff* — the password in the
+AI log; only a whole-tree/history count finds it.
+
+**What to keep:** the Implemented/Reviewed pair of boxes and the rule that the implementer never
+ticks Reviewed; the G1–G10 table reproduced in every log entry, re-runs included; mutation testing
+for every new guard (revert with the inverse edit, confirm with `git diff --stat`); counts measured
+with `pytest --collect-only`, never copied; the live-run spec with real SIGKILL and a real broker
+(it turned "the fakes say so" into an observation); the "Questions" section instead of silent
+interpretation. **What to change next time:** make the numbered-box rule apply to spec *prose* during
+spec review, and run the whole-tree secret count in the first spec rather than the last.

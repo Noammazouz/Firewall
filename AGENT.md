@@ -81,8 +81,10 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Python unit, 173 | not needed (nor a broker, nor any env var) |
 | Python integration, 19 | **required** — real Postgres by design |
 
-⚠️ With the database down, the *full* Python suite **hangs** rather than failing — no connect
-timeout on the engine. Run `pytest tests/unit` when the db is down.
+⚠️ With the database down, the *full* Python suite does **not** hang (the engine has a 5 s
+connect timeout) - it fails: the 19 integration tests error out at ~10 s each, i.e. several
+minutes in total (measured 2026-11-04, see `docs/TESTING.md`). Run `pytest tests/unit` when the
+db is down.
 
 ### In a container
 

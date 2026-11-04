@@ -71,7 +71,6 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
     .env.dev / .env.prod / .env.example   # this service's own config (PORT, retry settings, ...)
     package.json / package-lock.json / tsconfig.json
     jest.config.js / eslint.config.js / .prettierrc.json / .prettierignore
-    drizzle.config.ts
     scripts/                  # test-connection.ts, smoke-test.ps1
     src/                      # Application source code
       main/                   # Entry point & configuration
@@ -120,7 +119,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
-    tests/                     # unit/ (173, no db, no broker) + integration/ (11, real Postgres) + fixtures/
+    tests/                     # unit/ (173, no db, no broker) + integration/ (19, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 

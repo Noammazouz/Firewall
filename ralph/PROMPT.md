@@ -185,8 +185,8 @@ alembic autogenerate (ruling 3).
   `python -m main` on the host needs `PYTHONPATH=src`.
 - Anything touching `main.settings` needs real env vars in the process:
   `set -a; source ../.env.dev; source .env.dev; set +a`.
-- The dev database is in Docker on host port **5433**. ⚠️ With it down, the *full* Python suite can
-  hang — run `pytest tests/unit` when the db is down.
+- The dev database is in Docker on host port **5433**. ⚠️ With it down, the *full* Python suite
+  fails slowly (~10 s per integration test, no hang) — run `pytest tests/unit` when the db is down.
 - Python 3.14.2 at `python-rule-service/venv/Scripts/python.exe` (Windows layout).
 - The Windows `bash` on PATH is the WSL stub; use `"C:/Program Files/Git/bin/bash.exe"
   ./scripts/test-all.sh` or `./scripts/test-all.ps1`.

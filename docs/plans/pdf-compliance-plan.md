@@ -5,7 +5,11 @@ Tracks this repo against the four course briefs in [`instraction/`](../../instra
 `Code` = the change is written. `Verified` = it was exercised and observed, not assumed.
 An item is Done only when both are ✅. Commands to re-check everything are at the bottom.
 
-**Last updated: 2026-10-14.**
+**Last updated: 2026-11-04.**
+
+> **Project 8 Tasks 0–6 are complete (2026-11-04)** — see the Project 8 section below. No HTTP contract
+> change; alembic now owns the schema (`CHANGELOG.md` `[4.0.0]`, breaking for operators). Executed via
+> [`project8-ralph-plan.md`](./project8-ralph-plan.md).
 
 > **Project 7 Tasks 0–6 are complete (2026-10-14)** — see the Project 7 section below. It changed
 > the Add IP write contract (**201 → 202**) and carries one deliberate deviation from the brief's
@@ -131,6 +135,43 @@ hardcoded owner, discarding who actually asked.
 **Follow-ups carried to Phase 8** (none is a Project 7 requirement; Phase 8 spec 14 has since replaced the blanket `requeue=False` with classification): `requeue=False` dropped a message on
 a *transient* failure; no dead-letter exchange; no cap on message size or `len(values)` on the
 consumer side; `X-User-Id` is unauthenticated (High, pre-existing); Node logs carry no `operation_id`.
+
+
+### Project 8 — Reliable message processing — Tasks 0–6 ✅ COMPLETE
+
+Brief: `instraction/chapter 8.pdf`. Measured 2026-11-04: Node **256** (20 suites), Python **192** (173
+unit + 19 integration), **448** in all; `test-all.sh` exits 0. Tasks 0, 1, 3 and 4 were also run live
+against the real CloudAMQP broker (spec 17, observed with the user), not only against fakes.
+
+| Task | Status | Evidence (AI log entry / spec) |
+|---|---|---|
+| 0 Delivery vs processing; redelivery visible | ✅ | spec 17 S0, S1a (same `operation_id`, `redelivered=False` then `True`) |
+| 1 Controlled failure before ack → delivered again | ✅ | spec 14 unit test; spec 17 S1a (real SIGKILL) and S1b (script) |
+| 2 Idempotent processing, DB uniqueness constraint | ✅ | spec 12 (`processed_operations` PK), spec 13 (insert-first, one transaction), spec 16 bullet 2 |
+| 3 Permanent failure not requeued forever | ✅ | spec 14 classification; spec 17 S3 (each bad message seen once, queue 0) |
+| 4 Database and broker outage | ✅ | spec 14 pause/resume; spec 15 Node 503; spec 17 S4a, S4b |
+| 5 Reliability test suite | ✅ | spec 16 (`test_reliability.py`, 8 tests on real PostgreSQL) |
+| 6 Delivery is not exactly-once processing | ✅ | AI log "SPEC 18" Part A, line numbers quoted from the current code |
+
+**Interpretations recorded (decisions the brief left open):**
+
+1. **The pause's database probe is not backoff** (plan ruling 10, chosen by the user). The brief forbids
+   "retry backoff infrastructure"; a fixed 5 s `SELECT 1` probe of the *database* schedules, delays and
+   counts no message, adds no queue and never grows. The message's redelivery is RabbitMQ's own
+   requeue. Fallback if read differently: plain requeue without the pause (a one-line change).
+2. **Node starts degraded when the broker is unreachable** (ruling 13). Task 4 asks that an unavailable
+   broker give 503 rather than 202, which can only be observed if Node starts without the broker.
+   Missing or malformed broker settings still fail fast; only values that parse but do not connect
+   degrade. One single-flight attempt per request, no timer.
+3. **Alembic owns the whole schema** (ruling 2, decided by the user). The brief asks for a database
+   uniqueness constraint without saying who owns migrations; Python is the single writer, so it owns
+   the shape of what it writes. Node keeps `drizzle-orm` and a hand-kept `schema.ts` until its database
+   access is removed - **the next phase's first item**, not part of this one.
+
+**Follow-ups carried forward** (none is a Project 8 requirement): no DLQ (forbidden this phase), so a
+dropped message's only trace is its error log; `X-User-Id` unauthenticated (High); no cap on message or
+`values` size; deterministic `OperationalError`s are classified temporary; a client's HTTP retry is a
+new `operation_id`; the pause can deliver once more after `consumer.paused`.
 
 ---
 

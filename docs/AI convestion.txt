@@ -12384,3 +12384,403 @@ CRITERIA SELF-CHECK
   Follow-up, same day: the user confirmed the old value was not used anywhere else ("I didn't use it"). The
   "Old password not reused elsewhere" row above is now Met. History stays as it is. Docs only: no code, gates or
   audit inputs changed since the entry above (npm audit, pip-audit and the 12 rows stand, run minutes earlier).
+
+
+================================================================================
+SPEC 18 - Task 6 + close-out: architecture, security audit, docs, 4.0.0 (2026-11-04)
+Implementer: Sonnet. Branch feature/reliable-processing. No change to src/ or tests/.
+================================================================================
+
+WHAT / WHY / BEST PRACTICE
+  What: wrote the Task 6 explanation (Part A, quoting current code with line numbers), ran the full
+        Security Audit (G6 / Part B), bumped node-service to 4.0.0, wrote CHANGELOG [4.0.0], recorded
+        Project 8 Tasks 0-6 and the three interpretations in docs/plans/pdf-compliance-plan.md, added
+        "how the loop actually went" to docs/plans/project8-ralph-plan.md, corrected stale docs
+        (README tree + integration count; AGENT.md / TESTING.md / PROMPT.md "the suite hangs with the
+        db down" - re-measured), and accounted for every fix_plan note (Part E).
+  Why:  spec 18 is the phase's close-out; the brief's Task 6 asks to point at the exact transaction
+        and acknowledgement boundary.
+  Best practice: Yes for the docs (every number measured this pass). Known gaps are listed, not
+        hidden: no DLQ (the brief forbids it), Node still touches the database (next phase),
+        X-User-Id is unauthenticated.
+
+PREFLIGHT / G1
+  AGENT.md (commands; Security Audit is a separate step), FIREWALL_RULES.md (12-category audit; docs
+  are part of done), preflight.mdc (verify by executing; never stub past a failure), CLAUDE.local.md
+  (audit never deferred; tutor mode suspended for ralph/ work per PROMPT.md "Context"), ralph/PROMPT.md,
+  ralph/fix_plan.md, ralph/specs/18-task6-closeout.md - all read with the Read tool this iteration.
+
+--------------------------------------------------------------------------------
+PART A - TASK 6: DELIVERY IS NOT PROCESSING
+--------------------------------------------------------------------------------
+Line numbers are from the tree at this commit and re-checked with sed -n (criterion 7).
+
+A1. AT-LEAST-ONCE
+  RabbitMQ keeps a message until it is acknowledged; it does not promise to hand it over once. A
+  message that was delivered but not acked is, by design, delivered again. In this system the same
+  command (same operation_id) can arrive twice because of:
+    - consumer crash before ack            (S1a: db paused, consumer SIGKILLed mid-transaction ->
+                                            same operation_id, redelivered=True)
+    - channel or connection lost before ack (the broker returns the unacked message)
+    - nack(requeue=True) after a temporary failure   (handler.py:170; S4b)
+    - the requeue-once path for an unexpected error  (handler.py:192)
+    - a human re-publish of the same bytes           (S2: publish_raw.py, outcome=duplicate)
+    - a pause: one more delivery can land just after consumer.paused (S4b, seen twice; harmless)
+  Node retries nothing. BUT a client that retries an HTTP request sends a second POST, and Node
+  generates a NEW operation_id for it. Idempotency here protects against redelivery of ONE command;
+  it does not recognise two requests as the same intent. Two POSTs with the same IP are caught one
+  level down by the rules unique index (user_id, type, value) - the second creates no new row - but
+  they are two processed operations, each with its own ledger row. That is the honest limit; closing
+  it would need a client-supplied key, and the brief says operation_id is the only duplicate key.
+
+A2. THE BOUNDARY (quoted from the current code)
+  python-rule-service/src/adapters/inbound/rabbitmq/handler.py
+    116:    with session_factory() as session, session.begin():
+    117:        use_case = use_case_factory(session)
+    118:        return use_case.execute(command.operation_id, values, payload.mode, payload.user_id)
+    ...
+    154:        result = await asyncio.to_thread(persist_command, command, session_factory, use_case_factory)
+    ...
+    211:    await message.ack()
+  persist_command (98-118) runs in a worker thread. The `with ... session.begin():` block COMMITS on
+  a clean exit and ROLLS BACK on any exception. Only after it has returned (line 154) does control
+  reach the ack at line 211: commit strictly before ack. The two can fail independently, and the
+  order makes both failures safe. The ACK can be lost (crash or connection drop between the end of
+  the block and line 211): the message is redelivered and recognised. The COMMIT cannot be
+  half-done: it is one transaction, so the ledger row and the rules appear together or not at all.
+  Neither repository commits (plan ruling 7): postgres_processed_operation_repository.py:14-24 and
+  postgres_rule_repository.py:42-52 only add statements to the caller's transaction.
+  The ledger statement (postgres_processed_operation_repository.py:18-24):
+        insert(ProcessedOperationRow).values(operation_id=..., command_type=...)
+          .on_conflict_do_nothing(index_elements=["operation_id"]).returning(operation_id)
+  is called FIRST, by apply_create_rules_command_use_case.py:42:
+        if not self._processed_operations.record_if_new(operation_id, CommandType.CREATE_RULES):
+            return CommandResult(status="duplicate", rules_saved=0)
+  operation_id is the PRIMARY KEY of processed_operations (migrations/versions/0002_processed_operations.py),
+  which is the brief's "database uniqueness constraint".
+
+A3. EVERY FAILURE WINDOW, WALKED THROUGH
+  W1 crash BEFORE commit (inside the block or earlier)
+     The transaction never committed: Postgres rolls it back, so there is no ledger row and no rules.
+     No ack was sent, so the broker redelivers (redelivered=True). The redelivery inserts the ledger
+     row, applies the rules, commits and acks: applied exactly once.
+     Shown by: live S1a (docker compose pause db; SIGKILL the consumer; message back in Ready;
+     redelivered=True; rules +1, ledger +1, one row) and S1b (demo_crash_before_ack.py);
+     tests: test_a_failure_inside_the_use_case_rolls_the_transaction_back (unit),
+     test_a_failed_rule_insert_rolls_back_the_ledger_row_too (integration, real Postgres),
+     test_bullet1_a_persistence_failure_is_never_acked (spec 16).
+  W2 crash AFTER commit, BEFORE ack
+     The data is committed and durable, but the broker never saw the ack and redelivers. The
+     redelivery's INSERT hits the primary key: ON CONFLICT DO NOTHING returns no row, record_if_new is
+     False, the result is "duplicate", nothing is applied, and the message is acked (handler.py:211).
+     Shown by: live S2 (same bytes re-published: outcome=duplicate, counts unchanged 3/25);
+     tests: test_the_same_message_delivered_twice_creates_one_rule_and_one_ledger_row (integration),
+     test_bullet2_the_same_operation_id_twice_creates_one_rule_and_one_ledger_row (spec 16),
+     test_a_duplicate_operation_is_acked_exactly_once_and_never_nacked (unit).
+  W3 AMBIGUOUS commit - COMMIT reached Postgres, the reply was lost
+     The client sees a connection error (OperationalError); is_temporary_database_error is True
+     (outcomes.py) so the message is nack(requeue=True) (handler.py:170). The commit DID land, so the
+     redelivery is W2: DUPLICATE, ack. No extra code covers this; the classification plus the ledger do.
+     Shown by: test_bullet2b_a_command_redelivered_after_a_temporary_failure_is_applied_once_then_a_duplicate
+     (spec 16) and test_task4_database_outage_does_not_ack_requeues_and_persists_nothing (spec 14);
+     live S4b (outage -> requeued_temporary -> paused -> resumed -> applied once, +1/+1).
+  W4 TWO DELIVERIES IN FLIGHT AT ONCE (prefetch 10, e.g. after a connection drop)
+     Both run INSERT ... ON CONFLICT on the same primary key. The second INSERT BLOCKS on the unique
+     index until the first transaction finishes, then sees the conflict (first committed) or inserts
+     (first rolled back). Correct under Postgres's default READ COMMITTED with no explicit locking.
+     This is why it is insert-first and not SELECT-then-INSERT: both selects would see "absent".
+     Shown by: the use case docstring (apply_create_rules_command_use_case.py) and the spec 13
+     reviewer's 6-thread same-operation_id run (1 applied + 5 duplicate, 1 row; recorded in
+     fix_plan.md under spec 13); the sibling race on the rules index by
+     test_a_batch_with_one_existing_rule_still_inserts_the_new_one (integration). No live scenario
+     creates true concurrency, so this window rests on the database's semantics plus the threaded run,
+     not on an S-scenario. Stated plainly.
+
+A4. WHY processed_operations AND NOT THE RULES UNIQUE INDEX ALONE
+  One operation creates zero or many rules. The rules index (user_id, type, value) answers "does this
+  rule exist", not "was this command processed". A command whose values all exist creates zero rules -
+  indistinguishable, from the rules table, from a command that never ran. A command of 3 values of
+  which 1 exists would half-apply on a rerun if the index were the only guard, and a different
+  operation that merely repeats a value would look like a replay. The ledger gives each command ONE
+  row keyed by its id, written in the same transaction as its effect. The rules index stays as a second,
+  independent safety net (ON CONFLICT DO NOTHING, postgres_rule_repository.py:48).
+  Test: test_a_different_operation_id_with_the_same_values_is_not_a_duplicate_operation (unit).
+
+A5. PERMANENT vs TEMPORARY vs UNEXPECTED (as implemented; outcomes.py docstring, handler.py:155-211)
+  | Raised                                   | Outcome              | Broker call           | Line |
+  | ApplicationError (any code)              | REJECTED             | nack(requeue=False)   | 161  |
+  | SQLAlchemyError, temporary               | REQUEUED_TEMPORARY   | nack(requeue=True)    | 170  |
+  | SQLAlchemyError, not temporary           | REJECTED             | nack(requeue=False)   | 177  |
+  | other Exception, first delivery          | REQUEUED_UNEXPECTED  | nack(requeue=True)    | 192  |
+  | other Exception, already redelivered     | DROPPED_UNEXPECTED   | nack(requeue=False)   | 199  |
+  | no error: applied / duplicate            | APPLIED / DUPLICATE  | ack                   | 211  |
+  A malformed message is never requeued because retrying cannot change it: the same bytes fail the
+  same Pydantic model (extra="forbid") or the same IPv4 check every time, so a requeue would loop
+  forever - the endless loop Task 3 forbids. S3 live: each bad message seen exactly once, queue 0.
+  A temporary failure additionally PAUSES the consumer (consumer.py:200-203; fixed 5 s SELECT 1
+  probe, single-flight) so the requeued message is not redelivered into a tight loop.
+
+A6. WHAT IS DELIBERATELY NOT BUILT, AND WHAT IT COSTS
+  No dead-letter queue, no retry/backoff infrastructure, no second queue, no second idempotency key
+  (brief, page 2). Cost: a dropped message (rejected, or unexpected-twice) is GONE; its only trace is
+  one error log line with operation_id and the error code/type. Also: a deterministic bug hit only
+  after a pause-caused redelivery gets no second chance; a reused operation_id with a different
+  payload is acked as a duplicate. Phase 9 follow-ups: a DLQ with replay; narrow the temporary rule
+  by sqlstate (psycopg maps some deterministic errors to OperationalError); cap `detail` and message
+  size; move Node's database access to Python; authenticate X-User-Id.
+
+--------------------------------------------------------------------------------
+SPEC 18 CHECKLIST (filled in)
+--------------------------------------------------------------------------------
+ 1. test-all.sh exits 0
+      "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh ->
+        Test Suites: 20 passed, 20 total / Tests: 256 passed, 256 total
+        192 passed in 9.86s
+        node-service PASS / python-rule-service PASS / All suites passed.   exit=0
+        (256 Node + 192 Python = 448; db already up)
+ 2. cd node-service && npx tsc --noEmit && npm run lint
+      tsc exit 0, no output. lint: 0 errors, 4 warnings (seed.ts x3, PostgresRuleRepository.ts:168
+      `any`), all pre-existing; there were 5 before spec 12 deleted migrate.ts; none new.
+ 3. npm audit / npm audit --omit=dev -> G6 below (full: 31 vulnerabilities, 4 low 27 moderate,
+      0 high/critical, all dev tooling; --omit=dev: found 0 vulnerabilities)
+ 4. pip-audit -r requirements.txt -> "No known vulnerabilities found"
+ 5. 12-category checklist -> G6 below, one finding per row with its command
+ 6. No credential anywhere
+      git grep -c "amqps://[^<]*:[^@*<]*@" -- ':!*.lock' lists 15 files: .env.example, AGENT.md,
+        docs/AI convestion.txt, node/python test files (env.ts, env.test.ts, test_settings.py, the
+        publisher / negativeConfirm / brokerUnavailable tests) and ralph specs/archive. Every match
+        outside the placeholder family was re-inspected WITH THE PASSWORD MASKED: the only one that
+        names the real host is the known 11-char demo string 'supersecret' at AI log 6254/6255/8724
+        (classified in the spec 17 review). REAL broker password: git grep -c -F -> 0 files;
+        git log --all -S -> 0 commits. REAL dev Postgres password: git grep -c -F -> 0 files;
+        git log --all -S -> 0 commits.
+      git check-ignore -v .env.dev .env.prod -> .gitignore:4:.env.* matches both
+      grep -c "sqlalchemy.url" python-rule-service/alembic.ini -> 0
+ 7. Task 6 write-up exists (Part A). Three quoted lines re-checked: "LINE CHECK" at the end.
+ 8. Part A points 1-6 -> A1 at-least-once; A2 the boundary; A3 the failure windows; A4 why the
+      ledger; A5 classification; A6 not built. All in this entry.
+ 9. Failure window -> evidence: W1 -> S1a, S1b + 3 tests; W2 -> S2 + 3 tests; W3 -> spec 16 bullet2b
+      + spec 14 task4 test + S4b; W4 -> database semantics + the spec 13 review's 6-thread run
+      (no live scenario; said so above).
+10. CHANGELOG.md [4.0.0] present; the first section is "BREAKING - the database schema is now owned
+      and migrated by alembic, not drizzle" (npm run db:migrate / db:generate removed; alembic
+      upgrade head required; alembic stamp 0001_baseline for existing databases).
+11. grep -rn "db:migrate\|db:generate\|drizzle-kit" README.md AGENT.md docs/TESTING.md -> no output.
+      grep -rn "requeue=False" README.md AGENT.md docs/TESTING.md -> AGENT.md:99 ("a malformed
+      message is nacked and dropped (requeue=False)", followed by the temporary and unexpected rules)
+      and TESTING.md:252 (the bullet-3 row, malformed input). Both are scoped to the malformed case;
+      neither describes it as the universal behaviour.
+12. Test counts: README.md, AGENT.md, docs/TESTING.md, scripts/test-all.sh:32,60 and
+      scripts/test-all.ps1:107,147 all state 256 / 173 / 192 / 448 (19 integration). Stale-number
+      grep for 233|135|128|368|250|434|169|180|413|153|142 on test/suite/passed lines in README.md
+      AGENT.md docs/TESTING.md scripts/ -> no output. ONE stale number found and fixed:
+      README.md:123 said "integration/ (11, real Postgres)" -> 19.
+13. alembic, from python-rule-service/ with the env sourced. Target printed first:
+      DATABASE_URI_REDACTED = postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+      python -m alembic current -> 0002_processed_operations (head)
+      python -m alembic history -> 0001_baseline -> 0002_processed_operations (head), ...
+                                   <base> -> 0001_baseline, baseline: the schema drizzle built ...
+14. docs/plans/pdf-compliance-plan.md: "Project 8 - Tasks 0-6 COMPLETE" section with a per-task table
+      and the three interpretations (ruling 10 the probe is not backoff; ruling 13 degraded start;
+      ruling 2 alembic scope), plus a header note.
+15. docs/plans/project8-ralph-plan.md: "How the loop actually went" section: per spec the passes, the
+      review findings, why each was missed, what to keep.
+16. Criteria Self-Check: Part D below.
+17. fix_plan "Notes for the next iteration": accounted for one by one in Part E.
+18. git log --oneline a019ac3..HEAD -> 35 commits; subjects not matching feat|fix|refactor|docs|test|
+      chore: 0. Branch feature/reliable-processing; `git log main --not HEAD` -> 0 commits.
+19. git status --short -> clean after the commit (G10, end of entry).
+20. node-service/package.json "version": "4.0.0" (package-lock.json root + packages[""] likewise).
+21. This entry reproduces the checklist, filled in.
+
+--------------------------------------------------------------------------------
+G1-G10 (ralph/PROMPT.md)
+--------------------------------------------------------------------------------
+G1  Preflight: AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, PROMPT.md, fix_plan.md and
+    spec 18 read with the tool. Rules applied: "Security Audit is its own step", "docs are part of
+    done", "counts measured, never copied".
+G2  Criteria 1-21 run this pass; output above.
+G3  tsc exit 0; lint 0 errors / 4 warnings (pre-existing, none new); npm test 256 passed (20 suites);
+    `pytest tests/unit -q -rw` -> "173 passed in 5.70s" (no warnings section); full pytest with the db
+    up (via test-all.sh) -> "192 passed in 9.86s".
+G4  Nothing stubbed. The one real-failure measurement - the full suite with the database stopped -
+    was run for real: docker compose stop db; pytest -q -rw -> "18 failed, 174 passed in 197.34s"
+    (no hang); db started again; rules / processed_operations 2 / 24 before and after.
+G5  No test weakened: no file under tests/ or src/ was touched (git status --short | grep -E
+    "tests/|/src/" -> 0 before the commit). Changes are docs, package.json / package-lock.json
+    version, ralph/PROMPT.md and ralph/fix_plan.md.
+G6  Security Audit: the next section, in full.
+G7  Rules compliance (no code changed, re-verified by grep): domain/ + application/ import no
+    sqlalchemy / psycopg / aio_pika / alembic (grep -rlE ... -> 0 files); `any` added in the phase's
+    node src diff -> 0; no bare except; print() only in main/settings.py's pre-start config halt
+    (pre-existing); Enum/Literal usage unchanged; no duplication introduced.
+G8  Docs: this entry; CHANGELOG [4.0.0]; README, AGENT.md, docs/TESTING.md, ralph/PROMPT.md, both plans.
+    Stale greps at criteria 11 and 12.
+G9  Ambiguity: none new. The spec 17 S3 wording (requeue=False vs outcome=rejected) was ruled by
+    the reviewer. The "Questions" section holds only the two spec 15 items, both answered.
+G10 Committed with Conventional Commit(s) on feature/reliable-processing; `git status --short`
+    clean - see "GIT STATE" at the end of the entry.
+
+--------------------------------------------------------------------------------
+G6 / PART B - SECURITY AUDIT (phase diff a019ac3..HEAD, 68 files, plus the whole tree where noted)
+--------------------------------------------------------------------------------
+Automated:
+  cd node-service && npm audit
+      31 vulnerabilities (4 low, 27 moderate), 0 high, 0 critical - ALL dev tooling (eslint /
+      @typescript-eslint / minimatch / nodemon chains); fixing needs `npm audit fix --force`
+      (breaking dev-tool majors). 🟢 Low for the product: none of it ships in the production image.
+      Before spec 12: 35 (4 low, 31 moderate). After: 31 - drizzle-kit and its esbuild tree removed.
+  npm audit --omit=dev  -> found 0 vulnerabilities
+  pip-audit -r requirements.txt -> No known vulnerabilities found   (alembic==1.20.1 included)
+
+Twelve categories (command -> result):
+  1  Input Validation  🟢 none
+     python-rule-service/src/adapters/inbound/rabbitmq/messages.py:21
+       _STRICT_CONTRACT = ConfigDict(extra="forbid", strict=True, frozen=True)
+     handler.py:151 parse_command() runs before persist_command (:154) opens any session, and
+     processed_operations is written only inside persist_command (:116). Node's Zod validation is
+     unchanged by this phase.
+  2  ReDoS  🟢 none
+     git diff a019ac3..HEAD -U0 -- node-service/src python-rule-service/src python-rule-service/migrations
+     | grep -E 're\.(compile|match|fullmatch|search)|new RegExp'  -> no output: the phase added no regex.
+  3  Error Leakage  🟢 none
+     errorHandler.ts:41-43 maps ServiceUnavailableError to a fixed 503 body. The messages are literals
+     (RabbitMqCommandPublisher.ts:65,80,110,120,221). S4a live: {"status":"error","code":
+     "MESSAGE_BROKER_UNAVAILABLE","message":"Unable to connect to the message broker"} - no host, no
+     stack. Python: grep -rnE "str\((error|e|exc)\)|\{error\}|\.exception\(" python-rule-service/src ->
+     only consumer.py:206-207, which logs type(task.exception()).__name__.
+  4  Injection  🟢 none
+     grep -rnE "(execute|text)\(f[\"']|\.format\(.*(SELECT|INSERT)" python-rule-service/src
+     node-service/src python-rule-service/migrations -> no output. text( appears 3x in src/, all
+     static: "SELECT 1" (main/db.py:48, main/__main__.py:60) and "SELECT version_num FROM
+     alembic_version" (main/__main__.py:106). record_if_new and save_many use SQLAlchemy insert() with
+     bound values. migrations: 16 op.execute calls, grep -nE "op\.execute\(f" -> 0 (static text).
+  5  Path Traversal  🟢 none
+     grep -rnE "\bopen\(|readFile|createReadStream|path\.join" python-rule-service/src node-service/src
+     -> only env.ts:448 `err.path.join('.')`, a Zod issue path, not a filesystem path.
+     scripts/publish_raw.py takes a file argument: a local operator tool, excluded from the image
+     (python-rule-service/.dockerignore:24 `scripts/`), unreachable from any network input.
+  6  XSS  🟢 none
+     grep -rnE "res\.(send|render)\(|text/html" node-service/src -> no output: every response is res.json.
+  7  Sensitive Data  🟢 none
+     Rotated dev Postgres password: git grep -c -F -> 0 files; git log --all -S -> 0 commits. Real
+     broker password: 0 files / 0 commits. alembic.ini `sqlalchemy.url` -> 0. migrations/env.py:
+     grep -c "DATABASE_URI" -> 0 (the engine comes from main.db.build_engine).
+     git check-ignore -v .env.dev .env.prod -> both ignored (.gitignore:4).
+     The RETIRED password stays in history on three pushed branches: 🟢 Low, the user's call (spec 17 review).
+  8  Rate Limiting  🟢 unchanged
+     server.ts:35-49 express-rate-limit, applied app-wide (`app.use(limiter)` :49). Degraded-mode 503s
+     still pass through it, and each POST makes at most one single-flight connect attempt of <= 5 s;
+     nothing in the phase removes or bypasses the limiter. git diff a019ac3..HEAD -- server.ts -> 0 lines.
+  9  CORS  🟢 unchanged
+     server.ts:13 cors() with an allow-list callback; same empty diff as row 8.
+ 10  Dependencies  🟢
+     alembic==1.20.1 added (pinned; in the pip-audit run above -> clean). drizzle-kit removed:
+     git show a019ac3:node-service/package.json | grep -c drizzle-kit -> 2; now -> 0. Dev audit 35 -> 31;
+     prod 0; pip-audit clean.
+ 11  Authentication  🟠 High, carried, out of scope
+     X-User-Id is still a trusted, unauthenticated header (requestHelpers.ts:5
+     `Number(req.headers['x-user-id'])`): anyone who can reach Node can act as any user id. Pre-existing
+     since Project 7; unchanged; recorded for the next phase.
+ 12  Logging  🟢 none
+     grep -nE "REDACTED|get_secret_value" python-rule-service/scripts/*.py -> every log call uses
+     CLOUDAMQP_URL_REDACTED; get_secret_value() appears only inside aio_pika.connect(...) at
+     demo_crash_before_ack.py:47, publish_raw.py:48, queue_status.py:43. Node publisher listeners never
+     log error.message (RabbitMqCommandPublisher.ts:185 documents it; only fixed strings are thrown).
+     Python failure logs carry code / type (row 3).
+     🟢 Low carried from spec 17: a rejected message's field NAMES reach the log unbounded (5000-char
+     key -> 5401-char line); newlines are escaped, and it needs broker publish rights.
+Phase-specific extras requested by the spec:
+  DoS / loops 🟢: no permanent error requeues (handler.py:161,177 requeue=False); the pause is
+     single-flight (consumer.py:200 guard on self._pause_task) with a fixed 5.0 s interval
+     (consumer.py:38), no counter, no growing sleep; Node's reconnect is single-flight
+     (RabbitMqCommandPublisher.ts:26) with a 5 s socket timeout.
+  Import fences (ruling 14): grep -rlE "import (sqlalchemy|psycopg|aio_pika|alembic)|from (sqlalchemy|
+     psycopg|aio_pika|alembic)" python-rule-service/src/domain python-rule-service/src/application
+     --include=*.py -> 0 files.
+  Nothing forbidden built: grep -rniE "dead.?letter|x-dead-letter|delay.?queue|retry_count|attempts"
+     python-rule-service/src node-service/src -> only a comment about dead-letter ARGUMENTS in
+     consumer.py:120, and the pre-existing START-UP database connect retries (__main__.py:38-73
+     _CONNECT_MAX_ATTEMPTS, connectWithRetry.ts) from Projects 6/7 - neither is message retry.
+
+--------------------------------------------------------------------------------
+PART D - CRITERIA SELF-CHECK against Project 8 (instraction/chapter 8.pdf), Tasks 0-6
+--------------------------------------------------------------------------------
+ Criterion                                                                    | Status  | Evidence
+ Task 0 Delivery and redelivery visible (operation_id + redelivered flag)     | ✅ Met  | spec 17 S0, S1a; unit
+        test_every_log_line_carries_operation_id_and_redelivered
+ Task 1 Controlled failure before ack -> delivered again                      | ✅ Met  | unit
+        test_task1_first_delivery_that_raises_is_requeued_then_dropped_on_redelivery; live S1a (SIGKILL), S1b
+ Task 2 Idempotent processing; DB uniqueness constraint; duplicate is acked   | ✅ Met  | operation_id PK (0002),
+        handler.py:116/211, live S2 outcome=duplicate, spec 16 bullet 2
+ Task 3 Permanent failure not requeued forever; unexpected requeued once      | ✅ Met  | live S3 (each seen once,
+        queue 0), handler.py:161/177/192/199, unit outcome tests
+ Task 4 DB outage -> requeue, pause, resume; broker outage -> 503 not 202     | ✅ Met  | live S4b, S4a; spec 14
+        pause tests; spec 15 publisher tests
+ Task 5 Reliability test suite on real PostgreSQL                             | ✅ Met  | tests/integration/
+        test_reliability.py (8 tests); mutations red in the spec 16 reviews
+ Task 6 Delivery is not exactly-once; point at the boundary                   | ✅ Met  | Part A, lines re-checked by sed -n
+ No DLQ / backoff / second queue / second idempotency key                     | ✅ Met  | forbidden-terms grep above
+ Live failure behaviour against the real broker                               | ✅ Met  | spec 17 reviewed PASS
+        2026-11-04; Part B items 1-5 observed with the user
+ Spec 17 human checklist                                                      | ✅ Met  | Reviewed ticked in fix_plan.md
+ Known gaps, each with a follow-up (none is a Project 8 requirement):
+   ⚠️ no DLQ - a dropped message's only trace is a log line (Phase 9)
+   ⚠️ X-User-Id unauthenticated, 🟠 High (next phase)
+   ⚠️ Node still reads and writes the database (next phase's first item)
+   ⚠️ deterministic OperationalError classified temporary (Phase 9: narrow by sqlstate)
+ The loop's own work cannot declare PROJECT8 reviewed: spec 18's Reviewed box stays unticked for Opus.
+
+--------------------------------------------------------------------------------
+PART E - fix_plan.md "Notes for the next iteration", accounted for one by one
+--------------------------------------------------------------------------------
+Carried in from Project 7:
+  requeue=False was provisional           -> ACTED ON (spec 14 classification)
+  waitForConfirms() waits for all         -> CARRIED (fails safe, never a false 202)
+  Node log has no operation_id            -> CARRIED (Phase 9)
+  X-User-Id unauthenticated               -> CARRIED, 🟠 High (audit row 11)
+  Unbounded sizes                         -> CARRIED (audit row 12 note)
+  Queue max-length overflow behaviour     -> CARRIED (unconfirmed)
+  Python `$` before a newline             -> ACTED ON earlier (fullmatch); this phase added no regex
+  connect_robust not cancellation-safe    -> CARRIED, consumer.py unchanged
+  Container consumes real messages        -> CARRIED, seen live in spec 17
+  Ctrl+C harness broadcasts               -> CARRIED
+  Tests use asyncio.run                   -> CARRIED
+  Integration tests assert absence first  -> CARRIED, pattern kept
+  Never call create_all()                 -> CARRIED
+  Pre-existing lint warnings (5)          -> now 4 (migrate.ts deleted in spec 12); the rest are not this phase's
+Spec 12: LF/CRLF trap, schema-diff helper, pg_dump \restrict tokens, Git Bash path rewrite, PDF path ->
+  CARRIED/DONE. any-SQLAlchemyError -> DATABASE_SCHEMA_OUTDATED wording -> 🟢 CARRIED (fails safe;
+  millisecond window). "AGENT.md says the suite hangs" -> ACTED ON: AGENT.md, TESTING.md and
+  ralph/PROMPT.md corrected after a fresh measurement (18 failed, 174 passed, 197 s, no hang).
+  env.py dispose outside finally -> 🟢 CARRIED (cosmetic). alembic CLI traceback -> accepted.
+Spec 13: fixture IPs, session.begin trap, FakeSession class-based, mutation form -> CARRIED.
+  Unreachable DUPLICATE_RULE branch in _translate_error -> 🟢 CARRIED (removing it is churn the brief
+  does not ask for). Reused operation_id with another payload acked as duplicate -> CARRIED (by design).
+Spec 14: counts, redelivered is a flag, pause_failed retries (fixed in R2), stop() waits for a pause,
+  _on_message tests in own task -> DONE/CARRIED. Deterministic OperationalErrors classified temporary ->
+  🟢 CARRIED to Phase 9. pause_crashed branch untested -> 🟢 CARRIED.
+Spec 15: no reconnect after close(), Windows PID trap -> CARRIED. L1 -> ACTED ON in spec 16. L2 (a
+  post-connect step that never settles; needs a timer, i.e. a user ruling) -> not seen in spec 17
+  (dead address 0.04 s, wrong password 0.91 s) -> CARRIED to the next phase. L3 (audit rows without a
+  command) -> ACTED ON: every row above carries its command.
+Spec 16: leaked rows fixed; whole-table counts assume nobody else writes -> CARRIED; _ledger_count /
+  _cleanup in two files -> CARRIED (below the 3+ threshold); permanent-SQLAlchemyError branch covered by
+  fakes only, outage engine copies build_engine's options, app fixture never disposes bootstrap's engine
+  -> 🟢 CARRIED; libpq clamps connect_timeout to 2 s -> CARRIED.
+Spec 17: password in the AI log -> DONE (rotated, redacted; the whole-tree + history count was run THIS
+  pass: 0 / 0). _silence_client_loggers in 3 scripts -> 🟢 CARRIED (the spec makes the extraction
+  optional; audit row 12 shows all three scripts still log only the redacted URL). Unbounded rejected
+  field names -> 🟢 CARRIED with "Unbounded sizes". S3 wording -> accepted. A pause can deliver once
+  more -> WRITTEN in A1. Live-run traps and the 2 h consumer timeout -> CARRIED.
+
+LINE CHECK (criterion 7) - sed -n against the tree at this commit:
+  sed -n 116p handler.py ->     with session_factory() as session, session.begin():
+  sed -n 211p handler.py ->     await message.ack()
+  sed -n 42p apply_create_rules_command_use_case.py ->         if not self._processed_operations.record_if_new(operation_id, CommandType.CREATE_RULES):
+  sed -n 154p handler.py ->         result = await asyncio.to_thread(persist_command, command, session_factory, use_case_factory)
+
+GIT STATE (criteria 18-19, G10):
+  commit: this one (amended once to add this block; see git log -1) on feature/reliable-processing
+  git status --short before the amend -> (empty), 0 lines
+  git log --oneline a019ac3..HEAD | wc -l -> 36 including this commit; non-Conventional subjects 0

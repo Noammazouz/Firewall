@@ -147,12 +147,13 @@ In a container, against the containerised database:
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test
 ```
 
-### ⚠️ With the database down, the full suite hangs
+### ⚠️ With the database down, the full suite fails slowly (it does not hang)
 
-It does not fail — it hangs, with no output. There is no connect timeout on the SQLAlchemy
-engine, so the integration tests sit waiting. Observed at 10+ minutes before being killed.
-Run `pytest tests/unit` when the database is down; that path is verified to pass in 0.3s with
-the container removed entirely.
+The SQLAlchemy engine has a 5 s libpq `connect_timeout` (`main/db.py`), so each integration test
+errors out instead of waiting forever. Measured 2026-11-04 with the container stopped:
+`pytest -q` -> **18 failed, 174 passed in 197 s** (exit 1); the one integration test that passes is
+`test_save_many_empty_list_returns_empty_without_touching_the_database`, which never connects.
+`pytest tests/unit` needs no database and finishes in ~5 s - run that when the database is down.
 
 ### The suite is mutation-tested
 

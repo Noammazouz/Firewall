@@ -2,6 +2,70 @@
 
 All notable changes to this project will be documented in this file.
 
+## [4.0.0] - 2026-11-04
+
+**Project 8 - reliable message processing.** The same single path as 3.0.0
+(`POST /api/firewall/ips` -> RabbitMQ -> Python consumer -> PostgreSQL), made safe under failure:
+a command delivered twice is applied once, a failure is classified instead of dropped, and a broker
+or database outage no longer crashes or silently loses anything. **No new firewall feature and no
+HTTP contract change** - the major bump is for how the system is *operated*.
+
+### BREAKING - the database schema is now owned and migrated by alembic, not drizzle
+
+| | Before (`3.x`) | Now (`4.0.0`) |
+|---|---|---|
+| Who owns the schema | Node (`drizzle-kit`) | **Python (`alembic`, `python-rule-service/migrations/`)** |
+| Create / update the schema | `npm run db:migrate` / `npm run db:generate` | **`python -m alembic upgrade head`** (run from `python-rule-service/`, env vars sourced) |
+| Existing database | - | **`python -m alembic stamp 0001_baseline`, then `upgrade head`** - never recreate it |
+| Start-up on an old schema | the consumer starts | **the consumer refuses to start** (`DATABASE_SCHEMA_OUTDATED`) until the database is at `0002_processed_operations (head)` |
+| Node's `drizzle-kit` devDependency, `migrate.ts`, `drizzle.config.ts`, `db:generate` / `db:migrate` | present | **removed** (`drizzle-orm` and `schema.ts` stay: Node still reads and writes through them) |
+
+Anyone deploying or developing must run `alembic upgrade head` (or `stamp` + `upgrade` on an existing
+database) before starting the Python service. Migrations are never run automatically at start-up.
+
+### Added
+- **Idempotent processing.** New table `processed_operations` (`operation_id uuid PRIMARY KEY`,
+  `command_type`, `processed_at`). The handler opens ONE transaction per message -
+  `with session_factory() as session, session.begin():` - inserts the `operation_id` first
+  (`ON CONFLICT DO NOTHING RETURNING`), then the rules, and commits both together; the message is
+  acknowledged only after the commit. A recognised duplicate is acknowledged and writes nothing.
+  `operation_id` is the only duplicate key. Repositories no longer commit; rule inserts are
+  `ON CONFLICT (user_id, type, value) DO NOTHING`, so a racing duplicate value is skipped, not fatal.
+- **Failure classification** (`MessageOutcome`): permanent (malformed message, invalid IPv4, missing
+  user, constraint/data/programming errors) -> `nack(requeue=False)`; temporary database failure
+  (`OperationalError`, `InterfaceError`, pool timeout, invalidated connection) -> `nack(requeue=True)`
+  **and the consumer pauses**, probing `SELECT 1` at a fixed 5 s interval until the database answers;
+  unexpected exception -> requeued **once** (RabbitMQ's own `redelivered` flag), dropped on the second
+  failure. `redelivered` is on every message log line.
+- **Node degrades instead of crashing.** An unreachable broker at start-up logs a warning and the API
+  still starts; `POST /api/firewall/ips` answers **503** `MESSAGE_BROKER_UNAVAILABLE` (never 202) and
+  reconnects lazily - one single-flight, time-bounded attempt per request, no timer. `error` / `close`
+  listeners on the connection and channel replace an unhandled-event crash; a failed attempt closes
+  the connection it opened.
+- **Dev scripts** (`python-rule-service/scripts/`): `demo_crash_before_ack.py`, `queue_status.py`,
+  `publish_raw.py` - used to run the failure scenarios live against the real broker. They log only
+  the redacted broker URL.
+- **Tests: Node 233 -> 256 (20 suites), Python 135 -> 192 (173 unit + 19 integration); 448 in all.**
+  The Task 5 reliability suite (`tests/integration/test_reliability.py`) runs the real handler
+  against real PostgreSQL.
+
+### Changed
+- The blanket `nack(requeue=False)` on every failure is gone; see the classification above.
+- `save_many` on a duplicate rule now **skips** it instead of raising `DUPLICATE_RULE` (one permitted
+  test replaced for that contract).
+- Production dependency tree unchanged apart from `alembic==1.20.1` (Python, pinned). Dev-only
+  `npm audit` 35 -> 31 findings after `drizzle-kit` and its `esbuild` tree went; `npm audit
+  --omit=dev` 0; `pip-audit` clean.
+
+### Known gaps (carried to the next phase, not hidden)
+- No dead-letter queue, backoff or second queue - the brief forbids them in this phase. A dropped
+  message's only trace is its error log line (`operation_id`, code).
+- Node still reads and writes the database for GET / DELETE / PATCH and domain / port rules; moving
+  that to Python is the next phase's first item. `schema.ts` is a hand-kept copy of tables alembic owns.
+- `X-User-Id` is still an unauthenticated header (High, carried since Project 7).
+- A client retrying an HTTP request gets a **new** `operation_id`: idempotency protects against
+  redelivery of one command, not against two requests.
+
 ## [3.0.0] - 2026-10-14
 
 **Project 7 - the first queued firewall rule.** `POST /api/firewall/ips` no longer writes to
