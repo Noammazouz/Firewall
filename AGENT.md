@@ -61,6 +61,8 @@ python -m alembic current          # schema gate - expect 0002_processed_operati
 python -m alembic upgrade head     # apply migrations (alembic owns the whole schema)
 python -m alembic stamp 0001_baseline  # a database drizzle built: mark it baseline, then upgrade head
 python scripts/verify_task4.py     # inserts one rule, reads it back, deletes it
+PYTHONPATH=src python scripts/queue_status.py        # live broker: prints "messages=<n> consumers=<n>", read-only
+PYTHONPATH=src python scripts/publish_raw.py <file>  # live broker: publishes the file's bytes unchanged (spec 17)
 ```
 
 **Sourcing env vars is not optional** for anything that touches `main.settings` — it reads

@@ -202,12 +202,12 @@ Review spec NN per ralph/REVIEW.md.
 
 - **17** — Tasks 0, 1, 3, 4 live, against the real broker → `ralph/specs/17-task0-1-3-4-live-failures.md`
   Promise: `<promise>LIVE-FAILURES-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - Part A run live 2026-11-04 (AI log "SPEC 17"); Part B human UI checklist outstanding
   - [ ] Reviewed (Opus)
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - Part A run live 2026-11-04 (AI log "SPEC 17"); Part B human UI checklist outstanding
   - [ ] Reviewed (Opus)
 
 ---

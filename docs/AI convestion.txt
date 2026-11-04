@@ -11868,3 +11868,153 @@ VERDICT: PASS. Reviewed ticked in ralph/fix_plan.md. Next: spec 17 (needs the hu
 queue noammazouz.rules empty and bound before the loop starts).
 What I looked for and did not find: a changed assertion, a production edit, a password or URL literal,
 a timing claim that does not reproduce, a leaked row, a new warning, stale counts.
+
+
+================================================================================
+SPEC 17 - Tasks 0, 1, 3, 4 live against the real CloudAMQP broker (2026-11-04)
+Implementer: Sonnet. Branch feature/reliable-processing. No change to src/ (spec constraint).
+================================================================================
+
+WHAT / WHY / BEST PRACTICE
+  What: added two dev scripts (python-rule-service/scripts/queue_status.py, publish_raw.py) and ran
+        scenarios S0, S1a, S1b, S2, S3, S4a, S4b against the real broker, the real consumer
+        container, a real Node process and the dev Postgres. AGENT.md lists the two scripts.
+  Why:  specs 13-16 proved the logic against fakes and a real database; the brief's tasks ask to see
+        RabbitMQ itself behave that way (kept in the queue, redelivered, not looped, not lost).
+  Best practice: Partial/Yes - scripts log only the redacted URL; get_secret_value() only in connect
+        calls; every row created was deleted by id. Part B (human UI half) is outstanding by design.
+
+PREFLIGHT / G1
+  AGENT.md (db must be up for the integration tests), FIREWALL_RULES.md (Security Audit, 12 categories),
+  preflight.mdc (never stub past a real failure), CLAUDE.local.md (audit is its own step), PROMPT.md,
+  fix_plan.md, spec 17 - all read with the Read tool this iteration.
+
+SPEC 17 CHECKLIST (filled in)
+ 1. scripts exist, run, redacted URL only
+      queue_status.py -> "messages=0 consumers=0" (exit 0)
+      publish_raw.py  -> publish_raw.published bytes=166 broker=amqps://zmwpncyb:****@gerbil.rmq.cloudamqp.com/zmwpncyb
+      grep -n get_secret_value scripts/*.py:
+        demo_crash_before_ack.py:47 / publish_raw.py:48 / queue_status.py:43 - all aio_pika.connect(...)
+      (first run of queue_status failed: Queue.declare() has no passive kwarg; fixed by using
+       queue.declaration_result from get_queue(ensure=True), which is the passive declare-ok)
+ 2. queue empty before the first scenario: "messages=0 consumers=0"
+ 3. S0  operation_id e3ce9754-ce95-4358-a14b-8abd58051e48 (IP 203.0.113.57)
+      before: rules=2 processed_operations=24; consumer container stopped
+      curl -i -> HTTP/1.1 202 Accepted  {"status":"accepted","operation_id":"e3ce9754-..."}
+      queue_status -> messages=1 consumers=0
+      consumer: message.received ... redelivered=False ; message.persisted outcome=applied
+                redelivered=False rules_saved=1
+      queue_status -> messages=0 consumers=1 ; after: rules=3 processed_operations=25
+ 4. S1a  first id 40cff198-3af6-4f37-b782-597aed987ea7 (IP .59)
+      db paused -> curl 202 -> consumer: message.received operation_id=40cff198-... redelivered=False
+      (no REQUEUED_TEMPORARY before the kill, so the crash really was before the ack)
+      docker compose kill python-rule-service -> Killed ; queue_status -> messages=1 consumers=0
+      db unpaused; counts unchanged (4/26) ; up -d python-rule-service:
+      message.received operation_id=40cff198-... redelivered=True ; message.persisted outcome=applied
+      redelivered=True ; queue_status messages=0 ; after: rules=5 processed_operations=27 (one row)
+      side by side: first delivery 40cff198-3af6-4f37-b782-597aed987ea7 == redelivery 40cff198-3af6-4f37-b782-597aed987ea7
+ 5. S1b  id 8ff008a8-f274-4cb0-b080-a594d532f56e (IP .60), consumer stopped
+      demo.received operation_id=8ff008a8-... redelivered=False
+      demo.crashed_before_ack error_type=RuntimeError operation_id=8ff008a8-...   exit=1
+      queue_status -> messages=1 consumers=0
+      consumer started: message.received ... redelivered=True ; message.persisted outcome=applied
+      redelivered=True ; after: rules=6 processed_operations=28
+ 6. S2  exact body of S0 (same operation_id) re-published via publish_raw (bytes=166, real exchange)
+      message.received operation_id=e3ce9754-... redelivered=False
+      message.persisted ... outcome=duplicate rules_saved=0 status=duplicate
+      queue_status messages=0 consumers=1 ; counts before 3/25, after 3/25 (unchanged)
+ 7. S3  counts before and after 3/25
+      {"test": 1} (bytes=11): message.received operation_id=None ; message.rejected code=INVALID_MESSAGE
+        outcome=rejected redelivered=False
+      valid shape, "999.1.1.1" (id 11111111-1111-4111-8111-111111111111): message.rejected
+        code=INVALID_IPV4 outcome=rejected redelivered=False
+      queue_status messages=0 consumers=1 ~5 s later (no loop, each seen once)
+      next valid request 04e13973-1412-408f-afc5-9017e94bc8da (IP .58): outcome=applied (rules 3->4, ops 25->26)
+      NOTE: the spec's Evidence column says the log shows "requeue=False"; the log has no such field.
+      It logs outcome=rejected, and handler.py:161/177/199 map rejected to nack(requeue=False). The
+      behaviour matches; only the field name differs. Recorded here, not decided silently.
+ 8. S4a  Node restarted with CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none
+      [error] Failed to connect to the message broker {"broker":"amqps://nobody:****@127.0.0.1:1/none"}
+      [warn]  Message broker unavailable at startup - starting degraded
+      curl -> HTTP/1.1 503 Service Unavailable
+        {"status":"error","code":"MESSAGE_BROKER_UNAVAILABLE","message":"Unable to connect to the message broker"}
+      restored real URL, restarted: curl -> HTTP/1.1 202 Accepted, operation_id dfb783fe-7303-46fa-b3fd-4181e06db91f (IP .61)
+      consumer: outcome=applied redelivered=False ; counts 6/28 -> 7/29
+ 9. S4b  id eaa9389a-2867-4bdc-b0c8-b87a0784f8cd (IP .62); Node and consumer running, then `stop db`
+      curl -> 202
+      message.received ... redelivered=False
+      message.persistence_failed error_type=OperationalError outcome=requeued_temporary redelivered=False
+      consumer.paused reason=database_unavailable
+      message.received ... redelivered=True   (0.2 s after the pause line - see SURPRISES)
+      message.persistence_failed ... outcome=requeued_temporary redelivered=True
+      queue_status while paused -> messages=1 consumers=0
+      `start db`: consumer.resumed ; message.received redelivered=True ; message.persisted outcome=applied
+      redelivered=True ; queue_status messages=0 consumers=1
+      final counts: rules=8 processed_operations=30 (exactly +1 each from 7/29: no duplicate)
+10. cleanup: deleted rules ids 1046-1051 (values 203.0.113.57-.62) and the six operation_ids
+      (e3ce9754, 04e13973, 40cff198, 8ff008a8, dfb783fe, eaa9389a) -> DELETE 6 / DELETE 6
+      FINAL: rules=2 processed_operations=24 (= the pre-spec values); also 2/24 after the full pytest run
+11. queue_status after: messages=0 consumers=0. Consumer container: Stopped (it was Exited when found).
+      The two Node processes I started were killed (no listener on :3000).
+12. Part B (human, in the Opus review session) - ALL OUTSTANDING, none marked done:
+      [ ] 1 S0: UI shows Ready 1 / consumers 0 with the consumer stopped; after start Ready 0, consumer registered
+      [ ] 2 S1a/S1b: after the crash the message is back in Ready, Get Messages shows redelivered: true
+      [ ] 3 Task 3 as worded: publish a malformed message from the UI (exchange firewall.commands, key
+            noammazouz.rule.create); see message.rejected and the queue back at 0 with no repeat delivery
+      [ ] 4 S4b: with Postgres stopped the UI shows the message Ready and no consumer; after restart a consumer is back
+      [ ] 5 pgAdmin/psql: one processed_operations row per applied operation_id; no duplicate rules for S2/S4b ids
+13. narrated above, operation_id at every stage.
+14. this checklist, with output.
+
+SURPRISES
+  - S4b: after consumer.paused the same message arrived once more (redelivered=True) and failed again,
+    before the consumer was actually cancelled. Cancel is an RPC; prefetch let one more delivery in.
+    Harmless (classified temporary again, requeued, then the consumer stayed deaf until db returned),
+    but "one failure then pause" is really "up to two".
+  - Node started via nohup inside a subshell produced no process at all on this host; it works
+    as a Bash run_in_background job. Stopping Node: netstat -ano | grep :3000, then taskkill //F //T.
+
+GATES G1-G10
+ G1  Preflight: see above. OK
+ G2  Every criterion 1-14 run this pass, output above. OK
+ G3  npx tsc --noEmit exit 0 | npm run lint 0 errors / 4 warnings (all pre-existing, none new) |
+     npm test: Tests 256 passed, Suites 20 passed | pytest tests/unit -q -rw: 173 passed (no warnings) |
+     pytest -q -rw (db up): 192 passed (no warnings). Counts unchanged.
+ G4  Nothing stubbed: real broker, real consumer container, real Node, real Postgres. No Blocked.
+ G5  No test touched: git status shows only the two new scripts, AGENT.md, docs, fix_plan.
+ G6  see SECURITY AUDIT below.
+ G7  Hexagonal: scripts/ is outside domain/application; aio_pika only in scripts/ (allowed by the fence).
+     Type hints on every def; no any/bare except/swallowed Exception (the two except clauses name
+     AMQPError/OSError and log + return a code). print(): queue_status prints its one required
+     machine-readable line (spec says "prints messages=<n> consumers=<n>"), publish_raw prints a usage
+     line to stderr; everything else goes through structlog. No hardcoded values. Names ok. Duplication:
+     _silence_client_loggers is now copied in 3 scripts (demo, queue_status, publish_raw) - at the 3+
+     threshold; extracting needs a shared scripts helper -> Note for spec 18.
+ G8  This entry; AGENT.md updated; stale-doc grep for 256/173/192/448 in README/AGENT/TESTING: all
+     still correct (no test count changed). CHANGELOG: spec says nothing -> untouched.
+ G9  Questions: the requeue=False field name (above) - behaviour verified, wording differs.
+ G10 Conventional Commit on feature/reliable-processing; git status clean after commit.
+
+SECURITY AUDIT (G6) - scope: the spec diff (2 new scripts, AGENT.md, docs)
+  npm audit               : 31 vulnerabilities (4 low, 27 moderate), 0 high/critical, dev-only
+  npm audit --omit=dev    : found 0 vulnerabilities
+  pip-audit -r requirements.txt : No known vulnerabilities found
+   #  Category        Evidence                                                                    Severity
+   1  Input Valid.    publish_raw takes one operator-supplied file path (len(sys.argv)==2 check),   none
+                      reads bytes only; no HTTP input in the diff. Malformed broker bodies were
+                      rejected live (S3).
+   2  ReDoS           no re.compile / regex in the two scripts                                      none
+   3  Error Leakage   scripts log error_type only, never str(error); no src change                  none
+   4  Injection       grep -c "eval(|exec(|subprocess|os.system|shell=" -> 0 in both scripts        none
+   5  Path Traversal  Path(sys.argv[1]).read_bytes() only: an operator CLI argument, not a service   none
+                      input (publish_raw.py:41,72)
+   6  XSS             no response code in the diff                                                   none
+   7  Sensitive Data  grep -c real POSTGRES_PASSWORD in both scripts -> 0/0; get_secret_value only   none
+                      at the connect calls (lines 43, 48); redacted URL in every log line seen
+   8  Rate Limiting   node-service not in the diff (git status)                                      none
+   9  CORS            node-service not in the diff                                                   none
+  10  Dependencies    package*.json / requirements.txt not in the diff; three audits above           none
+  11  Authentication  X-User-Id still a trusted, unauthenticated header (carried)                    HIGH, carried, out of scope
+  12  Logging         every pasted log line carried only the redacted URL; the broker username       Low
+                      (vhost name) is visible in the redacted form by existing design of
+                      CLOUDAMQP_URL_REDACTED - password masked. Carried, not new.
