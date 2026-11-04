@@ -227,10 +227,12 @@ Review spec NN per ralph/REVIEW.md.
 - [x] Before spec 17: the queue `noammazouz.rules` is **empty** and still bound to `firewall.commands`
       on `noammazouz.rule.create` (28-day idle expiry — CloudAMQP policy `zmwpncyb-max-length`) — seen
       2026-11-04 in the spec 17 review (`messages=0`; binding in the user's screenshot).
-- [ ] **Before merging to `main`: decide on the dev Postgres password in `docs/AI convestion.txt`**
-      (lines 4381, 4392, commit `3495dfa`; 🟡 Medium, found in the spec 17 review). At minimum rotate it
-      in `.env.dev` and redact the two lines. Rewriting history is the user's call: the commit is on
-      three pushed branches of the private org repo, not on `main`. Production's password differs.
+- [x] **The dev Postgres password in `docs/AI convestion.txt`** (lines 4381, 4392, commit `3495dfa`; found in
+      the spec 17 review) — rotated by the user and redacted 2026-11-04; old value rejected by the database
+      (AI log "DEV DATABASE PASSWORD ROTATED"). Now 🟢 Low: the retired value stays in history, on three pushed
+      branches of the private org repo, not on `main`; not rewritten.
+- [ ] **Confirm the old dev password was not used anywhere else.** If it was, change it there too. Rewriting
+      history stays the user's call.
 
 ## Blocked
 
@@ -476,10 +478,11 @@ particular way.
 
 ### From the spec 17 review (2026-11-04) - carried, not sent back
 
-- **🟡 Medium - the dev Postgres password is committed** in `docs/AI convestion.txt` (see the human
-  prerequisite). Not from spec 17, and a spec 17 re-run cannot fix it. Earlier audits missed it because
-  they counted the password only in the files each spec changed. **Spec 18's audit must search the whole
-  tree and history, counts only:** `git grep -c -F -e "$POSTGRES_PASSWORD" -- .` and
+- **The dev Postgres password was committed** in `docs/AI convestion.txt` (🟡 Medium when found; rotated and
+  redacted 2026-11-04, see the human prerequisites). Not from spec 17. Earlier audits missed it because
+  they counted the password only in the files each spec changed. The retired value stays in history, so
+  do not treat it as a new leak. **Spec 18's audit must search the whole tree and history for the current
+  value, counts only:** `git grep -c -F -e "$POSTGRES_PASSWORD" -- .` and
   `git log --all --format=%h -S"$POSTGRES_PASSWORD"`. Never print a `blame` or matching line unmasked: the
   reviewer's did, and it showed 2 characters of the value.
 - **🟢 Low - `_silence_client_loggers` is in 3 scripts** (the 3+ threshold). The implementer's G7 promised

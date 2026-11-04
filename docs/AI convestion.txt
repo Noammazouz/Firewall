@@ -4378,7 +4378,7 @@ itself introduced no regression.
 $ cd python-rule-service
 $ set -a; source ../.env.dev; source .env.dev; set +a
 $ echo "REAL_PASSWORD_IS=[$POSTGRES_PASSWORD]"
-REAL_PASSWORD_IS=[Nm01916815]
+REAL_PASSWORD_IS=[<redacted>]
 
 $ venv/Scripts/python scripts/verify_task4.py > verify_output.txt 2>&1; echo "EXIT:$?"
 EXIT:0
@@ -4389,7 +4389,7 @@ Connecting to: postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
 Inserted rule: FirewallRule(id=92, user_id=1, type=<RuleType.IP: 'ip'>, mode=<RuleMode.BLACKLIST: 'blacklist'>, value='203.0.113.77', active=True, expires_at=None)
 Cleaned up rule id=92
 
-$ grep -n "Nm01916815" verify_output.txt; echo "grep exit: $?"
+$ grep -n "<redacted>" verify_output.txt; echo "grep exit: $?"
 grep exit: 1
 ```
 
@@ -12326,3 +12326,57 @@ S8 VERDICT: PASS. Reviewed ticked in ralph/fix_plan.md. Carried with reasons (fi
 What I looked for and did not find: a live scenario that differs from the log, a lost or doubled message, a repeat
 delivery of a rejected message, pause_failed or pause_crashed, a hanging POST (spec 15 L2), the broker password
 anywhere in git, a change to src or tests, a topology change, a leaked row.
+
+
+================================================================================
+SESSION - 2026-11-04 - DEV DATABASE PASSWORD ROTATED AND REDACTED (spec 17 review, carried item)
+================================================================================
+User asked how to fix the leak the spec 17 review found. The user rotated the password; the agent never saw the
+new value. Agent: Opus 5.5. Tutor mode suspended (plan ruling 1).
+
+WHAT / WHY / BEST PRACTICE
+  What: dev password changed in Postgres (\password postgres) and in the root .env.dev (gitignored). The old value
+        replaced with <redacted> at lines 4381 and 4392 of this file. No code changed.
+  Why:  the value was committed in 3495dfa (2026-08-19) and pushed to the private org repo, on three branches.
+        POSTGRES_PASSWORD is read only when the volume is first created, so .env.dev alone would not have changed it.
+  Best practice: Partial. Rotation is what protects the database. The old value stays in history: not rewritten,
+        because that would change hashes on pushed branches, one with an open PR, for a credential that no longer
+        works. Open: the user has not yet said whether the old value was used anywhere else.
+
+VERIFICATION (values never printed)
+  alembic current -> 0002_processed_operations (head), exit 0
+  Direct connection to localhost:5433: new password ACCEPTED, old password rejected (password authentication failed)
+  .env.dev differs from the old value: True; length 32; URL-safe: True; .env.dev is gitignored
+  Node: "Database connected successfully on attempt 1", listening on 3000, GET rules 200; stopped, listeners 0
+  git diff: 2 lines changed in this file, those two lines only; old value remaining in the working tree: 0
+  git grep -c of the current password in tracked files: 0 files
+
+GATES
+  npx tsc --noEmit exit 0 | npm run lint 0 errors / 4 warnings (pre-existing) | npm test 256 passed |
+  pytest tests/unit -q -rw 173 passed | pytest -q -rw 192 passed, no warnings | rules=2 processed_operations=24,
+  queue messages=0 consumers=0, as before
+
+SECURITY AUDIT (scope: this change)
+  npm audit 31 (4 low, 27 moderate), dev-only | npm audit --omit=dev found 0 | pip-audit No known vulnerabilities
+   #  Category        Finding and evidence                                                       Severity
+   1  Input Valid.    no code in the diff (git diff --stat: this log and fix_plan.md only)           none
+   2  ReDoS           no code in the diff                                                            none
+   3  Error Leakage   no code in the diff                                                            none
+   4  Injection       no code in the diff                                                            none
+   5  Path Traversal  no code in the diff                                                            none
+   6  XSS             no code in the diff                                                            none
+   7  Sensitive Data  FIXED for the working tree: old value count 0, current value git grep 0.       LOW, carried
+                      Retired value stays in history at 3495dfa; rejected by the database.
+   8  Rate Limiting   no code in the diff                                                            none
+   9  CORS            no code in the diff                                                            none
+  10  Dependencies    three audits above; no manifest in the diff                                    none
+  11  Authentication  X-User-Id still trusted and unauthenticated. Database auth tested above.       HIGH, carried,
+                                                                                                     out of scope
+  12  Logging         output checks above used counts and booleans only                              none
+
+CRITERIA SELF-CHECK
+  Old password no longer opens the database        | Met     | rejected on a direct connection
+  Services work with the new password              | Met     | alembic, full pytest, Node start and GET
+  Password removed from tracked files              | Met     | counts above
+  Password removed from git history                | Partial | not rewritten; follow-up is the user's choice
+  Old password not reused elsewhere                | Partial | awaiting the user's answer
