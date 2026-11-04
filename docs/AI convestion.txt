@@ -12380,3 +12380,7 @@ CRITERIA SELF-CHECK
   Password removed from tracked files              | Met     | counts above
   Password removed from git history                | Partial | not rewritten; follow-up is the user's choice
   Old password not reused elsewhere                | Partial | awaiting the user's answer
+
+  Follow-up, same day: the user confirmed the old value was not used anywhere else ("I didn't use it"). The
+  "Old password not reused elsewhere" row above is now Met. History stays as it is. Docs only: no code, gates or
+  audit inputs changed since the entry above (npm audit, pip-audit and the 12 rows stand, run minutes earlier).

@@ -231,8 +231,8 @@ Review spec NN per ralph/REVIEW.md.
       the spec 17 review) — rotated by the user and redacted 2026-11-04; old value rejected by the database
       (AI log "DEV DATABASE PASSWORD ROTATED"). Now 🟢 Low: the retired value stays in history, on three pushed
       branches of the private org repo, not on `main`; not rewritten.
-- [ ] **Confirm the old dev password was not used anywhere else.** If it was, change it there too. Rewriting
-      history stays the user's call.
+- [x] **Confirm the old dev password was not used anywhere else.** The user confirmed 2026-11-04: "I didn't
+      use it". History is not being rewritten; that stays the user's call.
 
 ## Blocked
 
