@@ -14006,3 +14006,218 @@ and never sent it a request the parser rejects, which is the same gap as R9 one 
 Retrospective hooks (CLAUDE.local.md): hardest part - keeping the re-run docs-only after the probe found more than the finding named. Concept reinforced - middleware
 order is a security property; a limiter protects only what reaches it. Would do differently - feed every audit row a hostile request instead of only grepping for it.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-04 - SPEC 18 REVIEW: pass (fifth review; R9, R10 verified fixed; no new send-back; one carried item re-graded 🟡 Medium)
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md section 0-8. Branch feature/reliable-processing.
+Re-run under review = ONE commit f3f336e (AGENT.md, the plan row, this log, fix_plan.md). No file under src/, tests/ or scripts/.
+================================================================================
+
+SECTION 0 - PREFLIGHT (files read with the Read tool this session, one applicable rule each)
+  AGENT.md                          Gate 6: a spec is done only when Reviewed is ticked; test-all.sh runs with Git's bash on Windows.
+  .cursor/rules/FIREWALL_RULES.md   Security Audit, 12 categories; Critical/High fixed, Medium/Low logged with a reason.
+  .cursor/rules/preflight.mdc       "Verify by executing"; "Counts in docs are measured, never copied".
+  CLAUDE.local.md / tutor.mdc       The audit is its own step, run proactively. Tutor mode is suspended (plan ruling 1, repeated by the
+                                    user in this request): this review wrote this entry, edited fix_plan.md and committed, nothing else.
+  ralph/PROMPT.md + REVIEW.md       G1-G10 on every pass; never print a secret; sections 0-8 all required.
+  docs/plans/project8-ralph-plan.md all the rulings and the closing section. Ruling 1 suspends tutor mode; ruling 7's begin/ack pair is what M1 attacks.
+  ralph/specs/18-task6-closeout.md  Parts A-D, 21 criteria + G.
+  Brief: instraction/chapter 8.pdf  via pdftotext, whole text. Task 6: "point to the exact database transaction and acknowledgement boundary".
+  ralph/fix_plan.md                 R9, R10, the re-run's gates, the Questions from re-run 4, all Notes.
+
+SECTION 1 - ORIENT
+  git log ecda418..HEAD -> f3f336e only.
+  git diff --stat ecda418..HEAD -> AGENT.md 6, docs/AI convestion.txt 167, the plan 2, ralph/fix_plan.md 28 (197+, 6-).
+  git diff --stat d99bfa4..HEAD over both src/ and both tests/ -> empty; over scripts/ -> test-all.ps1 and .sh, one comment line each.
+  Full diff read; the SPEC 18 RE-RUN 4 entry read in full; the fourth review's entry and findings read.
+
+SECTION 2 - RE-RUN, NOT RE-READ (my own output)
+  cd node-service
+    npx tsc --noEmit          exit 0
+    npm run lint              4 problems (0 errors, 4 warnings); exit 0
+    npm test                  Test Suites: 20 passed, 20 total / Tests: 256 passed, 256 total
+    npm audit                 json: info 0, low 4, moderate 27, high 0, critical 0, total 31
+    npm audit --omit=dev      found 0 vulnerabilities
+    version                   4.0.0
+  cd python-rule-service (env sourced)
+    pytest tests/unit -q -rw  173 passed in 4.69s (no warnings)
+    pytest -q -rw             192 passed in 9.60s (no warnings)
+    pip-audit -r requirements.txt   No known vulnerabilities found
+    alembic current           0002_processed_operations (head)
+    alembic history           <base> -> 0001_baseline -> 0002_processed_operations (head)
+    DB_PORT=1 pytest -q       18 failed, 174 passed in 193.26s (real 3m14s, no hang)
+  scripts
+    scripts/test-all.sh       exit 0; 256 passed; 192 passed in 9.62s; "All suites passed."
+    scripts/test-all.ps1      exit 0; 256 passed; 192 passed in 9.48s; "All suites passed."
+  rules | processed_operations = 2|24 before and 2|24 after the suites, scripts and mutations.
+  git status --short -> 0 lines after all of those, before this review's own edits.
+
+  R10, reproduced: VERIFIED FIXED.
+    grep -cE "19 integration tests error" AGENT.md -> 0. AGENT.md:91 says 18 of the 19 fail and the other never connects, agreeing with
+    docs/TESTING.md:153-154 and with the DB_PORT=1 run above.
+
+  R9, reproduced: VERIFIED FIXED, with one reading accepted (below).
+    The row 12 command prints 22 hits. Counted against the entry: Python 4; errorHandler.ts 9 (:12,16,22,26,32,36,42,46,51); the rest 9
+    (connectWithRetry.ts:10,12,26,27; publisher :185; env.ts:448; index.ts:37,129,178). 4 + 9 + 9 = 22.
+    Every text followed to where it is built: __main__.py:73,89,113; consumer.py:132; handler.py:66; PostgresRuleRepository.ts:147,151;
+    publisher :221; IPv4Address.ts:8; Domain.ts:10; Port.ts:12; RulesController.ts:55. All as the row states.
+    Row 7: the command prints 17 files, 1+1+8+1+6 as the row states, ralph/archive/ named.
+    git log -1 --format=%h -- IPv4Address.ts -> 67b976f. handler.py:157-159 is named as the contrast. 🟢 Low, carried, with the reason. No code change.
+    My own run of the probe (built to the scratchpad, PORT=3010, dead CLOUDAMQP_URL, redacted URL seen in the log, listeners 0 after, postgres
+    password count in the probe logs 0):
+      2026-11-04 17:25:40 [warn] : Invalid IPv4 address: 999.1.1.1
+      {"level":"error","message":"FORGED"} {"code":"INVALID_IPV4"}
+      2026-11-04 17:25:40 [warn] : Invalid domain: bad domain
+      {"level":"error","message":"FORGED"}. Must not include protocol, path, or port. {"code":"INVALID_DOMAIN"}
+      2026-11-04 17:25:40 [warn] : Invalid type parameter: zzz
+      {"level":"error","message":"FORGED"}. Must be one of: ip, domain, port {"code":"INVALID_TYPE"}
+      value of 90,000 '9' -> 400, a 90,075-character line; value of 110,000 '9' -> 500.
+    RULING on the question the re-run left under "Questions": the re-run read R9 correctly and my finding's list was wrong. INVALID_TYPE does forge a
+    line. INVALID_PORT is not reachable over HTTP: schemas.ts:17 ran first in all four attempts (string + newline, 70000, 1.5, 0 -> VALIDATION_ERROR),
+    and it accepts the same range as Port.isValid (Port.ts:20). Not silently deciding this was what G9 asks for.
+
+  Re-run's gates: counts unchanged; G1-G10 present; docs only; the plan row says 5 implementations, 4 reviews, with what the fourth found and why.
+
+  Row-by-row, every G6 command pasted as written from the repo root: rows 1-11 print what the entry says. Row 8's measurement: see section 3.
+
+  Spec 18 criteria, one by one:
+   1  test-all.sh exit 0: above.     2 tsc + lint: above.     3 npm audit x2: above.     4 pip-audit: above.     5 section 4.
+   6  git grep -l "amqps://[^<]*:[^@*<]*@" -- ':!*.lock' -> 15 files; git check-ignore -v -> .gitignore:4 for both; alembic.ini sqlalchemy.url -> 0.
+   7  sed -n: handler.py:116 `with session_factory() as session, session.begin():`, :117, :118 use_case.execute(...), :154 `result = await
+      asyncio.to_thread(persist_command, ...)`, :211 `await message.ack()`; apply_create_rules_command_use_case.py:42 record_if_new. All current.
+   8  Part A's points 1-6 re-read this pass, all six present (log A1-A6). :98 def persist_command; nack lines 161/170/177/192/199 match A5's table;
+      ledger on_conflict at :21 inside the cited :18-24, rules at :48; commit() in either repository -> 0; consumer.py:200-203 is the single-flight pause.
+   9  A3's four windows each name their evidence. Nine of the tests Parts A/D name were re-grepped, one definition each. A3 W4 says plainly
+      that no live scenario makes true concurrency: correct, and honest.
+  10  CHANGELOG.md:5 [4.0.0]; "### BREAKING" is the first section.
+  11  db:migrate|db:generate|drizzle-kit -> 0 hits. requeue=False: AGENT.md:105 and TESTING.md:252, both the malformed case. Topic grep "migrat": 3 hits,
+      all alembic. "drizzle": every hit is drizzle-orm, schema.ts or the stamp wording.
+  12  256|173|192|448 hits all right (README.md:574's 192 is an IP example); topic grep: every integration count says 19, AGENT.md:91 "18 of the 19".
+      No code or test count changed since the third review summed the subtotals.
+  13  above.     14 compliance plan :10, :140, :158, :162, :166.     15 plan :431 present (see "not done" at the end).
+  16  Part D re-read; see the Task 0 label note in section 3.     17 Part E re-read; the notes added after it each carry their own "carried" heading.
+  18  git log a019ac3..HEAD subjects not Conventional -> 0; git log main --not HEAD -> 0; branch feature/reliable-processing.
+  19  git status --short -> 0 lines.     20 4.0.0.     21 checklist present (first pass, :12533).
+  G   G1-G10 present in the re-run entry; G6 is its own section with its own runs.
+
+SECTION 3 - HUNT
+  Weakened tests     git diff --stat ecda418..HEAD -- '*test*' -> 0 lines.
+  Tests that cannot fail  No new code, so I mutated what Tasks 1, 4 and 6 point at (byte-exact harness, restore in finally, bytes asserted identical):
+                       Python, test_reliability + test_rabbitmq_handler:
+                         baseline                                         63 passed in 4.90s
+                         M1 `await message.ack()` before persist_command  22 failed, 41 passed
+                         M2 nack(requeue=True) -> False, both sites        7 failed, 56 passed
+                         reverted                                         63 passed in 4.78s
+                       Node, brokerUnavailable.test.ts:
+                         baseline 1 passed; N1 errorHandler 503 -> 500 1 failed; reverted 1 passed
+                       git status -> 0 lines.
+  Hostile inputs     R9's above. N2, reproduced from one IP on a fresh process:
+                       malformed x120 -> {"500":120}; valid shape x120 -> {"400":99,"429":21}; malformed x5 -> {"500":5}; oversized x2 -> {"500":2}.
+                     (99, not the log's 100: my one /health poll also counted, so /health sits behind the limiter.)
+                     Beyond the entry:
+                     a) The flood leaves no client address. requestLogger is also skipped: 127 "Unexpected error" lines, and the only 120 "[info] : POST"
+                        lines are the valid-shape ones. Nothing in a malformed request's lines says who sent it.
+                     b) 1000 malformed requests, one connection at a time, in 778 ms; 1178 bytes per line here. docker-compose.prod.yml:18-19 keeps
+                        3 x 10 MB for the backend, so one client could rotate the whole retained log away in about 26,700 requests, about 21 s at that rate.
+                        Arithmetic from a dev run, not a run against docker's rotation; a production line differs a little in size.
+                     c) :51's message can hold body text, JSON-escaped on one line: `Unexpected token 'j', "{"invalid": json}" is not valid JSON`. A 5 kB body
+                        whose error is a different kind ("Bad control character", "Expected ...") gave no snippet. Not measured: how long a snippet can get.
+                     d) New: extractUserId (requestHelpers.ts:5) is Number(header) with a NaN/zero check, so 1.5, -1, Infinity, 1e3, 0x10 and ' 7 ' pass; Python's
+                        contract rejects 1.5, -1 and null at payload.user_id. By composition (not run through the real broker): such a client gets a 202 for a command
+                        Python drops as INVALID_MESSAGE. No effect beyond that client's own command, and the header is already the carried High. 🟢 Low, carried.
+                     e) Path newlines stay encoded: GET /nosuch%0A... logs %0A, one line. Zod messages name no value (5 tried). Mode with a newline: no value echoed.
+  Two implementations  IPv4 Node vs Python on 18 hostile inputs (unicode digits, trailing and leading newline, NUL, leading zero, CIDR, hex, spaces):
+                     0 differences. Redaction Node vs Python: R9, carried.
+  Failure paths      No new except/catch: same diff.
+  Scope creep        dead.?letter|x-delay|x-death|retry_count|backoff in both src trees -> comments, plus Node's pre-existing DB_USE_EXPONENTIAL_BACKOFF (a start-up
+                     database connection option, not message retry). Nothing new.
+  Stale docs         None from this re-run. README.md:591 ("400 | ... malformed input") is wrong today (500 measured); the re-run named it and left it for the
+                     user's ruling because the ruling decides which side changes. Accepted, carried.
+  Unrecorded notes   Small wording points, none changes a conclusion, all in fix_plan's Notes:
+                     - G6 row 6 "JSON only": Express's default 404 is HTML. The path is percent-encoded and <script> never appears raw, so the "none" holds.
+                     - Part D's "Task 0" label is "Delivery and redelivery visible"; the brief's Task 0 is the offline consumer. S0 is exactly that scenario
+                       (spec 17 :58), so the evidence holds; only the label is off.
+                     - api.test.ts:334 in the entry and in Questions: the `it` is at :333, the status at :339.
+                     Unpushed: 9 commits ahead of origin/feature/reliable-processing. This review pushed nothing.
+
+SECTION 4 - SECURITY AUDIT (its own step; run on the re-run's diff, plus the whole tree where noted)
+  4a. Did the implementer run it? YES: three audit outputs and 12 rows, run that pass, every summary line reproduced, every row's command prints what the row says.
+  4b. Mine. npm audit 31 (4 low, 27 moderate, 0 high/critical, dev-only); npm audit --omit=dev 0; pip-audit clean.
+
+   #  Category          Finding (command -> result)                                                              Severity
+   1  Input Validation  grep -rn 'extra="forbid"' python-rule-service/src -> messages.py:11 (comment), :21.      🟢 Low (X-User-Id
+                        grep -cE "safeParse|\.parse\(" IpController.ts -> 1. No file in the diff. New: X-User-Id    shape, section 3d;
+                        accepts 1.5, -1, Infinity (run against the built extractUserId).                            carried)
+   2  ReDoS             grep -rnE "re\.(compile|match|fullmatch)|new RegExp|= /\^" both src --include -> 4 sites    none
+                        (ip_address.py:9, settings.py:20, Domain.ts:28, env.ts:53). No new regex. Not re-timed;
+                        third review: worst 12.74 ms on 1 MB. The settings.py:87 `.match` note stays carried.
+   3  Error Leakage     ServiceUnavailableError( -> 5, all literal/constant. stack grep -> errorHandler.ts:51,      none
+                        log only. Measured: malformed and oversized bodies get the fixed 500 body. A 400 echoes
+                        the caller's own value as JSON.
+   4  Injection         text\(f|execute\(f|f"(SELECT|...) -> 0; \.execute\(\s*(f|") -> 0;                           none (log forging
+                        child_process|exec\(|eval\(|new Function|subprocess|os\.system -> 0.                         is row 12)
+   5  Path Traversal    open\(|readFile|sys\.argv|path\.join both src -> env.ts:448 only, a Zod issue path.         none
+   6  XSS               res\.send\(|text/html|innerHTML -> 0. Hostile 404: path percent-encoded in the              none
+                        default HTML page, raw <script> absent (`Cannot GET /nosuch%3Cscript%3E...`).
+   7  Sensitive Data    Counts only, values never printed, both confirmed non-empty: Postgres tree 0, history 0;    none
+                        broker tree 0, history 0. alembic.ini 0. .gitignore:4 for both env files. Probe logs 0.
+                        The RETIRED password stays in history (Low, the user's call, spec 17).
+   8  Rate Limiting     grep -rn "rateLimit(" node src -> server.ts:35; server.ts:47-49 json -> logger -> limiter.   🟡 MEDIUM, carried
+                        Measured above: parser-rejected bodies are never limited, never request-logged.             (re-graded from Low)
+                        WHY I RE-GRADE: the implementer's Low counted log volume only and invited a higher grade. Trivial to do (no auth, any client), about
+                        21 s to rotate away the retained logs, and it leaves no address, so what it costs is the audit trail, not just noise.
+                        WHY CARRIED, NOT SENT BACK: no data, no database work, no response leak; it predates Project 8 (express.json() goes back to 67b976f or older,
+                        per the entry; not re-derived); chapter 8 does not ask for it; the fix changes a test that pins the 500 (api.test.ts:333), which needs the
+                        user's approval and is already asked under Questions. Fixing it first would be this phase's feature creep; leaving it unrecorded would be worse.
+   9  CORS              grep -rnE "cors\(" node src -> server.ts:13; no src in the diff.                            none
+  10  Dependencies      Three audits above; no package file in the diff. Dev tooling only, none high/critical.      🟢 Low, carried
+  11  Authentication    grep -rni "x-user-id" node src -> requestHelpers.ts:5 + a port comment. Unchanged,          🟠 High, carried
+                        out of scope for this phase (next phase's item); nothing worse found.                       (pre-existing)
+  12  Logging           22 hits, all followed (section 2). Node logs the client's value for INVALID_IPV4,           🟢 Low, carried
+                        INVALID_DOMAIN, INVALID_TYPE: forged line in the dev format, one escaped line in
+                        production (the re-run's measurement; not re-run by me), up to the 100 kb limit.
+                        INVALID_MESSAGE field names unbounded (spec 17). :51 can hold a short body snippet, escaped.
+  No Critical or High from this spec. Row 11 is the carried, pre-existing High. Row 8 is pre-existing Medium, carried with the reason above.
+
+SECTION 5 - RULES COMPLIANCE (the re-run changed no code; the fences were re-run anyway)
+  Hexagonal / fences   python domain/ application/ for sqlalchemy|psycopg|aio_pika|alembic|adapters -> 0 files; node domain/ application/ for
+                       express|amqplib|drizzle-orm|adapters/ -> 0 files.                                                                OK
+  amqplib / aio_pika / alembic  amqplib: RabbitMqCommandPublisher.ts only. aio_pika: consumer.py, handler.py, 3 scripts. alembic: main/__main__.py, migrations/.  OK
+  Coding standards     0 src files in the diff; lint 0 errors. print(): settings.py:268-272, stderr before logging exists, known. `except:` -> one hit, a comment
+                       (settings.py:242). `any`: PostgresRuleRepository.ts:168, carried.                                                OK
+  Type precision, naming, error handling, duplication, Don'ts, dependencies: 0 src files in the diff.                                   OK
+  PDF ambiguity        nothing in the brief interpreted; the re-run's questions are about my finding and about pre-existing code, both written under Questions. OK
+  Docs part of done    entry present; AGENT.md:91 right; CHANGELOG not asked for by this re-run.                                        OK
+  Git                  f3f336e Conventional, right branch, not on main, not pushed; tree clean.                                         OK
+  G1-G10 in the entry  present on every line, each with evidence.                                                                       OK
+
+SECTION 6 - CRITERIA SELF-CHECK against the brief (chapter 8)
+  Criteria                                                          Status    Evidence
+  Task 0 offline consumer: message stays queued, consumed on start  ✅ Met    spec 17 S0 and its review (live); code unchanged since
+  Task 1 ack only after commit; failure before ack -> redelivered   ✅ Met    handler.py:116 -> :211; M1 22 red; spec 17 S1a, S1b
+  Task 2 alembic, ledger, unique constraint, one transaction        ✅ Met    alembic current = head; 0002 PK; bullet 2 tests in the 192
+  Task 2 bullets: first applies, redelivery no-op, duplicate acked  ✅ Met    bullet 2 and 2b; spec 17 S2
+  Task 3 malformed: structured log, no DB effect, no endless loop   ✅ Met    bullet 3 tests; handler.py:161; spec 17 S3 and UI Part B
+  Task 4 bad broker config -> 503 not 202                           ✅ Met    brokerUnavailable test; N1 red; spec 17 S4a
+  Task 4 PostgreSQL down -> not acked; back -> completes, no dupes  ✅ Met    bullet 2b and 5; M2 7 red; spec 17 S4b
+  Task 5 the five test bullets                                      ✅ Met    test_reliability.py + brokerUnavailable.test.ts, green in 448
+  Task 6 delivery != exactly-once; point at the boundary            ✅ Met    Part A re-read; quoted lines re-checked with sed -n
+  No DLQ / backoff / multiple queues / second idempotency key       ✅ Met    forbidden-terms grep, section 3
+  Spec 18 Part C (docs, version)                                    ✅ Met    criteria 10-15, 20
+  No ⚠️ or ❌ against the brief. Everything carried is outside chapter 8's tasks, with its reason above and in fix_plan's Notes.
+
+SECTION 7 - spec 17 human checklist: not applicable to spec 18 (done in the spec 17 review).
+
+SECTION 8 - VERDICT: PASS
+  R9 and R10 meet their done-whens; every criterion and gate reproduced; no Critical or High from this phase; every Medium and Low carried with a written reason.
+  What section 3 turned up is pre-existing behaviour or wording that changes no conclusion. A sixth re-run would only tidy text; the work the brief asks for is done.
+  The user may overrule this.
+  Open for the user, none blocking this pass: the two decisions under Questions (Node logging the client's value; the limiter and the malformed-body 500, now 🟡 Medium),
+  README.md:591 until the second is ruled, and pushing and merging.
+  Reviewed is ticked in ralph/fix_plan.md.
+  Looked for and did not find: a test touched, a code or script change in the re-run, any current password in the tree or history, a new warning, a stale count,
+  a forbidden feature, a wrong Part A line number, an IPv4 difference between the services, a response carrying internal detail, a raw <script> in the HTML 404.
+  Not done this review: the regex timings and the production log format were not re-run (no code changed; third review and re-run 4 measured them); spec 17's live
+  scenarios were not repeated; the log-rotation figure is arithmetic. The plan's closing row still says "4 reviews": this review may not edit that file; the row points at
+  fix_plan.md for the final outcome, and that now says pass.
+================================================================================

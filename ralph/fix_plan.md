@@ -208,7 +208,7 @@ Review spec NN per ralph/REVIEW.md.
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
   - [x] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); re-run fixed R1 + R2; re-run #2 2026-11-04 fixed R3-R5 and part of R6 (AI log "SPEC 18 RE-RUN 2"); sent back (R7, R8) by the third review 2026-11-04; re-run #3 2026-11-04 fixed R8 and most of R7 (AI log "SPEC 18 RE-RUN 3"); sent back (R9, R10) by the fourth review 2026-11-04; re-run #4 2026-11-04 fixed R9 + R10 (AI log "SPEC 18 RE-RUN 4")
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - fifth review 2026-11-04: PASS (R9, R10 verified fixed; see AI log). Open for the user, none blocking: see "For the user" under Questions
   - **Fourth-review findings (2026-11-04, REVIEW.md §0-§8)** - R8 is **verified fixed**. R7 is fixed on rows 1-6, 8, 9, 10 and 11:
     every one of those commands was pasted as written from the repo root and printed what the log says. What remains of it is R9.
     Every gate reproduced (Node 256 / 20 suites, Python 173 unit / 192 total, pip-audit clean, npm audit prod 0, both `test-all`
@@ -375,7 +375,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only), re-run, sent back again 2026-11-04 (second review; R1, R2 fixed; R3-R6, all Low, docs and process), re-run, sent back a third time 2026-11-04 (third review; R3-R5 fixed, the rest of R6 is R7; R7, R8, both Low), re-run, sent back a fourth time 2026-11-04 (fourth review; R8 fixed, the rest of R7 is R9; R9, R10, both Low), re-run 2026-11-04 (AI log "SPEC 18 RE-RUN 4") - awaiting its fifth review. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only), re-run, sent back again 2026-11-04 (second review; R1, R2 fixed; R3-R6, all Low, docs and process), re-run, sent back a third time 2026-11-04 (third review; R3-R5 fixed, the rest of R6 is R7; R7, R8, both Low), re-run, sent back a fourth time 2026-11-04 (fourth review; R8 fixed, the rest of R7 is R9; R9, R10, both Low), re-run 2026-11-04 (AI log "SPEC 18 RE-RUN 4"), reviewed and passed 2026-11-04 (fifth review; R9, R10 fixed). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -427,7 +427,10 @@ Continue with the rest of the spec rather than guessing.
   (`z.number().int().min(1).max(65535)`) runs first and accepts the same range as `Port.isValid`. `INVALID_TYPE`
   (`RulesController.ts:55`, through the query string) does forge a line and was not named. Row 12 states what was measured.
   Reviewer: say if you read R9 differently.
+  **Reviewer's ruling (fifth review, 2026-11-04):** the re-run is right and R9's list was wrong. Reproduced: `INVALID_TYPE` forges a line;
+  a string with a newline, 70000, 1.5 and 0 all stop at the Zod schema, so `INVALID_PORT` is not reachable over HTTP.
 - **For the user (2026-11-04), two related decisions, neither made by this loop; no code changed:**
+  (Fifth review: decision 2 is re-graded 🟡 Medium, carried, see "From the spec 18 fifth review" below. Neither blocks Project 8.)
   (1) Should Node log the code alone for client-value errors, as `handler.py:157-159` does? (R9's carried Low.)
   (2) A malformed or oversized JSON body returns **500** and **skips the rate limiter**, because `server.ts:47` runs `express.json()`
   before `requestLogger` and `limiter`: 125 of 125 malformed requests got 500, including after the same IP was at 429, each writing about
@@ -722,6 +725,23 @@ particular way.
   Send the hostile request and read the status code.
 - The production log format can be checked without a production database: in a scratchpad script, require the built `main/env`, set
   `config.IS_DEVELOPMENT = false`, then require `main/Logger`.
+
+### From the spec 18 fifth review (2026-11-04) - carried, not sent back
+
+- **🟡 Medium (re-graded from Low) - a malformed or oversized body skips the rate limiter AND the request log.** `server.ts:47-49` runs
+  `express.json()` before `requestLogger` and `limiter`. Measured from one IP: 1000 malformed requests in 778 ms, all 500, none limited, about 1.2 kB of
+  error-level stack each, and no line says who sent them. `docker-compose.prod.yml:18-19` keeps 3 x 10 MB, so about 26,700 requests (about 21 s at that
+  rate; arithmetic, not a run against docker's rotation) could rotate away the retained log. Carried: no data, no database work, no response leak; it
+  predates Project 8; the fix changes the test that pins the 500 (`api.test.ts:333`), the user's call under Questions. `README.md:591` stays wrong until then.
+- **🟢 Low - `X-User-Id` shape.** `requestHelpers.ts:5` accepts 1.5, -1, Infinity, 1e3, 0x10 and ' 7 ' (run against the built function); Python's contract rejects
+  1.5, -1 and null at `payload.user_id`. By composition, not run through the real broker: a 202 for a command Python then drops. Belongs with the carried
+  High on that header: fix both together.
+- **🟢 Low - `errorHandler.ts:51` can log a short snippet of the body**, JSON-escaped on one line (V8's `Unexpected token` message). The longest possible snippet was not measured.
+- **Wording only, no conclusion changes:** G6 row 6's "JSON only" (Express's default 404 is HTML; the path is percent-encoded and no raw `<script>` appears); Part D's Task 0
+  label (the brief's Task 0 is the offline consumer, which S0 is); `api.test.ts:334` should be `:333`; the plan's closing row says 4 reviews, and there were 5
+  (this review may not edit the plan; the row points here for the final outcome: **pass**).
+- `/health` sits behind the limiter (`server.ts:49` precedes its route): a start-up poll uses up a request, so a 100-request probe gives `{"400":99,"429":21}` after one poll.
+- Mutations that worked again: M1 22 red, M2 7 red, `errorHandler` 503 -> 500 turns `brokerUnavailable.test.ts` red. IPv4 Node vs Python: 0 differences on 18 hostile inputs.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 
