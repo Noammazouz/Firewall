@@ -199,7 +199,7 @@ copied from an older version of this file. Re-measure rather than edit by hand w
 There is no `AddIpRulesUseCase` test in Node any more: Add IP no longer writes to the database
 from Node, so that use case was deleted with its tests (Python's `AddIpRulesUseCase` has its own).
 
-### 3. Adapters and configuration - 80 tests
+### 3. Adapters and configuration - 84 tests
 
 | File | Tests | What it covers |
 |---|---|---|

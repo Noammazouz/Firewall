@@ -207,7 +207,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); sent back (R1, R2); re-run 2026-11-04 fixed R1 + R2 (AI log "SPEC 18 RE-RUN"); sent back again (R3-R6) by the second review 2026-11-04
+  - [x] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); re-run fixed R1 + R2; re-run #2 2026-11-04 fixed R3-R6 (AI log "SPEC 18 RE-RUN 2")
   - [ ] Reviewed (Opus)
   - **Re-review findings (2026-11-04, second review, REVIEW.md §0-§8)** - R1 and R2 are **verified fixed**. Every gate
     reproduced (Node 256 / 20 suites, Python 173 unit / 192 total, pip-audit clean, npm audit prod 0, both `test-all`

@@ -13273,3 +13273,78 @@ SECTION 8 - VERDICT: SENT BACK (4 findings, all Low; R1 and R2 verified fixed)
   Looked for and did not find: a wrong R1/R2 fix, behaviour change in the scripts, a test touched, any current password
   in the tree or history, a new regex, a new leak path, a forbidden feature, a wrong Part A line number, a missing npm
   script, a Node test file missing from TESTING.md.
+
+================================================================================
+SESSION - 2026-11-04 - SPEC 18 RE-RUN 2: review findings R3, R4, R5, R6 (docs only)
+================================================================================
+
+Preflight (G1): AGENT.md (non-negotiable gate 2: Security Audit is its own step), FIREWALL_RULES.md
+(Documentation Is Part of Done; Security Audit 12 categories), preflight.mdc (counts are measured, never
+copied), CLAUDE.local.md (Security Audit never deferred), ralph/PROMPT.md (G1-G10), ralph/REVIEW.md,
+ralph/fix_plan.md, ralph/specs/18-task6-closeout.md - all read with the Read tool this iteration.
+
+What / Why / Best practice
+  What: README.md 617/619/621 (E2E 57->58, messaging 26->27, configuration 26->41), docs/TESTING.md:202
+        (Adapters 80->84), README.md:171 (npm scripts: "migrations" -> "format, database seeding"),
+        docs/plans/project8-ralph-plan.md closing row for spec 18, this log. No file under src/, tests/, scripts/.
+  Why:  review findings R3-R6 of the second spec 18 review.
+  Best practice: Partial/Yes - subtotals are now summed, not trusted; the grep that found them searches by topic.
+
+R3 - subtotals re-measured per file (npx jest --json): Domain 20+21+11+2=54; Application
+  17+16+8+5+7+2+4=59; Adapters 27+5+7+4+41=84; HTTP/E2E api 25 + ipPublishing 32 + negativeConfirm 1 +
+  brokerUnavailable 1 = 59; total 256 / 20 suites.
+  BEFORE: TESTING awk -> 84 (rows) but heading said 80; README sed|awk -> 239.
+  AFTER : TESTING awk -> 84, heading 84 (54+59+84+59 = 256); README sed|awk -> 256.
+  README rows now: 54, 59, 58 (E2E: api+ipPublishing+negativeConfirm), 11, 27, 5+1, 41 = 256.
+  Line numbers did not move (202-211, 615-621).
+R4 - BEFORE grep -nEi "migrat": README 37, 171, 388; AGENT 61. AFTER: README 37, 388; AGENT 61 -
+  every remaining hit is about alembic (171 fixed). package.json scripts verified: format, db:seed exist.
+R5 - plan row for spec 18 now states: 3 implementations, 2 reviews, R1-R2 / R3-R6, why the loop missed it.
+R6 - fresh G6 below, every row with its command, row 12 described as the code is.
+Counts unchanged after re-measuring: Node 256 / 20 suites, Python 173 unit / 192 total, overall 448.
+
+Gate checklist
+G1  Rule files read this iteration - see Preflight above.
+G2  R3: awk 84 and 256 (above). R4: grep before/after (above). R5: plan row edited. R6: G6 below.
+G3  npx tsc --noEmit: clean. npm run lint: 0 errors, 4 warnings (pre-existing, none new). npm test: 20 suites,
+    256 tests passed. pytest tests/unit -q -rw: 173 passed, no warnings. pytest -q -rw (db up): 192 passed in
+    11.50s, no warnings. alembic current: 0002_processed_operations (head).
+G4  Nothing stubbed or mocked; db was already up (docker compose up -d db: Running).
+G5  git diff --stat -- '*test*' empty: no test touched.
+G6  Security Audit (run this pass):
+    npm audit: 31 vulnerabilities (4 low, 27 moderate), 0 high/critical, dev-only.
+    npm audit --omit=dev: found 0 vulnerabilities.
+    pip-audit -r requirements.txt: No known vulnerabilities found.
+    Whole-tree + history password counts (counts only): dev Postgres password git grep -F files=0,
+    git log -S commits=0; broker password git grep files=0, git log -S commits=0.
+    # | Category | Command | Finding | Sev
+    1 Input Validation | grep -rn 'extra="forbid"' python-rule-service/src ; grep -c "safeParse|.parse(" IpController.ts
+        | messages.py:21 _STRICT_CONTRACT extra=forbid+strict; IpController parses (1) | none
+    2 ReDoS | grep -rnE "re\.(compile|match|fullmatch)|new RegExp" src | wc -l ; jest Domain.ReDoS
+        | 2 regex sites; ReDoS tests 2 passed | none
+    3 Error Leakage | grep -n "ServiceUnavailableError(" RabbitMqCommandPublisher.ts ; grep -rn stack middleware | wc -l
+        | 503 uses fixed constant messages (:65,:80,:110); 1 'stack' hit: errorHandler.ts:51 logs err.stack server-side only for unexpected errors; the response body is the generic 500 (not re-read this pass beyond the grep) | none
+    4 Injection | grep -rnE "text\(f|execute\(f|f\"(SELECT|INSERT|UPDATE|DELETE)" python-rule-service/src | wc -l ; grep -rnE "\.execute\(\s*(f|\")" ... | wc -l
+        | 0 and 0 | none
+    5 Path Traversal | grep -rnE "open\(|readFile|sys\.argv|path\.join" python-rule-service/src node-service/src | wc -l
+        | 1 hit: env.ts:448 is a zod issue-path .join('.') for an error line, not a filesystem path; no fs open/readFile in src | none
+    6 XSS | grep -rnE "res\.send\(|text/html|innerHTML" node-service/src | wc -l | 0 (JSON only) | none
+    7 Sensitive Data | git grep -c -F "$POSTGRES_PASSWORD"; git log --all -S; git grep -c "amqps://..." ; grep -c sqlalchemy.url alembic.ini
+        | 0 / 0 / placeholder+test files only (and broker password 0 / 0) / 0; git check-ignore: .env.dev, .env.prod ignored | none
+    8 Rate Limiting | grep -rn "rateLimit(" node-service/src | server.ts:35 limiter unchanged; no code touched | none
+    9 CORS | grep -rnE "cors\(" node-service/src | server.ts:13 unchanged | none
+    10 Dependencies | npm audit / --omit=dev / pip-audit (above) | dev-only 31 moderate/low; prod 0; Python clean | Low (dev-only, carried)
+    11 Authentication | grep -rn "x-user-id" -i node-service/src | requestHelpers.ts:5 trusted unauthenticated header | High, carried (out of scope)
+    12 Logging | grep -rnE "str\(e(rr(or)?)?\)|error\.message|err\.message" src ; sed -n '37p;129p;178p' index.ts
+        | Python logs ApplicationError code/message (fixed texts, not driver text). Node errorHandler.ts:12 logs a
+          domain error's message; connectWithRetry.ts:26 composes the postgres.js message (guarantees non-empty,
+          removes nothing). index.ts:37 reportFatal writes an uncaught error's full stack to stderr; :129 logs a
+          broker close failure on shutdown; :178 prints any startup failure's message. Operator-only; the previous
+          review's fake-password probe found 0 passwords in message/stack/JSON | Low, carried
+G7  Docs only: no code changed, so boundaries, type hints, naming, duplication unchanged (git diff --stat).
+G8  Stale-doc greps pasted above: subtotal sums, "migrat"; also integration-count topic grep unchanged.
+G9  No ambiguity; nothing added under Questions.
+G10 Conventional Commit docs(...) on feature/reliable-processing; git status --short clean after commit.
+
+Retrospective hooks (CLAUDE.local.md): hardest part - noticing that totals can be right while breakdowns are
+wrong; concept reinforced - verify by summing, search by topic; would do differently - sum every table up front.

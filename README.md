@@ -168,7 +168,7 @@ text. The `operation_id` in the 202 body is the same id logged by the consumer
 
 **Docker Compose is the reference way to run this project**, and the only way anything resembling production runs. Postgres always runs in a container. The application itself can additionally be run directly on the host during development, against that containerised database - see [Running locally](#running-locally-faster-iteration) below.
 
-The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, migrations - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the repo root, where the compose and shared env files live.
+The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, format, database seeding - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the repo root, where the compose and shared env files live.
 
 ### Prerequisites
 
@@ -614,11 +614,11 @@ Activate or deactivate rules.
 
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)
-- **Integration/E2E API tests**: 57 tests (full request/response cycle with 404 behavior, plus the `POST /ips` publishing contract against a recording `FakeCommandPublisher`)
+- **Integration/E2E API tests**: 58 tests (full request/response cycle with 404 behavior, plus the `POST /ips` publishing contract against a recording `FakeCommandPublisher`)
 - **Persistence**: 11 tests (the `Database` singleton guard - using the handle before `init()` fails by name rather than as an undefined-property error - and non-empty connection-failure messages)
-- **Messaging adapter**: 26 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, a failed attempt closes the connection it opened, `error`/`close` events, connect timeout)
+- **Messaging adapter**: 27 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, a failed attempt closes the connection it opened, `error`/`close` events, connect timeout)
 - **Broker startup**: 5 tests (`connectOrStartDegraded`, missing settings still fail fast) plus 1 HTTP test (503 with the broker unavailable)
-- **Configuration**: 26 tests (`ENV`-keyed database selection, broker settings, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
+- **Configuration**: 41 tests (`ENV`-keyed database selection, broker settings, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test                                            # Run all tests (one-off container)
