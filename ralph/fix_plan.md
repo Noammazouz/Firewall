@@ -207,8 +207,43 @@ Review spec NN per ralph/REVIEW.md.
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [x] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); sent back (R1, R2); re-run 2026-11-04 fixed R1 + R2 (AI log "SPEC 18 RE-RUN")
+  - [ ] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); sent back (R1, R2); re-run 2026-11-04 fixed R1 + R2 (AI log "SPEC 18 RE-RUN"); sent back again (R3-R6) by the second review 2026-11-04
   - [ ] Reviewed (Opus)
+  - **Re-review findings (2026-11-04, second review, REVIEW.md §0-§8)** - R1 and R2 are **verified fixed**. Every gate
+    reproduced (Node 256 / 20 suites, Python 173 unit / 192 total, pip-audit clean, npm audit prod 0, both `test-all`
+    scripts exit 0, current-password counts 0 / 0, `rules`/`processed_operations` 2/24 before and after; ack-before-commit
+    mutation 22 red, reverted 63 green). All of chapter 8's tasks are met. **Do not redo Task 6, the audit's conclusions,
+    R1, R2 or any code.** The re-run is three doc fixes plus a new log entry. None of R3-R5 came from the last re-run;
+    the first review should have caught them.
+    - **R3 (Low). Criterion 12: layer subtotals are stale, so the breakdowns do not add up to the totals beside them.**
+      `docs/TESTING.md:202` "Adapters and configuration - **80** tests": its own rows sum to 84, and 54+59+80+59 = 252 vs
+      "256" at `:28`. `README.md:613` "256 Node tests", rows `:615-621` sum to **239**: `:617` E2E says 57 (measured 58:
+      api 25 + ipPublishing 32 + negativeConfirm 1; brokerUnavailable's 1 is on `:620`), `:619` messaging says 26 (27),
+      `:621` configuration says 26 (41). Measured with `npx jest --json` per file.
+      **Done when:** the per-file counts are re-measured and pasted, and these commands print 84 and 256, each pasted
+      before and after:
+      ``awk -F'|' 'NR>=202 && NR<=211 && /^\| `/ {s+=$3} END {print s}' docs/TESTING.md`` and
+      `sed -n '615,621p' README.md | grep -oE "[0-9]+ (HTTP )?tests?" | grep -oE "^[0-9]+" | awk '{s+=$1} END {print s}'`.
+      Line numbers may move; if they do, adjust the ranges and say so.
+    - **R4 (Low). `README.md:171` still says Node's npm scripts cover "migrations".** "build, test, lint, migrations":
+      spec 12 removed them (`package.json` scripts: build start dev test test:watch test:coverage lint lint:fix format
+      format:check db:seed test:connection). Greps by tool name cannot see the plain word.
+      **Done when:** the sentence names only what the scripts do; `grep -nEi "migrat" README.md AGENT.md docs/TESTING.md`
+      is pasted before and after and every remaining hit is about alembic.
+    - **R5 (Low). Criterion 15: the closing table's spec 18 row is stale.** `docs/plans/project8-ralph-plan.md` still says
+      `18 close-out | 1 (this pass) | pending review | -`. **Done when:** the row states the passes so far (3
+      implementations, 2 reviews, final outcome in `ralph/fix_plan.md`), what each review found (R1-R2, R3-R6), and why
+      the loop missed it (the greps searched old totals and tool names, never summed a subtotal, never searched by topic).
+    - **R6 (Low, process). The re-run's G6 claims more than it did.** Its closing note says "every row above names its
+      grep", and fix_plan asked for "12 rows each with its own command": rows 3, 8, 9 and 11 give file:line only. Row 12
+      calls `index.ts:37,129,178` "startup messages for env errors": `:37` is `reportFatal` (full stack of an uncaught error
+      to stderr), `:129` a broker close failure on shutdown, `:178` any startup failure. It calls `connectWithRetry.ts` a
+      "sanitised formatter": `describeConnectionError` removes nothing, it guarantees a non-empty message. No conclusion
+      was wrong (reviewer's probe with a fake password: 0 in message + stack + JSON for wrong password, dead port, bad host).
+      **Done when:** a new G6 (run again, not quoted) has the exact command on **all 12** rows, and row 12 describes those
+      lines as they are.
+    - **Gates for the re-run:** counts unchanged (256 / 173 / 192 / 448; say so after re-measuring); G1-G10 in a new log
+      entry; `git diff --stat` shows docs only, no file under `src/`, `tests/` or `scripts/`.
   - **Review findings (2026-11-04, REVIEW.md §0-§8)** - Task 6 (every quoted line number re-checked with `sed -n`,
     all 12 named tests exist), the 12-row audit, CHANGELOG `[4.0.0]`, both plans, 4.0.0, and every gate
     reproduced (Node 256 / 20 suites, Python 173 unit / 192 total, pip-audit clean, npm audit prod 0, the
@@ -264,7 +299,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only) - awaiting its re-run. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). Spec 18 sent back 2026-11-04 (first review; R1, R2, docs only), re-run, sent back again 2026-11-04 (second review; R1, R2 fixed; R3-R6, all Low, docs and process) - awaiting its re-run. (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -548,6 +583,19 @@ particular way.
   in 192.12 s**, no hang; `docker compose ... up -d db` and the 2/24 counts came back unchanged.
 - A bash heredoc with a very long body failed in this shell ("unexpected EOF"); write the text with the Write tool to the
   scratchpad and `cat >>` it instead.
+
+### From the spec 18 second review (2026-11-04) - carried, not sent back
+
+- **A total can be right while its breakdown is wrong.** Every count grep so far matched totals; none added up a table.
+  When a doc has rows and a heading, sum the rows (R3's `awk`). The stale word "migrations" shows the same gap for names:
+  search by topic (`migrat`), not only by tool name.
+- **🟢 Low - `reportFatal` (`index.ts:37`) writes an uncaught error's full stack to stderr**, and `index.ts:178` prints any
+  startup failure's message. Operator-only, and postgres.js's connect errors carried no password (fake-password probe: wrong
+  password, dead port, bad host, all 0 in message + stack + JSON). Keep it unless a driver starts embedding the URL.
+- **postgres.js leaves `message` empty on ECONNREFUSED**, as `connectWithRetry.ts` says; reproduced.
+- Ack-order mutation that worked: insert `await message.ack()` before `asyncio.to_thread(persist_command, ...)` in `handler.py`:
+  22 red across `test_reliability.py` + `test_rabbitmq_handler.py`. Harness: byte-exact replace, restore in `finally`, assert equal.
+- In `node -e '...'` under Git Bash, a backslash in the JS gets mangled; put the script in a scratchpad file.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 
