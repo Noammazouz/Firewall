@@ -12144,3 +12144,185 @@ S7 HUMAN CHECKLIST: spec 17 only; not applicable to spec 16.
 S8 VERDICT: PASS. Reviewed stays ticked in ralph/fix_plan.md. No production or test code changed by this review.
 What I looked for and did not find: a test that cannot fail, a weakened assertion, a leaked row, a password in the diff, a broker
 dependency in the Python suite, a hostile input that reached the database, stale counts, scope creep.
+
+
+================================================================================
+SESSION - 2026-11-04 - SPEC 17 REVIEW: pass (first review, Part B observed with the user)
+================================================================================
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md S0-S8. Tutor mode suspended (plan ruling 1, restated
+by the user in the request). This session committed only this entry + ralph/fix_plan.md. Handler mutations
+were applied and reverted; git status clean afterwards.
+
+S0 PREFLIGHT (read with the tool this session; one rule each)
+  AGENT.md - source env before settings; the container consumes real messages
+  FIREWALL_RULES.md - Security Audit, 12 categories, own step
+  preflight.mdc - verify by executing; never stub past a real failure
+  CLAUDE.local.md, tutor.mdc - suspended by ruling 1; reviewer scope is entry + fix_plan + commit
+  PROMPT.md - never print a secret; G1-G10 every pass
+  REVIEW.md - S0-S8 all present; Reviewed not ticked while a Part B item is unobserved
+  project8-ralph-plan.md - ruling 14 (two crash demos), ruling 10 (pause/resume)
+  specs/17 - a scenario differing from its Evidence column is a finding
+  instraction/chapter 8.pdf (via pdftotext) - Tasks 0, 1, 3, 4; Task 3 says "directly to your queue"
+
+S1 ORIENT
+  Spec commits: 833786f (scripts, log, AGENT.md), 2c1134f (unticks spec 18, ticked in error by 833786f).
+  5e79e6a is the spec 16 third review, on top. Diff 627704e..HEAD: 2 new scripts, AGENT.md +2, docs, fix_plan.
+  git diff --stat 627704e..HEAD -- node-service python-rule-service/src tests migrations requirements -> empty.
+  Implementer's entry read in full (AI log "SPEC 17"). No earlier review to re-check.
+
+S2 RE-RUN (all live: real CloudAMQP, real consumer container, real Node, real Postgres)
+  Gates, before the scenarios; pytest, alembic and npm test again after cleanup:
+    npx tsc --noEmit exit 0 | npm run lint 0 errors / 4 warnings (pre-existing) | npm test Tests: 256 passed,
+    Suites 20 | pytest tests/unit -q -rw 173 passed, no warnings | pytest -q -rw 192 passed, no warnings |
+    alembic current 0002_processed_operations (head) | npm audit 31 (4 low, 27 moderate), dev-only |
+    npm audit --omit=dev found 0 | pip-audit No known vulnerabilities found
+  Criteria:
+   1 scripts: queue_status "messages=0 consumers=0"; publish_raw logs redacted URL + bytes. get_secret_value:
+     demo_crash_before_ack.py:47, publish_raw.py:48, queue_status.py:43, all aio_pika.connect.
+   2 before: messages=0 consumers=0, rules=2 processed_operations=24
+   3 S0 ddc974e3-6c5d-44b3-a498-4d9f39e0c27c (.71): 202; messages=1 consumers=0; started; received
+     redelivered=False; persisted outcome=applied; messages=0 consumers=1; 3/25; one row each.
+   4 S1a c33f8aa7-cc9e-4293-9099-53b2e715f981 (.73): db paused; 202; received redelivered=False; killed;
+     requeued-before-kill lines 0; messages=1 consumers=0; counts unchanged 4/26; started; same id
+     redelivered=True outcome=applied; 5/27; one row each.
+   5 S1b a36f98de-99fe-4d5b-b636-c437cb8d6e67 (.74): demo.received, demo.crashed_before_ack
+     error_type=RuntimeError, exit 1; messages=1 consumers=0; same id redelivered=True applied; 6/28.
+   6 S2 re-publish of the S0 body: outcome=duplicate rules_saved=0; messages=0; 3/25 before and after.
+   7 S3 {"test": 1} INVALID_MESSAGE; "999.1.1.1" INVALID_IPV4; 2 rejected lines; messages=0 after 5 s; counts
+     unchanged; next valid abf29fab-fdeb-4bc8-be21-7032bd5eb36a (.72) applied.
+   8 S4a dead address: "Failed to connect", "starting degraded" (redacted), 503 MESSAGE_BROKER_UNAVAILABLE in
+     0.04 s. Added here: WRONG PASSWORD on the real host: 503 twice, 0.91 s each, wrong password count in the
+     Node output 0. Restored: 202 bb93e1de-2d47-49c6-8af1-3feac825aeae (.76) applied.
+   9 S4b 09792fe9-92de-419e-a87f-2997ee70f7b9 (.75): db stopped; 202; received; persistence_failed
+     OperationalError outcome=requeued_temporary; consumer.paused; received again redelivered=True 0.2 s later;
+     failed again; messages=1 consumers=0, still so 20 s later (2 deliveries, no loop); started db;
+     consumer.resumed; redelivered=True applied; 7/29; one row each; pause_failed/pause_crashed 0.
+  10 all rows deleted by value + operation_id (DELETE 6 / DELETE 6, then DELETE 3 / DELETE 3): rules=2
+     processed_operations=24 at the end.
+  11 messages=0 consumers=0; consumer container exited, as found; backend exited, as found; db running, as
+     found; port 3000 listeners 0.
+  12 implementer's log lists Part B, all outstanding. Yes. 13, 14, G present. Yes.
+
+S3 HUNT
+  Weakened tests: git diff 627704e..HEAD -- '*test*' -> 0 lines.
+  Tests that cannot fail (live, since the scripts have no unit tests; each reverted by exact bytes):
+    M1 temporary branch nack(requeue=True) -> requeue=False, then S4b: messages=0 consumers=0 while paused,
+       after restart 0 rows for 555715e5-9b23-4cc1-a1b5-bba02902adf0. Message LOST: S4b would catch it.
+    M2 ack straight after message.received, then S1a: messages=0 after the kill, 0 log lines after restart,
+       0 rows for a469e517-e6bc-418e-bf49-e4552b8a41a0. Message LOST: S1a would catch it.
+    git status --short empty after both.
+  Hostile inputs:
+    scripts: missing file exit 2 FileNotFoundError; directory exit 2 PermissionError; no args / two args exit 2
+    usage; dead broker exit 3 AMQPConnectionError, "placeholder" count 0; missing queue exit 3
+    ChannelNotFoundEntity and NOT created (passive); wrong password exit 3 ProbableAuthenticationError, count 0.
+    bodies through the real exchange: empty, invalid UTF-8, [], null, 100000 "[", duplicate keys with an Arabic
+    digit IP: all rejected once, queue 0, counts unchanged, consumer running.
+    field name with a newline and a forged log line: stays one log line (escaped), forged lines 0.
+    5000-character field name: echoed whole, 5401-char log line. See the notes.
+  Two implementations: none new. Failure paths: every except in the scripts logs the type and returns a code;
+    connection closed in finally. Scope creep: no DLQ, delay queue, counter, second queue; no src change.
+  Stale docs: 256/173/192/448 still right in README, AGENT.md, TESTING.md. AGENT.md lists both scripts.
+  Unrecorded notes: the implementer's G7 says "Note for spec 18" on the helper duplication and its log has
+    SURPRISES, but fix_plan.md's Notes gained nothing from 833786f. Recorded by this review.
+
+S4 SECURITY AUDIT
+  4a Implementer ran it: section present with npm audit, --omit=dev, pip-audit, 12 rows. Rows 2, 6 cite no
+     command and rows 8, 9 cite only git status. All true (commands below). Same process note as spec 15 L3 and
+     spec 16: carried, Low.
+  4b This session:
+   #  Category        Finding and evidence                                                       Severity
+   1  Input Valid.    publish_raw takes one file arg (hostile cases above); no new service boundary  none
+   2  ReDoS           grep -cE '\bre\.|regex' both scripts -> 0/0                                    none
+   3  Error Leakage   except blocks log type(error).__name__ only (lines above); dead/wrong broker   none
+                      outputs contain no password; 503 body is the fixed text
+   4  Injection       grep -cE 'eval\(|exec\(|subprocess|os\.system|shell=' both scripts -> 0/0;     none
+                      exchange and routing key come from settings, not from input
+   5  Path Traversal  publish_raw.py Path(sys.argv[1]).read_bytes(): operator CLI, not shipped       none
+                      (.dockerignore has scripts/)
+   6  XSS             node-service and src not in the diff (stat empty)                              none
+   7  Sensitive Data  Spec diff clean: real password count 0 in both scripts, AGENT.md, fix_plan,    MEDIUM,
+                      container logs, task outputs; broker password count 0 in the tree and in       carried
+                      history (git log -S). OUTSIDE the diff, FOUND: the dev POSTGRES_PASSWORD is
+                      in docs/AI convestion.txt lines 4381 and 4392, commit 3495dfa (2026-08-19).
+                      git grep -c: 2 in that file only. Reachable from three branches pushed to the
+                      PRIVATE org repo, not main. .env.prod password differs (compared, not
+                      printed). See the carried item. The value is not in this entry.
+   8  Rate Limiting   node-service not in the diff                                                   none
+   9  CORS            node-service not in the diff                                                   none
+  10  Dependencies    no manifest in the diff; npm 31 dev-only, --omit=dev 0, pip-audit clean        none
+  11  Authentication  X-User-Id still trusted and unauthenticated                                    HIGH, carried,
+                                                                                                     out of scope
+  12  Logging         scripts log redacted URL, byte count, type. Field names from a rejected body   LOW, carried
+                      reach detail unbounded (5401-char line from a 5000-char key). Needs broker
+                      publish rights; console rendering escapes newlines (no forged line).
+  Reviewer's own slip: an unmasked git blame while investigating row 7 printed the first 2 characters of that
+  password into this session's output. Another reason to rotate it.
+
+S5 RULES COMPLIANCE
+  Hexagonal: scripts only; src untouched. aio_pika in src/adapters/inbound/rabbitmq/ and scripts/ only.  OK
+  Coding: ast scan of both scripts: untyped defs 0, bare except 0. print: the spec's required status line and a
+    stderr usage line; the rest structlog.                                                               OK
+  Type precision, naming, error handling: exit codes and logged types; no new domain types.              OK
+  Duplication: _silence_client_loggers in 3 scripts: at the 3+ threshold.                                LOW, carried
+  Don'ts: no silent catch; no hardcoded broker values.                                                   OK
+  Dependencies: none new.                                                                                OK
+  PDF ambiguity: Task 3 "directly to your queue" vs the spec's exchange: both exercised in Part B.       OK
+  Docs: log entry present; CHANGELOG not asked; committed with code.                                     OK
+  Git: Conventional; feature/reliable-processing; spec commits not on origin or main. 833786f ticked spec 18
+    by mistake; 2c1134f corrected it.                                                                    OK
+  G1-G10: reproduced. G5 cites git status rather than the diff; the diff is empty.                       OK
+
+S6 CRITERIA AGAINST THE BRIEF
+  Task 0 message stays in queue while offline, then consumed     | Met | S0; Part B item 1
+  Task 0 rule appears in PostgreSQL                              | Met | S0; Part B item 5
+  Task 1 ack only after the transaction                          | Met | S1a; M2 shows the live check bites
+  Task 1 exception before ack, delivered again                   | Met | S1b; S1a; Part B item 2
+  Task 2 redelivery of same id does not insert again, acked      | Met | S2; two more in Part B; item 5
+  Task 3 published from the management UI, directly to the queue | Met | Part B item 3, both routes
+  Task 3 structured validation error, no db mutation, no loop    | Met | 4 rejected, redelivered=True 0, counts same
+  Task 4 bad RabbitMQ config returns 503 not 202                 | Met | S4a, dead address and wrong password
+  Task 4 no ack of an effect that never committed                | Met | S4b; M1; Part B item 4
+  Task 4 completes after restore, no duplicates                  | Met | S4b; Part B items 4, 5
+  No DLQ, backoff, extra queues                                  | Met | no src change; one queue
+  Task 5, Task 6: specs 16 and 18.
+
+S7 PART B, THE HUMAN CHECKLIST (the user's screenshots and terminal output; numbers as shown)
+  1 S0, id bb1e9ca4-e659-473f-926e-9afe72132641. User: "here is what I see". Ready 1, Unacked 0, Total 1,
+    Persistent 1, 166 B, durable true, Consumers (0), "... no consumers ...".
+    After start. User: "this is what I am seen". Ready 0, Unacked 0, Total 0, Consumers (1), Ack required on,
+    Prefetch 10, Active on, up. Ready line drops at about 14:37:55 local, Consumer ack spikes with it.
+  2 S1a, id 91e0cfe1-807c-42de-a34f-f049ca28380e. User: "this is what I see". Ready 1, Unacked 0, Consumers (0).
+    Get Messages, Nack message requeue true: Exchange firewall.commands, Routing Key noammazouz.rule.create,
+    Redelivered marked, delivery_mode 2, Payload 166 bytes with that operation_id and 203.0.113.82. Ready still
+    1. Consumer then logged redelivered=True outcome=applied.
+  3 UI publish. First try: routing key typed in the Add binding form, Publish message key empty: "Message
+    published, but not routed." Consumer lines 0 (correct broker behaviour; no Bind seen in the bindings). Redo.
+    User: "I got masseage was published on both." Queue page screenshot: Ready 0, Unacked 0, Total 0, Consumers
+    (1), Redelivered 0.00/s. Exchange page screenshot: binding to noammazouz.rules on noammazouz.rule.create.
+    Log: 12:47:17 <body>, 12:48:09 and 12:49:20 "command_type, operation_id, payload, values", 12:50:08 <body>:
+    4 received, 4 rejected, redelivered=True 0, rules=4 processed_operations=26 unchanged. Each body appears
+    twice in the log; the user was asked but did not state whether both were published twice. All
+    redelivered=False, so these were publishes, not requeues.
+  4 S4b, id 09641b0e-3626-48fb-8bac-83c7f41d935a. Stopped: Ready 1, Unacked 0, Total 1, Consumers 0, Consumers (0),
+    "... no consumers ...", Deliver and Redelivered 0.00/s after one initial blip, flat over the minute.
+    Restarted: Ready 0, Unacked 0, Total 0, Consumers (1), Consumer ack 0.20/s, Redelivered 0.20/s. The consumer
+    tag changed (ctag1.4dd2... to ctag1.60f3...) on the same owner connection: re-subscribed, not reconnected.
+    Log: consumer.resumed, redelivered=True, outcome=applied, third delivery of the id.
+  5 psql, run by the user in their own terminal, after the duplicate re-publishes of bb1e9ca4 and 09641b0e
+    (both outcome=duplicate rules_saved=0):
+     bb1e9ca4-e659-473f-926e-9afe72132641 | create_rules | 2026-11-04 12:37:52.572714+00
+     91e0cfe1-807c-42de-a34f-f049ca28380e | create_rules | 2026-11-04 12:42:20.508669+00
+     09641b0e-3626-48fb-8bac-83c7f41d935a | create_rules | 2026-11-04 12:52:50.929899+00   (3 rows)
+     1 | ip | blacklist | 203.0.113.81 | 1
+     1 | ip | blacklist | 203.0.113.82 | 1
+     1 | ip | blacklist | 203.0.113.83 | 1                                                 (3 rows)
+  All five observed.
+
+S8 VERDICT: PASS. Reviewed ticked in ralph/fix_plan.md. Carried with reasons (fix_plan.md Notes):
+  - MEDIUM: the dev Postgres password in the log. Not from spec 17; a spec 17 re-run cannot fix it, because
+    rotation and any history rewrite are the user's decisions. Tracked as a human prerequisite before merge.
+  - LOW: helper duplication, unbounded field names in detail, S3's "requeue=False" evidence wording, audit rows
+    without a command, one extra delivery during a pause.
+What I looked for and did not find: a live scenario that differs from the log, a lost or doubled message, a repeat
+delivery of a rejected message, pause_failed or pause_crashed, a hanging POST (spec 15 L2), the broker password
+anywhere in git, a change to src or tests, a topology change, a leaked row.

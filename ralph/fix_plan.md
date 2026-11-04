@@ -203,7 +203,7 @@ Review spec NN per ralph/REVIEW.md.
 - **17** — Tasks 0, 1, 3, 4 live, against the real broker → `ralph/specs/17-task0-1-3-4-live-failures.md`
   Promise: `<promise>LIVE-FAILURES-COMPLETE</promise>` · max iterations 25
   - [x] Implemented (Sonnet) - Part A run live 2026-11-04 (AI log "SPEC 17"); Part B human UI checklist outstanding
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - first review 2026-11-04: PASS; Part A re-run live, Part B items 1-5 observed with the user (see AI log)
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
@@ -224,12 +224,17 @@ Review spec NN per ralph/REVIEW.md.
       critical**; was 27 incl. 3 high); `tsc` clean; lint 0 errors / 5 pre-existing warnings;
       `npm test` 233 passed.
 - [ ] Docker Desktop running at the start of each session.
-- [ ] Before spec 17: the queue `noammazouz.rules` is **empty** and still bound to `firewall.commands`
-      on `noammazouz.rule.create` (28-day idle expiry — CloudAMQP policy `zmwpncyb-max-length`).
+- [x] Before spec 17: the queue `noammazouz.rules` is **empty** and still bound to `firewall.commands`
+      on `noammazouz.rule.create` (28-day idle expiry — CloudAMQP policy `zmwpncyb-max-length`) — seen
+      2026-11-04 in the spec 17 review (`messages=0`; binding in the user's screenshot).
+- [ ] **Before merging to `main`: decide on the dev Postgres password in `docs/AI convestion.txt`**
+      (lines 4381, 4392, commit `3495dfa`; 🟡 Medium, found in the spec 17 review). At minimum rotate it
+      in `.env.dev` and redact the two lines. Rewriting history is the user's call: the commit is on
+      three pushed branches of the private org repo, not on `main`. Production's password differs.
 
 ## Blocked
 
-(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
+(Spec 12 reviewed and passed 2026-11-01.) Spec 13 reviewed and passed 2026-11-01 (R1, R2 fixed). Spec 14 reviewed and passed 2026-11-01 (second review; R1, R2 fixed). Spec 15 reviewed and passed 2026-11-01 (second review; R1 fixed). Spec 16 reviewed and passed 2026-11-02 (second review; R1 fixed), passed again 2026-11-04 (third review, no findings). Spec 17 reviewed and passed 2026-11-04 (first review; Part B observed with the user). (The 2026-11-01 audit-gate block below is **RESOLVED** — kept as a record.)
 
 - **RESOLVED 2026-11-01 by the user's decision: `npm audit fix` (non-breaking).** The loop's
   reading that `body-parser`/`qs` needed "a different express line" was mistaken: `express@5.2.1`
@@ -468,6 +473,35 @@ particular way.
 - Harness that worked (Windows): byte-exact replace asserting `count(old) == 1`, restore the original
   bytes in `finally` and assert they match; subprocess output needs `encoding="utf-8",
   errors="replace"` (cp1255 console otherwise crashes the reader thread).
+
+### From the spec 17 review (2026-11-04) - carried, not sent back
+
+- **🟡 Medium - the dev Postgres password is committed** in `docs/AI convestion.txt` (see the human
+  prerequisite). Not from spec 17, and a spec 17 re-run cannot fix it. Earlier audits missed it because
+  they counted the password only in the files each spec changed. **Spec 18's audit must search the whole
+  tree and history, counts only:** `git grep -c -F -e "$POSTGRES_PASSWORD" -- .` and
+  `git log --all --format=%h -S"$POSTGRES_PASSWORD"`. Never print a `blame` or matching line unmasked: the
+  reviewer's did, and it showed 2 characters of the value.
+- **🟢 Low - `_silence_client_loggers` is in 3 scripts** (the 3+ threshold). The implementer's G7 promised
+  a note and wrote none. Spec 18 may extract it to a shared `scripts/` helper; a fourth script that forgets
+  it could log the broker URL.
+- **🟢 Low - rejected field names reach the log unbounded.** A 5000-character key gave a 5401-character
+  `message.rejected` line. Newlines and control characters are escaped (no forged lines). Needs broker
+  publish rights. Spec 18 may cap `detail`; it belongs with the carried "Unbounded sizes" note.
+- **Ruling on S3's evidence wording:** the spec says the log shows `requeue=False`; the log has `outcome=rejected`
+  and no such field. Accepted, because the behaviour is proven: one delivery each, `redelivered=True` count 0,
+  queue at 0. The implementer should have stopped per the spec's "If blocked" text; it recorded the mismatch and
+  continued, which cost nothing here.
+- **A pause can deliver once more.** S4b's message arrived a second time 0.2 s after `consumer.paused`, as the
+  implementer noted; reproduced twice (three deliveries in total). Harmless, and worth a sentence in Task 6.
+- Process (🟢 Low): the implementer's audit rows 2, 6, 8 and 9 cite no real command, as in specs 15 and 16.
+- **Live mutations that worked:** temporary branch `nack(requeue=False)` + S4b, and `ack()` right after
+  `message.received` + S1a. Both lose the message. `src/` is bind-mounted, so `docker compose restart` picks them up.
+- **Live-run traps:** `docker compose pause db` allows about 5 s before `connect_timeout` fires, so poll the log and
+  kill at once. In the CloudAMQP UI the exchange page has **two** Routing key boxes: Add binding's is above Publish
+  message's, and a key in the wrong one gives "published, but not routed".
+- Dead address and wrong password both give Node's 503 (0.04 s and 0.91 s). No hanging POST (spec 15 L2 not seen).
+- The UI shows a consumer timeout of 7200000 ms (2 h): a delivery held unacked for longer would have its channel closed.
 
 ### From the spec 14 second review (2026-11-01) - carried, not sent back
 
