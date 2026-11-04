@@ -111,7 +111,7 @@ function Invoke-AllSuites {
     $NodeStatus = $LASTEXITCODE
     Pop-Location
 
-    # ---- Database: required by the 11 Python integration tests ------------------------
+    # ---- Database: required by the 19 Python integration tests ------------------------
     Write-Banner 'dev database'
     $Running = & docker @ComposeArgs ps --status running --format '{{.Service}}'
     if ($Running -contains 'db') {

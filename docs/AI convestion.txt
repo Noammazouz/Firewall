@@ -12976,3 +12976,103 @@ SECTION 8 - VERDICT: SENT BACK (2 findings, both Low, both docs-only)
   Looked for and did not find: weakened tests (no test touched), a new regex, injection, error leakage, any password
   in the tree or history, a forbidden feature, a wrong line number in Part A, a wrong failure-window explanation,
   a wrong pass count in the plan's closing table.
+
+
+================================================================================
+SPEC 18 RE-RUN (2026-11-04) - review findings R1 + R2 (docs / comments only)
+================================================================================
+
+Preflight: read AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, ralph/PROMPT.md, ralph/fix_plan.md,
+ralph/specs/18-task6-closeout.md with the Read tool this iteration.
+
+WHAT / WHY / BEST PRACTICE
+  What: three one-line edits, no behaviour change.
+    scripts/test-all.sh:36   "the 6 Python integration tests"  -> "the 19 ..."   (comment)
+    scripts/test-all.ps1:114 "the 11 Python integration tests" -> "the 19 ..."   (comment)
+    README.md:258            "lint/drizzle config" -> "lint/jest config"  (drizzle.config.ts was deleted in spec 12;
+                             node-service/ holds eslint.config.js, jest.config.js, tsconfig.json)
+  Why: review findings R1 and R2 of the first spec 18 review.
+  Best practice: Partial/Yes - fixed, and the stale-number grep is now topic-based (see below), not built from old numbers.
+
+R1 - grep pattern used this time (by TOPIC, not by old number):
+  grep -rnE "\b[0-9]+ (Python )?integration|[0-9]+ tests are integration" scripts/ README.md AGENT.md docs/TESTING.md
+  BEFORE: test-all.ps1:114 "11 Python integration", test-all.ps1:147 "19 integration", test-all.sh:36 "6 Python
+          integration", test-all.sh:60 "19 integration", AGENT.md:85 "19 integration"
+  AFTER:  test-all.ps1:114 "19", test-all.ps1:147 "19", test-all.sh:36 "19", test-all.sh:60 "19", AGENT.md:85 "19"
+          -> every hit says 19 (measured: pytest --collect-only 192 total = 173 unit + 19 integration).
+  git diff --stat (comment lines only):
+     README.md | 2 +-   scripts/test-all.ps1 | 2 +-   scripts/test-all.sh | 2 +-   (3 files, 3 insertions, 3 deletions)
+  bash -n scripts/test-all.sh -> exit 0
+  PowerShell parser: [Parser]::ParseFile("scripts/test-all.ps1") -> 0 parse errors
+
+R2 - grep -rniE "drizzle" README.md AGENT.md docs/TESTING.md
+  BEFORE: 9 hits; README.md:258 "lint/drizzle config" was the only one naming a file that no longer exists.
+  AFTER:  8 hits, all permitted: README.md:14,36,710 "Drizzle ORM"; :97 "Drizzle-based"; :100 "the Drizzle handle";
+          :102 schema.ts "Drizzle description of the tables"; :390 and AGENT.md:62 "a database drizzle already built"
+          (the stamp wording).
+  ls node-service/ -> coverage dist Dockerfile eslint.config.js jest.config.js node_modules package.json
+          package-lock.json scripts src tests tsconfig.json   (sentence now names jest/lint config that exist)
+
+COUNTS re-measured, unchanged: Node 256 tests / 20 suites, Python 173 unit / 192 total (19 integration), overall 448.
+
+SPEC 18 ACCEPTANCE CRITERIA (this pass touched only R1/R2; others re-checked where cheap)
+  1  full suite   : Node 256 passed / 20 suites; pytest tests/unit 173 passed; pytest -q -rw (db up, env sourced)
+                    192 passed -> 448 total. (A first full pytest run without the env vars sourced gave "Please set the
+                    required environment variables" - my mistake, rerun with env: 192 passed.)
+  2  tsc / lint   : tsc --noEmit exit 0; npm run lint "4 problems (0 errors, 4 warnings)" (pre-existing, none new)
+  3  npm audit    : full: 31 vulnerabilities (4 low, 27 moderate), dev-only; --omit=dev: found 0 vulnerabilities
+  4  pip-audit    : "No known vulnerabilities found"
+  6  credentials  : git grep -c password pattern: see G6 row 7 (0 / 0); .env.dev / .env.prod ignored by .gitignore:4;
+                    grep -c "sqlalchemy.url" alembic.ini -> 0
+  11 stale cmds   : see R2 grep above; no db:migrate / db:generate / drizzle-kit hits
+  12 counts       : see R1 grep above - all 19; test-all.sh:60 and test-all.ps1:147 state 256/173/192/448
+  13 alembic      : python -m alembic current -> 0002_processed_operations (head)
+  19 git status   : clean after commit (see G10)
+  Criteria 5, 7-10, 14-18, 20, 21: unchanged from the first pass (Part A/C/D text untouched; reviewer reproduced them).
+
+GATE CHECKLIST G1-G10
+  G1  Rule files read this iteration: AGENT.md (448-test command), FIREWALL_RULES.md (docs part of done + 12-row audit),
+      preflight.mdc (grep stale numbers), CLAUDE.local.md (tutor suspended for P8; audit never deferred),
+      PROMPT.md (G1-G10), fix_plan.md, spec 18.
+  G2  R1 and R2 each run this pass: outputs above.
+  G3  tsc exit 0; lint 0 errors / 4 warnings (pre-existing, down from 5); npm test 256 passed; pytest tests/unit -q -rw
+      173 passed, no warnings; pytest -q -rw 192 passed, no warnings.
+  G4  Nothing stubbed or mocked; real db used for the integration run; nothing Blocked.
+  G5  No test touched: git diff --stat shows only README.md and two scripts' comment lines.
+  G6  see Security Audit below.
+  G7  No code changed. Import fences re-grepped: domain/application importing adapters|sqlalchemy|psycopg|aio_pika|
+      alembic -> 0 (Python); adapters|express|amqplib -> 0 (Node). No new any / bare except / print.
+  G8  Docs: this entry; stale-number greps pasted (R1 topic-based, R2 by name); CHANGELOG not required by the spec.
+  G9  No ambiguity; nothing under Questions.
+  G10 Conventional commit on feature/reliable-processing; git status --short clean after (see below).
+
+G6 SECURITY AUDIT (run again this pass, scope: working tree + whole history for the password)
+  npm audit             : 31 vulnerabilities (4 low, 27 moderate), all dev-tooling; 0 high/critical.
+  npm audit --omit=dev  : found 0 vulnerabilities
+  pip-audit -r requirements.txt : No known vulnerabilities found
+  1  Input Validation : grep -rc 'extra="forbid"' python-rule-service/src -> messages.py:2; Zod schemas in
+                        adapters/in/http/validation/schemas.ts. Unchanged. Clean.
+  2  ReDoS            : grep for nested quantifiers (\(.*\)+ etc.) in both src trees -> 0 matches. Clean.
+  3  Error Leakage    : errorHandler.ts:51 logs err.stack server-side only; the response is the fixed 500 body.
+                        Not sent to client. Clean.
+  4  Injection        : grep f-string SQL (f"SELECT|INSERT|UPDATE|DELETE, text(f) in python src -> 0;
+                        child_process|eval( in both src -> 0. Clean.
+  5  Path Traversal   : readFile|open(|path.join in src -> 1 hit, env.ts:448 (path.join on Zod issue path for an
+                        error message, not a filesystem path). Clean.
+  6  XSS              : res.send|res.render in node src -> 0 (JSON responses only). Clean.
+  7  Sensitive Data   : git grep -c -F "$POSTGRES_PASSWORD" -- . -> 0 files; git log --all -S"$POSTGRES_PASSWORD" -> 0
+                        commits; amqps://user:pass@ pattern hits only in test/placeholder/doc files
+                        (.env.example, AGENT.md, tests, AI log); .env.dev/.env.prod ignored (.gitignore:4);
+                        alembic.ini sqlalchemy.url count 0. (Counts only, nothing printed.) Clean.
+  8  Rate Limiting    : server.ts:3,35 express-rate-limit (package.json ^8.6.2). Unchanged. Clean.
+  9  CORS             : server.ts:11-25 origin allowlist callback; unchanged. Clean.
+  10 Dependencies    : audits above. Clean.
+  11 Authentication   : X-User-Id still a trusted unauthenticated header (requestHelpers.ts:5). 🟠 High, carried,
+                        out of scope for this phase (fix_plan Notes).
+  12 Logging          : error.message/str(error) greps (12 hits) reviewed: connectWithRetry.ts uses a sanitised
+                        formatter; handler.py:159 / __main__.py:163,183,189 log ApplicationError code/message (fixed
+                        project strings, no URI); index.ts:37,129,178 startup messages for env errors (validated
+                        field names, no values). No password/URL logged. Clean.
+  Findings this pass: none new. Database row counts rules/processed_operations 2/24, same as before.
+
+Process note: R3-style "claims without commands" avoided - every row above names its grep.

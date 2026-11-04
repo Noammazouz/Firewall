@@ -33,7 +33,7 @@ banner() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
 banner "node-service (Jest)"
 ( cd node-service && npm test ) || node_status=$?
 
-# ---- Database: required by the 6 Python integration tests ----------------------------
+# ---- Database: required by the 19 Python integration tests ----------------------------
 banner "dev database"
 if "${COMPOSE[@]}" ps --status running --format '{{.Service}}' 2>/dev/null | grep -qx db; then
   echo "already running"

@@ -207,7 +207,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); sent back (R1, R2) by the first review 2026-11-04
+  - [x] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); sent back (R1, R2); re-run 2026-11-04 fixed R1 + R2 (AI log "SPEC 18 RE-RUN")
   - [ ] Reviewed (Opus)
   - **Review findings (2026-11-04, REVIEW.md §0-§8)** - Task 6 (every quoted line number re-checked with `sed -n`,
     all 12 named tests exist), the 12-row audit, CHANGELOG `[4.0.0]`, both plans, 4.0.0, and every gate

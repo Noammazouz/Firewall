@@ -255,7 +255,7 @@ empty string, and the Postgres image then names the database after `POSTGRES_USE
 get a running container with the wrong database. Setting these as Compose defaults in a
 root `.env` does not work either - `COMPOSE_ENV_FILES` *replaces* `.env` rather than
 redirecting it, so `COMPOSE_FILE` stops being read the moment you set it.
-`docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/drizzle config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, etc.) to avoid colliding with a locally-installed Postgres.
+`docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/jest config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, etc.) to avoid colliding with a locally-installed Postgres.
 
 Since `node-service/` is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`. The mount is `./node-service:/app`, so `/app` *is* the service directory and the container's `WORKDIR` already points at the `package.json` - no `-w` needed:
 
