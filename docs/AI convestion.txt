@@ -13546,3 +13546,92 @@ SECTION 8 - VERDICT: SENT BACK (2 findings, both Low; R3, R4, R5 verified fixed,
   on any audit row.
 
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-04 - SPEC 18 RE-RUN 3: review findings R7, R8 (docs only)
+================================================================================
+
+Preflight (G1): AGENT.md (gate 2: Security Audit is its own step), FIREWALL_RULES.md (Documentation Is Part of
+Done; Security Audit 12 categories), preflight.mdc (verify by executing, counts measured), CLAUDE.local.md (audit
+never deferred), ralph/PROMPT.md (G1-G10), ralph/fix_plan.md, ralph/specs/18-task6-closeout.md - read this iteration.
+
+What / Why / Best practice
+  What: AGENT.md (demo_crash_before_ack.py command + 4 lines), docs/plans/project8-ralph-plan.md spec 18 row,
+        this log. No file under src/, tests/, scripts/.
+  Why:  third spec 18 review: R7 (G6 rows did not reproduce as written), R8 (AGENT.md silent on the demo script).
+  Best practice: Yes - every command below was pasted from the run that produced the stated result.
+
+R8 - BEFORE: git grep -n demo_crash_before_ack -- . ':!docs/AI convestion.txt' ':!ralph/'
+       -> CHANGELOG.md:45, plan :264, :362, the script itself (no AGENT.md).
+     AFTER: same grep -> AGENT.md:66 and AGENT.md:69 added, plus the same four.
+     Safety: queue_status.py -> "messages=0 consumers=0", so the demo was run: exit=2, log "demo.queue_empty"
+     (queue untouched).
+
+R7 - G6 rewritten below; every command was run from the repo root as written.
+
+Counts re-measured, unchanged: Node 256 / 20 suites, Python 173 unit / 192 total, overall 448.
+
+Gate checklist
+G1  See Preflight.
+G2  R7: G6 below, outputs recorded. R8: grep before/after + exit 2 above.
+G3  npx tsc --noEmit: clean. npm run lint: 0 errors, 4 warnings (pre-existing). npm test: 20 suites, 256 passed.
+    pytest tests/unit -q -rw: 173 passed, no warnings. pytest -q -rw (db up): 192 passed in 10.24s, no warnings.
+    alembic current: 0002_processed_operations (head).
+G4  Nothing stubbed; db already up.
+G5  git diff --stat -- '*test*' empty.
+G6  Security Audit (run this pass; commands exactly as run, from the repo root):
+    npm audit: 31 vulnerabilities (4 low, 27 moderate), 0 high/critical, dev-only.
+    npm audit --omit=dev: found 0 vulnerabilities.
+    pip-audit -r requirements.txt (venv, python-rule-service/): No known vulnerabilities found.
+    Password counts (counts only; values from .env.dev): git grep -c -F -e "$POSTGRES_PASSWORD" -- . | wc -l -> 0;
+    git log --all --format=%h -S"$POSTGRES_PASSWORD" | wc -l -> 0; same two for the broker password -> 0, 0.
+    1 Input Validation: grep -rn 'extra="forbid"' python-rule-service/src -> messages.py:11 (comment), :21
+        _STRICT_CONTRACT = ConfigDict(extra="forbid", strict=True, frozen=True).
+        grep -cE "safeParse|\.parse\(" node-service/src/adapters/in/http/controllers/IpController.ts -> 1. None.
+    2 ReDoS: grep -rnE "re\.(compile|match|fullmatch)|new RegExp|= /\^" python-rule-service/src node-service/src
+        --include=*.py --include=*.ts | wc -l -> 4:
+        ip_address.py:9 (octet alternation, fixed 4 groups, anchored, no nested quantifier),
+        settings.py:20 (one char class with +, no nesting),
+        Domain.ts:28 (labels {1,63} bounded, one (\.label)+ group, label class excludes '.', so no overlap),
+        env.ts:53 (one char class with +, no nesting). Timed on hostile 1 MB inputs in the third review: worst
+        12.74 ms. None.
+    3 Error Leakage: grep -n "ServiceUnavailableError(" node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts
+        -> 5 sites (:65, :80, :110, :120, :221), all fixed message constants/literals.
+        grep -rn stack node-service/src/adapters/in/http/middleware -> 1 hit, errorHandler.ts:51 logs err.stack
+        server side; the response body at :52-56 is the fixed 'An unexpected error occurred'. None.
+    4 Injection: grep -rnE "text\(f|execute\(f|f\"(SELECT|INSERT|UPDATE|DELETE)" python-rule-service/src | wc -l -> 0;
+        grep -rnE "\.execute\(\s*(f|\")" python-rule-service/src node-service/src | wc -l -> 0;
+        grep -rnE "child_process|exec\(|eval\(|new Function|subprocess|os\.system" python-rule-service/src
+        node-service/src | wc -l -> 0. None.
+    5 Path Traversal: grep -rnE "open\(|readFile|sys\.argv|path\.join" python-rule-service/src node-service/src
+        -> 1 hit, node-service/src/main/env.ts:448 (zod issue path .join('.') for an error line, not a file path). None.
+    6 XSS: grep -rnE "res\.send\(|text/html|innerHTML" node-service/src | wc -l -> 0 (JSON only). None.
+    7 Sensitive Data: password counts above 0/0/0/0; git grep -cE "amqps?://[^: ]+:[^@ ]+@" -- . ':!docs/AI convestion.txt'
+        -> placeholder URLs in .env.example, AGENT.md, tests, specs only (the real broker password count is 0, so none
+        is the real credential); grep -c sqlalchemy.url python-rule-service/alembic.ini -> 0;
+        git check-ignore .env.dev .env.prod -> both ignored. None.
+    8 Rate Limiting: grep -rn "rateLimit(" node-service/src -> adapters/in/http/server.ts:35, unchanged. None.
+    9 CORS: grep -rnE "cors\(" node-service/src -> server.ts:13, unchanged. None.
+    10 Dependencies: npm audit / --omit=dev / pip-audit above. Dev-only 31 low/moderate; prod 0; Python clean. Low (carried).
+    11 Authentication: grep -rni "x-user-id" node-service/src -> requestHelpers.ts:5 reads a trusted,
+        unauthenticated header (+ a doc comment in CommandPublisherPort.ts:9). High, carried, out of scope.
+    12 Logging: grep -rnE "str\(e(rr(or)?)?\)|error\.message|err\.message" python-rule-service/src node-service/src
+        -> Python: handler.py:159 sets detail = error.message only for INVALID_MESSAGE, and that message
+        (handler.py:66) is the comma-joined set of the rejected message's field paths: UNBOUNDED (a 5000-char key
+        gave a 5401-char log line, spec 17 note); control characters are escaped. Needs broker publish rights.
+        Low, carried from spec 17. Other Python hits (__main__.py:163, :183, :189) log fixed ApplicationError texts.
+        Node: errorHandler.ts:12-42 log domain error messages (fixed texts); connectWithRetry.ts:26 appends
+        postgres.js's message (guarantees non-empty, removes nothing; probe found 0 passwords); index.ts:37 reportFatal
+        writes an uncaught error's full stack to stderr; :129 a broker close failure on shutdown; :178 any startup
+        failure's message. Operator-only. Low, carried.
+G7  Docs only; git diff --stat shows AGENT.md, the plan, this log. Boundaries, type hints, naming unchanged.
+G8  Counts re-measured and unchanged (256/173/192/448), so no old-count greps apply; topic grep for R8 above.
+G9  No ambiguity; nothing added under Questions.
+G10 Conventional Commit docs(...) on feature/reliable-processing; git status --short clean after commit.
+
+Why the loop missed R7/R8: R7 - log commands were shortened after they were run, so the text was never run as
+written. R8 - the requirement was a Part C table cell with no numbered box (same cause as spec 16 R1).
+
+Retrospective hooks (CLAUDE.local.md): hardest part - pasting only what ran; concept reinforced - a command in an
+audit is evidence only if the exact text reproduces; would do differently - build the table from a script's output.
+================================================================================

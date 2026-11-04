@@ -63,7 +63,13 @@ python -m alembic stamp 0001_baseline  # a database drizzle built: mark it basel
 python scripts/verify_task4.py     # inserts one rule, reads it back, deletes it
 PYTHONPATH=src python scripts/queue_status.py        # live broker: prints "messages=<n> consumers=<n>", read-only
 PYTHONPATH=src python scripts/publish_raw.py <file>  # live broker: publishes the file's bytes unchanged (spec 17)
+PYTHONPATH=src python scripts/demo_crash_before_ack.py  # live broker: Task 1 demo, see below
 ```
+
+`demo_crash_before_ack.py` takes one message off the queue, then closes the channel without acking it, so the
+broker redelivers it. **Stop the consumer first** (otherwise it competes for the message). Exit 1 = crashed
+before ack as intended (a non-zero exit is the expected result); exit 2 = the queue was empty. Run it twice to
+see `redelivered=False`, then `True`.
 
 **Sourcing env vars is not optional** for anything that touches `main.settings` — it reads
 `os.environ`, and `model_config` points at a literal `.env` that does not exist here. Without this

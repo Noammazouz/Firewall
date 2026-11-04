@@ -207,7 +207,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **18** — Task 6 + close-out: architecture, security audit, docs, 4.0.0 → `ralph/specs/18-task6-closeout.md`
   Promise: `<promise>PROJECT8-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); re-run fixed R1 + R2; re-run #2 2026-11-04 fixed R3-R5 and part of R6 (AI log "SPEC 18 RE-RUN 2"); sent back (R7, R8) by the third review 2026-11-04
+  - [x] Implemented (Sonnet) - first pass 2026-11-04 (AI log "SPEC 18"); re-run fixed R1 + R2; re-run #2 2026-11-04 fixed R3-R5 and part of R6 (AI log "SPEC 18 RE-RUN 2"); sent back (R7, R8) by the third review 2026-11-04; re-run #3 2026-11-04 fixed R7 + R8 (AI log "SPEC 18 RE-RUN 3")
   - [ ] Reviewed (Opus)
   - **Third-review findings (2026-11-04, REVIEW.md §0-§8)** - R3, R4 and R5 are **verified fixed**; R6 is fixed for row 12's
     `index.ts` and `connectWithRetry.ts` lines, and what remains of it is R7. Every gate reproduced (Node 256 / 20 suites,
