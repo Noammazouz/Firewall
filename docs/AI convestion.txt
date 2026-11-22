@@ -14511,3 +14511,18 @@ GATES G1-G10
 Unrecorded notes: mypy fixes in models.py moved columns to DeclarativeBase/Mapped; verified identical Table metadata before/after (names, nullability,
 types). aio-pika wraps the URL with URL() itself, so URL(self._url) in consumer.py is behaviour-neutral.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - BROKER RUNBOOK docs/BROKER_SETUP.md
+================================================================================
+User asked whether a dedicated file explaining how to recreate the queue would be better, and whether all the needed
+information is known. Yes to both, for dev: exchange type/durability from RabbitMqCommandPublisher.ts:106 (Node re-asserts
+it on connect), queue settings and bindings from the user's management-UI screenshots (classic, durable, not auto-delete,
+only x-queue-type), policies (expires 28 days, max-length 10000, max-length-bytes 1 GiB) applied by CloudAMQP, prod names
+from .env.prod. Found: README.md:241 says the prod queue was created by hand, but it does not exist - most likely the
+28-day idle expiry. Not confirmed by a test: overflow is RabbitMQ's default drop-head (no `overflow` key in the policy).
+Written: docs/BROKER_SETUP.md - what must exist, who creates what (Node: exchange; user: queue + bindings), the expiry
+rules (publishing does not reset the timer), symptoms, UI recreate steps with verification, and a "never" list. No
+secrets, no vhost/user written down. Spec 25 now keeps the runbook true to the code, links it from README, and fixes
+README:241 (replaces the earlier "README recovery note" item).
+================================================================================
