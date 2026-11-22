@@ -35,3 +35,8 @@ __pycache__/
 # while a loop runs; it is per-session scratch, not a project artifact. The plan and
 # specs under ralph/ ARE tracked - only the running loop's state is not.
 .claude/ralph-loop.local.md
+
+# Web research notes and the reports written from them. Personal study material, not
+# project artifacts. Anchored to the repo root so no other folder of these names is hidden.
+/research_notes/
+/reports/

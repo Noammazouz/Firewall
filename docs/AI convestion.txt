@@ -14221,3 +14221,64 @@ SECTION 8 - VERDICT: PASS
   scenarios were not repeated; the log-rotation figure is arithmetic. The plan's closing row still says "4 reviews": this review may not edit that file; the row points at
   fix_plan.md for the final outcome, and that now says pass.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-04 - .gitignore: research notes and reports
+================================================================================
+User asked that all research and reports stay out of git. Added /research_notes/ and /reports/ to .gitignore, anchored to
+the repo root. Checked first: no tracked file sits under either folder (git ls-files -> 0). No code or behaviour changed.
+================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - PROJECT 9 FATHER PLAN (Complete Rule Command Processing)
+================================================================================
+User request: go over instraction/Cyber Security Project 9 - 2026 (2).pdf and run it as a Ralph loop like Projects 6-8:
+a father plan first, then one micro plan (spec) per stage, each approved by the user, with the project's rules included.
+
+Read this session: the brief (4 pages, Tasks 0-7), docs/plans/project8-ralph-plan.md, ralph/PROMPT.md, ralph/REVIEW.md,
+ralph/fix_plan.md, CLAUDE.local.md, FIREWALL_RULES.md, and the current Node and Python write paths.
+
+Where the code stands: only POST /ips publishes (create_rules, ip only). POST /domains, POST /ports, DELETE /rules and
+PATCH /rules/status still write to Postgres from Node. Only one routing key exists (<prefix>.rule.create). The Node
+publisher does not set `mandatory`, so a publish to an unbound key is confirmed by the broker and then dropped.
+
+Decisions taken with the user (2026-11-22):
+  - Tutor mode suspended for the P9 loop only (implementer + reviewer), as in P6-P8.
+  - Delete/status IDs that are missing or belong to another user: apply to the owned ones, log the rest; if none match,
+    a structured RULES_NOT_FOUND, rolled back, nack(requeue=False), consumer keeps running. Chosen after comparing
+    partial / always-ack / all-or-nothing against Google AIP-234/235 and the DELETE-idempotency literature.
+  - `option` package (Rust-style Option/Result): Python only, pinned 2.1.0. Risk recorded: last release 2022-04-18,
+    classifiers up to 3.10 while we run 3.14.2; spec 19 must prove it works or block. The alternative `result` package
+    is archived and unmaintained.
+  - Rule amendment: `option` is the one third-party import allowed in python-rule-service/src/domain/.
+  - CloudAMQP bindings for rule.delete / rule.status: created by the user in the UI, with a guided walkthrough before
+    the live spec.
+Defaults proposed in the plan and approved with it: `mandatory` publish so an unroutable command is a 503, not a lost 202;
+ID range 1..2147483647 on both sides; version 5.0.0 (four endpoints change to 202); branch feature/complete-commands cut
+from feature/reliable-processing; specs numbered 19-25.
+
+Written: docs/plans/project9-ralph-plan.md (17 rulings, project rules, human prerequisites, specs 19-25, security
+surface, verification). No code changed. Not committed: the working tree already held uncommitted .gitignore/AI-log
+edits on feature/reliable-processing, and the plan's prerequisite H1 is the user's call on committing and branching.
+Next: micro plan for spec 19, for the user's approval.
+================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - PROJECT 9 RALPH SETUP + SPEC 19 MICRO PLAN (awaiting user approval)
+================================================================================
+Archived Project 8's driver files to ralph/archive/project8-{PROMPT,REVIEW,fix_plan}.md and wrote the Project 9 versions:
+  - ralph/PROMPT.md: same G1-G10 gates; branch feature/complete-commands; import fence adds `option` (allowed in domain/,
+    ruling 4) and "no drizzle writes to rules after spec 22"; type-precision rules from ruling 5; named test replacements
+    limited to spec 22's old-HTTP-contract tests; broker topology changes forbidden to the loop (the user makes bindings);
+    P8 lessons built in (exact commands in G6 rows, mutation run per guard, measured counts, subtotals re-added).
+  - ralph/REVIEW.md: sections 0-8 kept; hunt list adds routing, ownership, contract-file cross-checks, requirements in prose;
+    section 7 is now spec 24's human checklist.
+  - ralph/fix_plan.md: spec 19 queued; 20-25 marked "not yet written" so the loop stops at an unapproved micro plan;
+    P8's open user decisions and still-true notes carried.
+  - ralph/specs/19-task1a-domain-types.md: migration analysis doc (brief Task 3 workflow), option==2.1.0 proved on 3.14,
+    NonEmptyList, ErrorCode enum, Domain/Port/RuleId value objects with Result-returning parse, JS-trim equivalence,
+    a shared contracts/value-object-cases.json run by both test suites, ReDoS timing, mutations, whole-tree secret count.
+Audit baseline measured this session: npm audit --omit=dev 0; full npm audit 26 moderate (dev-only, glob/minimatch under
+jest/nodemon); pip-audit clean.
+Nothing committed: prerequisite H1 (commit pending edits, cut the branch) is the user's.
+================================================================================
