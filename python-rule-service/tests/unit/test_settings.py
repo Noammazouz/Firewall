@@ -3,6 +3,7 @@ from urllib.parse import quote
 import pytest
 from pydantic import ValidationError
 
+from domain.enums import CommandType
 from main.settings import Settings, load_settings
 
 _ENV_KEYS = [
@@ -178,7 +179,7 @@ def test_password_with_url_breaking_characters_is_percent_encoded() -> None:
 
 def test_rabbitmq_routing_key_is_derived_from_prefix() -> None:
     settings = _build(RABBITMQ_ROUTING_PREFIX="noammazouz")
-    assert settings.RABBITMQ_ROUTING_KEY == "noammazouz.rule.create"
+    assert settings.routing_key_for(CommandType.CREATE_RULES) == "noammazouz.rule.create"
 
 
 def test_cloudamqp_url_is_masked_in_repr_and_model_dump() -> None:
@@ -256,20 +257,20 @@ def test_missing_broker_setting_fails_validation_naming_the_field(missing_field:
 def test_production_broker_names_are_accepted_when_env_production() -> None:
     settings = _build(ENV="production", **_PROD_DATABASE, **_PROD_BROKER)
     assert settings.RABBITMQ_QUEUE == "noammazouz.rules.prod"
-    assert settings.RABBITMQ_ROUTING_KEY == "noammazouz-prod.rule.create"
+    assert settings.routing_key_for(CommandType.CREATE_RULES) == "noammazouz-prod.rule.create"
 
 
 def test_dev_broker_names_are_accepted_when_env_dev() -> None:
     settings = _build(ENV="dev", **_DEV_BROKER)
     assert settings.RABBITMQ_QUEUE == "noammazouz.rules"
-    assert settings.RABBITMQ_ROUTING_KEY == "noammazouz.rule.create"
+    assert settings.routing_key_for(CommandType.CREATE_RULES) == "noammazouz.rule.create"
 
 
 def test_dev_and_production_resolve_to_different_queues_and_routing_keys() -> None:
     dev = _build(ENV="dev", **_DEV_BROKER)
     prod = _build(ENV="production", **_PROD_DATABASE, **_PROD_BROKER)
     assert dev.RABBITMQ_QUEUE != prod.RABBITMQ_QUEUE
-    assert dev.RABBITMQ_ROUTING_KEY != prod.RABBITMQ_ROUTING_KEY
+    assert dev.routing_key_for(CommandType.CREATE_RULES) != prod.routing_key_for(CommandType.CREATE_RULES)
 
 
 def test_dev_broker_names_are_refused_when_env_production() -> None:

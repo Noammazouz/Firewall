@@ -1,0 +1,15 @@
+{
+  "message": {
+    "command_type": "create_rules",
+    "payload": {
+      "type": "ip",
+      "mode": "blacklist",
+      "values": [
+        "203.0.113.61"
+      ],
+      "user_id": 1
+    }
+  },
+  "rejected_by": "contract",
+  "expected_code": "INVALID_MESSAGE"
+}

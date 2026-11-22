@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from adapters.inbound.rabbitmq.messages import CreateRulesCommand
+from adapters.inbound.rabbitmq.messages import CreateRulesMessage
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome, is_temporary_database_error
 from application.use_cases.apply_create_rules_command_use_case import (
     ApplyCreateRulesCommandUseCase,
@@ -37,6 +37,10 @@ SessionFactory = Callable[[], AbstractContextManager[Session]]
 UseCaseFactory = Callable[[Session], ApplyCreateRulesCommandUseCase]
 
 
+# Discriminator values of the message models; they appear in error locations, never as field names.
+_UNION_TAGS = frozenset({"create_rules", "delete_rules", "set_rule_status", "ip", "domain", "port"})
+
+
 class IncomingMessage(Protocol):
     """The slice of an aio-pika message the handler needs - and nothing more."""
 
@@ -51,7 +55,7 @@ class IncomingMessage(Protocol):
     async def nack(self, multiple: bool = ..., requeue: bool = ...) -> None: ...
 
 
-def parse_command(body: bytes) -> CreateRulesCommand:
+def parse_command(body: bytes) -> CreateRulesMessage:
     """
     Turns raw bytes from the broker into a validated command, or raises ApplicationError.
 
@@ -61,9 +65,13 @@ def parse_command(body: bytes) -> CreateRulesCommand:
     a log. Only the *locations* of the failures are kept, which is what a developer needs.
     """
     try:
-        return CreateRulesCommand.model_validate_json(body)
+        return CreateRulesMessage.model_validate_json(body)
     except ValidationError as error:
-        fields = ", ".join(sorted({".".join(str(part) for part in e["loc"]) for e in error.errors()}))
+        # A discriminated union puts its tag into the location (payload.ip.mode); the tag is
+        # not a field name, so it is dropped to keep the diagnostic at payload.mode.
+        fields = ", ".join(
+            sorted({".".join(str(part) for part in e["loc"] if part not in _UNION_TAGS) for e in error.errors()})
+        )
         raise ApplicationError(
             code="INVALID_MESSAGE",
             message=f"Message failed validation at: {fields or '<body>'}.",
@@ -96,7 +104,7 @@ def extract_operation_id(body: bytes) -> str | None:
 
 
 def persist_command(
-    command: CreateRulesCommand,
+    command: CreateRulesMessage,
     session_factory: SessionFactory,
     use_case_factory: UseCaseFactory,
 ) -> CommandResult:

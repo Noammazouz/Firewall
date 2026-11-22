@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
 - ✅ **Add IP is asynchronous (Project 7):** `POST /ips` validates, publishes a command to RabbitMQ (CloudAMQP) and returns **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (256 Node + 192 Python = 448 tests)
+- ✅ Comprehensive test suite (256 Node + 259 Python = 515 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -119,7 +119,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
-    tests/                     # unit/ (173, no db, no broker) + integration/ (19, real Postgres) + fixtures/
+    tests/                     # unit/ (240, no db, no broker) + integration/ (19, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -157,6 +157,24 @@ POST /api/firewall/ips                                     node-service (the pub
   → ONE transaction { processed_operations INSERT ; rules INSERT } → commit → ack
                                                            a duplicate operation_id is acked, `rules` untouched
 ```
+
+**Message contract (Project 9, spec 19).** Three commands share one envelope
+`{operation_id, command_type, payload}`; the contract is defined in Python by
+`adapters/inbound/rabbitmq/messages.py` and mirrored by Node's `CommandPublisherPort.ts` (change one, change
+the other). Whole-message examples both services test against live in `contracts/commands/`.
+
+| `command_type` | payload | routing key |
+|---|---|---|
+| `create_rules` | `{type: "ip"\|"domain"\|"port", mode, values, user_id}` | `<prefix>.rule.create` |
+| `delete_rules` | `{ids, user_id}` | `<prefix>.rule.delete` |
+| `set_rule_status` | `{ids, active, user_id}` | `<prefix>.rule.status` |
+
+Until spec 21 the running consumer still applies only `create_rules` (IP); the other two are defined and
+validated but rejected. The behaviour analysis of the five write paths is `docs/project9-migration-analysis.md`.
+
+**Dev dependencies.** `python-rule-service/requirements-dev.txt` holds `debugpy` (attach a debugger) and
+`mypy` (strict type gate, `python -m mypy src`, run by `scripts/test-all.*`); both are installed only by the
+Dockerfile's `development` stage, never the production image.
 
 A failed publish returns **503** (`MESSAGE_BROKER_UNAVAILABLE`); the response never contains broker
 text. The `operation_id` in the 202 body is the same id logged by the consumer
@@ -353,7 +371,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 192 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 259 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -610,7 +628,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **256 Node tests** covering all layers (plus 192 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **256 Node tests** covering all layers (plus 259 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 54 tests (value objects validation)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)

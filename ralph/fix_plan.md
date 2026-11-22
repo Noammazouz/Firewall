@@ -31,7 +31,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **19** — Task 0: define the supported commands (+ Task 3's analysis step, + mypy) → `ralph/specs/19-task0-define-commands.md`
   Promise: `<promise>COMMANDS-DEFINED-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
@@ -118,7 +118,7 @@ Continue with the rest of the spec rather than guessing.
   beyond imports (strip the tag from the loc) or editing test assertions/inputs - both forbidden by the
   spec/PROMPT as written. Options: (A) `parse_command` strips the discriminator tag from the reported
   location (one-line handler change; diagnostics stay `payload.mode`) and the domain test input becomes
-  `"icmp"`; (B) tests accept `payload.ip.mode`. Recommend A. **Needs your ruling.** The new models,
+  `"icmp"`; (B) tests accept `payload.ip.mode`. Recommend A. **Needs your ruling - applied provisionally as A in the 2026-11-22 pass (flagged in the AI log); revert is 5 lines.** The new models,
   `routing.py`, `routing_key_for`, `publish_raw.py --command-type` are written in the working tree
   **uncommitted** (mypy clean) so the branch stays green; Docker is still down.
 

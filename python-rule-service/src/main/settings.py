@@ -6,6 +6,17 @@ from urllib.parse import quote, urlsplit
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from domain.enums import CommandType
+
+# One routing-key suffix per command type (plan ruling 7): `<prefix>.rule.create | .delete |
+# .status`. The single source - routing_key_for derives every key from it, and a unit test
+# iterates CommandType so a new member without a suffix fails loudly.
+ROUTING_SUFFIXES: dict[CommandType, str] = {
+    CommandType.CREATE_RULES: "rule.create",
+    CommandType.DELETE_RULES: "rule.delete",
+    CommandType.SET_RULE_STATUS: "rule.status",
+}
+
 # The driver suffix is a constant, not an env var: "+psycopg" states which DBAPI this
 # service imports, which is a property of requirements.txt, not something an operator
 # tunes per environment. The node service builds the same URL with a bare "postgresql"
@@ -196,10 +207,15 @@ class Settings(BaseSettings):
         database = quote(self.database_name or "", safe="")
         return f"{_DB_SCHEME}://{user}:****@{self.DB_HOST}:{self.DB_PORT}/{database}"
 
-    @property
-    def RABBITMQ_ROUTING_KEY(self) -> str:
-        """Derived from the prefix, not a fifth env var - one source of truth."""
-        return f"{self.RABBITMQ_ROUTING_PREFIX}.rule.create"
+    def routing_key_for(self, command_type: CommandType) -> str:
+        """
+        The routing key a command of this type is published and consumed under.
+
+        Derived from the prefix, not extra env vars - one source of truth. The suffixes live
+        in ROUTING_SUFFIXES, the one mapping; node-service/src/main/env.ts must use the same
+        three until spec 22 makes it derive them from the command type.
+        """
+        return f"{self.RABBITMQ_ROUTING_PREFIX}.{ROUTING_SUFFIXES[command_type]}"
 
     @property
     def CLOUDAMQP_URL_REDACTED(self) -> str:

@@ -31,7 +31,7 @@ from adapters.inbound.rabbitmq.handler import (
     parse_command,
     persist_command,
 )
-from adapters.inbound.rabbitmq.messages import CreateRulesCommand
+from adapters.inbound.rabbitmq.messages import CreateRulesMessage
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome, is_temporary_database_error
 from application.use_cases.add_ip_rules_use_case import AddIpRulesUseCase
 from application.use_cases.apply_create_rules_command_use_case import (
@@ -127,7 +127,7 @@ def _handle(message: _FakeMessage, repository: FakeRuleRepository) -> None:
     asyncio.run(handle_message(message, _session_factory, _factory_for(repository)))
 
 
-def _command(values: list[str]) -> CreateRulesCommand:
+def _command(values: list[str]) -> CreateRulesMessage:
     return parse_command(_body(_message_dict(values)))
 
 
@@ -649,3 +649,29 @@ def test_every_log_line_carries_operation_id_and_redelivered(redelivered: bool) 
     assert len(logs) >= 2
     assert all(entry["operation_id"] == _OPERATION_ID for entry in logs)
     assert all(entry["redelivered"] is redelivered for entry in logs)
+
+
+# --- interim behaviour, spec 19 ------------------------------------------------------------
+
+
+def test_a_valid_delete_rules_body_is_still_rejected_until_task_2() -> None:
+    """
+    Documents the interim state: spec 19 defines the delete_rules contract, but nothing may
+    apply it before spec 21 wires a use case behind it (plan ruling 20). Spec 21 replaces this
+    expectation with APPLIED.
+    """
+    body = _body(
+        {
+            "operation_id": _OPERATION_ID,
+            "command_type": "delete_rules",
+            "payload": {"ids": [5], "user_id": 1},
+        }
+    )
+    message = _FakeMessage(body)
+
+    with capture_logs() as logs:
+        outcome = asyncio.run(handle_message(message, _session_factory, _factory_for(FakeRuleRepository())))
+
+    assert outcome is MessageOutcome.REJECTED
+    assert message.nack_calls == [False]
+    assert any(entry.get("code") == "INVALID_MESSAGE" for entry in logs)

@@ -14398,3 +14398,116 @@ together. Failure is loud (Python passive check refuses to start; Node 503 via m
 procedure added to spec 25 Part C for the README.
 fix_plan.md H4 marked done.
 ================================================================================
+
+================================================================================
+2026-11-22  Project 9, spec 19 (Task 0): define the supported commands      [implementer, Sonnet 5.5]
+================================================================================
+Passes: 1 blocked on Docker (mypy slice only, 7f5acf4); this pass completed the rest once the user started Docker.
+
+What:  docs/project9-migration-analysis.md (5 write paths x 5 sections); mypy gate (strict, pydantic plugin);
+       CommandType +DELETE_RULES/+SET_RULE_STATUS; eight strict BaseModel classes + the RuleCommandMessage discriminated union (the nine of the spec table) + parse_rule_command_message;
+       ROUTING_SUFFIXES + Settings.routing_key_for (replaces RABBITMQ_ROUTING_KEY); routing.py check_routing_key;
+       publish_raw.py --command-type; contracts/commands/ (6 valid, 25 invalid); 67 new unit tests.
+Why:   Brief Task 0 (+ Task 3 analysis step, plan ruling 11); rulings 6, 7, 19, 20.
+Best practice: Yes - one source for routing suffixes, shape in Pydantic and rules in the domain, handler behaviour
+       unchanged (a valid delete_rules is still REJECTED until spec 21). Known gap: Node still derives keys in
+       env.ts (spec 22 must reuse the same three suffixes).
+
+PROVISIONAL RULING (G9, see fix_plan Questions): the discriminated create payload puts the tag in Pydantic error
+locations (payload.ip.mode). No user answer arrived, so I applied option A (recommended in the Question): handler.parse_command
+drops discriminator tags from the reported location, and test_rejects_an_unknown_payload_type's invalid example
+changed "domain" -> "icmp" (domain is now a VALID type; the test's claim - an unknown type is rejected - is unchanged).
+If the user prefers B, revert the 5-line handler hunk and relax the two handler asserts; nothing else depends on it.
+
+ACCEPTANCE CHECKLIST (spec 19)
+ 1 branch                : git branch --show-current -> feature/complete-commands
+ 2 analysis doc          : docs/project9-migration-analysis.md, sections 1-5 for POST /ips, /domains, /ports, DELETE /rules,
+                           PATCH /rules/status. Re-checked: sed -n 34,35p PostgresRuleRepository.ts -> "async saveMany(rules:
+                           FirewallRule[])..." ; sed -n 34,39p RulesController.ts -> "if (removed.length === 0) { throw new NotFoundError(".
+                           One quoted line was wrong (:46) and was corrected to :44 after re-check.
+ 3 mypy                  : mypy==2.4.1 in requirements-dev.txt only (Dockerfile: COPY requirements-dev.txt / pip install -r
+                           requirements-dev.txt only in `FROM production AS development`). [tool.mypy] strict=true, mypy_path="src",
+                           plugins=["pydantic.mypy"], python_version="3.14" (mypy 2.4.1 accepts it). No ignore_missing_imports.
+                           Baseline: "Found 18 errors in 5 files". Final: "Success: no issues found in 33 source files".
+                           type: ignore in src: 5, all messages.py `conlist(...)  # type: ignore[valid-type]` (pre-existing reason: pydantic
+                           conlist is not a valid mypy type). Third-party untyped packages: none (yarl, aio-pika, structlog, sqlalchemy typed).
+                           test-all.sh/.ps1 run `python -m mypy src` first. Mutation: return annotation -> int : 22 errors; reverted -> 0.
+ 4 CommandType           : 3 members; migrations/versions/0002...py:17 "command_type text NOT NULL" (no DB enum, no migration).
+ 5 nine models           : CreateIp/Domain/PortRulesPayload, CreateRulesMessage, DeleteRulesPayload/Message, SetRuleStatusPayload/Message,
+                           RuleCommandMessage (discriminated on command_type); the 8 BaseModels all use _STRICT_CONTRACT (grep -c = 8); the union is a TypeAdapter, not a model. test_rule_command_messages.py:
+                           test_command_type_selects_the_message_class, test_create_type_selects_the_payload_class[ip|domain|port].
+ 6 rename                : handler.py rename hunk = imports + annotations only (CreateRulesCommand -> CreateRulesMessage, 4 lines);
+                           the provisional-ruling hunk (_UNION_TAGS + loc filter) is separate and listed above. Existing handler/messages
+                           tests: only the rename in the 2 test files and the "domain" -> "icmp" input; no assertion changed.
+ 7 strict rejections     : test_strict_mode_rejects_coercible_values (true/1/80.0/"80" x ids, active, port), test_extra_field_is_rejected,
+                           test_missing_field_is_rejected - all pass.
+ 8 routing_key_for       : test_every_command_type_has_a_routing_suffix iterates CommandType. grep RABBITMQ_ROUTING_KEY in python *.py -> 0.
+                           Computed (prefix is not a secret): create_rules -> noammazouz.rule.create ; delete_rules -> noammazouz.rule.delete ;
+                           set_rule_status -> noammazouz.rule.status. publish_raw.py --help shows --command-type {create_rules,delete_rules,set_rule_status}.
+                           Test change: 4 asserts in test_settings.py now call routing_key_for(CommandType.CREATE_RULES); expected values identical.
+ 9 check_routing_key     : test_check_routing_key_table 3x3 (9 cases) + a suffix-extension case.
+10 contracts             : valid 6 files; invalid 25 = 17 contract + 8 domain (grep -l '"rejected_by": "contract"' | wc -l -> 17; "domain" -> 8).
+                           test_command_contract.py: 32 passed.
+11 hostile inputs        : 5000-deep nesting -> ValidationError (no RecursionError); 100 000 ids parsed in 5.0 ms (measured, no cap added);
+                           duplicate keys {"active": true, "active": false}: Pydantic last wins -> active False; JS JSON.parse is also last-wins
+                           -> agree, no Question.
+12 mutations             : (a) drop strict=True : 16 failed. (b) drop create-payload discriminator : 3 failed (test that pins
+                           loc ("create_rules","payload","port","mode") - written for this; the first draft passed unchanged, so it was added).
+                           (c) check_routing_key -> True : 7 failed. (d) delete suffix removed : 9 failed. Each reverted from a backup copy:
+                           240 passed, mypy clean, git diff --stat unchanged.
+13 no behaviour change   : handler/consumer/integration tests pass; test_a_valid_delete_rules_body_is_still_rejected_until_task_2 -> REJECTED,
+                           nack(requeue=False), code INVALID_MESSAGE (docstring says spec 21 replaces it).
+14 import fences         : grep -cE "sqlalchemy|aio_pika" routing.py -> 0 ; messages.py -> 0.
+15 counts                : before: Node 256 (20 suites), Python 173 unit / 192 total. After: Python 240 unit / 259 total
+                           (pytest --collect-only -q -> 259 tests collected; tests/unit -> 240). 173 + 67 = 240; 240 + 19 integration = 259;
+                           67 = 21 (messages) + 32 (contract) + 13 (routing) + 1 (interim handler test); 256 + 259 = 515 overall.
+                           Per file: contract 32, rule_command_messages 21, routing 13, handler 56, settings 48, ip 18, messages 17,
+                           consumer 13, entrypoint 10, add_ip 5, apply 4, boundary 3; integration 7 + 4 + 8.
+16 secrets               : git grep -c -F -e "$POSTGRES_PASSWORD" -- . | wc -l -> 0 ; git log --all --format=%h -S"$POSTGRES_PASSWORD" | wc -l -> 0 ;
+                           same for the broker password -> 0, 0 (both confirmed non-empty: length 32 each). git grep -cE "amqps?://[^: ]+:[^@ ]+@"
+                           -- . ':!docs/AI convestion.txt' | wc -l -> 17 files (same as spec 18's 17; none is the real credential).
+                           git check-ignore .env.dev .env.prod -> both.
+17 docs                  : AGENT.md, README.md, docs/TESTING.md: 448 -> 515, 192 -> 259, 173 -> 240 (grep for 173|192|448 afterwards: no
+                           stale hit except 192.168.1.1 sample IPs and unrelated text). README: message-contract table (3 commands, 3 keys),
+                           dev-dependencies names mypy and why. TESTING.md: 3 new files in the tree + table, handler 55 -> 56.
+18 gates                 : see G3 below.
+
+GATES G1-G10
+ G1  Preflight: AGENT.md (Python gates: mypy/pytest/pip-audit/alembic), FIREWALL_RULES.md (docs-are-done), preflight.mdc (verify by
+     executing), CLAUDE.local.md (Security Audit never deferred), PROMPT.md (G1-G10).
+ G2  Every criterion above run this pass with output.
+ G3  npx tsc --noEmit -> exit 0 ; npm run lint -> "4 problems (0 errors, 4 warnings)" (Node src untouched: git diff --stat -- node-service -> empty,
+     so not new) ; npm test -> 20 suites / 256 passed (first pass) ; python -m mypy src -> Success: no issues found in 33 source files ;
+     pytest tests/unit -q -rw -> 240 passed ; pytest -q -rw (db up) -> 259 passed, no warnings section ; alembic current -> 0002_processed_operations (head).
+ G4  Nothing stubbed. Docker was down on passes 1-4; it was started by the user; the DB gates were run against the real database after.
+ G5  Tests changed: test_settings.py (4 call-shape edits, same expected values + 1 import), test_rabbitmq_messages.py / test_rabbitmq_handler.py
+     (rename only) and one input "domain" -> "icmp" (see provisional ruling). Nothing deleted, skipped or loosened. Added: 67 tests.
+ G6  SECURITY AUDIT
+     npm audit -> 26 moderate (dev-only, jest/nodemon transitive; fix is breaking --force) = baseline 26. npm audit --omit=dev -> found 0 vulnerabilities.
+     pip-audit -r requirements.txt -> No known vulnerabilities found. pip-audit -r requirements-dev.txt (mypy added) -> No known vulnerabilities found.
+      1 Input Validation  strict Pydantic on every model; grep -c "model_config = _STRICT_CONTRACT" messages.py -> 8 (every BaseModel; strict=True itself appears once in the config, once in a comment). None.
+      2 ReDoS             no new regex in this spec (git diff HEAD -- '*.py' | grep -c "re\.compile" -> 0). None.
+      3 Error Leakage     parse_command still emits field locations only; tags filtered, never values. None.
+      4 Injection         grep -rnE 'text\(f|execute\(f|f"(SELECT|INSERT|UPDATE|DELETE)' python-rule-service/src | wc -l -> 0 ;
+                          grep -rnE 'child_process|exec\(|eval\(|subprocess|os\.system' python-rule-service/src python-rule-service/scripts | wc -l -> 0. None.
+      5 Path Traversal    grep -rnE 'open\(|readFile|path\.join' python-rule-service/src | wc -l -> 0; publish_raw.py reads one argv path (dev tool, run by
+                          the operator, unchanged). None.
+      6 XSS               no HTTP output added. None.
+      7 Sensitive Data    row 16 above: 0/0/0/0. None.
+      8 Rate Limiting     Node untouched; carried 🟡 Medium (parser-rejected bodies skip the limiter), spec 22 must not worsen it.
+      9 CORS              untouched. None.
+     10 Dependencies      audits above; new dev dependency mypy 2.4.1 (+ pathspec 1.1.1, mypy_extensions 1.2.0, librt 0.17.0) clean. None.
+     11 Authentication    X-User-Id header still trusted, 🟠 High, carried (post-P9).
+     12 Logging           grep -rn 'print(' python-rule-service/src -> 0 outside settings.py's documented bootstrap; no new log field carries a value.
+                          Unbounded sizes: 100 000 ids parse in 5 ms - noted, carried.
+ G7  Hexagonal: messages.py/routing.py import no sqlalchemy/aio_pika (0/0); domain/enums.py imports nothing; settings.py (composition root) imports
+     domain.enums. Type hints on every new def; no `any`/bare except (grep 'except:' -> 1 hit, a comment); Enum for CommandType; naming
+     <X>Message / <X>Payload; no print; duplication: three create payloads are intentionally separate (type-specific `values`).
+ G8  Docs: AI log (this entry); stale grep for 173|192|448 done (no stale hit); subtotals re-added (67 = 21+32+13+1; 240+19 = 259; 256+259 = 515).
+     CHANGELOG untouched (spec 25).
+ G9  Under Questions in fix_plan.md: the discriminator/test conflict (provisionally option A, flagged above).
+ G10 Conventional Commits on feature/complete-commands; git status --short clean after the final commit.
+
+Unrecorded notes: mypy fixes in models.py moved columns to DeclarativeBase/Mapped; verified identical Table metadata before/after (names, nullability,
+types). aio-pika wraps the URL with URL() itself, so URL(self._url) in consumer.py is behaviour-neutral.
+================================================================================

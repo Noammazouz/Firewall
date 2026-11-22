@@ -14,7 +14,7 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
-from adapters.inbound.rabbitmq.messages import CreateRulesCommand
+from adapters.inbound.rabbitmq.messages import CreateRulesMessage
 from domain.enums import RuleMode
 
 _OPERATION_ID = "0b5f7b8e-3c0e-4c53-9d2a-6a1f2b7c9d10"
@@ -34,8 +34,8 @@ def _valid_message() -> dict[str, Any]:
     }
 
 
-def _parse(message: dict[str, Any]) -> CreateRulesCommand:
-    return CreateRulesCommand.model_validate_json(json.dumps(message))
+def _parse(message: dict[str, Any]) -> CreateRulesMessage:
+    return CreateRulesMessage.model_validate_json(json.dumps(message))
 
 
 def test_a_valid_message_becomes_a_typed_command() -> None:
@@ -65,7 +65,7 @@ def test_rejects_an_unknown_command_type() -> None:
 
 def test_rejects_an_unknown_payload_type() -> None:
     message = _valid_message()
-    message["payload"]["type"] = "domain"
+    message["payload"]["type"] = "icmp"
 
     with pytest.raises(ValidationError):
         _parse(message)
@@ -152,4 +152,4 @@ def test_rejects_a_non_string_value_in_the_list() -> None:
 
 def test_rejects_a_body_that_is_not_json() -> None:
     with pytest.raises(ValidationError):
-        CreateRulesCommand.model_validate_json(b"\xff\xfenot json")
+        CreateRulesMessage.model_validate_json(b"\xff\xfenot json")

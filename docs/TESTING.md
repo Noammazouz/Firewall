@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**448 tests across two services.** They are separate toolchains with different rules about
+**515 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **256** across 20 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **173** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `python-rule-service/` | **240** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **19** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -102,7 +102,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 192 tests
+## Python service — 259 tests
 
 ```
 python-rule-service/tests/
@@ -110,7 +110,7 @@ python-rule-service/tests/
 │   ├── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
 │   ├── fake_processed_operation_repository.py # Records record_if_new calls; False for a seen id
 │   └── fake_session.py                  # Session stand-in recording commit/rollback
-├── unit/                                # 173 tests - no database, no broker
+├── unit/                                # 240 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -118,6 +118,9 @@ python-rule-service/tests/
 │   ├── test_boundary.py                 # Raw strings -> trusted domain objects
 │   ├── test_main_entrypoint.py          # Container entry point: readiness wait + alembic schema-head check
 │   ├── test_rabbitmq_messages.py        # Message contract: strict, extra="forbid"
+│   ├── test_rule_command_messages.py    # Three command messages (create/delete/status), discrimination, strict, hostile inputs
+│   ├── test_command_contract.py         # contracts/commands/*.json through the Python contract
+│   ├── test_routing.py                  # routing_key_for + check_routing_key
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, outcome classification, logs carry operation_id + redelivered
 │   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket; pause/probe/resume with a fake queue
 └── integration/                         # 19 tests - REAL Postgres required, no broker
@@ -137,8 +140,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 192; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 173; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 259; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 240; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -222,14 +225,17 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 192 tests
+### 5. Python service - 259 tests
 
 | Group | Tests | Needs |
 |---|---|---|
 | `test_settings.py` | 48 | nothing |
-| `test_rabbitmq_handler.py` | 55 | nothing - fake message, no broker |
+| `test_rabbitmq_handler.py` | 56 | nothing - fake message, no broker |
 | `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
+| `test_rule_command_messages.py` | 21 | nothing - the three command messages: discrimination per branch, strict rejections, hostile inputs (5000-deep nesting, 100 000 ids, duplicate keys) |
+| `test_command_contract.py` | 32 | nothing - every file in `contracts/commands/` (6 valid, 25 invalid) through the Python contract |
+| `test_routing.py` | 13 | nothing - `routing_key_for` over every `CommandType`, `check_routing_key` 3x3 table |
 | `test_add_ip_rules_use_case.py` | 5 | nothing - fake repository |
 | `test_apply_create_rules_command_use_case.py` | 4 | nothing - fake ledger and fake repository: insert-first, duplicate not re-applied |
 | `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 10 / 13 | nothing - dead or silent socket, no broker; fake queue and probe for pause/resume |

@@ -1,11 +1,11 @@
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, conlist
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, conlist
 
 from domain.enums import RuleMode
 
-# One config for both models, applied explicitly to each (pydantic does not inherit
+# One config for every model, applied explicitly to each (pydantic does not inherit
 # `extra` into nested models any other way that reads as obviously).
 #
 # extra="forbid": an unexpected field means the producer and consumer disagree about the
@@ -20,9 +20,14 @@ from domain.enums import RuleMode
 # for the RuleMode enum (those have no JSON-native form).
 _STRICT_CONTRACT = ConfigDict(extra="forbid", strict=True, frozen=True)
 
+# Shape here, rules in the domain: these models check JSON types and non-emptiness only.
+# Port range, ID range, IPv4 and domain syntax belong to the value objects (spec 20), so each
+# rule has exactly one home and nothing is validated twice. min_length=1 stays here because
+# an empty `values` / `ids` is a malformed message, not a domain question.
 
-class IpRulePayload(BaseModel):
-    """The `payload` of a create_rules command, for IP rules - the only type this phase."""
+
+class CreateIpRulesPayload(BaseModel):
+    """The `payload` of a create_rules command for IP rules."""
 
     model_config = _STRICT_CONTRACT
 
@@ -32,13 +37,41 @@ class IpRulePayload(BaseModel):
     # The domain enum, so the set of valid modes has one definition. An adapter importing
     # from domain/ is the permitted direction; the reverse is what the layering forbids.
     mode: RuleMode
-    # Strings, not IPv4Address: this model only checks the message's *shape*. Turning a
-    # string into a trusted domain object is main/boundary.py's job, done once, after.
+    # Strings, not IPv4Address: turning a string into a trusted domain object is the
+    # boundary's job (spec 20), done once, after this shape check.
     values: conlist(str, min_length=1)  # type: ignore[valid-type]
     user_id: int = Field(gt=0)
 
 
-class CreateRulesCommand(BaseModel):
+class CreateDomainRulesPayload(BaseModel):
+    """The `payload` of a create_rules command for domain rules."""
+
+    model_config = _STRICT_CONTRACT
+
+    type: Literal["domain"]
+    mode: RuleMode
+    values: conlist(str, min_length=1)  # type: ignore[valid-type]
+    user_id: int = Field(gt=0)
+
+
+class CreatePortRulesPayload(BaseModel):
+    """The `payload` of a create_rules command for port rules - integers, not strings."""
+
+    model_config = _STRICT_CONTRACT
+
+    type: Literal["port"]
+    mode: RuleMode
+    values: conlist(int, min_length=1)  # type: ignore[valid-type]
+    user_id: int = Field(gt=0)
+
+
+CreateRulesPayload = Annotated[
+    CreateIpRulesPayload | CreateDomainRulesPayload | CreatePortRulesPayload,
+    Field(discriminator="type"),
+]
+
+
+class CreateRulesMessage(BaseModel):
     """
     The create_rules command exactly as node-service publishes it.
 
@@ -50,4 +83,73 @@ class CreateRulesCommand(BaseModel):
 
     operation_id: UUID
     command_type: Literal["create_rules"]
-    payload: IpRulePayload
+    payload: CreateRulesPayload
+
+
+class DeleteRulesPayload(BaseModel):
+    """The `payload` of a delete_rules command."""
+
+    model_config = _STRICT_CONTRACT
+
+    ids: conlist(int, min_length=1)  # type: ignore[valid-type]
+    user_id: int = Field(gt=0)
+
+
+class DeleteRulesMessage(BaseModel):
+    """
+    The delete_rules command exactly as node-service publishes it.
+
+    Mirrors DeleteRulesCommand in node-service/src/application/ports/out/
+    CommandPublisherPort.ts (spec 22 changes Node) - change one and the other must change
+    with it.
+    """
+
+    model_config = _STRICT_CONTRACT
+
+    operation_id: UUID
+    command_type: Literal["delete_rules"]
+    payload: DeleteRulesPayload
+
+
+class SetRuleStatusPayload(BaseModel):
+    """The `payload` of a set_rule_status command."""
+
+    model_config = _STRICT_CONTRACT
+
+    ids: conlist(int, min_length=1)  # type: ignore[valid-type]
+    active: bool
+    user_id: int = Field(gt=0)
+
+
+class SetRuleStatusMessage(BaseModel):
+    """
+    The set_rule_status command exactly as node-service publishes it.
+
+    Mirrors SetRuleStatusCommand in node-service/src/application/ports/out/
+    CommandPublisherPort.ts (spec 22 changes Node) - change one and the other must change
+    with it.
+    """
+
+    model_config = _STRICT_CONTRACT
+
+    operation_id: UUID
+    command_type: Literal["set_rule_status"]
+    payload: SetRuleStatusPayload
+
+
+RuleCommandMessage = Annotated[
+    CreateRulesMessage | DeleteRulesMessage | SetRuleStatusMessage,
+    Field(discriminator="command_type"),
+]
+
+# Built once: constructing a TypeAdapter compiles a validator, which is not free per message.
+_RULE_COMMAND_ADAPTER: TypeAdapter[RuleCommandMessage] = TypeAdapter(RuleCommandMessage)
+
+
+def parse_rule_command_message(body: bytes) -> RuleCommandMessage:
+    """
+    Raw broker bytes -> the one message class its `command_type` names.
+
+    Raises pydantic's ValidationError; the handler maps it to INVALID_MESSAGE (spec 21).
+    """
+    return _RULE_COMMAND_ADAPTER.validate_json(body)
