@@ -58,7 +58,7 @@ Other facts the rulings depend on:
    allowed for async batches by Google AIP-235; foreign IDs are indistinguishable from missing ones.
 
 3. **`option` package — Python only, pinned `option==2.1.0`** (your choice). Its last release is
-   Apr 2022 with classifiers up to 3.10; we run 3.14.2. Spec 19 must **prove** install, import, and
+   Apr 2022 with classifiers up to 3.10; we run 3.14.2. Spec 20 must **prove** install, import, and
    type behaviour on 3.14 plus `pip-audit`; if it fails → Blocked and you decide (never a silent swap
    to another library). Maintenance risk recorded as 🟢 Low. Node keeps `NonEmptyList` + enums +
    error classes — no npm Result library.
@@ -144,6 +144,30 @@ Other facts the rulings depend on:
 17. **Ralph layout continues; numbering continues at 19.** P8's `PROMPT.md` / `fix_plan.md` archived
     to `ralph/archive/project8-*.md`; `PROMPT.md` and `REVIEW.md` rewritten for P9.
 
+18. **Node keeps its database reads** (confirmed by the user 2026-11-22). The brief: *"Node.js … may
+    continue to read firewall state from PostgreSQL."* After P9 Node still runs `GET /rules`
+    (`PostgresRuleRepository` reads), `Database.init` at startup, and `seed.ts` (writes `users`, not
+    rules). P8 ruling 2's longer-term goal — Python the only service that touches the database — needs
+    a read path through Python that the brief does not define; it is **post-P9 work**, not this phase.
+
+19. **mypy, dev-only, as a gate** (user decision 2026-11-22). Precise types only prevent illegal
+    states if something checks them before run time. `mypy` pinned in `requirements-dev.txt` (never the
+    production image), `[tool.mypy] strict = true` with the `pydantic.mypy` plugin in `pyproject.toml`,
+    run on `src/`; set up in spec 19 and part of gate G3 from then on. If `option` ships no type
+    information (`py.typed`), spec 20 stops under "Questions" rather than silencing it with
+    `ignore_missing_imports` (that would turn every `Result` into `Any`).
+
+20. **Contract and types before wiring (2026-11-22).** Specs 19 (Task 0) and 20 (Task 1) define the
+    contract and the trusted types as pure, tested code; the handler is unchanged until spec 21
+    (Task 2) wires dispatch, the per-family use cases and the transactions. Reason: if dispatch were
+    wired earlier, a valid `delete_rules` message would reach a branch with no use case behind it.
+
+21. **Specs follow the brief's task order** (user decision 2026-11-22): 19 = Task 0, 20 = Task 1,
+    21 = Task 2, 22 = Task 3, 23 = Task 4 (live), 24 = Task 5 (tests), 25 = Task 6. The one placement
+    that is not a task of its own: Task 3's *analysis* step runs in spec 19, because the brief orders it
+    before translating behaviour into the Python layers (Tasks 1-2) and it is the definition Task 0
+    asks for.
+
 ---
 
 ## Project rules every spec carries (from FIREWALL_RULES.md, CLAUDE.local.md, preflight.mdc, memory)
@@ -178,9 +202,9 @@ Other facts the rulings depend on:
 | H1 | Commit or stash the current `.gitignore` / AI-log edits on `feature/reliable-processing`, then cut `feature/complete-commands` | before spec 19 |
 | H2 | Approve each micro plan (spec 19 … 25) as it is written | before each spec |
 | H3 | Docker Desktop running | each session |
-| H4 | **Create the bindings** `noammazouz.rule.delete` and `noammazouz.rule.status` (and the `-prod` prefix pair) on the existing exchange → queue in the CloudAMQP UI — **I walk you through it click by click** | before spec 24 (Node 503s on those routes until then, by ruling 8) |
-| H5 | Queue empty and bindings present (28-day expiry) checked in the UI | start of spec 24 |
-| H6 | Spec 24's end-to-end trace with CloudAMQP + pgAdmin open (brief Task 4), and optional Task 7 | spec 24 |
+| H4 | **Create the bindings** `noammazouz.rule.delete` and `noammazouz.rule.status` (and the `-prod` prefix pair) on the existing exchange → queue in the CloudAMQP UI — **I walk you through it click by click** | before spec 23 (Node 503s on those routes until then, by ruling 8) |
+| H5 | Queue empty and bindings present (28-day expiry) checked in the UI | start of spec 23 |
+| H6 | Spec 23's end-to-end trace with CloudAMQP + pgAdmin open (brief Task 4), and optional Task 7 | spec 23 |
 
 ---
 
@@ -188,37 +212,46 @@ Other facts the rulings depend on:
 
 | # | Spec | Brief task | Live broker? | Max iter |
 |---|---|---|---|---|
-| 19 | `19-task1a-domain-types.md` | Task 1 (types), Task 3 analysis | No | 30 |
-| 20 | `20-task0-1b-command-contract-dispatch.md` | Tasks 0, 1 | No | 30 |
-| 21 | `21-task2-command-handlers-transactions.md` | Task 2 | No | 30 |
-| 22 | `22-task3-node-write-migration.md` | Task 3 | No | 30 |
-| 23 | `23-task5-tests.md` | Task 5 | No | 20 |
-| 24 | `24-task4-7-live-verification.md` | Task 4 (+ optional 7) | **Yes** | 25 |
-| 25 | `25-task6-closeout.md` | Task 6 + gates | No | 25 |
+| 19 | `19-task0-define-commands.md` | **Task 0** (+ Task 3's analysis step, + mypy) | No | 30 |
+| 20 | `20-task1-domain-application-types.md` | **Task 1** | No | 30 |
+| 21 | `21-task2-command-handlers-transactions.md` | **Task 2** | No | 30 |
+| 22 | `22-task3-node-write-migration.md` | **Task 3** | No | 30 |
+| 23 | `23-task4-7-live-verification.md` | **Task 4** (+ optional Task 7) | **Yes** | 25 |
+| 24 | `24-task5-tests.md` | **Task 5** | No | 20 |
+| 25 | `25-task6-closeout.md` | **Task 6** + gates | No | 25 |
 
-**19 — Python domain types.** Migration analysis doc (ruling 11); `option==2.1.0` pinned + 3.14 proof;
-`NonEmptyList`; `Domain` and `Port` value objects; `IPv4Address` gains a `Result`-returning parse;
-`CommandType` extended; cross-language equivalence table; whole-tree secret count; baseline test counts measured.
+Order = the brief's task order (ruling 21).
 
-**20 — Command contract and dispatch.** Pydantic models for the three families (strict, discriminated);
-conversion raw → trusted frozen command dataclasses returning `Result`; routing-key settings for three
-keys; routing-key/command-type consistency check; dispatcher table → use case; create extended to
-domain/port. Semantic failures structured, logged with `operation_id`, consumer survives.
+**19 — Task 0: define the commands.** Migration analysis doc (ruling 11 — the definition of the write
+operations Node already exposes); mypy set up as a gate (ruling 19); `CommandType` extended; strict
+Pydantic models for the three families (discriminated); `routing_key_for` over three keys and a
+routing-key check; shared `contracts/commands/` examples; whole-tree secret count; baseline counts.
+Handler unchanged (ruling 20).
 
-**21 — Handlers and transactions.** Delete and status use cases + repository methods (user-scoped,
-no commit); insert-first ledger for every family; `Err` → rollback → nack; `RULES_NOT_FOUND`; partial
-apply logged; duplicate `operation_id` no-op for all three; integration tests against the real DB.
+**20 — Task 1: trusted types.** `option==2.1.0` pinned + 3.14 and `py.typed` proof; rule amendment;
+`NonEmptyList`; `ErrorCode`; `Domain`, `Port`, `RuleId` value objects and `IPv4Address.parse`, all
+returning `Result`; trusted frozen commands where a type/value mismatch cannot type-check; pure
+conversion message → command; cross-language value-object equivalence. Handler unchanged.
 
-**22 — Node migration.** Command union on `CommandPublisherPort`; key per family; `mandatory` +
-return → 503; `Publish…` use cases; controllers → 202 via one helper; Zod ID range; write methods and
+**21 — Task 2: dispatch, handlers and transactions.** Handler switches to the new contract; dispatch
+table → one use case per family; create extended to domain/port; delete and status use cases +
+repository methods (user-scoped, no commit); insert-first ledger for every family; `Err` → rollback →
+nack; `RULES_NOT_FOUND`; partial apply logged; semantic failures structured and logged with
+`operation_id`, consumer survives; duplicate `operation_id` no-op for all three; integration tests
+against the real DB.
+
+**22 — Task 3: Node migration.** Command union on `CommandPublisherPort`; key per family; `mandatory`
++ return → 503; `Publish…` use cases; controllers → 202 via one helper; Zod ID range; write methods and
 old use cases removed; guard test that Node no longer writes `rules`; docs/API examples updated.
 
-**23 — Task 5 suite.** The six bullets as a deliberate suite in both services, each proven able to fail
-by mutation.
+**23 — Task 4: live verification.** After H4/H5: real API → each family once (IP, domain or port,
+deactivate, delete), verified in PostgreSQL; repeated `operation_id` no-op; a semantic failure that
+leaves the consumer running; an unbound key → 503; one command traced in CloudAMQP + pgAdmin with you;
+optional Task 7.
 
-**24 — Live verification.** After H4/H5: real API → each family once (IP, domain or port, deactivate,
-delete), repeated `operation_id` no-op, a semantic failure that leaves the consumer running, an
-unbound key → 503; one command traced in CloudAMQP + pgAdmin with you; optional Task 7.
+**24 — Task 5: the test suite.** The brief's six bullets as a deliberate suite in both services, each
+proven able to fail by mutation (each earlier spec already adds its own tests; this one makes the
+brief's list complete and auditable).
 
 **25 — Close-out.** Task 6 diagram (Mermaid) + responsibility-owner table, "why one writer" and "why
 202 ≠ committed" quoting current file:line; full security audit; docs; `CHANGELOG` 5.0.0; closing section
@@ -230,10 +263,10 @@ of the plan; archive.
 
 | Risk | Control |
 |---|---|
-| Unrouted publish → 202 for a lost command | ruling 8 (`mandatory` + return → 503), tested in 22, live in 24 |
+| Unrouted publish → 202 for a lost command | ruling 8 (`mandatory` + return → 503), tested in 22, live in 23 |
 | Cross-user delete/status | every UPDATE/DELETE `WHERE user_id = :user_id`; foreign = missing (ruling 2); integration test |
 | Routing key spoofing / mismatched family | ruling 7 consistency check → `INVALID_MESSAGE` |
-| Domain regex ReDoS (new in Python) | ported regex reviewed; hostile-length inputs timed in 19 |
+| Domain regex ReDoS (new in Python) | ported regex reviewed; hostile-length inputs timed in 20 |
 | `bool` as `int` (`True` as a port/ID) | strict Pydantic + value-object check, tested |
 | Unmaintained dependency (`option`) | pinned, pip-audit, 🟢 Low recorded |
 | Huge `ids`/`values` arrays | carried (memory: fixed after P9); noted per spec |
@@ -250,7 +283,7 @@ python -m pytest tests/unit -q -rw && python -m pytest -q -rw && pip-audit -r re
 python -m alembic current
 "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh
 ```
-Live (spec 24): `curl` each of the five write endpoints → 202 + `operation_id` → `psql`/pgAdmin shows
+Live (spec 23): `curl` each of the five write endpoints → 202 + `operation_id` → `psql`/pgAdmin shows
 the effect → re-publish one `operation_id` (`scripts/publish_raw.py`) → no second effect.
 
 ---

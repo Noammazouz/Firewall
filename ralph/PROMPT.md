@@ -5,7 +5,7 @@ Processing** (`instraction/Cyber Security Project 9 - 2026 (2).pdf`). This file 
 unchanged on every iteration. Your previous work survives in files and git history, not in this
 conversation — **read the repo, do not assume.**
 
-The plan of record is `docs/plans/project9-ralph-plan.md`. It carries seventeen numbered rulings that
+The plan of record is `docs/plans/project9-ralph-plan.md`. It carries twenty-one numbered rulings that
 were decided deliberately, several by the user directly. **You are executing those rulings, not
 revisiting them.** The migration analysis `docs/project9-migration-analysis.md` (written by spec 19)
 is the behavioural contract for specs 20–22.
@@ -48,7 +48,7 @@ needed") is a review finding and means the promise must not be emitted.**
 |---|---|---|
 | G1 | Rule files read this iteration (Preflight block) | the file list + one rule each |
 | G2 | Every acceptance criterion / review finding run **this pass** | output pasted under each |
-| G3 | Full gates | `npx tsc --noEmit`, `npm run lint`, `npm test`, `pytest tests/unit -q -rw`, `pytest -q -rw` (db up) — summary lines; **no new warnings** |
+| G3 | Full gates | `npx tsc --noEmit`, `npm run lint`, `npm test`, `python -m mypy src` (from spec 19 on, plan ruling 19), `pytest tests/unit -q -rw`, `pytest -q -rw` (db up) — summary lines; **no new warnings, 0 mypy errors** |
 | G4 | Nothing stubbed or mocked past a real failure | or: what was Blocked and why |
 | G5 | No test weakened | `git diff <start>..HEAD -- '*test*'` reviewed; say what changed in tests and why |
 | G6 | **Security Audit, its own section** | `npm audit`, `npm audit --omit=dev`, `pip-audit -r requirements.txt` outputs **plus all 12 `FIREWALL_RULES.md` categories**, one finding per row with evidence (the **exact command as run** and its count, or a diff hunk — never a shortened command, never `...`); "no change" only with that evidence; severity for anything found |
@@ -81,8 +81,11 @@ endpoint, or an auth system — you have left the spec.
 standing authorization to:
 
 - run tests, scripts, `npm`, the Python interpreter, and `python -m alembic current`
-- install the one new dependency the plan names — `option==2.1.0`, in `python-rule-service/` only
-  (spec 19). **Any other new dependency is a Question, not an install.**
+- install the two new dependencies the plan names, in `python-rule-service/` only: `mypy` (pinned,
+  current release) in `requirements-dev.txt` (spec 19), and `option==2.1.0` in `requirements.txt`
+  (spec 20) — dev-only, never the production image (plan ruling 19). **Any other new
+  dependency is a Question, not an install.** `# type: ignore` needs a reason on the same line, and
+  `ignore_missing_imports` is forbidden.
 - start, stop, pause, unpause and query the dev database container; `docker compose kill` /
   `stop` / `up` the `python-rule-service` container
 - create, edit and delete files inside this repository
@@ -97,7 +100,7 @@ standing authorization to:
 - Dropping, truncating or deleting from any database or row **you did not create**; `alembic
   downgrade` against the dev database.
 - **Creating, deleting, purging or unbinding anything on the CloudAMQP broker.** The new bindings are
-  created by the **user** (plan H4). Publishing and consuming are fine in spec 24 only.
+  created by the **user** (plan H4). Publishing and consuming are fine in spec 23 only.
 
 **When you would otherwise ask a question, write it down and keep going.** Put it in
 `ralph/fix_plan.md` under "Questions" and continue with the rest of the spec. Only genuine blockage
@@ -140,7 +143,7 @@ an assertion, or narrow a test's input to reach green. When a test goes red beca
 
 **Never mock or stub your way past a real failure.** Database down → start it
 (`docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db`). Broker unreachable in the
-spec that needs it (only 24) → **Blocked**. Test doubles are correct where a spec asks for one and a
+spec that needs it (only 23) → **Blocked**. Test doubles are correct where a spec asks for one and a
 lie anywhere a spec asks for a real dependency.
 
 **Never print a secret.** `CLOUDAMQP_URL` and `DATABASE_URI` carry passwords. Log, echo and paste only
@@ -214,6 +217,6 @@ sizes) unless the current spec says so — they are fixed after Project 9 (user 
   `basic.return` is a channel event — any per-publish handling (plan ruling 8) must correlate by a
   per-message property, not by "the last publish".
 - Python's `re` `$` matches before a trailing newline — `fullmatch` for every validator. Python's
-  `str.strip()` and JS's `trim()` strip different characters (spec 19).
+  `str.strip()` and JS's `trim()` strip different characters (spec 20).
 - Running the Python container consumes **real** messages from the CloudAMQP queue.
 - Baseline before this phase: measure it in spec 19. Do not copy numbers from older docs.

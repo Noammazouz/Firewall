@@ -7,9 +7,9 @@ reviewer's box (`ralph/REVIEW.md`).
 Plan of record: `docs/plans/project9-ralph-plan.md`. Project 8's queue is archived at
 `ralph/archive/project8-fix_plan.md` (its PROMPT and REVIEW beside it).
 
-Order: Python types first (nothing can be validated without them), then the message contract and
-dispatch, then the handlers and transactions that use them, then Node's half, then the Task 5 suite,
-then the live runs, then close-out.
+Order: the brief's task order (plan ruling 21) — Task 0 define the commands, Task 1 trusted types,
+Task 2 handlers and transactions, Task 3 Node migration, Task 4 live verification, Task 5 tests,
+Task 6 close-out.
 
 **Micro plans are approved by the user one at a time.** An item marked *not yet written* has no spec
 file; reaching it means **stop** — write `Spec NN not yet written/approved` under "Blocked" and end
@@ -29,28 +29,29 @@ Review spec NN per ralph/REVIEW.md.
 
 ---
 
-- **19** — Task 1a: precise domain types in Python + Task 3 migration analysis → `ralph/specs/19-task1a-domain-types.md`
+- **19** — Task 0: define the supported commands (+ Task 3's analysis step, + mypy) → `ralph/specs/19-task0-define-commands.md`
+  Promise: `<promise>COMMANDS-DEFINED-COMPLETE</promise>` · max iterations 30
+  - [ ] Implemented (Sonnet)
+  - [ ] Reviewed (Opus)
+
+- **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **20** — Tasks 0, 1: command contract and dispatch → *not yet written*
+- **21** — Task 2: dispatch, command handlers and database transactions → *not yet written*
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **21** — Task 2: command handlers and transactions → *not yet written*
+- **22** — Task 3: migrate the remaining Node.js write endpoints → *not yet written*
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **22** — Task 3: Node write-endpoint migration → *not yet written*
+- **23** — Task 4 (+ optional Task 7): full-system verification, with the user → *not yet written*
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **23** — Task 5: test suite → *not yet written*
-  - [ ] Implemented (Sonnet)
-  - [ ] Reviewed (Opus)
-
-- **24** — Task 4 (+ optional 7): live verification, with the user → *not yet written*
+- **24** — Task 5: tests → *not yet written*
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
@@ -64,12 +65,12 @@ Review spec NN per ralph/REVIEW.md.
 
 | # | Step | Status |
 |---|---|---|
-| H1 | Commit or stash the pending edits on `feature/reliable-processing`; cut `feature/complete-commands` from its tip | ⏳ before spec 19 |
-| H2 | Approve each micro plan as it is written | spec 19 ⏳ |
+| H1 | Commit or stash the pending edits on `feature/reliable-processing`; cut `feature/complete-commands` from its tip | ✅ done by the user 2026-11-22 (commit `4ad9a78`) |
+| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ⏳ |
 | H3 | Docker Desktop running | ⏳ each session |
-| H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | ⏳ before spec 24 |
-| H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 24 |
-| H6 | End-to-end trace with CloudAMQP + pgAdmin; optional Task 7 | ⏳ spec 24 |
+| H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | ⏳ before spec 23 |
+| H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 23 |
+| H6 | End-to-end trace with CloudAMQP + pgAdmin; optional Task 7 | ⏳ spec 23 |
 
 Audit baseline measured 2026-11-22 (planning session): `npm audit --omit=dev` **0**; full `npm audit`
 **26 moderate**, all dev-only (jest/nodemon transitive `glob` / `minimatch`; the offered fix is a

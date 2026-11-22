@@ -50,6 +50,7 @@ not reproduce as written is a finding. Then the full gates, **all of them, every
 ```bash
 cd node-service && npx tsc --noEmit && npm run lint && npm test && npm audit && npm audit --omit=dev
 cd python-rule-service   # with env sourced: set -a; source ../.env.dev; source .env.dev; set +a
+python -m mypy src   # from spec 19 on (plan ruling 19): 0 errors; every `# type: ignore` has a reason
 python -m pytest tests/unit -q -rw && python -m pytest -q -rw && pip-audit -r requirements.txt
 python -m alembic current
 ```
@@ -129,9 +130,9 @@ against the rows of `docs/project9-migration-analysis.md` the spec touches:
 `Criteria | Status (✅ Met / ⚠️ Partial / ❌ Missing) | Evidence (command or log entry)`. Anything ⚠️/❌
 needs a named follow-up (which later spec, or a finding).
 
-## §7. Spec 24 only — the human checklist
+## §7. Spec 23 only — the human checklist
 
-Spec 24's human part cannot be done by the loop. Walk the user through each item one at a time — the
+Spec 23's human part cannot be done by the loop. Walk the user through each item one at a time — the
 bindings check, then the end-to-end trace with the CloudAMQP dashboard and pgAdmin open, then optional
 Task 7: what to open, click and look for; wait for the answer; record it verbatim. Do not tick
 **Reviewed** while any human item is unobserved.
