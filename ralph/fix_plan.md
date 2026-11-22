@@ -44,19 +44,23 @@ Review spec NN per ralph/REVIEW.md.
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **22** — Task 3: migrate the remaining Node.js write endpoints → *not yet written*
+- **22** — Task 3: migrate the remaining Node.js write endpoints → `ralph/specs/22-task3-node-write-migration.md`
+  Promise: `<promise>NODE-MIGRATION-COMPLETE</promise>` · max iterations 30
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **23** — Task 4 (+ optional Task 7): full-system verification, with the user → *not yet written*
+- **23** — Task 4 (+ optional Task 7): full-system verification, with the user → `ralph/specs/23-task4-7-live-verification.md`
+  Promise: `<promise>LIVE-VERIFICATION-COMPLETE</promise>` · max iterations 25 · **needs H4 + H5 first**
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **24** — Task 5: tests → *not yet written*
+- **24** — Task 5: tests → `ralph/specs/24-task5-tests.md`
+  Promise: `<promise>TASK5-TESTS-COMPLETE</promise>` · max iterations 20
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **25** — Task 6: architecture check and close-out → *not yet written*
+- **25** — Task 6: architecture check and close-out → `ralph/specs/25-task6-closeout.md`
+  Promise: `<promise>PROJECT9-COMPLETE</promise>` · max iterations 25
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
@@ -67,7 +71,7 @@ Review spec NN per ralph/REVIEW.md.
 | # | Step | Status |
 |---|---|---|
 | H1 | Commit or stash the pending edits on `feature/reliable-processing`; cut `feature/complete-commands` from its tip | ✅ done by the user 2026-11-22 (commit `4ad9a78`) |
-| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 ⏳ |
+| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | ⏳ before spec 23 |
 | H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 23 |

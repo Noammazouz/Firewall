@@ -14349,3 +14349,25 @@ Wrote ralph/specs/21-task2-command-handlers-transactions.md (brief Task 2 + Task
 PROMPT.md: spec 21's permitted test edits (call shape only, never asserted values; the interim spec-19 test flips).
 fix_plan.md: spec 21 queued. Awaiting the user's approval. Not committed yet.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - PROJECT 9: SPEC 21 APPROVED, SPECS 22-25 WRITTEN
+================================================================================
+User approved spec 21 (committed 6903c8c) and asked for specs 22-25 in one go, to review afterwards.
+  - 22 Task 3 (Node): RuleCommand union mirroring messages.py; routingKeyFor + contracts/routing-keys.json checked by both
+    suites; mandatory publish with messageId, `return` correlated by messageId -> 503 with fixed text (RabbitMQ sends
+    basic.return before basic.ack); Publish{Domain,Port,DeleteRules,SetRuleStatus}UseCase validate with Node value objects
+    before generating an id; domains published normalized; one sendAcceptedResponse helper; Zod ids 1..2147483647;
+    RuleRepositoryPort reads only; four write use cases deleted (named test replacements); noRuleWrites guard test + type
+    check; docs grep. Carried items (X-User-Id, limiter order, client values in Node logs) explicitly not touched.
+  - 23 Task 4 (+7) live: binding check by behaviour (four 202s, a 503 = Blocked for the user); L1-L9: create ip,
+    domain+port (normalization seen in Postgres), deactivate, delete, repeated operation_id via publish_raw, semantic
+    failure with the same container surviving, one queue/three keys with the consumer stopped, unbound prefix -> 503,
+    ownership; Part B with the user: bindings view, end-to-end trace in CloudAMQP + pgAdmin, optional Task 7.
+  - 24 Task 5: traceability table bullet -> test -> mutation in docs/TESTING.md, gap-fill only, one production-code
+    mutation per bullet, no test deleted or changed.
+  - 25 Task 6: docs/ARCHITECTURE.md (Mermaid flow, owner table, why one writer, why 202 != committed, sync vs async
+    failures, idempotency boundary for all three families, every file:line re-checked); whole-project security audit;
+    CHANGELOG 5.0.0 BREAKING; closing section and the post-Project-9 carried-fix list in the plan (list only).
+fix_plan.md: specs 22-25 queued, marked as under the user's review.
+================================================================================
