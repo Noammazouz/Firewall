@@ -32,7 +32,10 @@ Review spec NN per ralph/REVIEW.md.
 - **19** — Task 0: define the supported commands (+ Task 3's analysis step, + mypy) → `ralph/specs/19-task0-define-commands.md`
   Promise: `<promise>COMMANDS-DEFINED-COMPLETE</promise>` · max iterations 30
   - [x] Implemented (Sonnet) - re-run for the 7 review findings 2026-11-22 (`8fd9fd3`); re-run 2 for finding 8 2026-11-22
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - re-review 2, 2026-11-22: **pass**. Finding 8 closed (M1 red on the 4 domain rows as
+    written; reviewer mutations M2 `detail = error.message` → `ip_256` red, M3 values logged on APPLIED → `create_ip`
+    red); differential run 60/60 identical to `4945ad8`; all 18 criteria re-run. One 🟢 Low carried (R1: criterion 16 /
+    G6 row 7 gave secret counts without commands — reviewer re-ran them, all 0; see Notes).
   - **Re-review (2026-11-22, Opus) — findings 1–7 verified closed; sent back for 1 new finding.** Re-run only
     finding 8; findings 1–7 need no further work but their checks still run as G2.
     8. **🟢 Low — the guard's "fixed text" (no value echoed) is not tested by anything; a mutation survives.**
@@ -227,6 +230,19 @@ Continue with the rest of the spec rather than guessing.
   dependency list. **Recommend A** (one line, and the direct import is then explicit). Not blocking spec 19.
 
 ## Notes for the next iteration
+
+### From the spec 19 re-review 2 (2026-11-22, pass)
+
+- **R1 (🟢 Low, carried): paste every secret-counting command, every pass.** Spec 19 re-run 2's criterion 16 / G6 row 7
+  gave `POSTGRES_PASSWORD tree 0, history 0 …` with no command. Spec 20 onward: G6 row 7 pastes each command as run, e.g.
+  `git grep -c -F -e "$PG" -- . | wc -l -> 0`, `git log --all --oneline -S"$PG" | wc -l -> 0`, the same for the broker
+  password, and `git diff <start>..HEAD | grep -c -F -e "$PG"`. Counts alone are a send-back next time.
+- **Limits of the outcome table's no-value-in-logs assertion** (`test_handler_outcome_table.py:134`): ints are not
+  checked (they cannot carry text); a value with an *interior* control character is escaped by `repr()` and not matched
+  (only the edge-stripped form is added); a very short value (e.g. `"ip"`) could match unrelated log text — that fails
+  red, never green. Spec 21 adds rows: if one goes red spuriously, change the contract value, never loosen the assertion.
+- **Model split:** implementer commit `5966d21` carries a `Co-Authored-By: Claude Opus 5.5` trailer; `32726d0` and
+  `8fd9fd3` carry Sonnet 5.5 (ruling 15: Sonnet implements). Informational, for the user.
 
 ### From the spec 19 re-review (2026-11-22)
 

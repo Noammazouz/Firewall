@@ -15184,3 +15184,154 @@ GATES G1-G10
 NOTES FOR THE NEXT ITERATION
  - Port values are ints, so the log assertion does not cover them; an int cannot forge a log line.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - SPEC 19 REVIEW: pass (re-review 2, finding 8) - Opus, reviewer
+================================================================================
+Scope: re-review of the re-run for finding 8 (commit 5966d21). Start of spec = 4945ad8; start of this pass = 8ad709b.
+Findings 1-7 were verified closed by the previous re-review; their checks were re-run here as part of §2.
+
+§0 PREFLIGHT (Read tool, this session)
+ AGENT.md ............ gates: mypy src "Success", pytest unit 274 / full 293 with the db up, alembic head 0002.
+ FIREWALL_RULES.md ... Security Audit is its own step; "never expose internal implementation details" -> the guard's fixed text.
+ preflight.mdc ....... "Verify by executing, paste real output. A tick is a claim; output is evidence."
+ CLAUDE.local.md ..... audit on every pass however small; tutor mode applies outside ralph/ (tutor.mdc read too) -
+                       suspended here by plan ruling 1, so the reviewer may write this entry, edit fix_plan.md, commit.
+ ralph/PROMPT.md ..... G6 "the exact command as run and its count ... never a shortened command" (applied to row 7 below).
+ ralph/REVIEW.md ..... §4a "a row whose command does not reproduce as written - automatically a finding".
+ project9-ralph-plan . ruling 20 (handler behaviour unchanged until spec 21) + "Frozen code stays frozen".
+ migration analysis .. §4.3/§5.3 [5,5] rows cite spec 21 §1 (finding 3, unchanged since).
+ spec 19 ............. §6 guard "fixed text"; criterion 16 "paste commands and counts only".
+ brief (P9 PDF) ...... Task 0: three commands, <student_id>.rule.create|delete|status, operation_id on every command.
+
+§1 ORIENT
+ git log 8ad709b..HEAD -> 5966d21 test(python): assert no payload value reaches the log in the outcome table (spec 19 finding 8)
+ git diff --stat 8ad709b -> docs/AI convestion.txt +132, docs/TESTING.md 1 line, test_handler_outcome_table.py +17, fix_plan.md 1 line.
+ git diff 8ad709b..HEAD --stat -- python-rule-service/src contracts | wc -l -> 0 (no production code or contract change).
+ Implementer entry read (AI log 15056-15186).
+
+§2 RE-RUN (commands as written in the log; summary lines)
+ node: npx tsc --noEmit -> rc=0 ; npm run lint -> 4 problems (0 errors, 4 warnings) (baseline) ;
+       npm test -> Tests: 256 passed, 256 total / Test Suites: 20 passed ; npm audit -> 26 moderate severity vulnerabilities ;
+       npm audit --omit=dev -> found 0 vulnerabilities.
+ python (env sourced, db up): python -m mypy src -> Success: no issues found in 33 source files ;
+       pytest tests/unit -q -rw -> 274 passed (no warnings summary) ; pytest -q -rw -> 293 passed ;
+       pip_audit -r requirements.txt -> No known vulnerabilities found ; alembic current -> 0002_processed_operations (head) ;
+       pytest --collect-only -q -> 293 tests collected. 274 + 19 = 293 ; 256 + 293 = 549.
+ Finding 8 - M1 exactly as written (handler.py:77 -> f"... payload.type {command.payload.values!r}."):
+       FAILED [invalid/domain_trailing_newline.json]  assert ['a.com'] == []
+       FAILED [invalid/domain_with_scheme.json]       assert ['http://a.com'] == []
+       FAILED [valid/create_domain.json]              assert ['p9-example.example.test'] == []
+       FAILED [valid/create_domain_ipv4_looking.json] assert ['1.2.3.4'] == []
+       4 failed, 29 passed -> restored, 33 passed. Matches the log.
+ Criteria re-run (scratchpad criteria19r3.sh, every mutation restored from a copy; git status --short | wc -l -> 0 after):
+  1 feature/complete-commands.  2 sed -n 26,29p schemas.ts / 70,72p RulesController.ts -> same lines as the log.
+  3 requirements-dev.txt:14 mypy==2.4.1, requirements.txt 0; Dockerfile:62-67 only `development` installs requirements-dev.txt;
+    test-all.sh:75 / test-all.ps1:157 run mypy; "-> CommandResult" -> "-> int" => Found 3 errors in 2 files; restored -> Success.
+    type: ignore 5 total, 0 without a reason.
+  4 enums.py:16-18 three members; 0002*.py:17 "command_type text NOT NULL,".
+  5-7,9,13 the five suites -> 140 passed.
+  8 publish_raw.py --help -> [--command-type {create_rules,delete_rules,set_rule_status}] ;
+    routing_key_for -> ['noammazouz.rule.create', 'noammazouz.rule.delete', 'noammazouz.rule.status'] ; RABBITMQ_ROUTING_KEY -> 0.
+  10 valid 7 ; invalid 25 = contract 17 + domain 8.
+  11 5000-deep -> ValidationError json_invalid ; 100000 ids -> 4.3 ms ; dup "active" -> False ; node JSON.parse -> false (agree).
+  12 (a) strict dropped -> FAILED test_strict_mode_rejects_coercible_values[message0..5] ; (b) Field(discriminator="type") ->
+     Field() -> FAILED test_a_discriminated_error_names_the_branch_and_not_its_siblings + the handler :145 test ;
+     (c) check_routing_key -> True -> FAILED test_check_routing_key_table[6 mismatched pairs] ; (d) SET_RULE_STATUS suffix
+     removed -> FAILED test_every_command_type_has_a_routing_suffix, test_the_three_suffixes, ... All restored.
+  13b (a) guard "if False and ..." -> 7 rows red (domain_trailing_newline, domain_with_scheme, port_65536, port_zero,
+     create_domain, create_domain_ipv4_looking, create_port) ; (b) valid/zz_review_orphan.json -> 2 failed
+     (completeness + its row), file removed. 14 routing.py 0 / messages.py 0. _UNION_TAGS 0.
+  15-17 see counts above and §3 stale docs ; 16 see §4 row 7.
+
+§3 HUNT
+ Weakened tests: git diff 8ad709b..HEAD -- '*test*' | grep -c '^-[^-]' -> 0 ; EXPECTED rows changed since 8fd9fd3 -> 0.
+   The only test change adds _value_strings() and one assertion. No input, expected value or row changed.
+ Differential run (frozen handler): probe_diff.py (previous re-review's probe) over the 32 contract files + 28 hostile
+   inputs, `git archive 4945ad8 python-rule-service/src` vs HEAD -> outcome|code|ack|nack|stored diff EMPTY (60/60);
+   39 detail-text differences = ruling B's discriminated paths (payload.ip.*), as recorded last review; payload values in
+   any HEAD detail -> 0.
+ Spec defects: none new. Finding 8's "Done when" and spec §6 agree.
+ Tests that cannot fail - reviewer mutations the implementer did NOT do:
+   M2 handler.py:167 `detail = error.message if error.code == "INVALID_MESSAGE" else None` -> `detail = error.message`
+      -> FAILED [invalid/ip_256.json] assert ['256.1.1.1'] == [] ; 1 failed, 32 passed. (The new assertion also guards the
+      INVALID_IPV4 branch, not only the guard.)
+   M3 handler.py:216 `values_received=len(...)` -> `list(...)` -> FAILED [valid/create_ip.json] assert ['203.0.113.61'] == []
+      (the APPLIED path too). Both restored; git diff --stat empty; 33 passed.
+ Hostile inputs: no new production boundary (src unchanged). The helper is iterative (no recursion on the 5000-deep file).
+   Limits recorded as notes, not findings: ints are not checked (cannot carry text); a value with an INTERIOR control
+   character is escaped by repr() and not matched (only the stripped form is added); a very short value (e.g. "ip") could
+   match unrelated log text - fail-safe (red, never green).
+ Two implementations: contracts/value-object-cases.json does not exist yet (spec 20 creates it) - N/A this spec.
+   Message contract: a command built by Node's real PublishIpRulesUseCase (ts-node, publisher stubbed to capture the
+   JSON) -> {"operation_id":"<uuid>","command_type":"create_rules","payload":{"type":"ip","mode":"blacklist",
+   "values":["203.0.113.61","203.0.113.62"],"user_id":1}} -> parse_rule_command_message -> CreateRulesMessage /
+   CreateIpRulesPayload, 2 values ; handler.parse_command -> CreateRulesMessage.
+ Routing: 3x3 table + suffix completeness (criteria 9 / 12c / 12d above). Ownership: no UPDATE/DELETE on rules in Python
+   yet (grep -> 0). Failure paths: no new except/catch (diff -> 0). Scope creep: none (test-only pass).
+ Stale docs: grep -nE "\b(173|192|515|259)\b" scripts/test-all.* AGENT.md README.md docs/TESTING.md | grep -v 192\.168 -> 0;
+   293 present in AGENT.md 3, README.md 3, TESTING.md 3, test-all.sh 1, test-all.ps1 1; TESTING.md:124 describes the new
+   assertion. Counts unchanged, so nothing else to re-add.
+ Requirements in prose: finding 8's Done-when items - one assertion, no count change, M1 red on the domain rows pasted,
+   reverted, EXPECTED diff empty, G1-G10 with 12 G6 rows - all present.
+ Unrecorded notes: implementer commit 5966d21 carries "Co-Authored-By: Claude Opus 5.5"; the earlier implementer commits
+   (32726d0, 8fd9fd3) carry Sonnet 5.5 (ruling 15: Sonnet implements). Informational - for the user.
+
+§4 SECURITY AUDIT (own step)
+ 4a. Implementer's G6 section present with all 12 rows; rows 2, 4, 5, 6, 8, 10 reproduce exactly as written (counts
+     0, 0/0, 0, 0, 0, the same 4-file stat). Row 7 / criterion 16 pasted counts ONLY - no command - for the two passwords
+     (the previous re-run's entry, line 14853, did paste them). => FINDING R1 (🟢 Low), below.
+ 4b. Reviewer's run (passwords from .env.dev, both length 32, never printed):
+ | Category         | Finding (command -> result)                                                                  | Sev        |
+ | Input Validation | git diff 8ad709b..HEAD --stat -- python-rule-service/src contracts | wc -l -> 0; no boundary changed | none |
+ | ReDoS            | git diff 4945ad8..HEAD -- '*.py' | grep -c 're\.compile' -> 0                                  | none       |
+ | Error Leakage    | guard text now pinned: M1 red (4 rows), M2 red (ip_256), M3 red (create_ip); HEAD details carry no value (0) | none |
+ | Injection        | grep -rnE 'subprocess|os\.system|eval\(|exec\(' python-rule-service/src | wc -l -> 0 ;      | none       |
+ |                  | grep -rn 'execute(f' python-rule-service/src | wc -l -> 0                                      |            |
+ | Path Traversal   | grep -rn 'open(' python-rule-service/src | wc -l -> 0; the test reads only contracts/commands  | none       |
+ | XSS              | grep -rnE 'res\.send\(|text/html|innerHTML' node-service/src | wc -l -> 0                      | none       |
+ | Sensitive Data   | git grep -c -F -e "$PG" -- . | wc -l -> 0 ; git log --all --oneline -S"$PG" | wc -l -> 0 ;    | none       |
+ |                  | same two for the broker password -> 0 / 0 ; git diff 8ad709b..HEAD | grep -c -F -e "$PG" -> 0,  |            |
+ |                  | broker 0 ; git grep -lE 'amqps?://[^: ]+:[^@ ]+@' -- . ':!docs/AI convestion.txt' | wc -l -> 17 |            |
+ |                  | (placeholders, as before) ; git check-ignore .env.dev .env.prod | wc -l -> 2                   |            |
+ | Rate Limiting    | git diff 4945ad8 --stat -- node-service | wc -l -> 0; P8 limiter-order item carried (after P9) | carried 🟡 |
+ | CORS             | Node untouched (same 0)                                                                      | none       |
+ | Dependencies     | npm audit 26 moderate dev-only (= baseline) ; --omit=dev 0 ; pip-audit clean ; no dep file in diff | none new |
+ | Authentication   | untouched; X-User-Id unauthenticated - carried (after P9, user decision)                     | carried 🟠 |
+ | Logging          | git diff 8ad709b..HEAD -- src | grep -cE '^\+.*log\.' -> 0 new log lines; the new assertion   | none -     |
+ |                  | forbids any payload.values string in the logs on all 32 rows (M1/M2/M3 red)                  | #8 closed  |
+ FINDING R1 - 🟢 Low - CARRIED, not sent back. Criterion 16 and G6 row 7 of the re-run 2 entry give the secret counts
+   without the commands that produced them (PROMPT G6: "the exact command as run and its count"). Reason for carrying:
+   the commands are the ones pasted one entry earlier (line 14853); the reviewer re-ran them with explicit commands
+   (table above, all 0); the pass changed only a test file, so no secret could enter through it (diff count 0); a
+   send-back would re-paste text, not change code or evidence. Carried to "Notes for the next iteration": spec 20's
+   G6 row 7 must paste every counting command.
+
+§5 RULES COMPLIANCE
+ Hexagonal: src unchanged; grep domain/ -> 0 imports of application/adapters/main/infra; application/ -> 0 of adapters/infra;
+   aio_pika outside adapters/inbound/rabbitmq -> 0. Fences (criterion 14) 0/0.
+ Coding standards: helper typed (bytes -> list[str]); no print/except added (0/0). The 3 print(..., file=sys.stderr) in
+   main/settings.py:284-288 are pre-existing (Project 6, start-up before the logger) - outside this diff.
+ Type precision / naming / error handling: no src change. Duplication: one helper, used once.
+ Don'ts: none. Dependencies: none added. PDF ambiguity: none decided silently (G9 records the stripped-form choice).
+ Docs part of done: implementer entry present; TESTING.md:124 updated; CHANGELOG untouched.
+ Git: one Conventional commit on feature/complete-commands; nothing on main; nothing pushed.
+ Implementer's G1-G10: all ten present with evidence; G6 row 7 -> R1 above.
+
+§6 CRITERIA vs THE BRIEF (Task 0) and the migration analysis
+ | Criteria                                              | Status               | Evidence                                    |
+ | create_rules / delete_rules / set_rule_status defined | ✅ Met               | 9 strict models; 140 passed; Node-built command parses |
+ | <student_id>.rule.create | .delete | .status         | ✅ Met               | routing_key_for -> noammazouz.rule.*; H4 dev bindings ✅ |
+ | operation_id on every command                         | ✅ Met               | missing_operation_id / non_uuid -> INVALID_MESSAGE |
+ | Task 3 analysis step before the translation           | ✅ Met               | docs/project9-migration-analysis.md, 5 paths x 5 sections |
+ | Handler behaviour unchanged (ruling 20)               | ✅ Met               | differential 60/60; outcome table 33 passed; 13b mutations red |
+ | No client value reaches the log (finding 8)           | ✅ Met               | assertion on all 32 rows; M1/M2/M3 red      |
+ | mypy gate (ruling 19)                                 | ✅ Met               | Success, 33 files; annotation mutation -> 3 errors |
+ | Analysis [5,5] rows cite their authority              | ✅ Met               | spec 21 §1, unchanged since finding 3       |
+ | Node mirrors the three keys / commands                | ⚠️ Partial by design | spec 22 (Node src untouched here, rulings 20/22) |
+
+§7 n/a (spec 23 only).
+
+§8 VERDICT: PASS. Finding 8 closed. One 🟢 Low (R1, evidence formatting) carried with a reason. Reviewed ticked in
+ ralph/fix_plan.md. Commit: docs(ralph): review spec 19 - pass. Next: spec 20 (implement, fresh Sonnet session).
+================================================================================
