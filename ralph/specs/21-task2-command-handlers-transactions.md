@@ -69,9 +69,18 @@ f-strings. `find_duplicate` and `save_many` keep their contracts; `save_many` al
 **Duplicate ids in one command** (`[5, 5]`): de-duplicated (order kept) **before** the statement and
 before computing "not found"; the migration analysis row for `[5, 5]` is the authority — follow it.
 
-`Option` from the `option` package is **not** introduced on existing `T | None` signatures
-(`find_duplicate`): churning working signatures to a second spelling of "maybe absent" is exactly the
-"wrap every value" the brief warns against. Record this in the log as a decision under ruling 5.
+**`find_duplicate` returns `Option[FirewallRule]`** (user decision 2026-11-22). The brief: *"use its
+Rust-style Option / Result types for expected absence"* — "no existing rule with this value" is exactly
+that. Change the port, `PostgresRuleRepository`, `tests/fixtures/fake_rule_repository.py` (setup) and
+the callers (`AddRulesUseCase`; `AddIpRulesUseCase` delegates). Use only the `Option` API names spec 20
+verified in the installed source (its log cites `file:line`). This is the **one** place `Option`
+replaces `T | None` in this phase — do not convert other signatures; the brief: *"not to wrap every
+value"*.
+
+Named assertion rewrite (PROMPT.md), same claims, nothing else in those tests changes:
+`tests/integration/test_postgres_rule_repository.py:78-83` and `:165-167` — `found is not None` →
+the Option's is-some check; `found.id` / `found.value` → the same checks on the unwrapped value;
+`missing is None` → the Option's is-none check. Paste the before/after hunk.
 
 ### 2. Use cases — one per family (ruling 9)
 
@@ -170,6 +179,10 @@ Imports: `application/` only `domain/` and its ports — no SQLAlchemy, no Pydan
 3. ☐ Three use cases, each with ledger-first; unit tests for applied / duplicate / `RULES_NOT_FOUND` /
    partial / `[5, 5]`; a test proves the rules repo is **not called** on duplicate.
 4. ☐ `application/` import grep: `domain.*`, ports, stdlib, `option` only (paste).
+4b. ☐ `find_duplicate` returns `Option[FirewallRule]` in the port, adapter and fake; `grep -rn
+    "find_duplicate" src/` shows every caller handling the Option (no `is None` on it); the named
+    assertion rewrite hunk pasted; **mutation:** make the adapter return `NONE` (or its equivalent)
+    always → the integration test and a use-case test go red; revert.
 5. ☐ `dispatch.py` exhaustive: dummy fourth command → mypy error at `assert_never`, revert → `Success`.
 6. ☐ `routing_key` attribute cited from `aio_pika/abc.py` (`file:line`); mismatch test; a test asserts
    the received key appears in **no** log line or error.

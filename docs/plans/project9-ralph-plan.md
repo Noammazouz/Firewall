@@ -70,7 +70,8 @@ Other facts the rulings depend on:
 5. **Where each precise type is used** (brief: "not to wrap every value"):
    - `Result[T, ApplicationError]` — value-object parsing (`IPv4Address`, `Domain`, `Port`), boundary
      conversion raw→trusted command, and every command use case's return.
-   - `Option[T]` — only where absence is legitimate (e.g. a duplicate lookup). Not for config.
+   - `Option[T]` — only where absence is legitimate: `find_duplicate` returns `Option[FirewallRule]`
+     (spec 21, user decision 2026-11-22 — the brief requires Option for expected absence). Nowhere else.
    - `NonEmptyList[T]` — small domain type in `domain/non_empty_list.py` (frozen, constructor returns
      `Result`), used for create `values` and delete/status `ids`.
    - Enums: `RuleType`, `RuleMode`, `CommandType` (+ `DELETE_RULES`, `SET_RULE_STATUS`).

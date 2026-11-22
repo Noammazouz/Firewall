@@ -14371,3 +14371,15 @@ User approved spec 21 (committed 6903c8c) and asked for specs 22-25 in one go, t
     CHANGELOG 5.0.0 BREAKING; closing section and the post-Project-9 carried-fix list in the plan (list only).
 fix_plan.md: specs 22-25 queued, marked as under the user's review.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - PROJECT 9: COVERAGE CHECK OF THE SPECS AGAINST THE BRIEF; OPTION GAP FIXED
+================================================================================
+User asked whether all specs are in the Project 9 plan. Checked: the plan table, fix_plan.md and ralph/specs/ list the
+same seven files (19-25). Also mapped every section of the brief to its spec(s) - all covered except one gap: the brief
+says to use the option package's Option type "for expected absence", and no spec used Option (spec 21 had explicitly
+declined to convert find_duplicate). User decision: use it.
+Changed: spec 21 - find_duplicate returns Option[FirewallRule] (port, adapter, fake, callers), the only Option in the
+phase; new criterion 4b with a mutation; named assertion rewrite at test_postgres_rule_repository.py:78-83 and :165-167
+(same claims). PROMPT.md permitted-changes list and plan ruling 5 updated to match.
+================================================================================

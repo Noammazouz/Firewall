@@ -137,6 +137,10 @@ an assertion, or narrow a test's input to reach green. When a test goes red beca
 > `ApplyCreateRulesCommandUseCase`, `handle_message`, `persist_command` and `RabbitMqConsumer` — build a
 > trusted command, pass `use_cases` / `expected_routing_key`, `unwrap()` a `Result` — and flips spec
 > 19's interim "valid `delete_rules` → REJECTED" test to APPLIED. Each listed with its before/after.
+> Spec 21 also rewrites the `find_duplicate` assertions at
+> `tests/integration/test_postgres_rule_repository.py:78-83` and `:165-167` from `is None` /
+> `is not None` to the `Option` checks — the same claims, because `find_duplicate` now returns
+> `Option[FirewallRule]` (plan ruling 5, user decision 2026-11-22).
 >
 > spec 22 replaces the Node tests that pin the **old HTTP contract** of `POST /domains`,
 > `POST /ports`, `DELETE /rules`, `PATCH /rules/status` (200/201/207/404 + body) and the unit tests of
