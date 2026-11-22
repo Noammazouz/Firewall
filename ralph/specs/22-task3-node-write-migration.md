@@ -157,6 +157,16 @@ paste the before/after counts. `CHANGELOG.md` is spec 25's.
    `return` → red; (c) route `delete_rules` to `rule.status` → red (Node test **and** the
    routing-keys contract); (d) loosen `ids` to `.int()` → red; (e) publish before validating domains → red.
 10. ☐ `GET /rules` integration green against the real database.
+10b. ☐ **Frozen routes stay frozen** (added 2026-11-22 after the spec 19 review): `POST /ips` and
+    `GET /rules` change no behaviour even though the types under them (`CommandPublisherPort` union,
+    `RuleRepositoryPort`, the publisher) do. Evidence: (a) every importer of a changed type listed
+    (`grep -rln "CommandPublisherPort\|RuleRepositoryPort\|RabbitMqCommandPublisher" src/`), each marked
+    "behaviour changes on purpose (ruling N)" or "frozen"; (b) for the frozen ones, their existing
+    tests pass with **no input or assertion changed** — `git diff <start>..HEAD` of those test blocks
+    pasted (call-shape edits only, each explained); (c) the IP command built for
+    `contracts/commands/valid/create_ip.json`'s values deep-equals that file (as before this spec);
+    (d) the Python outcome table (spec 19 §6) is untouched: `git diff <start>..HEAD --
+    python-rule-service/tests/unit/test_handler_outcome_table.py` → empty.
 11. ☐ ESLint: no new warnings (5 pre-existing → measured count pasted); `tsc` clean; explicit return
     types on every new function (`npm run lint` output).
 12. ☐ Docs grep table before/after; README endpoint table and API examples show 202 for all writes.

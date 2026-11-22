@@ -20,7 +20,9 @@ types … Implement NonEmptyList as a small domain type when needed. … The goa
 value in a custom type."*
 
 This spec builds the trusted types and the pure conversion from spec 19's messages into them. **The
-handler still does not use them** (plan ruling 20) — spec 21 wires dispatch, use cases, transactions
+handler still does not use them** (plan ruling 20). Frozen means frozen: before changing any type or
+function, grep its importers — if the handler, consumer or `main/` reaches it, list it in the log and
+show the outcome table unchanged (PROMPT.md "Frozen code stays frozen") — spec 21 wires dispatch, use cases, transactions
 and the logging of semantic failures. "Duplicate rules must not be stored twice" is already true for
 IP (`ON CONFLICT DO NOTHING` + in-batch dedupe, P8); spec 21 proves it for domain and port.
 
@@ -159,8 +161,12 @@ Frozen dataclasses, no Pydantic, no I/O:
 14. ☐ **Mutations per guard** (paste red/green, revert, `git diff --stat` clean): remove `bool` check in
     `Port`; widen `RuleId` max by 1; `_js_trim` → `str.strip`; `from_sequence` accepts empty; map
     `INVALID_PORT` to `INVALID_DOMAIN` in conversion.
-15. ☐ Handler unchanged in behaviour: spec 19's interim test (`delete_rules` → `REJECTED`) and all
-    existing tests pass unchanged.
+15. ☐ Handler unchanged in behaviour, **proven by the outcome table**:
+    `git diff <start>..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py` → empty
+    (paste), the table green, and every contract file this spec adds has its row (the completeness test
+    forces it) with the outcome **today's** handler gives — paste the new rows. Spec 19's interim test
+    and all existing tests pass unchanged. `git diff <start>..HEAD -- python-rule-service/src/adapters/inbound/rabbitmq/handler.py`
+    → only `ErrorCode` substitutions (paste). (Added 2026-11-22 after the spec 19 review.)
 16. ☐ No existing test's assertions changed (`git diff <start>..HEAD -- '*test*'`: new files only,
     plus imports if needed — explain each).
 17. ☐ Counts measured before/after with arithmetic; `docs/TESTING.md`, `AGENT.md` updated and grepped;

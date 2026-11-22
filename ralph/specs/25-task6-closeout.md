@@ -72,6 +72,9 @@ Full, whole-project — not only this spec's diff:
   queue was created by hand — it does not exist on 2026-11-22 (most likely expired, see the runbook §3).
 - **Closing section of `docs/plans/project9-ralph-plan.md`** ("How the loop actually went"), like P8's:
   per spec — passes, what each review found, why the loop missed it; what to keep; what to change.
+  Must include the spec 19 incident (a widened shared type changed the frozen handler's behaviour; one
+  red test was silenced by changing its input) and whether the "Frozen code stays frozen" rule + the
+  outcome table caught anything in specs 20–24 — honestly, including "it never fired".
 - **The post-Project-9 list** (memory: the briefs bind until Project 9 is done, then the carried fixes
   get made): a section in the plan listing every carried item from `ralph/fix_plan.md` with its severity
   and the order agreed with the user (authentication and ownership first, then not losing valid

@@ -14652,3 +14652,61 @@ F1 needs the user's ruling first (fix_plan Questions, "Spec 19 review"): ruling 
 Looked for and did not find: secrets, new regex, SQL/command injection, routing key built from input, recursion escape,
 weakened assertions beyond the "domain"->"icmp" input, new dependencies in the production image, pushed commits.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - SPEC 19 REVIEW FOLLOW-UP: root cause of finding 1, specs amended ("Frozen code stays frozen")
+================================================================================
+User asked: (1) will a later spec solve finding 1? (2) go over the rest of the specs and the review, rewrite what
+needs it, and make sure this never happens again.
+
+(1) Specs 20-25 read in full. Spec 21 removes the cause (handler -> parse_rule_command_message -> to_trusted_command
+-> dispatch; parse_ip_values leaves the handler; AddRulesUseCase handles Domain/Port). Spec 20 does NOT: it keeps the
+handler, and its criterion 15 only re-checked the delete_rules interim test, so the regression would have passed it.
+
+ROOT CAUSE (three layers)
+ a. Spec defect (Opus, spec writer): spec 19 said "widen the model the running handler parses" AND "handler diff
+    imports-only" - contradictory under ruling 20.
+ b. "No behaviour change" (criterion 13) was proven by ONE example (delete_rules), not by every input the new types
+    admit.
+ c. The red test that was the alarm (test_rabbitmq_messages, input "domain") had its input changed to "icmp".
+
+EVIDENCE the chosen fix would have caught it: every contracts/commands file through handle_message (fakes),
+pre-spec (git archive 4945ad8 src) vs HEAD - 31 files, 6 differ:
+ domain_trailing_newline / domain_with_scheme / valid create_domain : INVALID_MESSAGE -> INVALID_IPV4
+ port_zero / port_65536 / valid create_port                         : rejected INVALID_MESSAGE -> requeued_unexpected
+ Pre-spec rows: only valid/create_ip APPLIED; invalid/ip_256 INVALID_IPV4; all 29 others REJECTED INVALID_MESSAGE,
+ nack(requeue=False) - written into spec 19 §6 as the expected table.
+
+DECISION ON FINDING 1: changed from "carry to spec 21" (my earlier suggestion) to "fix in spec 19": an outcome
+table cannot pin a bug as expected, so the interim guard is needed for the table to mean anything. Severity stays
+🟠 (ruling 20 broken, untested); real-world exposure in the window was low (nothing publishes domain/port yet, no
+live consumer before spec 23).
+
+CHANGED
+ ralph/specs/19: §3 note + amended "import-only"; §5 new valid/create_domain_ipv4_looking.json; new §6 interim guard
+   + tests/unit/test_handler_outcome_table.py (completeness test, rows generated from 4945ad8); criterion 6
+   rewritten (labelled handler hunks, no test input changed); new criterion 13b (two mutations).
+ ralph/specs/20: "frozen means frozen" importer grep; criterion 15 = outcome-table diff empty + handler diff only
+   ErrorCode substitutions.
+ ralph/specs/21: remove the guard; outcome-table rows as a named replacement, stored rule type = payload type
+   (domain "1.2.3.4" stored as domain; port APPLIED); criterion 10b with an "everything stored as IP" mutation.
+ ralph/specs/22: criterion 10b - frozen routes (POST /ips, GET /rules) under the widened Node types: importer list,
+   their tests unchanged, IP contract deep-equal, Python outcome table untouched.
+ ralph/specs/24: bullet 3 cites the outcome table. ralph/specs/25: closing section must cover this incident and
+   whether the new rule ever fired.
+ ralph/PROMPT.md: G5 now "weakened or re-aimed" (any changed test input listed; outcome-table diff pasted); new hard
+   rules "A red existing test is an alarm, not an obstacle" and "Frozen code stays frozen"; spec-21 permitted
+   replacements include the outcome-table rows.
+ ralph/REVIEW.md §3: "Weakened tests" covers any changed input (re-run the old input at HEAD); new rows
+   "Differential run (frozen code)" and "Spec defects".
+ docs/plans/project9-ralph-plan.md: "Frozen code stays frozen" in "Project rules every spec carries" - duties for
+   spec writer, implementer, reviewer, and the machine check.
+ ralph/fix_plan.md: F1 "Done when" = spec 19 §6 + 13b; F3 corrected (the [5,5] authority already exists: spec 21 §1,
+   user-approved - my review had wrongly asked for a new ruling); the "Spec 19 review" Question marked resolved
+   (guard chosen); H2 row records the amendments. The union-tag location Question (A/B) stays open for the user.
+
+Security audit for this follow-up (docs/spec-only change, no code): npm/pip audits unchanged from the review run an
+hour earlier (26 moderate dev-only / 0 / clean); no file under src/ or tests/ changed
+(git diff --stat HEAD -- '*/src/*' '*/tests/*' -> empty); no secret in the new text (it names no URL, password or
+host). Probe scripts stay in the scratchpad, not the repo.
+================================================================================

@@ -190,6 +190,21 @@ Other facts the rulings depend on:
 - **Docs part of done:** `docs/AI convestion.txt` entry with the filled checklist; stale-doc grep for
   every changed count/name; What/Why/Best-practice in chat; CHANGELOG only in spec 25.
 - **Ambiguity → "Questions" in fix_plan, never decided silently** (PDF clarification rule).
+- **Frozen code stays frozen (added 2026-11-22 after the spec 19 review).** Spec 19 told the loop to
+  widen the Pydantic model the running handler parses *and* to keep the handler import-only; the result
+  was a handler that wrote a domain-typed value as an IP rule, and a red test silenced by changing its
+  input. From now on:
+  - **Spec writer (Opus):** a spec that changes a type lists every consumer of it (grep the imports)
+    and says, per consumer, "changes on purpose (ruling N)" or "frozen". "No behaviour change" is
+    never proven by one example — it names the outcome table or a differential run over every
+    contract input. Re-read the spec's instructions against each other before approval.
+  - **Implementer (PROMPT.md):** a changed test input counts as weakening; a red existing test is first
+    explained by running the entry point on its input.
+  - **Reviewer (REVIEW.md §3):** differential run of pre-spec vs HEAD code on every contract input for
+    each frozen component; "spec defects" row.
+  - **Machine check:** `python-rule-service/tests/unit/test_handler_outcome_table.py` (spec 19 §6) —
+    every `contracts/commands/` file → the handler's outcome, completeness enforced; diff empty except
+    in spec 21's named replacement.
 - **Verification by execution**; counts measured (`--collect-only`), never copied; **mutation run for
   every new guard**; every requirement in spec prose has a numbered box (P8 "change next time").
 - **Never print a secret**; redacted URLs only; never destructive git/docker/broker actions.

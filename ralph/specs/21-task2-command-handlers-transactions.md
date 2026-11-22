@@ -141,6 +141,13 @@ Imports: `application/` only `domain/` and its ports — no SQLAlchemy, no Pydan
   inside the transaction (fake session records rollback, no ack, `nack(requeue=False)`).
 - **Replace spec 19's interim test** ("valid `delete_rules` → REJECTED"): its expectation becomes
   APPLIED. This is a named replacement (PROMPT.md) — report it.
+- **Remove spec 19's interim guard** in `handler.parse_command` (non-IP create → `INVALID_MESSAGE`);
+  dispatch replaces it.
+- **Outcome table** (`test_handler_outcome_table.py`, spec 19 §6): rows change to the new behaviour as
+  a named replacement. Paste a before/after line for **every** changed row and a count of unchanged
+  rows; a row that changes without being in that list is a G5 failure. Every `valid/` create row asserts
+  the stored rule type equals the payload `type` — in particular `create_domain_ipv4_looking.json` is
+  stored as **domain** (never ip) and `create_port.json` is `APPLIED` (never requeued).
 - `test_command_contract.py`: every valid example now goes through `handle_message` with fakes to
   `APPLIED`; every invalid one to `REJECTED` with its `expected_code`.
 - Integration (real Postgres; IPs `203.0.113.61`–`.89`, domains `p9-*.example.test`, ports
@@ -170,7 +177,8 @@ Imports: `application/` only `domain/` and its ports — no SQLAlchemy, no Pydan
   `Result` — but **every asserted value stays identical**. List each changed test with a one-line
   before/after of its call; the reviewer diffs the assertions.
 - Spec 19's interim `delete_rules → REJECTED` test flips to `APPLIED` (named above).
-- Nothing else. Arithmetic: tests before, −0, +N, = after (replacements are edits, not deletions).
+- The outcome table's rows (named above), each changed row listed before/after.
+- Nothing else — and never a changed test **input**: an input that "has to" change is a Question. Arithmetic: tests before, −0, +N, = after (replacements are edits, not deletions).
 
 ## Acceptance criteria (each needs pasted output in the log)
 
@@ -193,6 +201,9 @@ Imports: `application/` only `domain/` and its ports — no SQLAlchemy, no Pydan
 9. ☐ Spec 19's interim test flipped; changed-call tests listed with before/after; assertion diff
    `git diff <start>..HEAD -- '*test*' | grep '^-.*assert'` pasted and explained line by line.
 10. ☐ `test_command_contract.py` through `handle_message`: counts per category pasted, all green.
+10b. ☐ Outcome table: every changed row before/after + unchanged count pasted; interim guard gone
+    (`grep -c "payload.type" handler.py` → 0 for the guard text); **mutation:** make `AddRulesUseCase`
+    store every value as `RuleType.IP` → the `create_domain*` / `create_port` rows red; revert.
 11. ☐ Integration tests 1–8 green against the real database (paste names + result); run twice in a row
     green (proves cleanup).
 12. ☐ **Mutations** (paste red/green, revert, `git diff --stat` clean): (a) drop `AND user_id` from

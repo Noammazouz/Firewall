@@ -48,13 +48,15 @@ Review spec NN per ralph/REVIEW.md.
        is classified as an unexpected bug and requeued. No test caught it: the one that would have
        (`test_rabbitmq_messages.py::test_rejects_an_unknown_payload_type`, input `"domain"`) had its input
        changed to `"icmp"`. The log's "handler behaviour unchanged" claim is false.
-       **Done when:** until spec 21, `handle_message` answers `REJECTED`, `nack(requeue=False)`, code
-       `INVALID_MESSAGE` for `create_rules` with `type: "domain"` (values `["1.2.3.4"]` **and**
-       `["example.com"]`) and `type: "port"` (`[80]`) — one handler test each, docstring saying spec 21
-       replaces it (add them to PROMPT's spec-21 permitted-replacement list in the same pass); a mutation
-       that removes the new guard turns them red (paste); the reviewer probe above re-run shows all three
-       rejected. **Needs the user's ruling first** (see Questions, "Spec 19 review"): the guard is a
-       handler change beyond imports, which criterion 6 forbids as written.
+       **Done when (spec amended 2026-11-22 — do it as spec 19 §6 and criteria 6 / 13b now say):** the
+       interim guard in `parse_command` (non-IP create → `INVALID_MESSAGE`, fixed text
+       `payload.type`); `contracts/commands/valid/create_domain_ipv4_looking.json` added;
+       `tests/unit/test_handler_outcome_table.py` green with its rows **generated from `4945ad8`**
+       (paste that run) — only `create_ip` `APPLIED`, `ip_256` `INVALID_IPV4`, all else
+       `REJECTED`/`INVALID_MESSAGE`/`nack(requeue=False)`; mutations 13b (a) and (b) red then reverted;
+       the log's G5 lists the `"domain"` → `"icmp"` input change in `test_rabbitmq_messages.py` and why
+       it is now legitimate there (the model *does* accept domain; the handler-level claim moved to the
+       outcome table). The reviewer re-runs `probe_handler.py` and expects all three rejected.
     2. **🟡 Medium — stale docs the G8 grep missed.** `scripts/test-all.sh:60` and
        `scripts/test-all.ps1:147` still say `Python: 192 tests (173 unit + 19 integration)`;
        `AGENT.md:158` still says "The routing key is derived, `<prefix>.rule.create`" (now three keys).
@@ -66,8 +68,9 @@ Review spec NN per ralph/REVIEW.md.
        `[5, 5]` (today `207` with empty `notFound`) becomes "set semantics, no error" — a behaviour change
        with no row in §4.3/§5.3 and no ruling (spec 19 Part A.3: "one row each, with the ruling that
        authorises it"). **Done when:** the three open points are under Questions (or the claim is
-       removed), and the `[5, 5]` change has a §4.3 and §5.3 row citing a ruling or a recorded user
-       decision.
+       removed), and the `[5, 5]` change has a §4.3 and §5.3 row whose authority is **spec 21 §1
+       "Duplicate ids in one command"** (de-duplicated before the statement; user-approved 2026-11-22) —
+       corrected by the reviewer 2026-11-22: the ruling already exists, the doc just did not cite it.
     4. **🟢 Low — `# type: ignore` without a reason on the line.** `grep -rn "type: ignore" src/` → 5
        hits in `messages.py` (42, 53, 64, 94, 119), each bare `# type: ignore[valid-type]`. PROMPT: "needs a
        reason on the same line"; criterion 3: "with every reason". **Done when:** each line carries its
@@ -121,7 +124,7 @@ Review spec NN per ralph/REVIEW.md.
 | # | Step | Status |
 |---|---|---|
 | H1 | Commit or stash the pending edits on `feature/reliable-processing`; cut `feature/complete-commands` from its tip | ✅ done by the user 2026-11-22 (commit `4ad9a78`) |
-| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change |
+| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change · **specs 19–22, 24, 25 amended 2026-11-22 after the spec 19 review, at the user's request** ("Frozen code stays frozen": spec 19 §6 guard + outcome table, 20 c15, 21 c10b, 22 c10b, 24 bullet 3, 25 closing section) |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | **dev ✅ 2026-11-22 14:45** — `noammazouz.rules` bound from `firewall.commands` with `noammazouz.rule.create|delete|status` (seen in the management UI: Bindings (4), queue empty, 0 consumers, `expires` 28 days); **prod: no `noammazouz.rules.prod` queue exists** (Queues list shows only `noammazouz.rules`, 2026-11-22 14:47) — nothing to bind, skipped by the user's decision ✅ |
 | H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 23 |
@@ -172,7 +175,10 @@ Continue with the rest of the spec rather than guessing.
   `routing.py`, `routing_key_for`, `publish_raw.py --command-type` are written in the working tree
   **uncommitted** (mypy clean) so the branch stays green; Docker is still down.
 
-- **Spec 19 review (2026-11-22, Opus) — needs the user's ruling before the re-run.** Review finding 1
+- **Spec 19 review (2026-11-22, Opus) — RESOLVED the same day:** at the user's request ("make sure this
+  never happens again") the guard option was written into spec 19 §6 together with the outcome table;
+  the alternative below is not taken. The union-tag **location** question above (A/B) is still open.
+  Original text kept for the record: Review finding 1
   shows the conflict above is bigger than error locations: widening `CreateRulesMessage` makes today's
   handler *accept* domain/port creates (one is written as an IP rule). Spec 19 cannot keep both
   "handler diff is imports only" (criterion 6) and "no behaviour change" (criterion 13, ruling 20).

@@ -77,8 +77,14 @@ paste the line.
 
 Rename to make room for Task 1's trusted types: Pydantic classes are `…Message`, trusted domain
 classes (spec 20) are `…Command`. `CreateRulesCommand` (Pydantic) → `CreateRulesMessage`,
-`IpRulePayload` → `CreateIpRulesPayload`. Update the imports in `handler.py` (**import-only** change —
-paste the hunk) and any test that imports them.
+`IpRulePayload` → `CreateIpRulesPayload`. Update the imports in `handler.py` and any test that imports
+them. The handler's only other change is the interim guard in §6 — paste the hunk, labelled.
+
+> **Amended 2026-11-22 after the spec 19 review (finding 1).** The original text said "import-only",
+> which contradicts ruling 20: `CreateRulesMessage` is what the running handler parses, so widening its
+> payload to ip|domain|port widened what the running service **accepts** — a domain-typed `"1.2.3.4"`
+> was applied as an IP rule, a port create was requeued as an unexpected bug. Lesson, now a rule in
+> `PROMPT.md` ("Frozen code stays frozen"): **a type the running code consumes is part of that code.**
 
 Keep `_STRICT_CONTRACT` (`extra="forbid"`, `strict=True`, `frozen=True`) on **every** model.
 
@@ -138,6 +144,35 @@ Whole-message examples both services will test against (Python now; Node in spec
     `INVALID_PORT` / `INVALID_IPV4` / `INVALID_DOMAIN`.
 - `tests/unit/test_command_contract.py` runs every file: valid → parses to the right `…Message` class;
   `contract` → `ValidationError`; `domain` → parses (a comment says spec 20 tightens this).
+- Also add `valid/create_domain_ipv4_looking.json` — a `domain` create whose value is `"1.2.3.4"`
+  (valid under Node's `Domain` regex). It is the input that exposed finding 1, and from spec 21 on it
+  must be stored as type **domain**, never ip.
+
+### 6. The running handler stays frozen — interim guard + outcome table (added 2026-11-22, review finding 1)
+
+**Interim guard.** In `handler.parse_command`, after parsing: a `create_rules` whose payload is not
+`CreateIpRulesPayload` → `ApplicationError(code="INVALID_MESSAGE", message="Message failed validation at:
+payload.type.")` — fixed text, the same location the pre-spec handler reported. A comment says spec 21
+removes it when dispatch lands. Nothing else in the handler changes (the union-tag location question is
+the user's, under "Questions").
+
+**Outcome table — `tests/unit/test_handler_outcome_table.py`.** The machine check that the running
+service's behaviour did not change:
+
+- `EXPECTED: dict[str, tuple[MessageOutcome, str | None]]` keyed by every file under
+  `contracts/commands/` (`"valid/create_ip.json"`, `"invalid/ids_zero.json"`, …) → the outcome and log
+  `code` of `handle_message` (fakes, as the existing handler tests). An `invalid/` file feeds its
+  `message` field.
+- Test 1 — **completeness:** `set(EXPECTED) == set(all contract files)`. A new example with no row
+  fails, so every new input forces an explicit decision about what the running service does with it.
+- Test 2 — parametrized over the files: outcome, `code`, and the ack/nack call (`requeue` flag) match
+  the row; for `APPLIED`, the rule type the fake repository received equals the payload `type`.
+- **The table is generated from the pre-spec code, not written by hand:** run the same cases against
+  `git archive 4945ad8 src` (the handler before spec 19) and paste that run; the table must equal it.
+  Expected today: only `valid/create_ip.json` → `APPLIED`; `invalid/ip_256.json` → `REJECTED`
+  `INVALID_IPV4`; every other file → `REJECTED` `INVALID_MESSAGE`, `nack(requeue=False)`.
+- Docstring: "Spec 20 must not change this file. Spec 21 changes rows as a named replacement, each row
+  listed before/after."
 
 ## Acceptance criteria (each needs pasted output in the log)
 
@@ -150,8 +185,10 @@ Whole-message examples both services will test against (Python now; Node in spec
 4. ☐ `CommandType` has three members; `0002` line showing `command_type text` pasted.
 5. ☐ All nine models exist with `_STRICT_CONTRACT`; discrimination on `command_type` and on create
    `type` tested per branch.
-6. ☐ Rename done; `handler.py` diff is imports only (paste the hunk); existing handler tests pass
-   **unchanged**.
+6. ☐ Rename done; `handler.py` diff = imports + the §6 guard (+ any mypy annotation from B.1), the
+   full `git diff 4945ad8..HEAD -- …/handler.py` pasted with each hunk labelled; existing handler tests
+   pass with **no input or assertion changed** — a test whose input had to change is a Question, never
+   an edit.
 7. ☐ Strict-mode rejections proven: `true`→int, `1`→bool, `80.0`→int, `"80"`→int, extra field,
    missing field — each a test.
 8. ☐ `routing_key_for` covers every `CommandType` (enum-iterating test); `RABBITMQ_ROUTING_KEY` grep
@@ -172,6 +209,9 @@ Whole-message examples both services will test against (Python now; Node in spec
     tests pass unchanged, **and** one new test shows a valid `delete_rules` body through today's
     `handle_message` is still `REJECTED / INVALID_MESSAGE` (documents the interim; spec 21 replaces
     its expectation — say so in the test's docstring).
+13b. ☐ **Outcome table (§6):** green; the pre-spec run (`4945ad8`) pasted and equal to `EXPECTED`;
+    **mutations:** (a) remove the interim guard → `create_domain*.json` / `create_port.json` rows red;
+    (b) add a contract file with no row → completeness test red; revert both, `git diff --stat` clean.
 14. ☐ Import fences: `routing.py` and `messages.py` import no `sqlalchemy`, no `aio_pika` (greps pasted).
 15. ☐ **Baseline counts measured this pass**: Node jest summary, Python
     `pytest --collect-only -q | tail -1` before and after; arithmetic shown.

@@ -50,7 +50,7 @@ needed") is a review finding and means the promise must not be emitted.**
 | G2 | Every acceptance criterion / review finding run **this pass** | output pasted under each |
 | G3 | Full gates | `npx tsc --noEmit`, `npm run lint`, `npm test`, `python -m mypy src` (from spec 19 on, plan ruling 19), `pytest tests/unit -q -rw`, `pytest -q -rw` (db up) — summary lines; **no new warnings, 0 mypy errors** |
 | G4 | Nothing stubbed or mocked past a real failure | or: what was Blocked and why |
-| G5 | No test weakened | `git diff <start>..HEAD -- '*test*'` reviewed; say what changed in tests and why |
+| G5 | No test weakened **or re-aimed** | `git diff <start>..HEAD -- '*test*'` reviewed; list **every** removed/changed line of an existing test — assertion, expected value **or input** — with why; a changed input outside a named replacement is a failure; the outcome table's diff pasted (empty unless the spec names it) |
 | G6 | **Security Audit, its own section** | `npm audit`, `npm audit --omit=dev`, `pip-audit -r requirements.txt` outputs **plus all 12 `FIREWALL_RULES.md` categories**, one finding per row with evidence (the **exact command as run** and its count, or a diff hunk — never a shortened command, never `...`); "no change" only with that evidence; severity for anything found |
 | G7 | Rules compliance | hexagonal boundaries + import fences; explicit TS return types / Python type hints; no `any`, bare `except:`, swallowed `Exception`, `print()`; Enum/Literal over strings; naming conventions; duplication — one line each |
 | G8 | Docs part of done | AI log entry; stale-doc grep for every count/name you changed (paste it); every subtotal re-added against its total; CHANGELOG only in spec 25 |
@@ -129,14 +129,33 @@ subtotal against its total before writing it into a doc.
 goes into `ralph/fix_plan.md` under "Notes for the next iteration".
 
 **Never weaken a test to make it pass.** You may not delete a test, add `skip`/`xfail`/`.only`, loosen
-an assertion, or narrow a test's input to reach green. When a test goes red because the code under it
-*deliberately* changed, the fix is in the test's **setup**, never its assertions.
+an assertion, or **change a test's input in any way** to reach green. When a test goes red because the
+code under it *deliberately* changed, the fix is in the test's **setup**, never its assertions or inputs.
+
+**A red existing test is an alarm, not an obstacle** (spec 19, 2026-11-22). Before you touch it, ask
+*what does the running service now do with this input?* — run the real entry point (`handle_message`,
+the route) on it and paste the outcome. If the outcome changed and the spec does not name that change,
+**the code is wrong, not the test**: fix the code, or write a Question and revert the change that
+turned the test red. In spec 19 a test with input `"domain"` went red because the handler had started
+accepting domain creates; the input was changed to `"icmp"`, and a domain value was being written as an
+IP rule.
+
+**Frozen code stays frozen** (spec 19, 2026-11-22). When a spec says a component's behaviour does not
+change (the handler before spec 21, `POST /ips` and `GET /rules` in spec 22), that covers **every type,
+model and function it reaches** — widening a shared type changes the frozen component. Before changing
+any type or function: `grep` its importers; list each in the log as "changes on purpose (ruling/spec)"
+or "frozen"; for every frozen one, show its behaviour unchanged by **running** it, not by reading it.
+For the Python handler that proof is `tests/unit/test_handler_outcome_table.py` (spec 19 §6): every
+`contracts/commands/` file → its outcome, completeness enforced, rows generated from the pre-change
+code. Its diff is empty in every spec except one that names a row change (spec 21).
 
 > **Permitted test replacements in this phase — only these, and only in the spec that names them:**
 > spec 21 may change the **call shape** (never an asserted value) of tests of
 > `ApplyCreateRulesCommandUseCase`, `handle_message`, `persist_command` and `RabbitMqConsumer` — build a
 > trusted command, pass `use_cases` / `expected_routing_key`, `unwrap()` a `Result` — and flips spec
-> 19's interim "valid `delete_rules` → REJECTED" test to APPLIED. Each listed with its before/after.
+> 19's interim "valid `delete_rules` → REJECTED" test to APPLIED, and changes rows of
+> `test_handler_outcome_table.py` to the dispatched behaviour (every changed row listed before/after,
+> unchanged rows counted). Each listed with its before/after.
 > Spec 21 also rewrites the `find_duplicate` assertions at
 > `tests/integration/test_postgres_rule_repository.py:78-83` and `:165-167` from `is None` /
 > `is not None` to the `Option` checks — the same claims, because `find_duplicate` now returns
