@@ -121,7 +121,7 @@ python-rule-service/tests/
 │   ├── test_rule_command_messages.py    # Three command messages (create/delete/status), discrimination, strict, hostile inputs
 │   ├── test_command_contract.py         # contracts/commands/*.json through the Python contract
 │   ├── test_routing.py                  # routing_key_for + check_routing_key
-│   ├── test_handler_outcome_table.py    # Every contracts/commands file through today's handler = the pre-spec-19 outcome (frozen-code guard)
+│   ├── test_handler_outcome_table.py    # Every contracts/commands file through today's handler = the pre-spec-19 outcome (frozen-code guard); no payload.values string in the logs
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, outcome classification, logs carry operation_id + redelivered
 │   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket; pause/probe/resume with a fake queue
 └── integration/                         # 19 tests - REAL Postgres required, no broker

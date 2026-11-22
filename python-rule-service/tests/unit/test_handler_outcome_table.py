@@ -96,6 +96,21 @@ def _body_of(path: Path) -> bytes:
     return json.dumps(message).encode()
 
 
+def _value_strings(body: bytes) -> list[str]:
+    """Every string under payload.values, at any nesting depth - the client values a log must never carry."""
+    payload = json.loads(body).get("payload")
+    pending: list[Any] = [payload.get("values")] if isinstance(payload, dict) else []
+    found: list[str] = []
+    while pending:
+        item = pending.pop()
+        if isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, str):
+            # A trailing newline is the log-injection shape; repr() escapes it, so look for the visible text too.
+            found.extend(text for text in {item, item.strip()} if text)
+    return found
+
+
 def test_every_contract_file_has_an_expected_row() -> None:
     """A new example with no row fails: every new input forces a decision about the running service."""
     assert {_relative(path) for path in _FILES} == set(EXPECTED)
@@ -115,6 +130,8 @@ def test_the_running_handler_does_with_each_example_what_the_table_says(path: Pa
         outcome = asyncio.run(handle_message(message, lambda: as_session(FakeSession()), factory))
 
     assert outcome is outcome_expected
+    # Spec 19 review finding 8: whatever the outcome, no client value from payload.values reaches the log.
+    assert [value for value in _value_strings(message.body) if value in repr(logs)] == []
     assert next((entry["code"] for entry in logs if "code" in entry), None) == code_expected
     if outcome is MessageOutcome.APPLIED:
         assert (message.ack_calls, message.nack_calls) == (1, [])

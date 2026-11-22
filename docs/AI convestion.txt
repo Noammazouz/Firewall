@@ -15052,3 +15052,135 @@ spec start 4945ad8. Previous review's findings 1-7 in ralph/fix_plan.md read fir
 VERDICT: SENT BACK - 1 finding (8, 🟢 Low). Implemented unticked; Reviewed unticked. Findings 1-7 verified closed.
 Plus one Question for the user (yarl, 🟢 Low, not blocking). Commit: docs(ralph): review spec 19 - sent back (1 finding).
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - SPEC 19 RE-RUN 2 (review finding 8) - Ralph loop, implementer
+================================================================================
+Preflight (G1): read this iteration with the Read tool - AGENT.md (gates: pytest unit + full with db up, mypy src,
+pip-audit), FIREWALL_RULES.md (Security Audit is its own step before "done"; never expose input in error text),
+preflight.mdc (verify by executing, paste output; never stub past a failure), CLAUDE.local.md (audit on every pass
+however small; tutor mode suspended for the Ralph loop per PROMPT.md / ruling 1), ralph/PROMPT.md, ralph/fix_plan.md,
+ralph/specs/19-task0-define-commands.md. Start of spec = 4945ad8; start of this pass = 8ad709b.
+
+WHAT / WHY / BEST PRACTICE
+ What: tests/unit/test_handler_outcome_table.py - new helper _value_strings(body) (every string under payload.values,
+   at any depth, plus its stripped form) and ONE new assertion in the parametrized test: for every row, no such string
+   appears in repr(logs). docs/TESTING.md:124 tree comment updated. No src/ change, no count change, EXPECTED unchanged.
+ Why: finding 8 - the guard's fixed text was untested; mutation M1 (echo payload.values in the guard message) put a
+   raw client value, incl. a trailing newline, into the log with the suite green.
+ Best practice: Yes - a log-injection property asserted on all 32 inputs; it outlives the guard (spec 21 changes rows,
+   not this assertion). Why the stripped form too: repr() escapes "\n", so "a.com\n" never matches repr(logs) verbatim;
+   its visible text "a.com" does. Port values are ints, not strings - they cannot carry text, so they are not checked.
+
+REVIEW FINDING 8 - evidence
+ pytest tests/unit/test_handler_outcome_table.py -q -> 33 passed
+ M1 (handler.py:77 -> message=f"Message failed validation at: payload.type {command.payload.values!r}."):
+   FAILED ...::test_the_running_handler_does_with_each_example_what_the_table_says[invalid/domain_trailing_newline.json]
+   FAILED ...[invalid/domain_with_scheme.json]
+   FAILED ...[valid/create_domain.json]
+   FAILED ...[valid/create_domain_ipv4_looking.json]
+   4 failed, 29 passed
+   trailing-newline row: E  AssertionError: assert ['a.com'] == []
+ Reverted: git checkout -- src/adapters/inbound/rabbitmq/handler.py ; git diff --stat -> only the test file
+   (17 insertions) ; 33 passed. EXPECTED diff: git diff -- tests/unit/test_handler_outcome_table.py | grep -c '^-[^-]' -> 0
+   (additions only, no row changed). Count unchanged: pytest --collect-only -q -> 293 tests collected.
+ Findings 1-7: closed by the previous re-run (reviewer verified); their checks re-run below as G2.
+
+ACCEPTANCE CHECKLIST (spec 19), run this pass
+ 1. git branch --show-current -> feature/complete-commands
+ 2. grep -n "^## " docs/project9-migration-analysis.md -> 22 POST /ips, 63 POST /domains, 110 POST /ports,
+    149 DELETE /rules, 197 PATCH /rules/status, 235 Open points.
+    sed -n 26,29p node-service/src/adapters/in/http/validation/schemas.ts ->
+      export const updateStatusSchema = z.object({
+        ids: z.array(z.number().int()).min(1, 'ids must contain at least one ID'),
+        active: z.boolean(),
+      });
+    sed -n 70,72p node-service/src/adapters/in/http/controllers/RulesController.ts ->
+      async updateStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+          const parsed = updateStatusSchema.safeParse(req.body);
+ 3. requirements-dev.txt:14 mypy==2.4.1 ; grep -c mypy requirements.txt -> 0 ; python -m mypy src -> Success: no issues
+    found in 33 source files ; grep -rn "type: ignore" python-rule-service/src | wc -l -> 5 ; of those without a second
+    "#" (no reason) -> 0. Mutation (first "-> CommandResult" in apply_create_rules_command_use_case.py -> "-> int"):
+      apply_create_rules_command_use_case.py:43: error: Incompatible return value type (got "CommandResult", expected "int")  [return-value]
+      Found 3 errors in 2 files (checked 33 source files) ; reverted -> Success: no issues found in 33 source files.
+ 4. enums.py:16-18 CREATE_RULES / DELETE_RULES / SET_RULE_STATUS ; migrations/versions/0002*.py:17 "command_type text NOT NULL,".
+ 5,6,7,9,13. pytest tests/unit/test_rule_command_messages.py tests/unit/test_routing.py tests/unit/test_command_contract.py
+    tests/unit/test_rabbitmq_handler.py tests/unit/test_rabbitmq_messages.py -q -> 140 passed (incl.
+    test_strict_mode_rejects_coercible_values, test_extra_field_is_rejected, test_missing_field_is_rejected,
+    test_check_routing_key_table, test_every_command_type_has_a_routing_suffix,
+    test_a_valid_delete_rules_body_is_still_rejected_until_task_2). handler.py unchanged this pass
+    (git diff --stat -- python-rule-service/src -> empty); grep -c _UNION_TAGS handler.py -> 0.
+ 8. grep -rn RABBITMQ_ROUTING_KEY --include=*.py src scripts tests | wc -l -> 0 ; publish_raw.py --help ->
+    "[--command-type {create_rules,delete_rules,set_rule_status}]" ; load_settings().routing_key_for(c):
+      create_rules -> noammazouz.rule.create ; delete_rules -> noammazouz.rule.delete ; set_rule_status -> noammazouz.rule.status
+10. contracts/commands: valid 7 ; invalid 25 = rejected_by "contract" 17 + "domain" 8 ; 7 + 25 = 32 files.
+11. Hostile inputs (scratchpad script, TypeAdapter(RuleCommandMessage)): 5000-deep values -> ValidationError json_invalid
+    (no RecursionError) ; 100000 ids -> 6.1 ms ; duplicate "active" true,false -> False (last wins) ;
+    node JSON.parse('{"active":true,"active":false}').active -> false. They agree, no Question.
+12. Mutations, each reverted:
+    (a) strict=True dropped -> FAILED test_command_contract.py::test_invalid_example_is_rejected_where_it_says[active_int],
+        [active_string], [ids_bool], [ids_float], ...
+    (b) create discriminator -> Field() -> red: handler tests "assert 'payload.ip.mode' in 'Message failed validation at:
+        payload.CreateDomainRulesPayload.mode, ...'"
+    (c) check_routing_key -> return True -> FAILED test_check_routing_key_table[create_rules-delete_rules], ...
+    (d) SET_RULE_STATUS suffix removed -> FAILED test_every_command_type_has_a_routing_suffix, test_the_three_suffixes,
+        test_routing_key_for_uses_the_prefix, ...
+13b. Outcome table 33 passed. (a) guard -> "if False and not isinstance(...)" -> 7 failed (domain_trailing_newline,
+    domain_with_scheme, port_65536, port_zero, create_domain, create_domain_ipv4_looking, create_port), 267 passed ;
+    (b) valid/zz_orphan.json added -> 2 failed (test_every_contract_file_has_an_expected_row + its row). Both reverted:
+    git status --short -> " M tests/unit/test_handler_outcome_table.py" only ; pytest tests/unit -> 274 passed.
+    Pre-spec (4945ad8) run: pasted in the previous re-run entry; EXPECTED unchanged since (diff above).
+14. grep -c "sqlalchemy\|aio_pika" routing.py -> 0 ; messages.py -> 0.
+15. Counts: before this pass 293 collected (274 unit + 19 integration); after 293 (+0 tests, one assertion added).
+    274 + 19 = 293. Node: Tests: 256 passed, Test Suites: 20 passed. 256 + 293 = 549.
+16. Secrets, counts only (both passwords non-empty, never printed): POSTGRES_PASSWORD tree 0, history 0, this diff 0 ;
+    CLOUDAMQP_URL password tree 0, history 0, this diff 0 ;
+    git grep -lE 'amqps?://[^: ]+:[^@ ]+@' -- . ':!docs/AI convestion.txt' | wc -l -> 17 (placeholder/test URLs, as before) ;
+    git check-ignore .env.dev .env.prod | wc -l -> 2.
+17. grep -nE "\b(173|192|515|259)\b" scripts/test-all.* AGENT.md README.md docs/TESTING.md | grep -v 192\.168 | wc -l -> 0 ;
+    grep -cE "\b293\b": AGENT.md 3, README.md 3, docs/TESTING.md 3, test-all.sh 1, test-all.ps1 1 ;
+    rule.create named in README.md and AGENT.md ; TESTING.md:124 mentions the no-value-in-logs assertion.
+18. Gates below.
+
+GATES G1-G10
+ G1 Preflight above.
+ G2 Finding 8 + criteria 1-18 run this pass, output above.
+ G3 npx tsc --noEmit -> rc=0 ; npm run lint -> 4 problems (0 errors, 4 warnings) (baseline; Node untouched) ;
+    npm test -> Tests: 256 passed, Test Suites: 20 passed ; python -m mypy src -> Success: no issues found in 33 source
+    files ; pytest tests/unit -q -rw -> 274 passed (no warnings summary) ; pytest -q -rw (db up, env sourced) -> 293 passed ;
+    alembic current -> 0002_processed_operations (head). (mypy on the test file alone -> 3 import-not-found for fixtures.*,
+    identical at HEAD via git stash - tests are not in the mypy gate; noted.)
+ G4 Nothing stubbed or mocked past a failure; the fakes are the outcome table's spec-named doubles. Blocked: nothing.
+ G5 git diff 8ad709b -- '*test*': only test_handler_outcome_table.py, 17 added lines (helper + 1 assertion + comments),
+    0 removed or changed lines; no input, expected value or row changed. Outcome-table EXPECTED diff: empty.
+ G6 SECURITY AUDIT (own section)
+    cd node-service && npm audit -> 26 moderate severity vulnerabilities (baseline 26, dev-only) - no change.
+    cd node-service && npm audit --omit=dev -> found 0 vulnerabilities.
+    cd python-rule-service && venv/Scripts/python.exe -m pip_audit -r requirements.txt -> No known vulnerabilities found.
+    1 Input Validation: no validation code changed (git diff --stat -- python-rule-service/src -> empty); 32 inputs pinned. None.
+    2 ReDoS: git diff 4945ad8..HEAD -- '*.py' | grep -c 're\.compile' -> 0 ; git diff -- '*.py' | grep -c 're\.compile' -> 0. None.
+    3 Error Leakage: the guard's fixed text is now tested (M1 red on 4 rows). None open.
+    4 Injection: grep -rnE 'subprocess|os\.system|eval\(|exec\(' python-rule-service/src | wc -l -> 0 ;
+      grep -rn 'execute(f' python-rule-service/src | wc -l -> 0. None.
+    5 Path Traversal: grep -rn 'open(' python-rule-service/src | wc -l -> 0 ; the test reads only contracts/commands via rglob. None.
+    6 XSS: grep -rnE 'res\.send\(|text/html|innerHTML' node-service/src | wc -l -> 0. None.
+    7 Sensitive Data: criterion 16 counts 0/0/0 and 0/0/0. None.
+    8 Rate Limiting: git diff 4945ad8 --stat -- node-service | wc -l -> 0; carried P8 limiter-order item, after Project 9.
+    9 CORS: Node untouched (same 0). None.
+    10 Dependencies: no dependency file in the diff (git diff --stat 8ad709b -> docs/TESTING.md, test_handler_outcome_table.py,
+       this log, fix_plan.md); audits above.
+    11 Authentication: untouched; X-User-Id carried High stays for after Project 9.
+    12 Logging: finding 8 itself - every row now asserts no payload.values string in the logs. Closed (🟢 Low).
+ G7 Test-only change; helper typed (bytes -> list[str]); git diff -- '*.py' | grep -c '^+.*print(' -> 0 ; added
+    bare / Exception except -> 0 ; no any; no regex; no src/ change, so boundaries and fences unchanged (criterion 14: 0/0);
+    no duplication.
+ G8 This entry; TESTING.md:124 updated; stale-count grep pasted (criterion 17, 0 lines); subtotals 274+19=293, 7+25=32,
+    17+8=25, 256+293=549; CHANGELOG untouched (spec 25 only).
+ G9 No brief point interpreted. Checking the stripped form is a test-design choice inside the finding's "no string ...
+    appears in repr(logs)" wording (repr() escapes the newline) - recorded here.
+ G10 Conventional Commit on feature/complete-commands; git status --short clean after the commit (checked).
+
+NOTES FOR THE NEXT ITERATION
+ - Port values are ints, so the log assertion does not cover them; an int cannot forge a log line.
+================================================================================

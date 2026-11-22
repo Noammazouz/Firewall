@@ -31,7 +31,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **19** — Task 0: define the supported commands (+ Task 3's analysis step, + mypy) → `ralph/specs/19-task0-define-commands.md`
   Promise: `<promise>COMMANDS-DEFINED-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) - re-run for the 7 review findings 2026-11-22 (`8fd9fd3`); unticked by the re-review (finding 8)
+  - [x] Implemented (Sonnet) - re-run for the 7 review findings 2026-11-22 (`8fd9fd3`); re-run 2 for finding 8 2026-11-22
   - [ ] Reviewed (Opus)
   - **Re-review (2026-11-22, Opus) — findings 1–7 verified closed; sent back for 1 new finding.** Re-run only
     finding 8; findings 1–7 need no further work but their checks still run as G2.
