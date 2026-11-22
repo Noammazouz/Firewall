@@ -153,8 +153,13 @@ function Invoke-AllSuites {
     # says localhost:5433 for exactly this case, so no override is needed here - unlike
     # inside the compose network, where DB_HOST becomes the `db` service name.
     Push-Location (Join-Path $RepoRoot 'python-rule-service')
-    & $Python -m pytest
+    # Type gate first (Project 9, plan ruling 19): strict mypy over src/, needs no database.
+    & $Python -m mypy src
     $PythonStatus = $LASTEXITCODE
+    if ($PythonStatus -eq 0) {
+        & $Python -m pytest
+        $PythonStatus = $LASTEXITCODE
+    }
     Pop-Location
 
     # ---- Summary ---------------------------------------------------------------------

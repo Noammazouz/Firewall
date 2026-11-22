@@ -1,11 +1,18 @@
+from datetime import datetime
+from uuid import UUID as PythonUUID
+
 from sqlalchemy import TIMESTAMP, Boolean, Column, ForeignKey, Integer, Table, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import ENUM, UUID
-from sqlalchemy.orm import declarative_base
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Maps tables that already exist - this file never creates the schema. Alembic owns it
 # (python-rule-service/migrations/); node-service/src/adapters/database/schema.ts only
 # describes the same tables for drizzle's query builder.
-Base = declarative_base()
+
+
+class Base(DeclarativeBase):
+    pass
+
 
 # Bare Core Table, not an ORM entity: rules.user_id's ForeignKey("users.id") below needs
 # "users" registered in this Base's MetaData to resolve when SQLAlchemy computes table
@@ -23,20 +30,20 @@ rules_mode_enum = ENUM("blacklist", "whitelist", name="rules_mode", create_type=
 class RuleRow(Base):
     __tablename__ = "rules"
 
-    id = Column(Integer, primary_key=True)
-    user_id = Column("user_id", Integer, ForeignKey("users.id"), nullable=False)
-    type = Column("type", rules_type_enum, nullable=False)
-    mode = Column("mode", rules_mode_enum, nullable=False)
-    value = Column("value", Text, nullable=False)
-    active = Column("active", Boolean, nullable=False, default=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column("user_id", Integer, ForeignKey("users.id"), nullable=False)
+    type: Mapped[str] = mapped_column("type", rules_type_enum, nullable=False)
+    mode: Mapped[str] = mapped_column("mode", rules_mode_enum, nullable=False)
+    value: Mapped[str] = mapped_column("value", Text, nullable=False)
+    active: Mapped[bool] = mapped_column("active", Boolean, nullable=False, default=True)
     # server_default, not a Python-side default: the column has no Python-computable
     # value here, only DEFAULT now() on the Postgres side (see the alembic
     # 0001_baseline revision). server_default tells SQLAlchemy to
     # omit the column from INSERT entirely rather than send an explicit NULL, which
     # would otherwise override the DB default and violate the NOT NULL constraint.
-    created_at = Column("created_at", TIMESTAMP, nullable=False, server_default=func.now())
-    updated_at = Column("updated_at", TIMESTAMP, nullable=False, server_default=func.now())
-    expires_at = Column("expires_at", TIMESTAMP, nullable=True)
+    created_at: Mapped[datetime] = mapped_column("created_at", TIMESTAMP, nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column("updated_at", TIMESTAMP, nullable=False, server_default=func.now())
+    expires_at: Mapped[datetime | None] = mapped_column("expires_at", TIMESTAMP, nullable=True)
 
     __table_args__ = (UniqueConstraint("user_id", "type", "value", name="unique_user_id_type_value"),)
 
@@ -46,6 +53,6 @@ class ProcessedOperationRow(Base):
 
     __tablename__ = "processed_operations"
 
-    operation_id = Column("operation_id", UUID(as_uuid=True), primary_key=True)
-    command_type = Column("command_type", Text, nullable=False)
-    processed_at = Column("processed_at", TIMESTAMP(timezone=True), nullable=False, server_default=func.now())
+    operation_id: Mapped[PythonUUID] = mapped_column("operation_id", UUID(as_uuid=True), primary_key=True)
+    command_type: Mapped[str] = mapped_column("command_type", Text, nullable=False)
+    processed_at: Mapped[datetime] = mapped_column("processed_at", TIMESTAMP(timezone=True), nullable=False, server_default=func.now())

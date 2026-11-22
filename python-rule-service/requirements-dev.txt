@@ -6,3 +6,9 @@
 # The Python counterpart of node's --inspect. Speaks DAP over a TCP port, which is what
 # VS Code / Cursor attach to; see .vscode/launch.json and docker-compose.dev.yml.
 debugpy==1.8.21
+
+# Static type gate (Project 9, plan ruling 19). The Result/Option/NonEmptyList types only stop
+# illegal states if something checks them before run time; `python -m mypy src` is part of
+# every gate from spec 19 on. Strict, with the pydantic plugin - see [tool.mypy] in
+# pyproject.toml. Dev-only: the production image never type-checks anything.
+mypy==2.4.1

@@ -70,7 +70,10 @@ banner "python-rule-service (pytest)"
   # shellcheck disable=SC1091
   source python-rule-service/.env.dev  # this service's ENV/LOG_LEVEL/DB location
   set +a
-  cd python-rule-service && "../$PYTHON" -m pytest
+  cd python-rule-service
+  # Type gate first (Project 9, plan ruling 19): strict mypy over src/, needs no database.
+  "../$PYTHON" -m mypy src || exit $?
+  "../$PYTHON" -m pytest
 ) || python_status=$?
 
 # ---- Summary -------------------------------------------------------------------------

@@ -114,7 +114,7 @@ def check_schema_is_current(session_factory: sessionmaker[Session], expected_hea
         )
 
 
-def _install_shutdown_handler(request_shutdown: Callable[[], None]) -> None:
+def _install_shutdown_handler(request_shutdown: Callable[[], object]) -> None:
     """
     Makes SIGTERM and SIGINT call `request_shutdown` instead of killing the process.
 

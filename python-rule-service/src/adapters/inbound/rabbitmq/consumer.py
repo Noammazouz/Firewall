@@ -11,6 +11,7 @@ from aio_pika.abc import (
     AbstractRobustConnection,
 )
 from aio_pika.exceptions import CONNECTION_EXCEPTIONS
+from yarl import URL
 
 from adapters.inbound.rabbitmq.handler import SessionFactory, UseCaseFactory, handle_message
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome
@@ -106,7 +107,7 @@ class RabbitMqConsumer:
             # abandoned mid-attempt (Ctrl+C while the broker is unresponsive) left the
             # robust connection's background reconnect task orphaned, retrying forever and
             # keeping the process alive. Holding the handle lets stop() close it.
-            connection = aio_pika.RobustConnection(self._url)
+            connection = aio_pika.RobustConnection(URL(self._url))
             self._connection = connection
             connection.close_callbacks.add(self._on_connection_lost)
             connection.reconnect_callbacks.add(self._on_reconnected)

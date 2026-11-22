@@ -1,7 +1,7 @@
 import logging
 
 import structlog
-from structlog.typing import FilteringBoundLogger
+from structlog.typing import FilteringBoundLogger, Processor
 
 from main.settings import Settings
 
@@ -15,7 +15,7 @@ from main.settings import Settings
 # log fields - the pipeline itself can't distinguish a secret string from any other value.
 # Same discipline as node-service's QueryLogger.ts, which logs query text and parameter
 # *count* only, never the parameter values themselves.
-_shared_processors = [
+_shared_processors: list[Processor] = [
     structlog.contextvars.merge_contextvars,
     structlog.processors.add_log_level,
     structlog.processors.TimeStamper(fmt="iso"),
@@ -40,4 +40,5 @@ def configure_logging(settings: Settings) -> None:
 
 
 def get_logger(name: str | None = None) -> FilteringBoundLogger:
-    return structlog.get_logger(name)
+    logger: FilteringBoundLogger = structlog.get_logger(name)
+    return logger

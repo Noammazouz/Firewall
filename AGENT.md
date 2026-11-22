@@ -57,6 +57,7 @@ venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/pyt
 python -m pytest tests/unit -v     # 173 tests; MUST pass with no database or broker running
 python -m pytest -v                # 192; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
+python -m mypy src                 # strict type gate (Project 9, spec 19) - expect "Success: no issues found"
 python -m alembic current          # schema gate - expect 0002_processed_operations (head)
 python -m alembic upgrade head     # apply migrations (alembic owns the whole schema)
 python -m alembic stamp 0001_baseline  # a database drizzle built: mark it baseline, then upgrade head
