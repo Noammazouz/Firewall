@@ -131,6 +131,8 @@ goes into `ralph/fix_plan.md` under "Notes for the next iteration".
 **Never weaken a test to make it pass.** You may not delete a test, add `skip`/`xfail`/`.only`, loosen
 an assertion, or **change a test's input in any way** to reach green. When a test goes red because the
 code under it *deliberately* changed, the fix is in the test's **setup**, never its assertions or inputs.
+(The named replacements below may change a test's **call shape** — e.g. wrap the same values in a
+trusted command — but the data values going in stay identical; anything else is an input change.)
 
 **A red existing test is an alarm, not an obstacle** (spec 19, 2026-11-22). Before you touch it, ask
 *what does the running service now do with this input?* — run the real entry point (`handle_message`,

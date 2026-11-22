@@ -242,7 +242,8 @@ Order = the brief's task order (ruling 21).
 operations Node already exposes); mypy set up as a gate (ruling 19); `CommandType` extended; strict
 Pydantic models for the three families (discriminated); `routing_key_for` over three keys and a
 routing-key check; shared `contracts/commands/` examples; whole-tree secret count; baseline counts.
-Handler unchanged (ruling 20).
+Handler **behaviour** unchanged (ruling 20) — after the review: an interim guard keeps non-IP creates
+rejected, and the outcome table proves it (amended 2026-11-22, pending your approval under H2).
 
 **20 — Task 1: trusted types.** `option==2.1.0` pinned + 3.14 and `py.typed` proof; rule amendment;
 `NonEmptyList`; `ErrorCode`; `Domain`, `Port`, `RuleId` value objects and `IPv4Address.parse`, all
@@ -295,6 +296,7 @@ of the plan; archive.
 ```bash
 cd node-service && npx tsc --noEmit && npm run lint && npm test && npm audit && npm audit --omit=dev
 cd python-rule-service   # set -a; source ../.env.dev; source .env.dev; set +a
+python -m mypy src       # ruling 19 - 0 errors
 python -m pytest tests/unit -q -rw && python -m pytest -q -rw && pip-audit -r requirements.txt
 python -m alembic current
 "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh

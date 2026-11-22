@@ -14710,3 +14710,19 @@ hour earlier (26 moderate dev-only / 0 / clean); no file under src/ or tests/ ch
 (git diff --stat HEAD -- '*/src/*' '*/tests/*' -> empty); no secret in the new text (it names no URL, password or
 host). Probe scripts stay in the scratchpad, not the repo.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - COMPLIANCE CHECK OF THE "FROZEN CODE" AMENDMENTS vs BRIEF + PLAN
+================================================================================
+User asked whether the amendments still meet every criterion of the Project 9 brief and the plan.
+Read: full brief (pdftotext), project9-ralph-plan.md (21 rulings), the amended specs. Result: no brief requirement or
+ruling removed or weakened - every amendment adds a check. Four defects of my own found and fixed:
+ 1. spec 20 c15 asked for an empty outcome-table diff AND new rows - contradictory; now: spec 20 adds no
+    contracts/commands file (its contract is value-object-cases.json); one needed = a Question.
+ 2. PROMPT "never change a test's input" vs spec 21/22 permitted call-shape changes - clarified: call shape may
+    change, data values going in may not.
+ 3. Plan spec-19 summary still said "Handler unchanged" - now "behaviour unchanged" with the guard + table.
+ 4. Plan "Verification, end to end" lacked mypy (ruling 19) - added (pre-existing gap).
+Open for the user: H2 approval of the amended specs, incl. reading ruling 20 as "handler behaviour unchanged".
+No src/ or tests/ file changed; audits unchanged from the review run.
+================================================================================

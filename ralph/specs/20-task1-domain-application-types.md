@@ -163,8 +163,9 @@ Frozen dataclasses, no Pydantic, no I/O:
     `INVALID_PORT` to `INVALID_DOMAIN` in conversion.
 15. ☐ Handler unchanged in behaviour, **proven by the outcome table**:
     `git diff <start>..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py` → empty
-    (paste), the table green, and every contract file this spec adds has its row (the completeness test
-    forces it) with the outcome **today's** handler gives — paste the new rows. Spec 19's interim test
+    (paste) and the table green. This spec adds **no** file under `contracts/commands/` (its new
+    contract is `contracts/value-object-cases.json`, outside that folder); if one turns out to be
+    needed, that is a Question — not a new row. Spec 19's interim test
     and all existing tests pass unchanged. `git diff <start>..HEAD -- python-rule-service/src/adapters/inbound/rabbitmq/handler.py`
     → only `ErrorCode` substitutions (paste). (Added 2026-11-22 after the spec 19 review.)
 16. ☐ No existing test's assertions changed (`git diff <start>..HEAD -- '*test*'`: new files only,
