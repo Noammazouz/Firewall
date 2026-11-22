@@ -31,8 +31,58 @@ Review spec NN per ralph/REVIEW.md.
 
 - **19** — Task 0: define the supported commands (+ Task 3's analysis step, + mypy) → `ralph/specs/19-task0-define-commands.md`
   Promise: `<promise>COMMANDS-DEFINED-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet)
+  - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-11-22, Opus — sent back, 6 findings).** Start of spec = `4945ad8`.
+    1. **🟠 High — the running handler now accepts `create_rules` of type `domain` and `port` (plan
+       ruling 20, criterion 13).** `handler.parse_command` parses `CreateRulesMessage`, whose payload is
+       now the ip|domain|port union, then sends every value through `parse_ip_values`. Reviewer probe
+       (fake session + recording use case, HEAD vs `git archive 4945ad8 src`):
+       ```
+       HEAD     domain ["1.2.3.4"]     -> applied              ack                 use_case_called_with=[['1.2.3.4']]
+       HEAD     domain ["example.com"] -> rejected INVALID_IPV4 nack(requeue=False)
+       HEAD     port [80]              -> requeued_unexpected  nack(requeue=True)  error_type=TypeError
+       4945ad8  all three              -> rejected INVALID_MESSAGE (payload.type) nack(requeue=False)
+       ```
+       A domain-typed message whose value looks like an IPv4 is **written as an IP rule**; a port message
+       is classified as an unexpected bug and requeued. No test caught it: the one that would have
+       (`test_rabbitmq_messages.py::test_rejects_an_unknown_payload_type`, input `"domain"`) had its input
+       changed to `"icmp"`. The log's "handler behaviour unchanged" claim is false.
+       **Done when:** until spec 21, `handle_message` answers `REJECTED`, `nack(requeue=False)`, code
+       `INVALID_MESSAGE` for `create_rules` with `type: "domain"` (values `["1.2.3.4"]` **and**
+       `["example.com"]`) and `type: "port"` (`[80]`) — one handler test each, docstring saying spec 21
+       replaces it (add them to PROMPT's spec-21 permitted-replacement list in the same pass); a mutation
+       that removes the new guard turns them red (paste); the reviewer probe above re-run shows all three
+       rejected. **Needs the user's ruling first** (see Questions, "Spec 19 review"): the guard is a
+       handler change beyond imports, which criterion 6 forbids as written.
+    2. **🟡 Medium — stale docs the G8 grep missed.** `scripts/test-all.sh:60` and
+       `scripts/test-all.ps1:147` still say `Python: 192 tests (173 unit + 19 integration)`;
+       `AGENT.md:158` still says "The routing key is derived, `<prefix>.rule.create`" (now three keys).
+       **Done when:** `grep -nE "\b(173|192)\b" scripts/test-all.* AGENT.md README.md docs/TESTING.md | grep -v 192\.168`
+       → 0 lines, and AGENT.md:158 names the three keys; both pasted (counts re-measured after R1's tests).
+    3. **🟡 Medium — migration analysis claims Questions that do not exist, and one behaviour change has
+       no ruling.** `docs/project9-migration-analysis.md` "Open points … (also in `ralph/fix_plan.md` →
+       Questions)": `grep -c "5, 5\|str.strip\|2147483648" ralph/fix_plan.md` → `0`. Point 1 decides that
+       `[5, 5]` (today `207` with empty `notFound`) becomes "set semantics, no error" — a behaviour change
+       with no row in §4.3/§5.3 and no ruling (spec 19 Part A.3: "one row each, with the ruling that
+       authorises it"). **Done when:** the three open points are under Questions (or the claim is
+       removed), and the `[5, 5]` change has a §4.3 and §5.3 row citing a ruling or a recorded user
+       decision.
+    4. **🟢 Low — `# type: ignore` without a reason on the line.** `grep -rn "type: ignore" src/` → 5
+       hits in `messages.py` (42, 53, 64, 94, 119), each bare `# type: ignore[valid-type]`. PROMPT: "needs a
+       reason on the same line"; criterion 3: "with every reason". **Done when:** each line carries its
+       reason (e.g. `# conlist() is a runtime type factory mypy cannot read`), grep pasted, mypy `Success`.
+    5. **🟢 Low — audit/criterion evidence that does not reproduce or was not pasted.** G6 row 2's
+       `git diff HEAD -- '*.py' | grep -c "re\.compile"` is vacuous once committed (0 for any change) —
+       must be scoped `git diff 4945ad8..HEAD`. Criterion 3 "paste the Dockerfile lines" and criterion 6
+       "paste the hunk" were described, not pasted; criterion 6 omits the `nack(self, multiple: bool = …)`
+       Protocol change in `handler.py`. **Done when:** the re-run log pastes the scoped row-2 command and
+       count, the Dockerfile lines, and the full `git diff 4945ad8..HEAD -- …/handler.py` with each hunk
+       labelled (rename / mypy annotation / R1 guard / union-tag filter).
+    6. **🟢 Low — stale `fix_plan.md` entries.** "Blocked → Spec 19, iteration 1 … Docker Desktop is not
+       running" is resolved but still listed; the spec-19 Question says the new code is "in the working
+       tree **uncommitted** … Docker is still down" — false since `32726d0`. **Done when:** the Blocked
+       entry is removed/marked resolved and the Question text matches the committed state.
 
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
@@ -86,8 +136,6 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-- Awaiting review of spec 19
-
 - **Spec 19, iteration 1 (2026-11-22): Docker Desktop is not running (H3), and starting it was denied
   by the auto-mode permission classifier.** `docker ps` -> `failed to connect to the docker API at
   npipe:////./pipe/dockerDesktopLinuxEngine`. Criteria 13, 15 (post-change), 18 and `alembic current`
@@ -124,7 +172,33 @@ Continue with the rest of the spec rather than guessing.
   `routing.py`, `routing_key_for`, `publish_raw.py --command-type` are written in the working tree
   **uncommitted** (mypy clean) so the branch stays green; Docker is still down.
 
+- **Spec 19 review (2026-11-22, Opus) — needs the user's ruling before the re-run.** Review finding 1
+  shows the conflict above is bigger than error locations: widening `CreateRulesMessage` makes today's
+  handler *accept* domain/port creates (one is written as an IP rule). Spec 19 cannot keep both
+  "handler diff is imports only" (criterion 6) and "no behaviour change" (criterion 13, ruling 20).
+  Reviewer's recommendation: **ruling 20 wins** — allow a small handler guard (after parsing, a
+  `create_rules` whose payload is not `CreateIpRulesPayload` → `ApplicationError("INVALID_MESSAGE",
+  "Message failed validation at: payload.type.")`, fixed text), removed by spec 21 when dispatch lands;
+  and keep option A for the locations, but derive the tag set from the models/enums instead of the
+  hand-written `_UNION_TAGS` literal (a fourth create type would otherwise need an edit in two places).
+  Alternative: give the handler its own IP-only Pydantic model until spec 21 (no guard, but a second
+  copy of the IP payload shape). **User to choose; the implementer applies it in the re-run.**
+
 ## Notes for the next iteration
+
+### From the spec 19 review (2026-11-22)
+
+- **`user_id` has no upper bound in the contract:** `user_id: 2147483648` parses. In spec 21 it reaches
+  SQL against an `int4` column — check how the resulting `DataError` is classified (must be permanent,
+  `REJECTED`, not requeued). `ids` are covered by `RuleId` (spec 20); `user_id` is not.
+- **`operation_id` accepts non-canonical UUID forms** (`{…}`, `urn:uuid:…`, no hyphens, uppercase) —
+  Pydantic and `extract_operation_id` both canonicalise via `UUID`, so the ledger stays consistent; Node
+  only sends canonical. No action, recorded.
+- **`ids: [-0]` parses as `0`** → `RuleId` must reject it (spec 20's `ids_zero` covers the value).
+- **`routing.command_type_of` falls through to `SET_RULE_STATUS`** for anything not create/delete — a
+  fourth message class would be silently mis-typed and mypy cannot see it. Spec 21: `match` +
+  `assert_never`.
+- **Size:** 1 000 000 `ids` parse in 61 ms, 100 000 in 5.7 ms (unbounded sizes, carried).
 
 ### Carried in from Project 8 (2026-11-04) — still true
 

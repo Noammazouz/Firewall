@@ -14526,3 +14526,129 @@ rules (publishing does not reset the timer), symptoms, UI recreate steps with ve
 secrets, no vhost/user written down. Spec 25 now keeps the runbook true to the code, links it from README, and fixes
 README:241 (replaces the earlier "README recovery note" item).
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - SPEC 19 REVIEW: sent back (6 findings)      [reviewer, Opus 5.5, ralph/REVIEW.md]
+================================================================================
+Spec range: 4945ad8..153769a (7f5acf4, 6381553, 69bf169, 8b84840, 32726d0, 153769a). 5c2e49d (BROKER_SETUP.md)
+is a separate user-requested docs session, outside the spec.
+
+§0 PREFLIGHT (Read tool, this session)
+ AGENT.md ............ "Sourcing env vars is not optional" for anything touching main.settings - sourced for every Python gate.
+ FIREWALL_RULES.md ... Security Audit "Before marking any feature complete" - §4 run as its own step below.
+ preflight.mdc ....... "Verify by executing, paste real output" - every claim below has its command.
+ CLAUDE.local.md / tutor.mdc ... tutor mode suspended for the P9 loop (plan ruling 1); reviewer edits only fix_plan + this log + commit.
+ ralph/PROMPT.md ..... "`# type: ignore` needs a reason on the same line" -> finding 4.
+ ralph/REVIEW.md ..... §3 "Tests that cannot fail" -> the handler regression was found by probing, not by the suite.
+ project9-ralph-plan.md ... ruling 20: "nothing on the branch may accept a delete_rules message before Task 2" - its
+                       intent is broken for domain/port creates (finding 1).
+ spec 19 ............. criterion 13 "No behaviour change in the running service".
+ Brief (pdftotext, Project 9 PDF) ... Task 0: three families, <student_id>.rule.create|delete|status, operation_id on every
+                       command; Task 3: analyze the responsibility split before translating behaviour.
+
+§1 ORIENT: full diff read (59 files, +1612/-78); implementer entry "2026-11-22 Project 9, spec 19" read; first review.
+
+§2 RE-RUN (env sourced, db container up)
+ npx tsc --noEmit -> exit 0 | npm run lint -> 4 problems (0 errors, 4 warnings), pre-existing (no node-service change)
+ npm test -> Test Suites: 20 passed; Tests: 256 passed | npm audit -> 26 moderate (= baseline) | npm audit --omit=dev -> found 0
+ python -m mypy src -> Success: no issues found in 33 source files
+ pytest tests/unit -q -rw -> 240 passed (no warnings) | pytest -q -rw -> 259 passed (no warnings)
+ pip-audit -r requirements.txt -> No known vulnerabilities found | alembic current -> 0002_processed_operations (head)
+ pytest --collect-only -q -> 259; tests/unit -> 240; the three new files -> 66 (+1 interim handler test = 67; 173+67=240 OK)
+ Criteria re-run: 1 branch OK; 2 sed -n 34,39p RulesController.ts, 110,116p PostgresRuleRepository.ts, 22,29p schemas.ts,
+ 23p PublishIpRulesUseCase.ts - all match the doc; 3 mypy OK but type: ignore reasons missing (F4); 4 0002 line 16
+ "command_type text NOT NULL" OK; 5/7/9/10 via the unit suite OK; 6 FAIL (handler diff is not imports-only, F5; see F1);
+ 8 grep RABBITMQ_ROUTING_KEY in py/md/sh/ps1 -> 0 OK; 11 OK (own probe below); 12 own mutation set below; 13 FAIL (F1);
+ 14 OK; 15 OK; 16 OK (below); 17 FAIL (F2); 18 gates OK.
+
+§3 HUNT
+ Weakened tests: git diff 4945ad8..HEAD -- '*test*' -> 0 new skip/xfail/.only; 4 removed asserts = test_settings.py
+   call-shape (same expected values). test_rabbitmq_messages.py: input "domain" -> "icmp" - an input change, and it
+   removed the only test that pinned "a domain create is not accepted today" (F1).
+ HANDLER PROBE (scratchpad probe_handler.py: fake session, recording use case; HEAD vs `git archive 4945ad8 src`):
+   HEAD    domain ["1.2.3.4"]     -> applied, ack, use case called with ['1.2.3.4']  (written as an IP rule)
+   HEAD    domain ["example.com"] -> rejected INVALID_IPV4, nack(requeue=False)
+   HEAD    port [80]              -> requeued_unexpected (TypeError), nack(requeue=True)
+   HEAD    icmp                   -> rejected INVALID_MESSAGE detail 'payload.' (was 'payload.type.')
+   4945ad8 all four               -> rejected INVALID_MESSAGE 'payload.type', nack(requeue=False)
+ Mutations (own; each reverted with git checkout -- <file>; after: git diff --stat empty, 240 passed):
+   M1 extra="forbid" -> "ignore" ........... 7 failed   M2 DeleteRulesPayload ids min_length dropped .. 2 failed
+   M3 _UNION_TAGS filter disabled .......... 2 failed   M4 SetRuleStatusPayload active: bool -> int .. 9 failed
+   Not catchable by any test today: handler accepting domain/port (F1).
+ Hostile inputs (probe_hostile.py, parse_rule_command_message): ids [true]/[1e2]/[5.0]/[fullwidth "5"]/[NaN]/[Infinity]
+   -> ValidationError; user_id true -> ValidationError; 5000-deep -> ValidationError, no RecursionError; empty body, BOM,
+   invalid UTF-8, top-level array -> ValidationError; command_type " delete_rules"/"DELETE_RULES" -> ValidationError;
+   trailing \n after the body -> parses (JSON whitespace, fine); ids [10**30], [-0], user_id 2147483648 -> parse
+   (spec 20-21 territory, Notes); operation_id {braces}/urn/no-hyphen/upper -> parse, canonicalised (Notes); duplicate
+   keys -> last wins, Node JSON.parse('{"a":0,"a":1}') -> {"a":1}, agree; 100k ids 5.7 ms, 1M ids 61.3 ms.
+ Two implementations: contracts/commands/valid/create_ip.json has the exact shape PublishIpRulesUseCase.ts:24-33 builds.
+   contracts/value-object-cases.json does not exist yet (spec 20).
+ Routing: ROUTING_SUFFIXES covers all three members (enum-iterating test); the routing key is never built from message
+   content (grep routing_key in src -> only routing.py's comparison and settings.routing_key_for).
+ Ownership: no SQL change in this spec. Failure paths: no new except branch - but F1 pushes port creates into the
+   "unexpected" branch (requeued once, then dropped).
+ Scope creep: models.py DeclarativeBase/Mapped and consumer.py URL(...) are mypy fixes, behaviour-neutral (aio-pika wraps
+   the URL in URL itself); publish_raw.py argparse - asked for. Nothing beyond the spec.
+ Stale docs: scripts/test-all.sh:60, scripts/test-all.ps1:147 "192 tests (173 unit + 19 integration)"; AGENT.md:158
+   single key (F2). README/TESTING/AGENT counts 240/259/515 re-added: OK.
+ Requirements in prose: "paste the Dockerfile lines", "paste the hunk" - described, not pasted (F5). Analysis doc "also
+   in fix_plan Questions" - grep -c -> 0 (F3).
+
+§4 SECURITY AUDIT (own step)
+ 4a Implementer's G6: present, 12 rows. Row 2's command `git diff HEAD -- '*.py' | grep -c "re\.compile"` is vacuous after
+    the commit (F5). Other rows reproduce: row 1 -> 8, row 4 -> 0/0, row 5 -> 0, row 12 print( only settings.py:284-288
+    (documented bootstrap).
+ 4b
+ Input Validation | 8 BaseModels with _STRICT_CONTRACT (grep -c -> 8); strict rejections proven (M4, probe). BUT the
+                  | handler now admits domain/port payloads into the IP path (F1): a domain value is stored as ip. HIGH (F1)
+ ReDoS            | git diff 4945ad8..HEAD -- '*.py' | grep -cE '^\+.*(re\.compile|re\.(full)?match|re\.search|pattern=)'
+                  | -> 0. None.
+ Error Leakage    | parse_command still logs locations only; probe details 'payload.' / 'create_rules.payload.ip.mode' -
+                  | no values. None.
+ Injection        | grep -rnE 'text\(f|execute\(f|f"(SELECT|INSERT|UPDATE|DELETE)' python-rule-service/src | wc -l -> 0;
+                  | grep -rnE 'child_process|exec\(|eval\(|subprocess|os\.system' python-rule-service/src
+                  | python-rule-service/scripts | wc -l -> 0; routing key from CommandType via ROUTING_SUFFIXES. None.
+ Path Traversal   | grep -rnE 'open\(|readFile|path\.join' python-rule-service/src | wc -l -> 0; the contracts loader globs
+                  | a fixed directory. None.
+ XSS              | no HTTP output; git diff --stat 4945ad8..HEAD -- node-service -> empty. None.
+ Sensitive Data   | git grep -c -F <pg pw> -- . | wc -l -> 0; git log --all -S<pg pw> | wc -l -> 0; broker pw -> 0 / 0
+                  | (both length 32, non-empty); git grep -cE "amqps?://[^: ]+:[^@ ]+@" -- . ':!docs/AI convestion.txt'
+                  | | wc -l -> 17 (= spec 18 baseline, placeholders); git check-ignore .env.dev .env.prod -> both. None.
+ Rate Limiting    | Node untouched; carried MEDIUM parser-before-limiter.
+ CORS             | Node untouched. None.
+ Dependencies     | npm 26 moderate dev-only (= baseline), --omit=dev 0, pip-audit clean; mypy 2.4.1 dev-only:
+                  | Dockerfile:62 `FROM production AS development`, :66-67 install requirements-dev.txt;
+                  | grep -c mypy requirements.txt -> 0. None.
+ Authentication   | X-User-Id unauthenticated, carried HIGH (post-P9); no ownership code in this spec.
+ Logging          | no new log call in src; F1 makes a port create log message.unexpected_failure TypeError - a
+                  | misleading classification, no value leaked. MEDIUM (part of F1).
+
+§5 RULES COMPLIANCE
+ Hexagonal: domain/enums.py imports nothing; messages.py/routing.py: grep -cE "sqlalchemy|aio_pika" -> 0/0; settings.py
+   (main) imports domain.enums. OK. Coding: hints on every new def; no print / bare except added. OK.
+ Type precision: Literal discriminators, CommandType enum OK; type: ignore without reasons (F4).
+ Naming: ...Message / ...Payload per spec. OK.
+ Duplication: _UNION_TAGS hand-copies six discriminator values that live in the models (Question, "Spec 19 review").
+ Don'ts OK. Dependencies: mypy pinned and documented (requirements-dev.txt, README). OK.
+ PDF/spec ambiguity: the implementer recorded the discriminator conflict under Questions (good) but also applied option A
+   in code before a ruling, and missed that the same change widens what the handler accepts (F1).
+ Docs part of done: entry present; stale hits (F2). Git: 7 Conventional commits on feature/complete-commands; origin
+   still at 4ad9a78 (nothing pushed); main untouched. OK. G1-G10 present; G6/G8 evidence gaps -> F2, F5.
+
+§6 CRITERIA vs BRIEF
+ Task 0: create_rules covers ip/domain/port ........ MET      CreateIp/Domain/PortRulesPayload, contracts valid/*.json
+ Task 0: delete_rules / set_rule_status by ID ...... MET      Delete/SetRuleStatusMessage, test_rule_command_messages.py
+ Task 0: <student_id>.rule.create|delete|status .... MET      routing_key_for x3 -> noammazouz.rule.*; Node in spec 22
+ Task 0: operation_id on every command ............. MET      operation_id: UUID on all three; missing_operation_id.json
+ Task 3 analysis step (ruling 11) .................. PARTIAL  5 paths x 5 sections; open points not in Questions,
+                                                              [5,5] change unruled -> F3
+ Ruling 20: no behaviour change in the service ..... MISSING  F1 (domain applied as ip, port requeued)
+ Ruling 19: strict mypy gate ....................... PARTIAL  Success, wired into test-all; ignore reasons -> F4
+ Analysis doc rows touched (§1.2 "Python keeps its
+   current behaviour") ............................. PARTIAL  false on HEAD -> F1
+
+VERDICT: SENT BACK - 6 findings in ralph/fix_plan.md under spec 19 (1 High, 2 Medium, 3 Low). Implemented unticked.
+F1 needs the user's ruling first (fix_plan Questions, "Spec 19 review"): ruling 20 vs criterion 6's imports-only handler.
+Looked for and did not find: secrets, new regex, SQL/command injection, routing key built from input, recursion escape,
+weakened assertions beyond the "domain"->"icmp" input, new dependencies in the production image, pushed commits.
+================================================================================
