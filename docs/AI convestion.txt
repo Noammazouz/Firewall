@@ -14920,3 +14920,135 @@ NOTES FOR THE NEXT ITERATION
  - handler.py / messages.py show a CRLF-vs-LF git warning (pre-existing line-ending config); the diffs are clean.
  - Spec 21 must delete the guard and flip rows of the outcome table as a named replacement, each row before/after.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - SPEC 19 RE-REVIEW: sent back (1 finding)      [reviewer, Opus 5.5, ralph/REVIEW.md]
+================================================================================
+Range reviewed: 3146acd..8fd9fd3 (the re-run; 1898e95/a1d9a4b/c35d2ce are the user-approved spec amendments), against
+spec start 4945ad8. Previous review's findings 1-7 in ralph/fix_plan.md read first (§1.3).
+
+§0 PREFLIGHT (Read tool, this session)
+ AGENT.md ............ "Sourcing env vars is not optional" - sourced for every Python gate and the M1 full-suite run.
+ FIREWALL_RULES.md ... "Dependencies: Document why each dependency is needed" -> the yarl Question.
+ preflight.mdc ....... "Never stub or mock past a real failure" - db container up (firewall-noammazouz-dev-db-1), real gates.
+ CLAUDE.local.md / tutor.mdc ... tutor mode suspended for the P9 loop (plan ruling 1); reviewer edits only fix_plan + this
+                       log + commit. Mutations were temporary, reverted with git checkout, git diff --stat clean after each.
+ ralph/PROMPT.md ..... "Every new guard gets a mutation run" -> the guard's fixed-text property had none (finding 8).
+ ralph/REVIEW.md ..... §3 "Differential run (frozen code)" - run below over every contract file + 28 hostile inputs.
+ project9-ralph-plan.md ... ruling 20 "handler unchanged until spec 21" (read as behaviour, user H2) - verified 60/60.
+ project9-migration-analysis.md ... §4.3 now carries the [5, 5] row with spec 21 §1 as authority (finding 3 closed).
+ spec 19 ............. §6 "fixed text" for the guard; criterion 13b's two mutations.
+ Brief (Project 9 PDF, Read tool) ... Task 0: three families, <student_id>.rule.create|delete|status, operation_id on
+                       every command - nothing in the re-run touches that.
+
+§1 ORIENT: git diff 3146acd..HEAD read (22 files; src: handler.py guard + _UNION_TAGS removal, messages.py 5 comments;
+ tests: outcome table new, 2 ruling-B assertions; contract create_domain_ipv4_looking.json new). Implementer entry
+ "SPEC 19 RE-RUN (7 review findings)" read. git status --short at start: clean (re-run committed as 8fd9fd3).
+
+§2 RE-RUN (env sourced, db up)
+ npx tsc --noEmit -> rc=0 | npm run lint -> 4 problems (0 errors, 4 warnings) - no node-service file changed since 4945ad8
+ npm test -> Test Suites: 20 passed, 20 total; Tests: 256 passed, 256 total
+ npm audit -> 26 moderate severity vulnerabilities (= baseline) | npm audit --omit=dev -> found 0 vulnerabilities
+ python -m mypy src -> Success: no issues found in 33 source files
+ pytest tests/unit -q -rw -> 274 passed (no warnings summary) | pytest -q -rw -> 293 passed (no warnings summary)
+ pip-audit -r requirements.txt -> No known vulnerabilities found | alembic current -> 0002_processed_operations (head)
+ --collect-only: 293 / unit 274 / outcome table 33 (= 32 files + 1 completeness). 274+19=293; 256+293=549.
+ "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh -> mypy Success, Tests 256 passed, 293 passed, rc=0.
+ Criteria re-run as the log wrote them: 1 feature/complete-commands. 2 sed -n 26,29p schemas.ts = updateStatusSchema;
+ sed -n 70,72p RulesController.ts = updateStatus - match. 3 mypy==2.4.1 in requirements-dev.txt only (requirements.txt
+ hits 0); Dockerfile 62/66/67 development stage only; [tool.mypy] strict/mypy_path/pydantic.mypy/3.14; type: ignore 5,
+ without a reason 0; test-all.sh:75 / .ps1:157 (+ $LASTEXITCODE checked at :158). 4 enums.py:16-18 three members;
+ 0002:17 "command_type text NOT NULL". 8 RABBITMQ_ROUTING_KEY in Python files -> 0. 10 valid 7, invalid 25 (contract 17
+ + domain 8). 13b see §3. 14 routing.py 0, messages.py 0. 16 see §4.
+ Previous findings: F1 closed (differential below). F2 grep "\b(173|192)\b" ... -> 0 lines; AGENT.md:158 names three keys.
+ F3 grep -c "5, 5\|str.strip\|2147483648" ralph/fix_plan.md -> 7; analysis §4.3 row cites spec 21 §1. F4 reasons on 5/5.
+ F5 git diff 4945ad8..HEAD -- '*.py' | grep -c "re\.compile" -> 0; Dockerfile lines and labelled handler hunks pasted in
+ the log. F6 Blocked shows "_Nothing blocked._". F7 grep -c "_UNION_TAGS" handler.py -> 0; probe: IP create mode
+ "BLACKLIST" -> detail "Message failed validation at: payload.ip.mode."
+
+§3 HUNT
+ Differential run (frozen handler): scratchpad probe_diff.py, handle_message with the repo's fakes, PYTHONPATH at
+   `git archive 4945ad8 python-rule-service/src` vs HEAD src; inputs = all 32 contracts/commands files + 28 hostile
+   (domain/port empty values, wrong value types, extra fields, bad mode, type icmp/"IP"/missing/null/1, user_id true,
+   duplicate "type" keys both orders, trailing newline after the body, Arabic-Indic digits as ip and as domain, port 2^31
+   and -1, delete payload with a type, payload [] / "ip", non-JSON, empty body, 100 000 domain values).
+   Outcome|code|ack|nack|stored-type columns: diff empty, "OUTCOME COLUMNS IDENTICAL: 60 cases". Only the log detail
+   text differs (39 lines) - the ruling-B discriminated path (payload.ip.*, payload.domain.*); unknown/missing tag now
+   "payload." instead of "payload.type." (Notes). EXPECTED in test_handler_outcome_table.py = the 4945ad8 run for all 32.
+ Weakened tests: git diff 4945ad8..HEAD -- '*test*': 0 skip/xfail/.only added; every removed line accounted for -
+   CreateRulesCommand renames, the two ruling-B assertions, "domain" -> "icmp" in test_rabbitmq_messages.py (named in
+   finding 1's Done-when; the old input through today's handle_message is still REJECTED/INVALID_MESSAGE, no behaviour
+   change), RABBITMQ_ROUTING_KEY -> routing_key_for with identical expected strings.
+ Spec defects: none new. §3 "the handler's only other change is the §6 guard" + criterion 6's "+ any mypy annotation"
+   cover the nack(multiple=...) Protocol line. Spec 21 interaction checked: the finding-8 assertion does not need a new
+   named replacement (it holds after the guard goes).
+ Mutations (each reverted with git checkout -- handler.py; git diff --stat empty; 274/293 passed after):
+   M1 (not done by the implementer) guard text -> f"...payload.type {command.payload.values!r}." :
+      pytest tests/unit -> 274 passed; pytest -q (db up) -> 293 passed. SURVIVES. Probe shows
+      'payload.type ['1.2.3.4'].' and 'payload.type ['a.com\n'].' in the log detail -> FINDING 8.
+   M2 (not done by the implementer) guard narrowed to `command.payload.type == "domain"` -> 3 failed
+      (outcome table: invalid/port_65536, invalid/port_zero, valid/create_port). Killed.
+   Implementer's 13b (a) guard disabled -> 7 red and (b) orphan contract file -> 2 red: accepted as logged; M2 covers the
+   same guard from another side.
+   Satisfiability of finding 8's Done-when checked at HEAD: every payload string value of every contract file vs
+   repr(logs) -> "string values checked=13 leaks=0".
+ Hostile inputs: the 28 above, all identical outcome pre/HEAD; nothing new applied except the IP-shaped rows that
+   applied before (dup-key last-wins to "ip"; body + trailing newline).
+ Two implementations: Node-built body (node -e JSON.stringify, the exact PublishIpRulesUseCase.ts:25-33 shape) ->
+   parse_rule_command_message -> CreateRulesMessage/CreateIpRulesPayload; parse_command -> same. messages.py:79/103/129
+   docstrings name CommandPublisherPort.ts. value-object-cases.json: spec 20.
+ Routing: unchanged since the first review (3x3 table test green in the 274).
+ Ownership / failure paths: no SQL or except branch added in the re-run (the guard raises inside parse_command; the
+   existing ApplicationError branch nacks requeue=False - outcome table asserts nack == [False]).
+ Scope creep: none (no DLQ/retry/queue/endpoint/status API; Node untouched).
+ Stale docs: grep -nE "\b(259|240|515|173|192)\b" README.md AGENT.md docs/TESTING.md scripts/test-all.* -> 0 (192.168
+   excluded); current 549 / 256 / 293 / 274 / 19 consistent in all five files; TESTING.md tree lists 13 unit files = 13.
+ Requirements in prose: spec 19 §6 "fixed text" has no test -> finding 8. Nothing else.
+ Unrecorded notes: none by the implementer that matter; mine -> fix_plan Notes (detail paths, dup-key discriminator).
+
+§4 SECURITY AUDIT (own step)
+ 4a Implementer: G6 present with npm audit / --omit=dev / pip-audit counts and 12 rows, commands as run - OK.
+ 4b Reviewer (category | evidence | finding | severity):
+ Input Validation | strict/forbid models; guard rejects non-IP creates; differential 60/60 identical | none | -
+ ReDoS | git diff 4945ad8..HEAD -- '*.py' | grep -cE '^\+.*\bre\.(compile|match|fullmatch|search)' -> 0 | none | -
+ Error Leakage | guard text fixed today, BUT untested: M1 echo survives 293 tests | finding 8 | 🟢 Low (send back)
+ Injection | added execute(/text( lines -> 2, both path.read_text( in tests; f"SELECT|INSERT|UPDATE|DELETE added -> 0;
+   subprocess/os.system/eval(/exec( in src -> 0; routing keys only from CommandType via routing_key_for | none | -
+ Path Traversal | open(/Path( added in src -> 0; tests read contracts/ from a fixed root | none | -
+ XSS | node-service files changed since 4945ad8 -> 0 | none | -
+ Sensitive Data | pg_len=32 br_len=32 (non-empty, not printed); pg tree 0, pg history 0, broker tree 0, broker history 0,
+   pg in AI log 0; url-with-creds files 17 (placeholders, as spec 18); check-ignore .env.dev .env.prod -> both;
+   reviewer scratchpad outputs 0 | none | -
+ Rate Limiting | Node untouched (0 files) - carried P8 limiter order unchanged | carried | 🟡 (P8, after P9)
+ CORS | Node untouched | none | -
+ Dependencies | npm 26 moderate dev-only = baseline; --omit=dev 0; pip-audit clean; only dep diff = mypy==2.4.1 in
+   requirements-dev.txt. yarl imported directly (consumer.py:14, first pass 7f5acf4) but undeclared - transitive of
+   aio-pika==10.1.1, audited, unpinned; RobustConnection(URL(...)) is behaviour-neutral (aio_pika/connection.py:109
+   does self.url = URL(url)) | Question in fix_plan | 🟢 Low (carried, user decides)
+ Authentication | X-User-Id unchanged (Node untouched); Python ownership is spec 21 | carried | 🟠 High (P8, after P9)
+ Logging | log calls added in src -> 0; the guard's detail is the only new logged text -> fixed (finding 8 pins it);
+   print( added -> 0 | finding 8 | 🟢 Low
+
+§5 RULES COMPLIANCE
+ Hexagonal: guard lives in the adapter (validation gate, no rule behaviour); domain/application untouched by the re-run.
+ Coding standards: mypy strict 0 errors; bare except added -> 0; print( added -> 0; type: ignore 5/5 with reasons.
+ Type precision: isinstance on the Pydantic class, not a string compare on type - good.
+ Naming: ...Message / ...Payload; ApplicationError(code, message). Error handling: INVALID_MESSAGE, nack(requeue=False).
+ Duplication: _REJECTED row constant in the table; nothing repeated 3+.
+ Dependencies: yarl (Question). PDF ambiguity: none decided silently. Docs: AI log entry present; CHANGELOG untouched.
+ Git: 8fd9fd3 Conventional ("fix(python): ..."), branch feature/complete-commands, nothing on main, nothing pushed.
+ G1-G10: all ten present in the implementer's entry with evidence.
+
+§6 CRITERIA vs THE BRIEF (Task 0 + Task 3 analysis step) and the migration analysis
+ Task 0 create_rules ip|domain|port defined | ✅ Met | 9 models, contract files 7 valid
+ Task 0 delete_rules / set_rule_status defined | ✅ Met | DeleteRulesMessage / SetRuleStatusMessage, contract tests
+ Task 0 <student_id>.rule.create|delete|status | ✅ Met | routing_key_for, enum-iterating test; Node keys spec 22
+ Task 0 operation_id on every command | ✅ Met | required UUID on all three; missing/non-UUID contract files rejected
+ Task 3 analysis before translating | ✅ Met | docs/project9-migration-analysis.md §1-5 x5 paths, open points in Questions
+ Ruling 20 handler behaviour unchanged | ✅ Met | differential 60/60; outcome table 33 green
+ Spec 19 §6 guard fixed text | ⚠️ Partial | correct today, untested -> finding 8 (this re-run)
+ Analysis §4.3/§5.3 [5,5] row with authority | ✅ Met | cites spec 21 §1
+
+VERDICT: SENT BACK - 1 finding (8, 🟢 Low). Implemented unticked; Reviewed unticked. Findings 1-7 verified closed.
+Plus one Question for the user (yarl, 🟢 Low, not blocking). Commit: docs(ralph): review spec 19 - sent back (1 finding).
+================================================================================

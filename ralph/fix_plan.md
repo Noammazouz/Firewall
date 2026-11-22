@@ -31,8 +31,26 @@ Review spec NN per ralph/REVIEW.md.
 
 - **19** — Task 0: define the supported commands (+ Task 3's analysis step, + mypy) → `ralph/specs/19-task0-define-commands.md`
   Promise: `<promise>COMMANDS-DEFINED-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet) - re-run for the 7 review findings, 2026-11-22
+  - [ ] Implemented (Sonnet) - re-run for the 7 review findings 2026-11-22 (`8fd9fd3`); unticked by the re-review (finding 8)
   - [ ] Reviewed (Opus)
+  - **Re-review (2026-11-22, Opus) — findings 1–7 verified closed; sent back for 1 new finding.** Re-run only
+    finding 8; findings 1–7 need no further work but their checks still run as G2.
+    8. **🟢 Low — the guard's "fixed text" (no value echoed) is not tested by anything; a mutation survives.**
+       Spec 19 §6: the guard raises with *fixed text*. Reviewer mutation M1 on `handler.py:77`,
+       `message="Message failed validation at: payload.type."` →
+       `message=f"Message failed validation at: payload.type {command.payload.values!r}."`:
+       ```
+       pytest -q (db up)  -> 293 passed           <- nothing red
+       probe: valid/create_domain_ipv4_looking.json -> detail 'Message failed validation at: payload.type ['1.2.3.4'].'
+              invalid/domain_trailing_newline.json  -> detail 'Message failed validation at: payload.type ['a.com\n'].'
+       ```
+       A raw client value (with a newline, the log-injection shape) reaches the log and the suite stays green.
+       The implementer's guard mutation (13b a) removed the guard; nobody mutated its text.
+       **Done when:** `test_handler_outcome_table.py`'s parametrized test also asserts, for **every** row, that
+       no string from the message's `payload.values` appears in `repr(logs)` (one assertion; no count change; it
+       outlives the guard — spec 21 changes rows, not this assertion, so no new named replacement is needed);
+       M1 above → red on the `create_domain*` / `domain_*` rows (paste), reverted, `git diff --stat` clean,
+       outcome-table `EXPECTED` diff empty; the full G1–G10 table, G6 with all 12 rows.
   - **Review findings (2026-11-22, Opus — sent back, 6 findings; #7 added the same day from the user's
     ruling B).** Start of spec = `4945ad8`.
     1. **🟠 High — the running handler now accepts `create_rules` of type `domain` and `port` (plan
@@ -198,7 +216,28 @@ Continue with the rest of the spec rather than guessing.
   Alternative: give the handler its own IP-only Pydantic model until spec 21 (no guard, but a second
   copy of the IP payload shape). **User to choose; the implementer applies it in the re-run.**
 
+- **Spec 19 re-review (2026-11-22, Opus) — `yarl` is imported directly but not declared (🟢 Low, carried, user to
+  decide).** The first-pass mypy fix (`7f5acf4`) added `from yarl import URL` to
+  `adapters/inbound/rabbitmq/consumer.py:14` and wraps the URL (`RobustConnection(URL(self._url))` — behaviour-neutral:
+  aio-pika converts a `str` with `URL()` itself). `yarl` is not in `requirements.txt`; it arrives only as a transitive of
+  `aio-pika==10.1.1` (installed 1.25.1, AI log line 7513), so it is audited (`pip-audit -r` resolves transitives) but
+  unpinned and undocumented — FIREWALL_RULES "Dependencies": *document why each dependency is needed*. Not a send-back:
+  PROMPT.md makes any dependency line a Question. Options: (A) pin `yarl==1.25.1` in `requirements.txt` with a why-comment
+  (aio-pika's own `RobustConnection(url: URL)` signature); (B) leave it transitive and record it in the README
+  dependency list. **Recommend A** (one line, and the direct import is then explicit). Not blocking spec 19.
+
 ## Notes for the next iteration
+
+### From the spec 19 re-review (2026-11-22)
+
+- **Log `detail` paths changed for 39 of 60 differential cases, outcomes did not** (reviewer probe: every
+  `contracts/commands` file + 28 hostile inputs through `handle_message`, `4945ad8` vs HEAD — outcome, code, ack/nack and
+  stored type identical in 60/60). The text change is ruling B's consequence (Pydantic's discriminated path, e.g.
+  `payload.ip.mode`). One loss of precision to keep in mind for spec 21: an **unknown or missing** create `type` (or a
+  wrong-shape `payload`) is now logged at `payload.` instead of `payload.type.` — Pydantic puts `union_tag_invalid` /
+  `union_tag_not_found` at the union's own location. Still no value echoed.
+- **Duplicate JSON keys pick the last value — including the discriminator:** `{"type":"domain","type":"ip",…}` is applied
+  as an IP rule, before and after spec 19 (Node's `JSON.parse` agrees, and Node never emits duplicates). No action.
 
 ### From the spec 19 review (2026-11-22)
 
