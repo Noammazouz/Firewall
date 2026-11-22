@@ -109,6 +109,19 @@ Continue with the rest of the spec rather than guessing.
   touches the controllers that raise `INVALID_DOMAIN`/`INVALID_PORT`;** it must not make either worse,
   and must say so in its G6 Logging row.
 
+- **Spec 19 (2026-11-22, iteration 3) - the discriminated create payload contradicts "handler diff is
+  imports only + existing tests unchanged" (criterion 6).** With `payload` discriminated on `type`, Pydantic
+  puts the tag in the error location: `payload.mode` becomes `payload.ip.mode`. Two existing handler tests
+  (`test_rabbitmq_handler.py:145` and `:375`) assert `'payload.mode' in message`, so they go red.
+  A third, `test_rabbitmq_messages.py::test_rejects_an_unknown_payload_type`, uses `type: "domain"` as its
+  *invalid* example, which this spec makes valid. Fixing any of them means either editing `handler.py`
+  beyond imports (strip the tag from the loc) or editing test assertions/inputs - both forbidden by the
+  spec/PROMPT as written. Options: (A) `parse_command` strips the discriminator tag from the reported
+  location (one-line handler change; diagnostics stay `payload.mode`) and the domain test input becomes
+  `"icmp"`; (B) tests accept `payload.ip.mode`. Recommend A. **Needs your ruling.** The new models,
+  `routing.py`, `routing_key_for`, `publish_raw.py --command-type` are written in the working tree
+  **uncommitted** (mypy clean) so the branch stays green; Docker is still down.
+
 ## Notes for the next iteration
 
 ### Carried in from Project 8 (2026-11-04) — still true
