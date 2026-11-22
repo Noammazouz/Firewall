@@ -86,6 +86,17 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
+- **Spec 19, iteration 1 (2026-11-22): Docker Desktop is not running (H3), and starting it was denied
+  by the auto-mode permission classifier.** `docker ps` -> `failed to connect to the docker API at
+  npipe:////./pipe/dockerDesktopLinuxEngine`. Criteria 13, 15 (post-change), 18 and `alembic current`
+  need the dev database; they cannot be run, and nothing may be mocked past that. Done so far
+  (Part B.1 only, the mypy gate, commit `7f5acf4`): mypy 2.4.1 pinned in `requirements-dev.txt`,
+  `[tool.mypy]` strict + pydantic plugin, baseline 18 errors -> 0, `test-all.sh/.ps1` and `AGENT.md`
+  updated; mutation (wrong return annotation) -> 22 errors, reverted -> 0. Not started: Part A
+  (analysis doc), B.2-B.5, criteria 2, 4-12, 14, 16, 17, the AI-log entry and the G1-G10 table.
+  **Needs the user:** start Docker Desktop (or allow me to), then re-run the loop. No completion
+  promise emitted.
+
 ## Questions
 
 Append here when a brief is genuinely ambiguous and the reading changes the structure of the work.
