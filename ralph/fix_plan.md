@@ -33,7 +33,8 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>COMMANDS-DEFINED-COMPLETE</promise>` · max iterations 30
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
-  - **Review findings (2026-11-22, Opus — sent back, 6 findings).** Start of spec = `4945ad8`.
+  - **Review findings (2026-11-22, Opus — sent back, 6 findings; #7 added the same day from the user's
+    ruling B).** Start of spec = `4945ad8`.
     1. **🟠 High — the running handler now accepts `create_rules` of type `domain` and `port` (plan
        ruling 20, criterion 13).** `handler.parse_command` parses `CreateRulesMessage`, whose payload is
        now the ip|domain|port union, then sends every value through `parse_ip_values`. Reviewer probe
@@ -86,6 +87,13 @@ Review spec NN per ralph/REVIEW.md.
        running" is resolved but still listed; the spec-19 Question says the new code is "in the working
        tree **uncommitted** … Docker is still down" — false since `32726d0`. **Done when:** the Blocked
        entry is removed/marked resolved and the Question text matches the committed state.
+    7. **Apply the user's ruling B on error locations (2026-11-22).** Remove the `_UNION_TAGS` constant
+       and the location filter from `handler.parse_command` (the location join goes back to the
+       pre-spec form); change exactly two assertions, `test_rabbitmq_handler.py:145` and `:375`, from
+       `"payload.mode"` to `"payload.ip.mode"` — a named, user-ruled change (PROMPT.md permitted list),
+       nothing else in those tests. **Done when:** `grep -c "_UNION_TAGS" src/adapters/inbound/rabbitmq/handler.py`
+       → 0; the two-line assertion diff pasted; a run shows `detail='Message failed validation at:
+       payload.ip.mode.'` for an IP create with `mode: "BLACKLIST"`; the outcome table unchanged.
 
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
@@ -124,7 +132,7 @@ Review spec NN per ralph/REVIEW.md.
 | # | Step | Status |
 |---|---|---|
 | H1 | Commit or stash the pending edits on `feature/reliable-processing`; cut `feature/complete-commands` from its tip | ✅ done by the user 2026-11-22 (commit `4ad9a78`) |
-| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change · **specs 19–22, 24, 25 amended 2026-11-22 after the spec 19 review, at the user's request** ("Frozen code stays frozen": spec 19 §6 guard + outcome table, 20 c15, 21 c10b, 22 c10b, 24 bullet 3, 25 closing section) — **⏳ the amended text needs your approval before spec 19 is re-run** (H2 applies to amendments too), incl. the reading of ruling 20 as "handler *behaviour* unchanged" (an interim guard is a code change that keeps behaviour) |
+| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change · **specs 19–22, 24, 25 amended 2026-11-22 after the spec 19 review, at the user's request** ("Frozen code stays frozen": spec 19 §6 guard + outcome table, 20 c15, 21 c10b, 22 c10b, 24 bullet 3, 25 closing section) — **✅ amendments approved by the user 2026-11-22**, incl. reading ruling 20 as "handler *behaviour* unchanged" (an interim guard is a code change that keeps behaviour) |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | **dev ✅ 2026-11-22 14:45** — `noammazouz.rules` bound from `firewall.commands` with `noammazouz.rule.create|delete|status` (seen in the management UI: Bindings (4), queue empty, 0 consumers, `expires` 28 days); **prod: no `noammazouz.rules.prod` queue exists** (Queues list shows only `noammazouz.rules`, 2026-11-22 14:47) — nothing to bind, skipped by the user's decision ✅ |
 | H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 23 |
@@ -171,7 +179,10 @@ Continue with the rest of the spec rather than guessing.
   beyond imports (strip the tag from the loc) or editing test assertions/inputs - both forbidden by the
   spec/PROMPT as written. Options: (A) `parse_command` strips the discriminator tag from the reported
   location (one-line handler change; diagnostics stay `payload.mode`) and the domain test input becomes
-  `"icmp"`; (B) tests accept `payload.ip.mode`. Recommend A. **Needs your ruling - applied provisionally as A in the 2026-11-22 pass (flagged in the AI log); revert is 5 lines.** The new models,
+  `"icmp"`; (B) tests accept `payload.ip.mode`. Recommend A. **→ RULED B by the user 2026-11-22**
+  (reviewer's recommendation after the review: no filter code, no tag list to keep in sync, the path
+  names the failing branch; same security either way — paths only, an unknown tag never appears in the
+  path). Applied as spec 19 review finding 7. **Needs your ruling - applied provisionally as A in the 2026-11-22 pass (flagged in the AI log); revert is 5 lines.** The new models,
   `routing.py`, `routing_key_for`, `publish_raw.py --command-type` are written in the working tree
   **uncommitted** (mypy clean) so the branch stays green; Docker is still down.
 

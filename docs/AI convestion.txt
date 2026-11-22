@@ -14726,3 +14726,19 @@ ruling removed or weakened - every amendment adds a check. Four defects of my ow
 Open for the user: H2 approval of the amended specs, incl. reading ruling 20 as "handler behaviour unchanged".
 No src/ or tests/ file changed; audits unchanged from the review run.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - USER RULINGS: ERROR LOCATIONS = B; AMENDED SPECS APPROVED (H2)
+================================================================================
+Question (spec 19, iteration 3): discriminated unions put the branch tag in Pydantic error locations
+(payload.mode -> payload.ip.mode; after spec 21 create_rules.payload.ip.mode). A = strip tags in parse_command
+(tests unchanged, filter code + a tag list to keep in sync, could hide a real field named like a tag). B = keep
+Pydantic's paths (no code, names the failing branch; two assertions change). Same security either way: paths only,
+an unknown tag never appears in the path (probe: type "icmp" -> 'payload').
+Reviewer changed its recommendation from A to B. USER RULED B. Also APPROVED the amended specs 19-22, 24, 25,
+including reading ruling 20 as "handler behaviour unchanged".
+Recorded: fix_plan finding 7 (remove _UNION_TAGS + filter; test_rabbitmq_handler.py:145 and :375 assertions
+"payload.mode" -> "payload.ip.mode"); Question marked ruled; H2 row approved; spec 19 criterion 6 and §6 name the
+exception; PROMPT.md permitted-replacement list names the two assertions. No src/tests change in this session.
+Next: re-run spec 19 (7 findings).
+================================================================================

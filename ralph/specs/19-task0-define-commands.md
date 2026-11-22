@@ -153,8 +153,8 @@ Whole-message examples both services will test against (Python now; Node in spec
 **Interim guard.** In `handler.parse_command`, after parsing: a `create_rules` whose payload is not
 `CreateIpRulesPayload` → `ApplicationError(code="INVALID_MESSAGE", message="Message failed validation at:
 payload.type.")` — fixed text, the same location the pre-spec handler reported. A comment says spec 21
-removes it when dispatch lands. Nothing else in the handler changes (the union-tag location question is
-the user's, under "Questions").
+removes it when dispatch lands. Nothing else in the handler changes — in particular **no** filter on
+error locations (user ruling B, 2026-11-22: Pydantic's `payload.ip.mode` is logged as is).
 
 **Outcome table — `tests/unit/test_handler_outcome_table.py`.** The machine check that the running
 service's behaviour did not change:
@@ -188,7 +188,9 @@ service's behaviour did not change:
 6. ☐ Rename done; `handler.py` diff = imports + the §6 guard (+ any mypy annotation from B.1), the
    full `git diff 4945ad8..HEAD -- …/handler.py` pasted with each hunk labelled; existing handler tests
    pass with **no input or assertion changed** — a test whose input had to change is a Question, never
-   an edit.
+   an edit. One exception, ruled by the user 2026-11-22 (error locations, option B): the two assertions
+   at `test_rabbitmq_handler.py:145` and `:375` change `"payload.mode"` → `"payload.ip.mode"`, and the
+   handler gets **no** location filter.
 7. ☐ Strict-mode rejections proven: `true`→int, `1`→bool, `80.0`→int, `"80"`→int, extra field,
    missing field — each a test.
 8. ☐ `routing_key_for` covers every `CommandType` (enum-iterating test); `RABBITMQ_ROUTING_KEY` grep

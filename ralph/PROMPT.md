@@ -152,6 +152,10 @@ For the Python handler that proof is `tests/unit/test_handler_outcome_table.py` 
 code. Its diff is empty in every spec except one that names a row change (spec 21).
 
 > **Permitted test replacements in this phase — only these, and only in the spec that names them:**
+> spec 19 (user ruling B, 2026-11-22) changes exactly two assertions, `test_rabbitmq_handler.py:145`
+> and `:375`, from `"payload.mode"` to `"payload.ip.mode"` — Pydantic's discriminated-union path is
+> kept unfiltered.
+>
 > spec 21 may change the **call shape** (never an asserted value) of tests of
 > `ApplyCreateRulesCommandUseCase`, `handle_message`, `persist_command` and `RabbitMqConsumer` — build a
 > trusted command, pass `use_cases` / `expected_routing_key`, `unwrap()` a `Result` — and flips spec
