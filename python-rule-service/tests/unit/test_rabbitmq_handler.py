@@ -142,7 +142,7 @@ def test_parse_command_turns_a_validation_error_into_an_application_error() -> N
         parse_command(_body(message))
 
     assert excinfo.value.code == "INVALID_MESSAGE"
-    assert "payload.mode" in excinfo.value.message
+    assert "payload.ip.mode" in excinfo.value.message
 
 
 def test_parse_command_does_not_echo_the_rejected_input() -> None:
@@ -372,7 +372,7 @@ def test_an_invalid_shape_is_logged_with_the_failing_field_paths_but_not_their_v
         _handle(_FakeMessage(_body(message)), FakeRuleRepository())
 
     assert logs[1]["code"] == "INVALID_MESSAGE"
-    assert "payload.mode" in logs[1]["detail"]
+    assert "payload.ip.mode" in logs[1]["detail"]
     assert "SECRET-LOOKING-INPUT" not in repr(logs)
 
 

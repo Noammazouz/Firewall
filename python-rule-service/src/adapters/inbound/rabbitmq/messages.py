@@ -39,7 +39,7 @@ class CreateIpRulesPayload(BaseModel):
     mode: RuleMode
     # Strings, not IPv4Address: turning a string into a trusted domain object is the
     # boundary's job (spec 20), done once, after this shape check.
-    values: conlist(str, min_length=1)  # type: ignore[valid-type]
+    values: conlist(str, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
 
 
@@ -50,7 +50,7 @@ class CreateDomainRulesPayload(BaseModel):
 
     type: Literal["domain"]
     mode: RuleMode
-    values: conlist(str, min_length=1)  # type: ignore[valid-type]
+    values: conlist(str, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
 
 
@@ -61,7 +61,7 @@ class CreatePortRulesPayload(BaseModel):
 
     type: Literal["port"]
     mode: RuleMode
-    values: conlist(int, min_length=1)  # type: ignore[valid-type]
+    values: conlist(int, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
 
 
@@ -91,7 +91,7 @@ class DeleteRulesPayload(BaseModel):
 
     model_config = _STRICT_CONTRACT
 
-    ids: conlist(int, min_length=1)  # type: ignore[valid-type]
+    ids: conlist(int, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
 
 
@@ -116,7 +116,7 @@ class SetRuleStatusPayload(BaseModel):
 
     model_config = _STRICT_CONTRACT
 
-    ids: conlist(int, min_length=1)  # type: ignore[valid-type]
+    ids: conlist(int, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     active: bool
     user_id: int = Field(gt=0)
 

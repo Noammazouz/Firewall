@@ -172,6 +172,7 @@ ints in the structured result log.
 | `207 partial_success` → logged partial apply (counts + ID lists) | ruling 2 |
 | IDs `≤ 0` or `> 2_147_483_647`: accepted by Zod today → `400` | ruling 6 |
 | `200` body listing removed rules → `202` | ruling 13 |
+| Duplicate ids in one request (`[5, 5]`): `207` with empty `notFound` today → de-duplicated (order kept) before the statement, one row deleted, no error | spec 21 §1 "Duplicate ids in one command" (user-approved 2026-11-22) |
 
 ### 4.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |
@@ -207,7 +208,8 @@ Routing key `<prefix>.rule.delete`.
 Statuses today: `200`, `207`, `400`, `404`, `429`, `500`.
 
 ### 5.2 – 5.3 Proposed boundary and intentional changes
-Identical to §4.2 and §4.3, with `set_rule_status`. Setting a rule to the state it already has counts as
+Identical to §4.2 and §4.3, with `set_rule_status` — including the `[5, 5]` row (de-duplicated before the
+statement; authority: spec 21 §1 "Duplicate ids in one command", user-approved 2026-11-22). Setting a rule to the state it already has counts as
 **matched** (the `UPDATE … RETURNING` returns it today), so it is not a `RULES_NOT_FOUND`.
 
 ### 5.4 Equivalence checklist

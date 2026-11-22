@@ -14742,3 +14742,181 @@ Recorded: fix_plan finding 7 (remove _UNION_TAGS + filter; test_rabbitmq_handler
 exception; PROMPT.md permitted-replacement list names the two assertions. No src/tests change in this session.
 Next: re-run spec 19 (7 findings).
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - SPEC 19 RE-RUN (7 review findings) - Ralph loop, implementer (Sonnet)
+================================================================================
+Preflight (G1): read this iteration with the Read tool - AGENT.md (python gates: pytest, mypy, pip-audit; db up),
+FIREWALL_RULES.md (Security Audit is its own step; AI log before "done"), preflight.mdc (never stub past a failure),
+CLAUDE.local.md (audit proactive; tutor suspended for this loop per PROMPT.md/ruling 1), PROMPT.md, fix_plan.md,
+spec 19. Start of spec = 4945ad8. Branch feature/complete-commands. Dev db was already up (docker ps).
+
+WHAT / WHY / BEST PRACTICE
+ What: (1) handler.parse_command gets the interim guard - a create_rules whose payload is not CreateIpRulesPayload ->
+   ApplicationError INVALID_MESSAGE "Message failed validation at: payload.type." (fixed text); (2) new
+   tests/unit/test_handler_outcome_table.py (every contracts/commands file -> outcome/code/ack-nack, completeness
+   enforced) + contracts/commands/valid/create_domain_ipv4_looking.json; (3) finding 7 / user ruling B: _UNION_TAGS and
+   the location filter removed, two assertions -> "payload.ip.mode"; (4) stale docs/counts/Questions/type-ignore
+   reasons fixed (findings 2-6).
+ Why: finding 1 was a real behaviour change - widening CreateRulesMessage made the running handler write a
+   domain-typed "1.2.3.4" as an IP rule and requeue port creates as bugs. Ruling 20: handler behaviour unchanged.
+ Best practice: Yes - the outcome table makes "frozen" a machine check; its rows were generated from the old code.
+   Known gap: the guard is interim; spec 21 removes it and changes rows as a named replacement.
+
+REPRODUCING FINDING 1 (this pass, before the fix; throwaway probe in the scratchpad, fake session + fake repository)
+  file                                  PRE-SPEC 4945ad8             HEAD before fix
+  valid/create_domain.json              REJECTED INVALID_MESSAGE     REJECTED INVALID_IPV4
+  valid/create_domain_ipv4_looking      REJECTED INVALID_MESSAGE     APPLIED ack   <- written as an IP rule
+  valid/create_port.json                REJECTED INVALID_MESSAGE     REQUEUED_UNEXPECTED nack(requeue=True)
+  After the fix every row equals the 4945ad8 row (test below).
+
+ACCEPTANCE CHECKLIST (spec 19), run this pass
+ 1. git branch --show-current -> feature/complete-commands
+ 2. docs/project9-migration-analysis.md sections 1-5 present (grep -n "^## " -> 1 POST /ips, 2 /domains, 3 /ports,
+    4 DELETE /rules, 5 PATCH /rules/status, + open points). Re-check: sed -n 26,29p
+    node-service/src/adapters/in/http/validation/schemas.ts -> "export const updateStatusSchema = z.object({ ids:
+    z.array(z.number().int()).min(1, ...), active: z.boolean(), });" (analysis says schemas.ts:26-29 - OK);
+    sed -n 70,72p RulesController.ts -> "async updateStatus(req: Request, ...)" (analysis says :70-96 - OK).
+ 3. mypy: requirements-dev.txt tail -> "mypy==2.4.1" with its why-comment; grep -n mypy requirements.txt | wc -l -> 0.
+    Dockerfile (only the development stage installs requirements-dev):
+      62: FROM production AS development
+      66: COPY requirements-dev.txt ./
+      67: RUN /opt/venv/bin/pip install --no-cache-dir -r requirements-dev.txt \
+    [tool.mypy]: strict = true; mypy_path = "src"; plugins = ["pydantic.mypy"]; python_version = "3.14";
+    ignore_missing_imports absent. Baseline (first pass of spec 19): 18 errors -> 0.
+    python -m mypy src -> "Success: no issues found in 33 source files".
+    grep -rn "type: ignore" src/ -> 5 hits, messages.py:42,53,64,94,119, each now
+      "# type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type"
+    (finding 4; a hit WITHOUT a reason -> 0). scripts/test-all.sh:75 and test-all.ps1:157 run it;
+    bash ./scripts/test-all.sh -> mypy Success, Node 256 passed, Python 293 passed, rc=0.
+    Mutation (apply_create_rules_command_use_case.py first "-> CommandResult" -> "-> int"):
+      apply_create_rules_command_use_case.py:43: error: Incompatible return value type (got "CommandResult", expected "int") [return-value]
+      Found 3 errors in 2 files ; reverted -> Success.
+ 4. CommandType members: CREATE_RULES, DELETE_RULES, SET_RULE_STATUS (enums.py:16-18).
+    migrations/versions/0002*.py:17 -> "  command_type text NOT NULL," (no db enum, no migration).
+ 5. Nine models + _STRICT_CONTRACT (extra=forbid, strict, frozen): pytest tests/unit/test_rule_command_messages.py
+    tests/unit/test_routing.py tests/unit/test_command_contract.py -> 67 passed; discrimination tests:
+    test_create_type_discrimination_rejects_a_payload_of_another_shape,
+    test_a_discriminated_error_names_the_branch_and_not_its_siblings.
+ 6. handler.py diff vs 4945ad8, hunks labelled:
+    [RENAME]   -from ...messages import CreateRulesCommand
+               +from ...messages import CreateIpRulesPayload, CreateRulesMessage  (CreateIpRulesPayload is for the guard)
+               parse_command / persist_command annotations CreateRulesCommand -> CreateRulesMessage
+    [MYPY]     -    async def nack(self, requeue: bool = ...) -> None: ...
+               +    async def nack(self, multiple: bool = ..., requeue: bool = ...) -> None: ...   (Protocol matches aio-pika; annotation only)
+    [R1 GUARD] -        return CreateRulesCommand.model_validate_json(body)
+               +        command = CreateRulesMessage.model_validate_json(body)
+               (the except block is unchanged - the location join is the pre-spec form) and after it:
+               +    # INTERIM GUARD (spec 19, plan ruling 20) ... Spec 21 removes this guard when dispatch lands.
+               +    if not isinstance(command.payload, CreateIpRulesPayload):
+               +        raise ApplicationError(code="INVALID_MESSAGE", message="Message failed validation at: payload.type.")
+               +    return command
+    [UNION-TAG FILTER] none - removed (finding 7): grep -c "_UNION_TAGS" handler.py -> 0.
+    Existing handler tests: no input or assertion changed except the two user-ruled lines (G5).
+ 7. Strict mode: test_strict_mode_rejects_coercible_values, test_extra_field_is_rejected, test_missing_field_is_rejected
+    (true->int, 1->bool, 80.0->int, "80"->int) - inside the 67 passed above.
+ 8. grep -rn RABBITMQ_ROUTING_KEY --include=*.py in python-rule-service (excl. venv) -> 0 files.
+    publish_raw.py --help -> "[--command-type {create_rules,delete_rules,set_rule_status}] file". Computed keys (dev prefix):
+      create_rules -> noammazouz.rule.create ; delete_rules -> noammazouz.rule.delete ; set_rule_status -> noammazouz.rule.status
+ 9. check_routing_key 3x3 table: test_routing.py::test_check_routing_key_table[...] (9 cases), in the 67 passed.
+10. contracts/commands: valid=7 (6 + create_domain_ipv4_looking), invalid/contract=17, invalid/domain=8 (7+17+8=32 files);
+    test_command_contract.py green (in the 67).
+11. Hostile inputs: 5000-deep nesting -> ValidationError (no RecursionError); 100000 ids parse in 4.5 ms (for the carried
+    "unbounded sizes" note, not a cap); duplicate JSON key {"active": true, "active": false} -> Python picks False (last wins);
+    Node's JSON.parse is also last-wins - they agree, no Question.
+12. Mutations (each reverted, final run 274 passed):
+    (a) drop strict=True              -> FAILED test_command_contract.py::test_invalid_example_is_rejected_where_it_says[active_int]
+    (b) drop create-payload discriminator -> RED: test_rabbitmq_handler.py::test_parse_command_turns_a_validation_error_into_an_application_error
+        and ::test_an_invalid_shape_is_logged_with_the_failing_field_paths_but_not_their_values (paths become
+        payload.CreateDomainRulesPayload.mode ...). Recorded honestly: it goes red through the error locations.
+    (c) check_routing_key -> True     -> 6 FAILED test_check_routing_key_table[mismatching pairs]
+    (d) one routing-suffix entry removed -> FAILED test_every_command_type_has_a_routing_suffix, test_the_three_suffixes,
+        test_routing_key_for_uses_the_prefix, ...
+13. No behaviour change: existing handler/consumer/integration tests pass (pytest -q -rw, db up -> 293 passed);
+    test_a_valid_delete_rules_body_is_still_rejected_until_task_2 passes (its docstring says spec 21 flips it to APPLIED).
+13b. Outcome table. Pre-spec run (throwaway probe against `git archive 4945ad8 python-rule-service/src`, 33 files):
+      only valid/create_ip.json -> APPLIED ack=1; invalid/ip_256.json -> REJECTED INVALID_IPV4 nack=[False];
+      the other 31 -> REJECTED INVALID_MESSAGE nack=[False] (incl. create_domain, create_domain_ipv4_looking, create_port,
+      delete_rules, set_rule_status_*). EXPECTED in test_handler_outcome_table.py equals it.
+    pytest tests/unit/test_handler_outcome_table.py -> 33 passed.
+    Mutation (a) guard disabled ("if False and not isinstance..."): 7 failed - invalid/domain_trailing_newline,
+      invalid/domain_with_scheme, invalid/port_65536, invalid/port_zero, valid/create_domain, valid/create_domain_ipv4_looking,
+      valid/create_port. Mutation (b) copy of create_ip.json added as valid/zz_orphan.json: 2 failed
+      (test_every_contract_file_has_an_expected_row, ...[valid/zz_orphan.json]). Both reverted -> 33 passed.
+    Finding-7 probe: IP create with mode "BLACKLIST" -> INVALID_MESSAGE "Message failed validation at: payload.ip.mode."
+14. Import fences: grep -c "sqlalchemy\|aio_pika" routing.py -> 0 ; messages.py -> 0.
+15. Counts measured: Python pytest --collect-only -q BEFORE this pass 259 (240 unit + 19 integration); AFTER 293
+    (274 unit + 19 integration). Arithmetic: +33 outcome-table tests (32 files + 1 completeness) + 1 new parametrized case
+    (create_domain_ipv4_looking in test_command_contract) = +34; 259+34 = 293 ; 240+34 = 274. Node jest: Tests 256 passed,
+    Suites 20 passed (unchanged). Total 256 + 293 = 549 (was 515).
+16. Secrets (counts only; both passwords confirmed non-empty, never printed): pg tree 0, pg history 0, broker tree 0,
+    broker history 0 (git grep -c -F "$PG" -- . ':!docs/AI convestion.txt' | wc -l ; git log --all -S"$PG" --oneline | wc -l,
+    same for the broker password). git grep -lE "amqps?://[^: ]+:[^@ ]+@" -- . ':!docs/AI convestion.txt' | wc -l -> 17
+    (placeholder/test-URL files, as in spec 18). git check-ignore .env.dev .env.prod -> both. alembic.ini sqlalchemy.url -> 0.
+17. Docs: grep -nE "\b(173|192|515)\b" scripts/test-all.* AGENT.md README.md docs/TESTING.md | grep -v 192\.168 -> 0 lines.
+    259 -> 293, 240 -> 274, 515 -> 549 replaced in AGENT.md, README.md, docs/TESTING.md, scripts/test-all.*; the TESTING.md tree
+    lists test_handler_outcome_table.py. AGENT.md:158 now names the three keys (rule.create, rule.delete, rule.status).
+    README message-contract and mypy dev-dependency text were done in the first pass; unchanged here.
+18. Gates: G3 below; audits G6.
+
+REVIEW FINDINGS (all seven)
+ 1. DONE - guard + create_domain_ipv4_looking.json + outcome table (13b); the "domain" -> "icmp" input change is listed in G5.
+ 2. DONE - scripts/test-all.sh:60 and .ps1:147 now "293 tests (274 unit + 19 integration)"; AGENT.md:158 names the keys; grep -> 0.
+ 3. DONE - open points are now under Questions in fix_plan (grep -c "5, 5\|str.strip\|2147483648" ralph/fix_plan.md -> 7, was 0);
+    analysis §4.3 has the [5,5] row, authority spec 21 §1 "Duplicate ids in one command"; §5.3 says it inherits that row.
+ 4. DONE - reasons on all five type: ignore lines (criterion 3).
+ 5. DONE - git diff 4945ad8..HEAD -- '*.py' | grep -c "re\.compile" -> 0 (no regex added); the Dockerfile lines and the full
+    handler diff hunks are pasted (criteria 3 and 6).
+ 6. DONE - the Blocked entry is replaced by a "Nothing blocked" note; the spec-19 Question text now says committed (32726d0), ruled B.
+ 7. DONE - _UNION_TAGS removed (grep -c -> 0); the two assertions:
+      -    assert "payload.mode" in excinfo.value.message      +    assert "payload.ip.mode" in excinfo.value.message
+      -    assert "payload.mode" in logs[1]["detail"]          +    assert "payload.ip.mode" in logs[1]["detail"]
+    outcome table unchanged (33 passed).
+
+GATES G1-G10
+ G1 Preflight block opened the iteration: AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, PROMPT.md, fix_plan.md, spec 19.
+ G2 Every criterion/finding above run this pass, output pasted.
+ G3 npx tsc --noEmit -> exit 0 ; npm run lint -> "4 problems (0 errors, 4 warnings)" (Node untouched: git diff 4945ad8 --stat -- node-service
+    is empty, so the same 4 warnings as baseline) ; npm test -> Tests: 256 passed, Suites: 20 passed ;
+    python -m mypy src -> Success: no issues found in 33 source files (0 errors) ; pytest tests/unit -q -rw -> 274 passed (no warnings summary) ;
+    pytest -q -rw (db up, env sourced) -> 293 passed ; alembic current -> 0002_processed_operations (head).
+ G4 Nothing stubbed or mocked past a failure; the db is real (docker); no broker needed in spec 19. Blocked: nothing.
+ G5 git diff 4945ad8 -- python-rule-service/tests node-service/tests, every removed line of an existing test:
+    - test_rabbitmq_handler.py: import/annotation rename CreateRulesCommand -> CreateRulesMessage (spec rename, same values); the two
+      user-ruled assertions "payload.mode" -> "payload.ip.mode" (ruling B, PROMPT permitted list).
+    - test_rabbitmq_messages.py: import/rename lines; INPUT CHANGE message["payload"]["type"] = "domain" -> "icmp" in
+      test_rejects_an_unknown_payload_type. Why legitimate there: the widened model DOES accept "domain" (a valid create type now),
+      so the "unknown type" claim needs an unknown value; the handler-level claim ("the running service does not apply a domain
+      create") moved to the outcome table (valid/create_domain*.json -> REJECTED/INVALID_MESSAGE; mutation 13b(a) red).
+    - test_settings.py: RABBITMQ_ROUTING_KEY property -> routing_key_for(CommandType.CREATE_RULES) (spec 19 §4); same expected
+      strings ("noammazouz.rule.create", "noammazouz-prod.rule.create"), same dev != prod inequality.
+    Outcome-table diff: it is a new file introduced by this spec, not a change to an existing one.
+ G6 SECURITY AUDIT (own section)
+    npm audit -> 26 moderate severity vulnerabilities (baseline 26 moderate, dev-only jest/nodemon glob/minimatch, fix is a breaking --force): no change.
+    npm audit --omit=dev -> found 0 vulnerabilities.   python -m pip_audit -r requirements.txt -> No known vulnerabilities found.
+    1 Input Validation: strict/forbid contract; guard rejects non-IP creates; outcome table: 32 example files -> only create_ip applied. None.
+    2 ReDoS: git diff 4945ad8..HEAD -- '*.py' | grep -c "re\.compile" -> 0; no regex added. None.
+    3 Error Leakage: guard text is fixed ("payload.type."); input never echoed (test_parse_command_does_not_echo_the_rejected_input green). None.
+    4 Injection: grep -rnE "subprocess|os\.system|eval\(|exec\(" python-rule-service/src | wc -l -> 0; text( only constant SELECT 1 /
+      version_num queries (db.py:48, __main__.py:60,106); grep -rn "execute(f" -> 0. None.
+    5 Path Traversal: Path( only __main__.py:79 (constant project root); open( in src -> 0. None.
+    6 XSS: grep -rnE "res\.send\(|text/html|innerHTML" node-service/src | wc -l -> 0. JSON only. None.
+    7 Sensitive Data: criterion 16 counts 0/0/0/0; probe and log output carried no secrets. None.
+    8 Rate Limiting: Node untouched; carried P8 item (limiter order) unchanged, fixed after Project 9.
+    9 CORS: untouched. None.
+    10 Dependencies: audits above; no dependency added this pass.
+    11 Authentication: untouched; X-User-Id carried High (P8) stays for after Project 9.
+    12 Logging: guard logs the code INVALID_MESSAGE and a fixed path only, no values. None.
+ G7 Rules: the guard is a validation gate in the adapter, no business logic; routing.py/messages.py import no sqlalchemy/aio_pika
+    (0/0); type hints everywhere (mypy strict, 0 errors); no any / bare except / print() added (print( hits are settings.py:284-288,
+    stderr before the logger exists, pre-existing); Literal/Enum used; names <Noun>Message; no duplication (shared _REJECTED row constant).
+ G8 This entry; stale-doc greps pasted (criterion 17); subtotals re-added (259+34=293; 240+34=274; 256+293=549; 7+17+8=32);
+    CHANGELOG untouched (spec 25 only).
+ G9 No brief ambiguity decided silently; the three analysis open points are under Questions in fix_plan.
+ G10 Conventional Commit on feature/complete-commands; git status --short checked after the commit.
+
+NOTES FOR THE NEXT ITERATION
+ - The outcome-table probe was a throwaway in the scratchpad; the reviewer's probe_handler.py is not in the repo.
+ - handler.py / messages.py show a CRLF-vs-LF git warning (pre-existing line-ending config); the diffs are clean.
+ - Spec 21 must delete the guard and flip rows of the outcome table as a named replacement, each row before/after.
+================================================================================

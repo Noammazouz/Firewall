@@ -31,7 +31,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **19** — Task 0: define the supported commands (+ Task 3's analysis step, + mypy) → `ralph/specs/19-task0-define-commands.md`
   Promise: `<promise>COMMANDS-DEFINED-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - re-run for the 7 review findings, 2026-11-22
   - [ ] Reviewed (Opus)
   - **Review findings (2026-11-22, Opus — sent back, 6 findings; #7 added the same day from the user's
     ruling B).** Start of spec = `4945ad8`.
@@ -147,16 +147,7 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-- **Spec 19, iteration 1 (2026-11-22): Docker Desktop is not running (H3), and starting it was denied
-  by the auto-mode permission classifier.** `docker ps` -> `failed to connect to the docker API at
-  npipe:////./pipe/dockerDesktopLinuxEngine`. Criteria 13, 15 (post-change), 18 and `alembic current`
-  need the dev database; they cannot be run, and nothing may be mocked past that. Done so far
-  (Part B.1 only, the mypy gate, commit `7f5acf4`): mypy 2.4.1 pinned in `requirements-dev.txt`,
-  `[tool.mypy]` strict + pydantic plugin, baseline 18 errors -> 0, `test-all.sh/.ps1` and `AGENT.md`
-  updated; mutation (wrong return annotation) -> 22 errors, reverted -> 0. Not started: Part A
-  (analysis doc), B.2-B.5, criteria 2, 4-12, 14, 16, 17, the AI-log entry and the G1-G10 table.
-  **Needs the user:** start Docker Desktop (or allow me to), then re-run the loop. No completion
-  promise emitted.
+_Nothing blocked._ (Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
 
 ## Questions
 
@@ -170,6 +161,14 @@ Continue with the rest of the spec rather than guessing.
   touches the controllers that raise `INVALID_DOMAIN`/`INVALID_PORT`;** it must not make either worse,
   and must say so in its G6 Logging row.
 
+- **Spec 19, migration analysis - open points (2026-11-22, review finding 3).** (1) `[5, 5]` answers `207` with an
+  empty `notFound` today; decided by spec 21 §1 "Duplicate ids in one command" (de-duplicated before the
+  statement, user-approved 2026-11-22) - now rows in analysis §4.3 / §5.3 / §4.4 / §5.4. No open question.
+  (2) Zod `deleteRulesSchema` / `updateStatusSchema` accept any integer today (`0`, `-1`, `2147483648` reach the
+  db as "not found"); ruling 6 makes them `400` - deliberate tightening, listed in §4.3. No open question.
+  (3) Python `str.strip()` vs JavaScript `trim()` strip different characters (``-``, ``, U+FEFF) -
+  **spec 20 must diff them on hostile input before declaring domain equivalence** (carried to spec 20).
+
 - **Spec 19 (2026-11-22, iteration 3) - the discriminated create payload contradicts "handler diff is
   imports only + existing tests unchanged" (criterion 6).** With `payload` discriminated on `type`, Pydantic
   puts the tag in the error location: `payload.mode` becomes `payload.ip.mode`. Two existing handler tests
@@ -182,13 +181,11 @@ Continue with the rest of the spec rather than guessing.
   `"icmp"`; (B) tests accept `payload.ip.mode`. Recommend A. **→ RULED B by the user 2026-11-22**
   (reviewer's recommendation after the review: no filter code, no tag list to keep in sync, the path
   names the failing branch; same security either way — paths only, an unknown tag never appears in the
-  path). Applied as spec 19 review finding 7. **Needs your ruling - applied provisionally as A in the 2026-11-22 pass (flagged in the AI log); revert is 5 lines.** The new models,
-  `routing.py`, `routing_key_for`, `publish_raw.py --command-type` are written in the working tree
-  **uncommitted** (mypy clean) so the branch stays green; Docker is still down.
+  path). Applied as spec 19 review finding 7. **Applied as B in the re-run (review finding 7): no filter, no tag list; the two assertions changed to `payload.ip.mode`.** The new models, `routing.py`, `routing_key_for` and `publish_raw.py --command-type` are committed (`32726d0`); the dev db is up.
 
 - **Spec 19 review (2026-11-22, Opus) — RESOLVED the same day:** at the user's request ("make sure this
   never happens again") the guard option was written into spec 19 §6 together with the outcome table;
-  the alternative below is not taken. The union-tag **location** question above (A/B) is still open.
+  the alternative below is not taken. The union-tag **location** question above (A/B) was ruled B by the user the same day.
   Original text kept for the record: Review finding 1
   shows the conflict above is bigger than error locations: widening `CreateRulesMessage` makes today's
   handler *accept* domain/port creates (one is written as an IP rule). Spec 19 cannot keep both
