@@ -73,7 +73,7 @@ Review spec NN per ralph/REVIEW.md.
 | H1 | Commit or stash the pending edits on `feature/reliable-processing`; cut `feature/complete-commands` from its tip | ✅ done by the user 2026-11-22 (commit `4ad9a78`) |
 | H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change |
 | H3 | Docker Desktop running | ⏳ each session |
-| H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | ⏳ before spec 23 |
+| H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | **dev ✅ 2026-11-22 14:45** — `noammazouz.rules` bound from `firewall.commands` with `noammazouz.rule.create|delete|status` (seen in the management UI: Bindings (4), queue empty, 0 consumers, `expires` 28 days); **prod: no `noammazouz.rules.prod` queue exists** (Queues list shows only `noammazouz.rules`, 2026-11-22 14:47) — nothing to bind, skipped by the user's decision ✅ |
 | H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 23 |
 | H6 | End-to-end trace with CloudAMQP + pgAdmin; optional Task 7 | ⏳ spec 23 |
 

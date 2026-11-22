@@ -14383,3 +14383,18 @@ Changed: spec 21 - find_duplicate returns Option[FirewallRule] (port, adapter, f
 phase; new criterion 4b with a mutation; named assertion rewrite at test_postgres_rule_repository.py:78-83 and :165-167
 (same claims). PROMPT.md permitted-changes list and plan ruling 5 updated to match.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - PROJECT 9 PREREQUISITE H4: BROKER BINDINGS CREATED BY THE USER
+================================================================================
+Guided the user through the CloudAMQP management UI. Names read from .env.dev/.env.prod (exchange, queue, prefix keys only -
+no URL). Before: noammazouz.rules had Bindings (2) - default + firewall.commands/noammazouz.rule.create; 0 messages,
+0 consumers, policy expires 2419200000 ms (28 days). The user added firewall.commands -> noammazouz.rule.delete and
+-> noammazouz.rule.status; screenshot showed Bindings (4), keys spelled correctly, no arguments. Prod: the Queues list
+shows only noammazouz.rules - no noammazouz.rules.prod exists, so nothing to bind.
+User asked whether the queue is deleted when the project ends. Answered: not by ending the project, but by the 28-day
+idle expiry (no consumer, no basic.get, no redeclare; publishing does not count) - the queue and its bindings go
+together. Failure is loud (Python passive check refuses to start; Node 503 via mandatory after spec 22). Recovery
+procedure added to spec 25 Part C for the README.
+fix_plan.md H4 marked done.
+================================================================================

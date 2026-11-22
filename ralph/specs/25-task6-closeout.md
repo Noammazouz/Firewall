@@ -65,6 +65,12 @@ Full, whole-project — not only this spec's diff:
 - `README.md`, `AGENT.md`, `docs/TESTING.md`, `docs/API_EXAMPLES.md`, `docs/SECURITY_AUDIT.md`
   consistent with the code: grep for every name/number changed in 19–24.
 - Migration analysis: every row marked with the spec that implemented it.
+- **Broker recovery note in `README.md`** (asked for during H4, 2026-11-22): the queue carries CloudAMQP's
+  28-day idle `expires` policy — unused (no consumer, no `basic.get`, no redeclare; publishing does not
+  count) for 28 days, RabbitMQ deletes it **with its bindings and any messages**. Document the symptoms
+  (Python refuses to start on the passive queue check; Node returns 503 via `mandatory`) and the exact
+  recovery: recreate `noammazouz.rules` (durable, classic) and bind it from `firewall.commands` with
+  `noammazouz.rule.create`, `.rule.delete`, `.rule.status`. Note that no prod queue exists (H4).
 - **Closing section of `docs/plans/project9-ralph-plan.md`** ("How the loop actually went"), like P8's:
   per spec — passes, what each review found, why the loop missed it; what to keep; what to change.
 - **The post-Project-9 list** (memory: the briefs bind until Project 9 is done, then the carried fixes
