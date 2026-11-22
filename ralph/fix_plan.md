@@ -86,6 +86,8 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
+- Awaiting review of spec 19
+
 - **Spec 19, iteration 1 (2026-11-22): Docker Desktop is not running (H3), and starting it was denied
   by the auto-mode permission classifier.** `docker ps` -> `failed to connect to the docker API at
   npipe:////./pipe/dockerDesktopLinuxEngine`. Criteria 13, 15 (post-change), 18 and `alembic current`
