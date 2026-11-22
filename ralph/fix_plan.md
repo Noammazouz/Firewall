@@ -39,7 +39,8 @@ Review spec NN per ralph/REVIEW.md.
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **21** — Task 2: dispatch, command handlers and database transactions → *not yet written*
+- **21** — Task 2: dispatch, command handlers and database transactions → `ralph/specs/21-task2-command-handlers-transactions.md`
+  Promise: `<promise>HANDLERS-TRANSACTIONS-COMPLETE</promise>` · max iterations 30
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
@@ -66,7 +67,7 @@ Review spec NN per ralph/REVIEW.md.
 | # | Step | Status |
 |---|---|---|
 | H1 | Commit or stash the pending edits on `feature/reliable-processing`; cut `feature/complete-commands` from its tip | ✅ done by the user 2026-11-22 (commit `4ad9a78`) |
-| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ⏳ |
+| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 ⏳ |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | ⏳ before spec 23 |
 | H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 23 |

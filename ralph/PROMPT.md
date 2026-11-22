@@ -133,6 +133,11 @@ an assertion, or narrow a test's input to reach green. When a test goes red beca
 *deliberately* changed, the fix is in the test's **setup**, never its assertions.
 
 > **Permitted test replacements in this phase — only these, and only in the spec that names them:**
+> spec 21 may change the **call shape** (never an asserted value) of tests of
+> `ApplyCreateRulesCommandUseCase`, `handle_message`, `persist_command` and `RabbitMqConsumer` — build a
+> trusted command, pass `use_cases` / `expected_routing_key`, `unwrap()` a `Result` — and flips spec
+> 19's interim "valid `delete_rules` → REJECTED" test to APPLIED. Each listed with its before/after.
+>
 > spec 22 replaces the Node tests that pin the **old HTTP contract** of `POST /domains`,
 > `POST /ports`, `DELETE /rules`, `PATCH /rules/status` (200/201/207/404 + body) and the unit tests of
 > the four deleted use cases (`AddDomainRulesUseCase`, `AddPortRulesUseCase`, `RemoveRulesUseCase`,

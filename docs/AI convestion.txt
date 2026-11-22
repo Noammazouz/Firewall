@@ -14327,3 +14327,25 @@ Process note: I overwrote spec 19 without first checking whether it was tracked.
 draft, so nothing was lost, but the check should come before the write.
 Both specs await the user's approval. Nothing committed.
 ================================================================================
+
+================================================================================
+SESSION - 2026-11-22 - PROJECT 9: SPECS 19-20 APPROVED AND COMMITTED, SPEC 21 WRITTEN
+================================================================================
+User approved specs 19 and 20. Committed 57e482b on feature/complete-commands (specs, plan rulings 18-21, PROMPT/REVIEW/
+fix_plan updates).
+Wrote ralph/specs/21-task2-command-handlers-transactions.md (brief Task 2 + Task 1's runtime half + "Command Routing"):
+  - one flow for every family: Pydantic -> routing-key check -> trusted command -> to_thread(persist_command) ->
+    ONE session.begin() block -> dispatch -> ack after the block returns. P8's outcomes table unchanged.
+  - an Err from a use case is raised as its ApplicationError INSIDE the transaction block, so the context manager rolls
+    back the ledger row with everything else - no manual rollback() calls; the existing except -> REJECTED.
+  - repository: delete_owned / set_status_owned, one Core statement each, scoped by user_id, RETURNING id; no commits.
+  - use cases: ApplyCreate (generalised via a new AddRulesUseCase; AddIpRulesUseCase kept, delegating), ApplyDelete,
+    ApplySetRuleStatus; ledger first; RULES_NOT_FOUND when nothing matches; not_found_ids for partial applies
+    (missing and foreign indistinguishable, ruling 2).
+  - dispatch.py: exhaustive match, no rule behaviour. Logs carry operation_id, redelivered, command_type; ids capped at 50.
+  - decision recorded: option's Option is not retrofitted onto existing `T | None` signatures (brief: not every value).
+  - integration tests on the real DB incl. a second user created by the test for the ownership case, duplicate
+    operation_id per family, and atomicity; seven mutations.
+PROMPT.md: spec 21's permitted test edits (call shape only, never asserted values; the interim spec-19 test flips).
+fix_plan.md: spec 21 queued. Awaiting the user's approval. Not committed yet.
+================================================================================
