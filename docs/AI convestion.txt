@@ -15335,3 +15335,245 @@ Findings 1-7 were verified closed by the previous re-review; their checks were r
 §8 VERDICT: PASS. Finding 8 closed. One 🟢 Low (R1, evidence formatting) carried with a reason. Reviewed ticked in
  ralph/fix_plan.md. Commit: docs(ralph): review spec 19 - pass. Next: spec 20 (implement, fresh Sonnet session).
 ================================================================================
+
+
+================================================================================
+2026-11-23 - PROJECT 9, SPEC 20 (Task 1: strengthen the Python domain and application layer) - implementer pass 1
+Model: Sonnet 5.5 - start commit ed9dae0 - branch feature/complete-commands
+================================================================================
+
+PREFLIGHT (G1) - read with the Read tool this iteration:
+  AGENT.md ........................ Python gates: mypy src, pytest tests/unit, pytest (db up), pip-audit
+  FIREWALL_RULES.md ............... "Never mark work complete without updating docs/AI convestion.txt"; Security Audit is mandatory
+  preflight.mdc ................... never stub past a failure; Security Audit is its own step, proactively
+  CLAUDE.local.md ................. Security Audit hard requirement; tutor mode suspended for this loop (PROMPT.md)
+  ralph/PROMPT.md, ralph/fix_plan.md, ralph/specs/20-*.md
+
+WHAT / WHY / BEST PRACTICE
+ What: option==2.1.0 pinned; FIREWALL_RULES.md "Don'ts" exception line; domain/non_empty_list.py (NonEmptyList);
+   ErrorCode StrEnum (every raise site under src/ now uses it); value objects with one pattern - IPv4Address.parse (added),
+   new Domain, Port, RuleId, each parse() -> Result[Self, ApplicationError]; domain/commands.py (three frozen trusted
+   commands + RuleCommand union); adapters/inbound/rabbitmq/conversion.py to_trusted_command (exhaustive match +
+   assert_never, no error handling needed - Result only); contracts/value-object-cases.json (20 ipv4 / 25 domain / 16 port)
+   asserted by BOTH node-service/tests/unit/domain/valueObjectContract.test.ts and
+   python-rule-service/tests/unit/test_value_object_contract.py; docs (AGENT.md, README.md, docs/TESTING.md, scripts/test-all.*).
+   The handler/consumer behaviour is NOT changed (plan ruling 20): only ErrorCode substitutions at raise sites.
+ Why: brief Task 1 + "Precise Domain Types"; plan rulings 3, 4, 5, 10.
+ Best practice: Yes. Expected failures are values (Result), exceptions stay for bugs; illegal states unrepresentable
+   (NonEmptyList, mismatched create fails mypy); one rule, one home (Pydantic = shape, value objects = business rules);
+   cross-language equality enforced by one shared data file. Known gaps: the handler does not use the types yet (spec 21);
+   Question 1 below.
+
+ACCEPTANCE CHECKLIST (spec 20) - filled in, output under each item
+ 1. Spec 19 Reviewed in fix_plan.md:
+      $ grep -n "Reviewed (Opus) - re-review 2" ralph/fix_plan.md
+      35:  - [x] Reviewed (Opus) - re-review 2, 2026-11-22: **pass**. Finding 8 closed ...
+ 2. option==2.1.0, py.typed, test_option_dependency green, file:line of every API name:
+      $ tail -1 python-rule-service/requirements.txt          -> option==2.1.0
+      $ venv/Scripts/python -m pip show option | sed -n 1,2p   -> Name: option / Version: 2.1.0
+      $ ls venv/Lib/site-packages/option/py.typed              -> venv/Lib/site-packages/option/py.typed
+      $ venv/Scripts/pip-audit -r requirements.txt             -> No known vulnerabilities found
+      Names relied on (installed source, venv/Lib/site-packages/option/): Ok result.py:425, Err result.py:430
+      (Result.Ok :62, Result.Err :82), is_ok :105, is_err :118 (both PROPERTIES), unwrap :230, unwrap_err :326, map :162;
+      Some option_.py:443, NONE :453, Option.is_some :121, is_none :134, unwrap :172, map :242.
+      $ pytest tests/unit/test_option_dependency.py -q -> 6 passed.  On Python 3.14.2 everything works; typed (py.typed) so
+      mypy sees real Result types, no Any, no stubs written, no ignore_missing_imports.
+ 3. FIREWALL_RULES.md amendment + domain/ import grep:
+      $ grep -n "Exception (2026-11-22, Project 9 ruling 4)" .cursor/rules/FIREWALL_RULES.md -> line 358, present
+      $ grep -rhn "^from \|^import " src/domain | sed 's/^[0-9]*://' | sort -u   (stdlib / option / domain.* only):
+        collections.abc, dataclasses, datetime, enum, re, typing, uuid; option (Err, Ok, Result); domain.* - nothing else.
+      $ grep -rnE "^(from|import) (adapters|application|sqlalchemy|psycopg|aio_pika|pydantic)" src/domain | wc -l -> 0
+ 4. NonEmptyList (empty -> Err with caller's code; one; many; head assignment -> FrozenInstanceError; order kept):
+      tests/unit/test_non_empty_list.py -> 5 passed. mypy misuse (scratch tests/typecheck/scratch_nel.py, since deleted):
+      scratch_nel.py:6: error: Incompatible types in assignment (expression has type
+      "Result[NonEmptyList[int], ApplicationError]", variable has type "NonEmptyList[int]")  [assignment]
+      (the `good = result.unwrap()` line produced no error; `ls tests/typecheck` -> No such file or directory)
+ 5. ErrorCode lists every code; grep code=" -> 0; no test assertion changed:
+      codes raised today (grepped): INVALID_MESSAGE, INVALID_IPV4, EMPTY_VALUES, USER_NOT_FOUND, DUPLICATE_RULE,
+      DATABASE_ERROR, BROKER_UNAVAILABLE, DATABASE_UNREACHABLE, DATABASE_SCHEMA_OUTDATED; added: INVALID_DOMAIN,
+      INVALID_PORT, EMPTY_IDS, INVALID_RULE_ID, RULES_NOT_FOUND  (14 members, domain/errors.py)
+      $ grep -rn 'code="' src/ --include=*.py | wc -l -> 0
+      $ git diff ed9dae0 -- '*test*' : only test_command_contract.py (criterion 16) + two doc-count comment lines in scripts/
+ 6. All four parse methods: Ok and Err tested; invalid contract cases -> Err never raises:
+      test_value_objects.py (50 incl. ReDoS) + test_value_object_contract.py (62) + test_conversion.py (15): all green.
+      Every rejected_by:"domain" example (8 files) -> to_trusted_command -> Err with expected_code (test_command_contract).
+ 7. bool rejected by Port and RuleId: test_port_rejects_bool[True/False], test_rule_id_rejects_bool[True/False] (green);
+      mutations M1 / M7 below go red.
+ 8. _js_trim: U+FEFF, U+2028, U+2029, U+00A0 stripped; U+001C, U+0085 NOT stripped:
+      test_js_trim_strips_what_javascript_strips x4 + test_js_trim_does_not_strip_what_only_python_strips x2 (green; the
+      second also asserts Python's str.strip() WOULD strip them).
+ 9. ReDoS: test_the_domain_pattern_is_fast_on_hostile_input - 10 inputs up to 100 002 chars ("a"*100000, "a-"*50000,
+      "a."*50000+"-", 1500 x 63-char labels + "-", 64-char label, 40 000 labels, ...). Per-input times (single run):
+      0.34 / 0.28 / 38.14 / 16.68 / 0.40 / 1.53 / 0.03 / 22.53 / 0.55 / 0.70 ms. Worst: 38 ms (a VALID 100 001-char domain -
+      linear work). Test = best of 5 per input, < 50 ms; three consecutive runs printed 29.06 / 21.81 / 20.38 ms; after the
+      non-capturing-group change 23.65 / 23.70 / 19.75 ms in the full suite. HONEST NOTE: before best-of-5 one run measured
+      655 ms for a 38 ms input (scheduler/GC spike) and 63 ms once in the full suite - the test was flaky as first written;
+      fixed (best-of-5, non-capturing group), not loosened (ceiling still 50 ms).
+10. domain/commands.py frozen; mismatched create fails mypy (scratch scratch_cmd.py, deleted):
+      scratch_cmd.py:11: error: Argument 4 to "CreateRulesCommand" has incompatible type "NonEmptyList[object]"; expected
+      "NonEmptyList[IPv4Address] | NonEmptyList[Domain] | NonEmptyList[Port]"  [arg-type]
+      test_commands.py: test_commands_are_frozen -> FrozenInstanceError (green).
+11. to_trusted_command: every Ok and Err code; grep -c except -> 0; exhaustiveness:
+      $ grep -c except src/adapters/inbound/rabbitmq/conversion.py -> 0   (my first docstring said "no try/except" -> 1;
+        reworded - the word is gone, the code never had one)
+      dummy fourth message added to RuleCommandMessage:
+        src\adapters\inbound\rabbitmq\conversion.py:118: error: Argument 1 to "assert_never" has incompatible type
+        "DummyMessage"; expected "Never"  [arg-type]   /  Found 1 error in 1 file (checked 40 source files)
+      reverted (cp from backup) -> Success: no issues found in 40 source files; git diff --stat on messages.py -> empty.
+12. test_command_contract.py asserts the domain codes; counts:
+      measured 40 now = 1 (files found) + 7 (valid -> parses) + 7 (valid -> converts, NEW) + 25 (invalid) = 40.
+      (derived before-count: 40 - 7 new = 33; the old TESTING.md said 32 - stale; corrected to the measured 40.)
+13. Value-object contract >= 15 per type; both suites green; flip one case -> both red:
+      cases: ipv4 20, domain 25, port 16.  $ jest valueObjectContract -> Tests: 62 passed ;  pytest test_value_object_contract -> 62 passed
+      MUTANT (port 80 valid:true -> false; first attempt's flip did not apply - my assertion caught it - redone):
+        pytest -> FAILED ...::test_port_matches_the_contract[1-common]  /  1 failed, 61 passed
+        jest   -> ● value-object contract (shared with the Python service) › Port › common  /  Tests: 1 failed, 61 passed
+      restored: cmp backup contracts/value-object-cases.json -> identical; both 62 passed again.
+14. Mutations per guard (harness: one-line change, run tests/unit, restore RAW BYTES, sha256 equal) - all red:
+      M1 Port: remove bool check .............. 2 failed (test_port_matches_the_contract[7-JSON true is not a port] ...)
+      M2 RuleId: max + 1 ...................... 3 failed (test_command_contract[ids_above_int32] ...)
+      M3 _js_trim -> str.strip ................ 7 failed (test_domain_matches_the_contract[6-U+FEFF ...] ...)
+      M4 from_sequence accepts empty .......... 2 failed (test_the_empty_branch_of_non_empty_uses_the_callers_code ...)
+      M5 Port.parse code INVALID_PORT -> INVALID_DOMAIN ... 13 failed (conversion has no code-mapping of its own: the
+         code originates in the value object, so the mutation is made at the source of the code; every conversion test
+         for ports goes red)
+      Added (new guards of mine): M6 conversion Domain.parse_trimmed -> Domain.parse .. 3 failed
+         (test_command_contract[domain_trailing_newline] ...); M7 RuleId remove bool check .. 1 failed
+         (test_rule_id_rejects_bool[True]); M8 bounded_repr without the cap .. 2 failed; M9 first error not short-circuited ..
+         17 failed; M10 parse_trimmed whitespace check dropped .. 3 failed; M11 Port max 65536 .. 4 failed.
+      "all files restored byte-identical"; green again: 424 passed; mypy Success.
+15. Handler unchanged in behaviour (outcome table):
+      $ git diff ed9dae0 -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l -> 0
+      $ pytest tests/unit/test_handler_outcome_table.py -q -> 33 passed
+      No file added under contracts/commands/. handler.py diff vs ed9dae0 (ONLY ErrorCode substitutions):
+        -from domain.errors import ApplicationError          +from domain.errors import ApplicationError, ErrorCode
+        -            code="INVALID_MESSAGE",                 +            code=ErrorCode.INVALID_MESSAGE,
+        -raise ApplicationError(code="INVALID_MESSAGE", ...) +raise ApplicationError(code=ErrorCode.INVALID_MESSAGE, ...)
+        -detail = ... error.code == "INVALID_MESSAGE" ...    +detail = ... error.code == ErrorCode.INVALID_MESSAGE ...
+      Frozen importers: see "Frozen code" below.
+16. No existing test's assertions changed (git diff ed9dae0 -- '*test*'): see G5.
+17. Counts measured, docs updated and grepped: see "COUNTS" and G8.
+18. Full gates G3, pip-audit with option clean, audits vs baseline, G1-G10: below.
+
+COUNTS (measured; arithmetic re-added)
+  Python unit: 274 -> 424 (+150).  new: option 6 + non_empty_list 5 + commands 3 + error_code 2 + value_objects 50 +
+    value_object_contract 62 + conversion 15 + command_contract (+7) = 150  (6+5+3+2+50+62+15+7 = 150 ✓)
+  Python total: 293 -> 443 (424 unit + 19 integration = 443 ✓; `pytest --collect-only -q` -> 443 tests collected)
+  Node: 256 -> 318 (+62: valueObjectContract.test.ts 1+20+25+16 = 62 ✓), suites 20 -> 21
+  Repo total: 318 + 443 = 761 (was 549 = 256 + 293)
+
+FROZEN CODE - importers of what changed
+  IPv4Address (added ClassVar rule_type + parse; constructor and its message unchanged): handler.py, main/boundary.py,
+    add_ip_rules_use_case.py, apply_create_rules_command_use_case.py -> FROZEN (behaviour shown unchanged by RUNNING the
+    outcome table: 33 passed, EXPECTED diff empty; plus test_ip_address/test_boundary/test_rabbitmq_handler unchanged and green).
+  domain.errors (ErrorCode added; ApplicationError untouched; ApplicationError.code stays str): consumer.py, handler.py,
+    postgres_rule_repository.py, add_ip_rules_use_case.py, main/__main__.py, main/boundary.py (docstring wording only) ->
+    CHANGES ON PURPOSE (spec 20 §4: replace string-literal codes with the enum) - values identical, all assertions pass.
+  Everything else is new code that nothing frozen imports.
+
+QUESTION 1 (G9) - recorded in ralph/fix_plan.md "Questions", not decided silently
+  contracts/commands/invalid/domain_trailing_newline.json says "a.com\n" is rejected by the domain layer (INVALID_DOMAIN)
+  but Node's Domain trims first, so Node ACCEPTS it, and spec 20 Part B requires Python == Node. Criterion 11/12 and
+  Part B conflict, and contracts/commands/ must not be edited. Applied: Domain.parse == Node (shared contract proves it);
+  Domain.parse_trimmed (strict, for queue messages: Node's Zod trims before publishing) is what to_trusted_command uses.
+  Alternative: change the example file. User to choose. Question 2 (80.0 JSON number spelling) also recorded.
+  Prose-without-a-box items done anyway: ErrorCode replaced the literal in main/boundary.py's DOCSTRING; stale TESTING.md
+  rows (test_handler_outcome_table.py missing from the table; "6 valid" -> 7) corrected from measurement.
+
+================================ G3 - FULL GATES ================================
+  $ npx tsc --noEmit                              -> exit 0
+  $ npm run lint                                  -> ✖ 4 problems (0 errors, 4 warnings)   (seed.ts x3, PostgresRuleRepository.ts:168
+                                                     - files not touched by this spec; same 4 as before)
+  $ npm test                                      -> Test Suites: 21 passed, 21 total / Tests: 318 passed, 318 total
+  $ python -m mypy src                            -> Success: no issues found in 40 source files   (0 errors; was 33 files)
+  $ pytest tests/unit -q -rw                      -> 424 passed in 5.49s        (no warnings section)
+  $ pytest -q -rw (db up, env sourced)            -> 443 passed in 11.08s       (no warnings section)
+  $ alembic current                               -> 0002_processed_operations (head)
+
+================================ G4 ================================
+  Nothing stubbed or mocked past a failure. The database was up (21 h) - no start needed; no broker touched. The first
+  ReDoS test was flaky and was FIXED (best-of-5), not loosened or skipped. The first mutation harness crashed twice
+  (interpreter path, then CRLF byte-restore) - each crash was investigated and the harness fixed; the final run restored
+  every file byte-identical.
+
+================================ G5 - TESTS NOT WEAKENED ================================
+  $ git diff ed9dae0 -- '*test*' (tracked): test_command_contract.py (+23/-3), scripts/test-all.{sh,ps1} (comment counts only).
+  EVERY removed/changed line of an existing test:
+    test_command_contract.py:
+      -  # Rejected by the domain value objects. Here they must pass the contract; spec 20      (comment)
+      -  # tightens this test to assert the expected_code from the conversion.                    (comment)
+      -        parse_rule_command_message(body)
+      +        result = to_trusted_command(parse_rule_command_message(body))   <- same call, now INSIDE the stricter check
+      +        assert result.is_err
+      +        assert result.unwrap_err().code == example["expected_code"]
+      + new imports (to_trusted_command; CreateRulesCommand, DeleteRulesCommand, SetRuleStatusCommand)
+      + _COMMAND_BY_COMMAND_TYPE and test_valid_example_converts_to_its_trusted_command_class (new test)
+    This is the edit spec 20 §7 instructs ("extend test_command_contract.py"); the removed comment even said spec 20 would
+    do it. No assertion removed or loosened, no input changed, the 3 other tests in the file untouched.
+  Outcome table diff: git diff ed9dae0 -- .../test_handler_outcome_table.py | wc -l -> 0.
+  No skip/xfail/.only added: grep -rnE "skip|xfail|\.only" on the new test files -> none.
+  New test files (all additions): see COUNTS.
+
+================================ G6 - SECURITY AUDIT (own step) ================================
+  $ npm audit                 -> 26 moderate severity vulnerabilities  (baseline 26, dev-only: jest/nodemon transitive; fix is --force)
+  $ npm audit --omit=dev      -> found 0 vulnerabilities               (baseline 0)
+  $ pip-audit -r requirements.txt -> No known vulnerabilities found   (baseline clean; WITH option==2.1.0 in the file)
+ | # | Category | Finding (exact command -> result) | Sev |
+ | 1 | Input Validation | New trust boundary = to_trusted_command; every value goes through parse(); shape in Pydantic (spec 19), rules in value objects. tests: 61 contract cases x2 languages, 10 hostile ReDoS inputs, 8 domain-rejected contract examples. grep -rn "execute(f" python-rule-service/src | wc -l -> 0 | none |
+ | 2 | ReDoS | grep -rn "re\.compile" src --include=*.py | wc -l -> 3 (domain.py NEW, ip_address.py + settings.py pre-existing); domain pattern = Node's with a non-capturing group; 10 hostile inputs up to 100 002 chars, worst 38 ms single run / best-of-5 < 50 ms (criterion 9) | none |
+ | 3 | Error Leakage | Value-object messages are repr-escaped and capped at 64 chars (bounded_repr; test_domain_error_message_is_bounded_and_escaped; mutation M8 red). The handler still logs codes only: git diff ed9dae0 -- python-rule-service/src | grep -cE '^\+.*(log\.\|logger\.)' -> 0; outcome table's "no payload value in the logs" assertion green on all 33 rows | none |
+ | 4 | Injection | grep -rnE "subprocess\|os\.system\|eval\(\|exec\(\|open\(" python-rule-service/src --include=*.py | wc -l -> 0 ; grep -rn 'execute(f' python-rule-service/src | wc -l -> 0 | none |
+ | 5 | Path Traversal | same grep (open( -> 0); the contract test reads only contracts/value-object-cases.json via a fixed path | none |
+ | 6 | XSS | grep -rnE 'res\.send\(|text/html|innerHTML' node-service/src | wc -l -> 0 ; Node src untouched | none |
+ | 7 | Sensitive Data | (PG = POSTGRES_PASSWORD, BP = broker password parsed from CLOUDAMQP_URL; lengths 32/32, never printed)
+ |   |                  | git grep -c -F --untracked -e "$PG" -- . ':!.env.dev' ':!.env.prod' ':!python-rule-service/.env.dev' | wc -l -> 0
+ |   |                  | git log --all --oneline -S"$PG" | wc -l -> 0 ; git diff ed9dae0 | grep -c -F -e "$PG" -> 0
+ |   |                  | same three for "$BP" -> 0 / 0 / 0
+ |   |                  | git check-ignore .env.dev .env.prod | wc -l -> 2 ; git grep -lE 'amqps?://[^: ]+:[^@ ]+@' -- . ':!docs/AI convestion.txt' | wc -l -> 17 (placeholders, same as the spec 19 review) | none |
+ | 8 | Rate Limiting | git diff ed9dae0 --stat -- node-service/src | wc -l -> 0 (Node src untouched); P8 limiter-order item carried (after P9) | carried 🟡 |
+ | 9 | CORS | Node src untouched (same 0) | none |
+ | 10 | Dependencies | pip-audit/npm audit above vs baseline; git diff ed9dae0 --stat -- 'python-rule-service/requirements*.txt' -> requirements.txt | 1 + (option==2.1.0 only); option: MIT, pure Python, last release 2022-04-18, 988 lines read, py.typed, proven on 3.14 by test_option_dependency; 🟢 Low maintenance risk (documented in README). yarl question (spec 19) still open | none new |
+ | 11 | Authentication | untouched; X-User-Id unauthenticated - carried (after P9, user decision) | carried 🟠 |
+ | 12 | Logging | grep -rnE 'log\.|logger\.|structlog' python-rule-service/src/domain python-rule-service/src/adapters/inbound/rabbitmq/conversion.py | wc -l -> 0 (new code logs nothing); no new log line in the diff (0, row 3) | none |
+  Result: no new finding; nothing above Low.
+
+================================ G7 - RULES COMPLIANCE ================================
+  Hexagonal: grep domain fence (adapters|application|sqlalchemy|psycopg|aio_pika|pydantic) in src/domain -> 0; application
+    fence (adapters|sqlalchemy|psycopg|aio_pika) in src/application -> 0; conversion.py imports no aio_pika/sqlalchemy/psycopg -> 0.
+    domain/ third-party imports: option only (ruling 4, rule amended). conversion.py (adapter) holds no business rule: it
+    calls parse/from_sequence; the rules live in the value objects.
+  Type hints: mypy strict Success on 40 files; no `Any` in domain/ or conversion.py (grep -> 0); 5 pre-existing `# type: ignore`
+    in messages.py, each with its reason (unchanged); test files carry 3 ignores with reasons (assigning to a frozen field - the point of the test).
+  No bare except / print / swallowed Exception added: grep -rnE "except\s*:|except Exception" src -> 3 and print( -> 3, the
+    same 3/3 as at ed9dae0 (git grep -cE ... ed9dae0 -- src), all pre-existing (consumer.py, handler.py with noqa+reason; settings.py).
+  Enum/Literal: ErrorCode, RuleType.rule_type ClassVar, CommandType.command_type ClassVar. Naming: <Noun>Port etc. unchanged;
+    value objects are descriptive nouns (IPv4Address, Domain, Port, RuleId).
+  Duplication: the three create branches collapsed into one generic _create (first draft repeated the block 3x - refactored
+    before testing); bounded_repr extracted to domain/value_objects/_bounded.py (used by 4 value objects).
+  Don't-hardcode: error codes -> ErrorCode; port/id ranges are named constants.
+
+================================ G8 - DOCS ================================
+  AI log entry: this one. Updated: AGENT.md, README.md (counts, dependency list naming `option` and why), docs/TESTING.md
+  (counts, structure, per-file tables), scripts/test-all.sh/.ps1 (comment counts), FIREWALL_RULES.md (ruling 4 line),
+  ralph/fix_plan.md (Questions 1-2, notes for spec 21, Implemented ticked; Reviewed untouched). CHANGELOG untouched (spec 25).
+  Stale grep:
+    $ grep -rnE "\b(274|293|256|549)\b|20 suites" AGENT.md README.md docs/TESTING.md scripts/ python-rule-service/README.md node-service/README.md | grep -v 192.168
+      -> 1 hit first time (README.md:305 "it is 256 now" - the Node count) -> fixed to 318; re-run -> 0 lines
+    $ grep -rnE "\b(424|443|318|761)\b" ... -c : AGENT.md 7, README.md 5, docs/TESTING.md 9, test-all.sh 2, test-all.ps1 2
+  Subtotals re-added: TESTING.md Node 116 (54+62) + 59 + 84 + 59 = 318 ✓; Python unit rows 48+56+18+17+21+40+13+5+4+10+13+3+
+    33+3+15+2+5+6+62+50 = 424 ✓ ; + integration 7+4+8 = 19 -> 443 ✓.
+
+================================ G9 ================================
+  Question 1 (domain "a.com\n") and Question 2 (JSON "80.0") are under "Questions" in ralph/fix_plan.md - not decided silently.
+  The user's earlier rulings were not revisited. The parse_trimmed choice is an applied default that keeps every spec 20
+  criterion true without editing a spec-19 contract file; it is reversible by the user's ruling.
+
+================================ G10 ================================
+  Branch feature/complete-commands; nothing pushed; nothing on main. Commits (Conventional): ae653b0 feat(python): trusted domain types ... (spec 20); then docs(ralph): spec 20 AI log entry.
+  Working tree before this pass already carried the uncommitted ErrorCode substitutions from an interrupted earlier pass
+  (7 files, spec 20 §4) - they are verified above and committed with this spec.
+
+NOTES FOR THE NEXT ITERATION (also in ralph/fix_plan.md): option's Result.map typing quirk; Result.unwrap() on Err raises
+ValueError; routing.command_type_of still non-exhaustive (spec 21: match + assert_never); RULES_NOT_FOUND defined, unused;
+ReDoS test timing; CRLF working tree.
+================================================================================
