@@ -118,8 +118,51 @@ Review spec NN per ralph/REVIEW.md.
 
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); re-run for the 3 review findings 2026-11-23 (start `09c68fa`)
-  - [x] Reviewed (Opus) - re-review 2026-11-23: **pass**. Findings 1-3 closed (reviewer mutations MR1 bare `repr` and MR2 label `{1,64}` red, reverted); all gates reproduced; one 🟢 Low carried (IPv4Address/Domain `parse` typed `str` but documented "never raises" - see Notes).
+  - [ ] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); re-run for the 3 review findings 2026-11-23 (start `09c68fa`) - **unticked by the independent review below**
+  - [ ] Reviewed (Opus) - the earlier "re-review: pass" (`cc384b2`) is **superseded** by the independent review of 2026-11-23 below (its commit, like `09c68fa`, carries a `Co-Authored-By: Claude Sonnet 5.5` trailer - plan ruling 15 has Opus review).
+  - **Independent review (2026-11-23, Opus 5.5 — sent back, 3 findings).** Start of spec = `ed9dae0`; reviewed at `cc384b2`. Re-run
+    only these three; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 318/318; mypy 0 / 40
+    files; pytest 432 unit + 451 full, `-rw` no warnings; pip-audit clean; npm audit 26 moderate dev-only / 0 prod; alembic head;
+    `scripts/test-all.sh` exit 0 "All suites passed."), differential pre-spec vs HEAD **56/56 identical** (32 contract files + 24 hostile
+    inputs through `handle_message`), 3 extra contract cases pass in both languages (65/65), `_js_trim` == Node `trim()` on **all
+    1 112 064 code points** (25 = 25, 0 diff), ReDoS worst 30.4 ms on 100 001 chars, log rendering of `ErrorCode` byte-identical to the
+    old `str` in both `ConsoleRenderer` and `JSONRenderer`. Mutation harness: one-line change, `pytest`, raw bytes restored, `git status` clean.
+    1. **🟡 Medium — `to_trusted_command` can drop `operation_id` and `user_id` and the whole suite stays green.** These are the
+       idempotency key (brief Task 0 "Keep operation_id on every command", Task 2 "duplicate operation_id must remain a no-op") and the
+       ownership key (ruling 2 / 9: every rule SQL scoped by `user_id`). Reviewer mutations on `conversion.py`, full suite (db up):
+       ```
+       R13 DeleteRulesCommand(message.operation_id, message.payload.user_id, ...) -> user_id 1        451 passed  SURVIVED
+       R14 SetRuleStatusCommand(..., message.payload.user_id, ...)                -> user_id 1        451 passed  SURVIVED
+       R15 CreateRulesCommand(message.operation_id, ...) -> type(message.operation_id)(int=0)        451 passed  SURVIVED
+       R16 DeleteRulesCommand(message.operation_id, ...) -> type(message.operation_id)(int=0)        451 passed  SURVIVED
+       ```
+       `test_conversion.py` asserts `user_id` for create-ip only and `operation_id` nowhere. Not live today (the handler does not call
+       the conversion - ruling 20), but spec 21 wires exactly this function, and `tests/integration/conftest.py:11 SEEDED_USER_ID = 1`,
+       so a hard-coded `1` would also pass spec 21's integration tests.
+       **Done when:** every Ok test in `test_conversion.py` (create ip / domain / port, delete, status) also asserts
+       `command.operation_id == UUID(_OP)`, `command.user_id == 4` (a value other than 1) and, for creates, `command.mode` (new
+       assertions only - no existing line changed); R13, R14, R15, R16 and the same two mutations on the remaining constructor (status
+       `operation_id`, create `user_id`) each → red (paste), reverted, `git diff --stat` clean.
+    2. **🟢 Low — three new guards have no test that can fail** (PROMPT "every new guard gets a mutation run"; spec §5 "`__post_init__`
+       keeps the invariant", criterion 10 "commands.py frozen"):
+       ```
+       R5  port.py    __post_init__  `if not _is_valid(self.value):` -> `if False:`   432 passed  SURVIVED
+       R6  rule_id.py __post_init__  `if not _is_valid(self.value):` -> `if False:`   432 passed  SURVIVED
+       R8  commands.py SetRuleStatusCommand @dataclass(frozen=True) -> @dataclass     432 passed  SURVIVED
+       R18 commands.py CreateRulesCommand   @dataclass(frozen=True) -> @dataclass     432 passed  SURVIVED
+       ```
+       (`Domain`'s constructor guard is tested - R4 red; `test_commands_are_frozen` covers `DeleteRulesCommand` only - R7 red.)
+       **Done when:** `Port(0)`, `Port(True)`, `RuleId(0)`, `RuleId(True)` each raise `ApplicationError` with `INVALID_PORT` /
+       `INVALID_RULE_ID`; the frozen test covers all three command classes (parametrize; one new assertion per class); R5, R6, R8, R18 → red, reverted.
+    3. **🟢 Low — 21 of the 25 characters in `_JS_WHITESPACE` are not pinned by any test.** Removing U+3000, U+1680 or U+2000 from the
+       set (R1, R2, R2b) → 451 passed. The set **is** correct today (reviewer: Node v22 `trim()` vs `_js_trim` over every code point
+       0..U+10FFFF minus surrogates → 25 = 25, no difference), so this is evidence, not behaviour - but ruling 10 says equivalence is
+       *proven, not asserted*, and the contract carries only U+FEFF, U+00A0, U+2028 (+ LF, SP).
+       **Done when:** `contracts/value-object-cases.json` gains domain cases that together cover every remaining JS whitespace /
+       line-terminator code point (e.g. one case per character, or a few cases each wrapping `example.com` in several of them), valid,
+       normalised `example.com`; jest and pytest both green on the new count; R1 → pytest red (paste), reverted.
+    **Not findings (recorded):** Question 1 (`Domain.parse_trimmed`) still waits for the user's ruling - spec 21 must not start before it;
+    the carried 🟢 Low (`IPv4Address.parse` / `Domain.parse` typed `str` but documented "never raises") stays in Notes.
   - **Review findings (2026-11-23, Opus — sent back, 3 findings, all 🟢 Low but each is an unmet criterion or a vacuous
     audit command).** Start of spec = `ed9dae0`. Everything else reproduced: all gates green (tsc 0, lint 0 errors / 4 warnings,
     jest 318/318, mypy 0 errors / 40 files, pytest 424 unit + 443 full, `-rw` no warnings, pip-audit clean, npm audit 26
@@ -207,7 +250,8 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-Spec 20 is Reviewed (2026-11-23). Spec 21 must not start before the user's ruling on Question 1 (`Domain.parse_trimmed`).
+Spec 20 was sent back by the independent review of 2026-11-23 (3 findings, item 20) - re-run spec 20, then review again. Spec 21 must
+also not start before the user's ruling on Question 1 (`Domain.parse_trimmed`).
 
 (Earlier note: Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
 

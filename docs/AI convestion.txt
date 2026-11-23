@@ -15822,3 +15822,109 @@ Start of spec = ed9dae0; fix commit 6328bbb (reviewed range 09c68fa..HEAD 884294
 VERDICT: pass. Looked for and did not find: a raising `parse` for an int-typed input, an unexercised EMPTY_* call site, a changed handler outcome,
    a secret in tree/history/diff, a vacuous audit command, a stale count.
 ================================================================================
+
+SESSION - 2026-11-23 - SPEC 20 INDEPENDENT REVIEW: sent back (3 findings: 1 Medium, 2 Low)      [reviewer, Opus 5.5, ralph/REVIEW.md]
+================================================================================
+Asked by the user: "Review spec 20 per ralph/REVIEW.md." Spec 20 already carried a pass (cc384b2); this is a fresh, independent review.
+Both earlier review commits (09c68fa, cc384b2) carry a `Co-Authored-By: Claude Sonnet 5.5` trailer although their log headers say Opus
+(plan ruling 15: Opus reviews). This review supersedes that pass. Start of spec = ed9dae0; reviewed at cc384b2.
+
+§0 PREFLIGHT - read with the Read tool this session, one rule each:
+  AGENT.md ................ gate 6 "Ralph work is gated twice"; Python unit suite must pass with no db/broker
+  FIREWALL_RULES.md ....... Security Audit (MANDATORY), 12 categories; Don'ts now carry the dated `option` exception (ruling 4)
+  preflight.mdc ........... "Verify by executing, paste real output. A tick is a claim; output is evidence."
+  CLAUDE.local.md + tutor.mdc  tutor mode suspended for the P9 loop (ruling 1) - reviewer may write the entry, fix_plan, commit only
+  ralph/PROMPT.md ......... "Every new guard gets a mutation run"; "Frozen code stays frozen"
+  ralph/REVIEW.md ......... §3 "Tests that cannot fail: do at least one [mutation] the implementer did not"
+  docs/plans/project9-ralph-plan.md  rulings 2, 3, 4, 5, 9, 10, 15, 20
+  docs/project9-migration-analysis.md  §2.4 trailing-newline row (Question 1)
+  ralph/specs/20-*.md, ralph/fix_plan.md, brief PDF (Task 0 "Keep operation_id on every command"; Task 1 bullets; "Precise Domain Types")
+
+§1 ORIENT - git diff ed9dae0..HEAD: 34 files. Existing tests changed: test_command_contract.py (the edit §7 instructs) + two count
+  comments in scripts/test-all.*. Read: implementer pass 1 (line 15341), review 1 (15581), re-run (15683), re-review (15770).
+
+§2 RE-RUN (env sourced, db up)
+  npx tsc --noEmit -> exit 0 | npm run lint -> 4 problems (0 errors, 4 warnings) | npm test -> Test Suites: 21 passed / Tests: 318 passed
+  npm audit -> 26 moderate (moderate 26, high 0, critical 0; dev-only baseline) | npm audit --omit=dev -> found 0 vulnerabilities
+  python -m mypy src -> Success: no issues found in 40 source files | grep -rn "type: ignore" src | wc -l -> 5 (spec 19, with reasons)
+  pytest tests/unit -q -rw -> 432 passed (no warnings) | pytest -q -rw -> 451 passed (no warnings)
+  pip-audit -r requirements.txt -> No known vulnerabilities found | alembic current -> 0002_processed_operations (head)
+  "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh -> exit 0; node-service PASS, python-rule-service PASS, "All suites passed."
+    (spec Part B prose requirement; no earlier pass logged running it - now evidenced)
+
+§3 HUNT
+  Weakened tests: `git diff --diff-filter=M ed9dae0..HEAD -- '*test*'` removed lines = 2 comments + `parse_rule_command_message(body)`
+    (moved inside the stricter assert, as §7 instructs) + 4 count comments in scripts/; skip/xfail/.only added -> 0.
+  Differential (frozen handler): `git archive ed9dae0 python-rule-service/src` -> scratchpad; HEAD vs pre-spec through handle_message
+    with the outcome-table fakes, on all 32 contracts/commands files + 24 hostile inputs (5000 duplicate IPs, 100k-char IP/domain,
+    trailing newline, BOM value, Arabic-Indic digit, int/null values, user_id 2**31 / true, upper-case mode, 4200-digit port and id,
+    ids [-0], status [5,5], duplicate "type" keys, empty body, non-UTF-8, [], 10 000-deep nesting, UTF-8 BOM body, trailing "\n" body):
+    56/56 IDENTICAL (outcome, ack/nack, log event/code/detail/error_type, stored rules). Outcome table diff 0 lines.
+  Log rendering of the new StrEnum code (handler/__main__ log `code=error.code`): ConsoleRenderer and JSONRenderer output for
+    "INVALID_MESSAGE" vs ErrorCode.INVALID_MESSAGE byte-identical (structlog 26.1.0).
+  Mutations (mine; implementer's M1-M11 and review MA-MF/MR1-MR2 not repeated); harness restores raw bytes, `git status --short` empty after:
+    R3 NonEmptyList __len__ -> len(tail) RED | R4 Domain __post_init__ off RED | R7 DeleteRulesCommand not frozen RED
+    R9 bounded_repr cap 64 -> 10**6 RED | R10 IPv4 match not fullmatch RED | R11 Domain match not fullmatch RED | R12 to_list drops head RED
+    R17 create mode -> constant RED
+    R5 Port __post_init__ off SURVIVED (432) | R6 RuleId __post_init__ off SURVIVED (432) | R8 SetRuleStatusCommand not frozen SURVIVED
+    R18 CreateRulesCommand not frozen SURVIVED                                                         -> finding 2
+    R13 delete user_id -> 1 | R14 status user_id -> 1 | R15 create operation_id -> UUID(int=0) | R16 delete operation_id -> UUID(int=0):
+      all SURVIVED on the FULL suite (451 passed)                                                       -> finding 1
+    R1 drop U+3000 | R2 drop U+1680 | R2b drop U+2000 from _JS_WHITESPACE: SURVIVED (451)              -> finding 3
+  Two implementations: Node v22.21.0 `trim()` vs `_js_trim` on every code point 0..U+10FFFF minus surrogates -> node 25, python 25,
+    node-only [], python-only [] (the set is right; finding 3 is about pinning it). 3 contract cases of mine (domain "a.b-" valid,
+    domain U+3000+"Example.COM" -> "example.com", ipv4 "\t1.1.1.1" invalid): pytest 65 passed, jest 65 passed; file restored, git clean.
+  Spec defects: Question 1 (contract file vs Part B) stands, user to rule; nothing new.
+  Routing / Ownership / Failure paths: no SQL, routing or except branch added (`git diff ed9dae0..HEAD -- '*.py' | grep -ciE
+    '^\+.*(select |update |delete from|insert into|text\()'` -> 1, a `read_text(` false positive); except in conversion.py -> 0.
+    Ownership's *future* key is finding 1 (tests/integration/conftest.py:11 SEEDED_USER_ID = 1).
+  Scope creep: parse_trimmed only (Question 1). Stale docs: `grep -nE "\b(274|293|256|549|424|443|761)\b" AGENT.md README.md
+    docs/TESTING.md scripts/test-all.*` -> README.md:517 only (port 443 in an API example). README names option + why + pinned + Low.
+
+§4 SECURITY AUDIT (own step)
+  4a Implementer's G6 (pass 1 + re-run): 12 rows; rows 3/4 fixed in the re-run with positive controls; reproduced below.
+  4b
+ | # | Category | Finding (command -> result) | Sev |
+ | 1 | Input Validation | 24 hostile inputs above identical pre/post; huge ints Err; to_trusted_command not yet wired; its id-field mapping untested (finding 1) | Medium (finding 1) |
+ | 2 | ReDoS | git diff ed9dae0..HEAD -- python-rule-service/src | grep -c '^+.*re\.compile' -> 1 (domain.py); 10 hostile inputs <= 100 005 chars through parse_trimmed+parse, best of 3: worst 30.40 ms ("a."*50000+"-", valid, linear) | none |
+ | 3 | Error Leakage | git diff ed9dae0..HEAD -- python-rule-service/src | grep -cE '^\+.*(log\.|logger\.)' -> 0 (control: handler.py -> 8); messages via bounded_repr (R9 red) | none |
+ | 4 | Injection | grep -rnE 'subprocess|os\.system|eval\(|exec\(|open\(' python-rule-service/src --include=*.py | wc -l -> 0 (control grep -rnE 'import re\b|import enum' python-rule-service/src/domain -> 2); grep -rnE 'execute\(f|text\(f' python-rule-service/src -> 0 | none |
+ | 5 | Path Traversal | git diff ed9dae0..HEAD -- python-rule-service/src | grep -cE '^\+.*(open\(|Path\(|read_text)' -> 0; contract tests read a fixed path | none |
+ | 6 | XSS | git diff --stat ed9dae0..HEAD -- node-service/src | wc -l -> 0 | none |
+ | 7 | Sensitive Data | PG=POSTGRES_PASSWORD, BP=password from CLOUDAMQP_URL (32/32, never printed): git grep -c -F -e "$PG" -- . | wc -l -> 0; git log --all --oneline -S"$PG" | wc -l -> 0; git diff ed9dae0..HEAD | grep -c -F -e "$PG" -> 0; same three for "$BP" -> 0/0/0; git check-ignore .env.dev .env.prod python-rule-service/.env.dev | wc -l -> 3 | none |
+ | 8 | Rate Limiting | Node src untouched (row 6); P8 limiter-order item carried | carried Medium |
+ | 9 | CORS | Node src untouched (row 6) | none |
+ | 10 | Dependencies | requirements diff: +option==2.1.0 only; pip show option -> Version 2.1.0, License MIT, Requires: (none); pip-audit clean; npm 26 moderate dev / 0 prod = baseline | Low carried (option maintenance, ruling 3) |
+ | 11 | Authentication | git diff --stat ed9dae0..HEAD -- node-service/src/adapters/in/http | wc -l -> 0; X-User-Id unauthenticated carried | carried High |
+ | 12 | Logging | grep -rnE 'log\.|logger\.|structlog|print\(' python-rule-service/src/domain python-rule-service/src/adapters/inbound/rabbitmq/conversion.py | wc -l -> 0; StrEnum renders identically (§3) | none |
+  No new Critical/High. Finding 1 is Medium - sent back.
+
+§5 RULES COMPLIANCE
+  Hexagonal: src/domain imports = collections, dataclasses, datetime, enum, re, typing, uuid, option, domain.* only; application ->
+    adapters/sqlalchemy/psycopg/aio_pika 0; conversion.py infra imports 0. Coding: mypy strict 0; bare except/Exception/print in src 6 =
+    6 at ed9dae0; new `type: ignore` in src 0; `Any` in new code 0; `code="` in src 0. Type precision: NonEmptyList, Result only on
+    parse/conversion, union of NonEmptyList variants (mismatch fails mypy - reproduced by review 1). Naming OK. Duplication: one generic
+    _create, bounded_repr shared. Dependencies: option pinned + documented (README:40). PDF ambiguity: Question 1 written, not decided
+    silently. Docs: implementer entries present; CHANGELOG untouched. Git: branch feature/complete-commands; 0 commits on main; not
+    pushed (`git branch -r --contains HEAD` -> 0); every commit subject Conventional. G1-G10 present in both implementer entries.
+    Process note: two review commits carry a Sonnet trailer (ruling 15) - reported to the user.
+
+§6 CRITERIA vs BRIEF (Task 1) and analysis rows
+ | Criteria | Status | Evidence |
+ | Trusted command models for three families | Partial | classes exist; frozenness tested for 1 of 3 (finding 2) |
+ | Pydantic -> precise internal types before the use case | Partial | to_trusted_command exhaustive; operation_id/user_id carry-through untested (finding 1) |
+ | Create has >= 1 value / delete-status >= 1 integer id | Met | NonEmptyList; EMPTY_VALUES/EMPTY_IDS wired and tested (re-run) |
+ | Port within range | Met | 1..65535, bool rejected, contract both languages; constructor guard untested (finding 2) |
+ | IP and domain follow existing rules | Met | 62 (+3 mine) shared cases green both sides; trim set == Node on all code points; pinning gap = finding 3 |
+ | Duplicate rules not stored twice | Partial by design | IP true (P8); domain/port proven in spec 21 (spec text) |
+ | operation_id on every command (Task 0) | Partial | field present; mapping untested (finding 1) |
+ | Option/Result from `option` on 3.14, typed | Met | 2.1.0, py.typed, test_option_dependency, mypy 0 |
+ | Handler unchanged (ruling 20) | Met | differential 56/56, outcome table diff 0 |
+ | Analysis §2.4 trailing newline | Partial | Question 1, user to rule before spec 21 |
+ Follow-ups: findings 1-3 -> spec 20 re-run; Question 1 -> user.
+
+§8 VERDICT: SENT BACK - 3 findings (1 Medium, 2 Low) in ralph/fix_plan.md item 20; Implemented and Reviewed unticked; the earlier
+  pass (cc384b2) is superseded. Reviewer implemented nothing; all mutations and the contract edit restored byte-identical (git status clean).
+  Looked for and did not find: a handler outcome change, a log-rendering change from the StrEnum, a trim-set divergence from Node, a
+  ReDoS, a secret in tree/history/diff, a stale count, a new dependency beyond option, a domain/ fence breach.
+================================================================================
