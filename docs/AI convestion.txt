@@ -15766,3 +15766,59 @@ G8 DOCS: counts re-measured: unit 424 -> 432 (+8 = 1 port + 2 rule_id + 5 empty-
 G9: nothing new interpreted. Question 1 (Domain.parse_trimmed) and Question 2 unchanged, still the user's to rule.
 G10: Conventional Commit on feature/complete-commands (see git log); `git status --short` clean after the commit.
 ================================================================================
+
+SESSION - 2026-11-23 - SPEC 20 REVIEW (re-review of the 3 findings): pass      [reviewer, Opus, ralph/REVIEW.md]
+Start of spec = ed9dae0; fix commit 6328bbb (reviewed range 09c68fa..HEAD 8842946).
+================================================================================
+§0 PREFLIGHT - read with the tool this session: AGENT.md (gate 6: Ralph is gated twice), FIREWALL_RULES.md (Security Audit is
+   its own step, 12 categories), preflight.mdc (verify by executing), CLAUDE.local.md (tutor suspended for the loop, ruling 1),
+   ralph/PROMPT.md (G1-G10), ralph/REVIEW.md, ralph/fix_plan.md, ralph/specs/20-*.md, docs/plans/project9-ralph-plan.md (rulings 1-11),
+   the implementer's re-run entry above. Brief PDF: criteria taken from spec 20's quotation of Task 1 (unchanged since pass 1).
+§1 ORIENT - 09c68fa..HEAD touches only: _bounded.py (+5), test_conversion.py (+31/-1 import), test_value_objects.py (+17), docs, counts.
+   Handler and outcome-table diff: `git diff 09c68fa..HEAD -- tests/unit/test_handler_outcome_table.py src/.../handler.py | wc -l` -> 0.
+§2 RE-RUN
+   tsc --noEmit -> exit 0 | npm run lint -> 4 problems (0 errors, 4 warnings, same as spec start) | npm test -> 21 suites, 318/318
+   npm audit -> 26 moderate (dev-only baseline) | npm audit --omit=dev -> found 0 vulnerabilities
+   mypy src -> Success: no issues found in 40 source files | pytest tests/unit -q -rw -> 432 passed, no warnings
+   pytest -q -rw (db up) -> 451 passed, no warnings | pip-audit -r requirements.txt -> No known vulnerabilities found
+   alembic current -> 0002_processed_operations (head)
+   Finding 1: Port.parse(10**5000) / RuleId.parse(+-10**5000) -> Err INVALID_PORT / INVALID_RULE_ID, message 78-80 chars, no raise
+     (also 2**64, inf, nan, 100 000-element list -> Err). Finding 2: 5 new tests drive to_trusted_command itself. Finding 3: see §4 rows 4, 12.
+§3 HUNT
+   Mutations (reviewer, not the implementer's): MR1 _bounded `_MAX_INT_BITS = 64` -> 10**9 (bare repr again) -> 1 failed, 428 passed
+     (test_port_parse_of_a_huge_int...), reverted. MR2 domain regex label {1,63} -> {1,64} -> 1 failed, 431 passed
+     (test_domain_matches_the_contract[20-64-char label]), reverted. After each: 432 passed, `git status --short` empty.
+   Weakened tests: `git diff 09c68fa..HEAD -- '*test*'` = additions + one import widened (RuleCommandMessage) + two comment lines in
+     scripts/test-all.*; no assertion, expected value or input changed. Outcome-table diff 0 lines.
+   Frozen code: only `bounded_repr` changed; output differs only for an int wider than 64 bits (previously raised). Handler untouched; table 33 green.
+     Differential 47/47 from the first review still stands - nothing the handler reaches changed since.
+   Hostile inputs: see §4 row 1. Two implementations of one rule: unchanged since pass 1 (contract suites green both sides).
+   Scope creep / stale docs: none. Counts re-added: unit per-file 432 (20 files, summed), integration 7+4+8=19, 432+19=451, 318+451=769;
+     `grep -nE "\b(424|443|761)\b" AGENT.md README.md docs/TESTING.md scripts/test-all.*` -> only README.md:517 (port 443 in an API example).
+   Unrecorded note (carried, Low): IPv4Address.parse / Domain.parse are typed `raw: str` but their docstrings say "Never raises";
+     `Domain.parse(10**5000)` -> AttributeError, `IPv4Address.parse(None)` -> TypeError. Not reachable: Pydantic strict str feeds them,
+     mypy enforces the type. Port/RuleId take `object` and are the ones the finding covered. Spec 21: either type them `object` or reword the docstring.
+§4 SECURITY AUDIT (own step). 4a: the implementer's G6 has 12 rows with commands and positive controls; reviewer reproduced them.
+   | Category | Evidence | Severity |
+   | Input Validation | huge int -> Err (above); Port/RuleId accept `object`, bool rejected; str-typed parse reached only via strict Pydantic | none (note above) |
+   | ReDoS | no regex change: `git diff 09c68fa..HEAD -- python-rule-service/src | grep -c "re\.compile"` -> 0; timing test green | none |
+   | Error Leakage | message "<int of N bits>" - size only; length 78-80 | none |
+   | Injection | `grep -rnE "subprocess|os\.system|eval\(|exec\(|open\(" python-rule-service/src/domain python-rule-service/src/adapters/inbound/rabbitmq/conversion.py | wc -l` -> 0; control `grep -rnE "import re\b|import enum" python-rule-service/src/domain | wc -l` -> 2 | none |
+   | Path Traversal | same grep (open\() -> 0; no path from input | none |
+   | XSS | no response code touched | none |
+   | Sensitive Data | `git grep -c -F -e "$PG" -- . | wc -l` -> 0; `git grep -c -F -e "$BP" -- . | wc -l` -> 0; `git log --all --oneline -S"$PG" | wc -l` -> 0; same for $BP -> 0; `git diff ed9dae0..HEAD | grep -c -F -e "$PG"` -> 0, $BP -> 0 | none |
+   | Rate Limiting | Node untouched | none |
+   | CORS | untouched | none |
+   | Dependencies | npm 26 moderate dev-only / 0 prod; pip-audit clean; `option==2.1.0` pinned (requirements.txt:9), py.typed present | Low (option maintenance, carried, ruling 3) |
+   | Authentication | untouched; X-User-Id unauthenticated | High carried (fixed after Project 9) |
+   | Logging | `git diff ed9dae0..HEAD -- python-rule-service/src | grep -cE '^\+.*(log\.|logger\.)'` -> 0; control `grep -rcE "(log\.|logger\.)" .../handler.py` -> 8 | none |
+§5 RULES: domain imports stdlib + option + domain.* only; type hints on new helper; no any/bare except/print; ErrorCode members; one shared
+   helper fixed (no per-type duplication); no new dependency; commits Conventional on feature/complete-commands, nothing on main, nothing pushed;
+   implementer's G1-G10 present with evidence; no ambiguity resolved silently (Questions 1 and 2 stay open for the user).
+§6 CRITERIA (spec 20 / brief Task 1): trusted command models, Pydantic -> precise types before the use case, non-empty values/ids, port range,
+   IP/domain rules equal to Node, no raise on bad input: Met (criteria 1-18 reproduced; 6 and 11 closed by this pass).
+   "Duplicate rules not stored twice": Partial by design - spec 21 proves it for domain and port (spec 20 text).
+   Open for the user: Question 1 (`Domain.parse_trimmed`, spec defect) - spec 21 must not start before it is ruled.
+VERDICT: pass. Looked for and did not find: a raising `parse` for an int-typed input, an unexercised EMPTY_* call site, a changed handler outcome,
+   a secret in tree/history/diff, a vacuous audit command, a stale count.
+================================================================================

@@ -119,7 +119,7 @@ Review spec NN per ralph/REVIEW.md.
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
   - [x] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); re-run for the 3 review findings 2026-11-23 (start `09c68fa`)
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - re-review 2026-11-23: **pass**. Findings 1-3 closed (reviewer mutations MR1 bare `repr` and MR2 label `{1,64}` red, reverted); all gates reproduced; one 🟢 Low carried (IPv4Address/Domain `parse` typed `str` but documented "never raises" - see Notes).
   - **Review findings (2026-11-23, Opus — sent back, 3 findings, all 🟢 Low but each is an unmet criterion or a vacuous
     audit command).** Start of spec = `ed9dae0`. Everything else reproduced: all gates green (tsc 0, lint 0 errors / 4 warnings,
     jest 318/318, mypy 0 errors / 40 files, pytest 424 unit + 443 full, `-rw` no warnings, pip-audit clean, npm audit 26
@@ -207,7 +207,7 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-Awaiting review of spec 20 (re-run for its 3 findings committed `6328bbb`, 2026-11-23). Spec 21 must not start before spec 20 is Reviewed - and the user's ruling on Question 1 (`Domain.parse_trimmed`).
+Spec 20 is Reviewed (2026-11-23). Spec 21 must not start before the user's ruling on Question 1 (`Domain.parse_trimmed`).
 
 (Earlier note: Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
 
@@ -298,6 +298,8 @@ Continue with the rest of the spec rather than guessing.
 ## Notes for the next iteration
 
 ### From spec 20 (2026-11-23)
+
+- **Review re-pass (🟢 Low, carried):** `IPv4Address.parse` / `Domain.parse` are typed `raw: str` yet documented "Never raises"; `Domain.parse(10**5000)` raises `AttributeError`, `IPv4Address.parse(None)` raises `TypeError`. Unreachable through strict Pydantic. Spec 21: take `object` like `Port`/`RuleId`, or reword the docstring.
 
 - **`option` 2.1.0 typing quirks (for spec 21):** `Result.map` is annotated `Union[Result[U, E], Result[T, E]]`
   (`result.py:162`), which makes chained `.map` awkward under mypy strict; the conversion uses `is_err` / `unwrap` /
