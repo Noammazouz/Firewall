@@ -178,6 +178,126 @@
       "note": "U+2028 is a JS line terminator: trimmed"
     },
     {
+      "input": "\texample.com\t",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "TAB both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u000bexample.com\u000b",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "VT both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\fexample.com\f",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "FF both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\rexample.com\r",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "CR both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u1680example.com\u1680",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+1680 OGHAM SPACE MARK both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2000example.com\u2000",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2000 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2001example.com\u2001",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2001 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2002example.com\u2002",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2002 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2003example.com\u2003",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2003 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2004example.com\u2004",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2004 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2005example.com\u2005",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2005 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2006example.com\u2006",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2006 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2007example.com\u2007",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2007 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2008example.com\u2008",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2008 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2009example.com\u2009",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2009 both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u200aexample.com\u200a",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+200A both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u202fexample.com\u202f",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+202F NARROW NBSP both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u205fexample.com\u205f",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+205F MEDIUM MATHEMATICAL SPACE both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u3000example.com\u3000",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+3000 IDEOGRAPHIC SPACE both sides is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u2029example.com\u2029",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2029 PARAGRAPH SEPARATOR both sides is JS whitespace: trimmed"
+    },
+    {
       "input": "\u001cexample.com",
       "valid": false,
       "normalized": null,

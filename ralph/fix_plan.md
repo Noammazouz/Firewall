@@ -118,7 +118,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); re-run for the 3 review findings 2026-11-23 (start `09c68fa`) - **unticked by the independent review below**
+  - [x] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); re-run for the 3 review findings 2026-11-23 (start `09c68fa`) - unticked by the independent review below; **re-run 2 for the independent review's 3 findings 2026-11-23 (start `da7285f`, tests + contract data only, no `src/` change; run by Opus 5.5 - the user switched `/model` before this loop)**
   - [ ] Reviewed (Opus) - the earlier "re-review: pass" (`cc384b2`) is **superseded** by the independent review of 2026-11-23 below (its commit, like `09c68fa`, carries a `Co-Authored-By: Claude Sonnet 5.5` trailer - plan ruling 15 has Opus review).
   - **Independent review (2026-11-23, Opus 5.5 — sent back, 3 findings).** Start of spec = `ed9dae0`; reviewed at `cc384b2`. Re-run
     only these three; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 318/318; mypy 0 / 40
@@ -250,7 +250,7 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-Spec 20 was sent back by the independent review of 2026-11-23 (3 findings, item 20) - re-run spec 20, then review again.
+Spec 20 re-run 2 for the independent review's 3 findings done 2026-11-23 (start `da7285f`) - awaiting review of spec 20.
 (Question 1, `Domain.parse_trimmed`, was ruled A by the user 2026-11-23 - no longer blocking spec 21.)
 
 (Earlier note: Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
@@ -349,6 +349,8 @@ Continue with the rest of the spec rather than guessing.
   pinned in the contract.
 
 ## Notes for the next iteration
+
+- **Test files are not type-checked (🟢 Low, found 2026-11-23, spec 20 re-run 2):** `mypy` on `tests/unit/test_conversion.py` reports `Need type annotation for "result"` at the `_non_empty([], ...)` line (pre-existing: line 131 at `da7285f`). The G3 gate is `mypy src`, so nothing is red; if tests ever join the gate, annotate it (`result: Result[NonEmptyList[int], ApplicationError]`).
 
 ### From spec 20 (2026-11-23)
 

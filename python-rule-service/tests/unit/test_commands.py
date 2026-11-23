@@ -29,6 +29,27 @@ def test_commands_are_frozen() -> None:
         command.user_id = 2  # type: ignore[misc]  # the point of the test: assigning to a frozen field
 
 
+_IDS = NonEmptyList.from_sequence([RuleId(1)], _ERR).unwrap()
+_IPS = NonEmptyList.from_sequence([IPv4Address("1.1.1.1")], _ERR).unwrap()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        CreateRulesCommand(_OP, 1, RuleMode.BLACKLIST, _IPS),
+        DeleteRulesCommand(_OP, 1, _IDS),
+        SetRuleStatusCommand(_OP, 1, _IDS, True),
+    ],
+    ids=["create", "delete", "status"],
+)
+def test_every_command_class_is_frozen(
+    command: CreateRulesCommand | DeleteRulesCommand | SetRuleStatusCommand,
+) -> None:
+    # One case per class: a use case must not be able to rewrite the user it acts for.
+    with pytest.raises(FrozenInstanceError):
+        command.user_id = 2  # type: ignore[misc]  # the point of the test: assigning to a frozen field
+
+
 def test_each_command_class_names_its_command_type() -> None:
     assert CreateRulesCommand.command_type is CommandType.CREATE_RULES
     assert DeleteRulesCommand.command_type is CommandType.DELETE_RULES

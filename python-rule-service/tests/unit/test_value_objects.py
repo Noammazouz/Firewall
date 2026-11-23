@@ -131,6 +131,21 @@ def test_rule_id_parse_of_a_huge_int_is_an_err_with_a_bounded_message(raw: int) 
     assert len(error.message) < 200
 
 
+# ---- the constructor guards: building one directly with a bad value is a bug, so it raises ----
+@pytest.mark.parametrize("raw", [0, True], ids=["zero", "bool"])
+def test_port_constructor_guards_against_an_invalid_value(raw: int) -> None:
+    with pytest.raises(ApplicationError) as raised:
+        Port(raw)
+    assert raised.value.code == ErrorCode.INVALID_PORT
+
+
+@pytest.mark.parametrize("raw", [0, True], ids=["zero", "bool"])
+def test_rule_id_constructor_guards_against_an_invalid_value(raw: int) -> None:
+    with pytest.raises(ApplicationError) as raised:
+        RuleId(raw)
+    assert raised.value.code == ErrorCode.INVALID_RULE_ID
+
+
 # ---- ReDoS ----------------------------------------------------------------------------
 _HOSTILE = [
     "a" * 100_000,

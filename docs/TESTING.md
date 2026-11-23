@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**769 tests across two services.** They are separate toolchains with different rules about
+**816 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **318** across 21 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **432** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `node-service/` | **338** across 21 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `python-rule-service/` | **459** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **19** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 318 tests, 21 suites
+## Node service — 338 tests, 21 suites
 
 ### Test Structure
 
@@ -103,7 +103,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 451 tests
+## Python service — 478 tests
 
 ```
 python-rule-service/tests/
@@ -111,7 +111,7 @@ python-rule-service/tests/
 │   ├── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
 │   ├── fake_processed_operation_repository.py # Records record_if_new calls; False for a seen id
 │   └── fake_session.py                  # Session stand-in recording commit/rollback
-├── unit/                                # 432 tests - no database, no broker
+├── unit/                                # 459 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -149,8 +149,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 451; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 432; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 478; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 459; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -188,9 +188,10 @@ Counts below were **measured with `jest --json` and `pytest --collect-only` on 2
 copied from an older version of this file. Re-measure rather than edit by hand when they change.
 (Spec 20, 2026-11-23: the Domain-layer and Python tables were re-measured with `jest` and
 `pytest --collect-only`; the other Node sections are unchanged. Sums re-added: Node 116 + 59 + 84 + 59 = 318;
-Python unit rows = 432, plus 19 integration = 451.)
+Python unit rows = 432, plus 19 integration = 451. Spec 20 re-run for the independent review, 2026-11-23:
+Node 136 + 59 + 84 + 59 = 338; Python unit rows = 459, plus 19 integration = 478.)
 
-### 1. Domain layer - 116 tests (pure logic, no mocks)
+### 1. Domain layer - 136 tests (pure logic, no mocks)
 
 | File | Tests | What it covers |
 |---|---|---|
@@ -198,7 +199,7 @@ Python unit rows = 432, plus 19 integration = 451.)
 | `Domain.test.ts` | 21 | Valid domains, case handling, protocol / path / port rejection, hyphen rules |
 | `Domain.ReDoS.test.ts` | 2 | The domain regex does not backtrack catastrophically on hostile input |
 | `Port.test.ts` | 11 | 1-65535, 0 / negative / > 65535 / non-integer rejection |
-| `valueObjectContract.test.ts` | 62 | **Cross-language contract (Project 9, spec 20):** `IPv4Address` / `Domain` / `Port` against every case in `contracts/value-object-cases.json` (20 + 25 + 16, plus one "at least 15 per type" check) - the same file `test_value_object_contract.py` asserts for Python |
+| `valueObjectContract.test.ts` | 82 | **Cross-language contract (Project 9, spec 20):** `IPv4Address` / `Domain` / `Port` against every case in `contracts/value-object-cases.json` (20 + 45 + 16, plus one "at least 15 per type" check) - the same file `test_value_object_contract.py` asserts for Python |
 
 ### 2. Application layer - 59 tests (use cases against test doubles, no HTTP)
 
@@ -238,7 +239,7 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 451 tests
+### 5. Python service - 478 tests
 
 | Group | Tests | Needs |
 |---|---|---|
@@ -249,11 +250,11 @@ every negative test.
 | `test_rule_command_messages.py` | 21 | nothing - the three command messages: discrimination per branch, strict rejections, hostile inputs (5000-deep nesting, 100 000 ids, duplicate keys) |
 | `test_command_contract.py` | 40 | nothing - every file in `contracts/commands/` (7 valid, 25 invalid) through the Python contract, then through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) |
 | `test_handler_outcome_table.py` | 33 | nothing - every `contracts/commands/` file through today's handler = the pre-spec-19 outcome (frozen-code guard) |
-| `test_value_objects.py` | 53 | nothing - `IPv4Address` / `Domain` / `Port` / `RuleId` `parse` Ok and Err, `bool` rejected, `_js_trim` vs `str.strip`, bounded error text (a huge int included), ReDoS timing on 10 hostile inputs |
-| `test_value_object_contract.py` | 62 | nothing - the Python half of the cross-language contract (`contracts/value-object-cases.json`) |
-| `test_conversion.py` | 20 | nothing - `to_trusted_command`: every Ok class, every Err code, first error short-circuits, the defensive empty branch, driven through `to_trusted_command` for all five message kinds |
+| `test_value_objects.py` | 57 | nothing - `IPv4Address` / `Domain` / `Port` / `RuleId` `parse` Ok and Err, `bool` rejected, `_js_trim` vs `str.strip`, bounded error text (a huge int included), the `Port` / `RuleId` constructor guards, ReDoS timing on 10 hostile inputs |
+| `test_value_object_contract.py` | 82 | nothing - the Python half of the cross-language contract (`contracts/value-object-cases.json`) |
+| `test_conversion.py` | 20 | nothing - `to_trusted_command`: every Ok class (with the `operation_id`, `user_id` and `mode` actually sent), every Err code, first error short-circuits, the defensive empty branch, driven through `to_trusted_command` for all five message kinds |
 | `test_option_dependency.py` | 6 | nothing - the `option` API this phase uses, on Python 3.14, with `file:line` citations |
-| `test_non_empty_list.py` / `test_commands.py` / `test_error_code.py` | 5 / 3 / 2 | nothing - `NonEmptyList`, the frozen trusted commands, `ErrorCode` |
+| `test_non_empty_list.py` / `test_commands.py` / `test_error_code.py` | 5 / 6 / 2 | nothing - `NonEmptyList`, the frozen trusted commands (all three classes), `ErrorCode` |
 | `test_routing.py` | 13 | nothing - `routing_key_for` over every `CommandType`, `check_routing_key` 3x3 table |
 | `test_add_ip_rules_use_case.py` | 5 | nothing - fake repository |
 | `test_apply_create_rules_command_use_case.py` | 4 | nothing - fake ledger and fake repository: insert-first, duplicate not re-applied |

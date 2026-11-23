@@ -2,6 +2,7 @@
 
 import json
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -12,6 +13,9 @@ from domain.enums import RuleMode, RuleType
 from domain.errors import ErrorCode
 
 _OP = "7d9c1c1e-4f0b-4b8e-9a52-0f6f3f7a1b01"
+# Not 1: tests/integration/conftest.py seeds user 1, so a conversion that hard-coded 1 would
+# pass there. Every Ok test below asserts the id and operation id actually sent (review 2026-11-23).
+_USER_ID = 4
 
 
 def _create(kind: str, values: list[Any]) -> bytes:
@@ -38,6 +42,7 @@ def test_create_ip_converts_to_a_create_command_of_type_ip() -> None:
     assert command.mode is RuleMode.WHITELIST
     assert command.user_id == 4
     assert [str(value) for value in command.values] == ["1.1.1.1", "2.2.2.2"]
+    assert command.operation_id == UUID(_OP)
 
 
 def test_create_domain_converts_and_lower_cases() -> None:
@@ -45,6 +50,9 @@ def test_create_domain_converts_and_lower_cases() -> None:
     assert isinstance(command, CreateRulesCommand)
     assert command.rule_type is RuleType.DOMAIN
     assert [str(value) for value in command.values] == ["example.com"]
+    assert command.operation_id == UUID(_OP)
+    assert command.user_id == _USER_ID
+    assert command.mode is RuleMode.WHITELIST
 
 
 def test_create_port_converts_to_a_port_command() -> None:
@@ -52,12 +60,17 @@ def test_create_port_converts_to_a_port_command() -> None:
     assert isinstance(command, CreateRulesCommand)
     assert command.rule_type is RuleType.PORT
     assert [str(value) for value in command.values] == ["80", "443"]
+    assert command.operation_id == UUID(_OP)
+    assert command.user_id == _USER_ID
+    assert command.mode is RuleMode.WHITELIST
 
 
 def test_delete_converts_and_keeps_duplicate_ids_as_sent() -> None:
     command = to_trusted_command(parse_rule_command_message(_ids_message("delete_rules", [5, 5, 9]))).unwrap()
     assert isinstance(command, DeleteRulesCommand)
     assert [rule_id.value for rule_id in command.ids] == [5, 5, 9]
+    assert command.operation_id == UUID(_OP)
+    assert command.user_id == _USER_ID
 
 
 def test_set_rule_status_converts() -> None:
@@ -66,6 +79,8 @@ def test_set_rule_status_converts() -> None:
     assert isinstance(command, SetRuleStatusCommand)
     assert command.active is False
     assert [rule_id.value for rule_id in command.ids] == [1]
+    assert command.operation_id == UUID(_OP)
+    assert command.user_id == _USER_ID
 
 
 # ---- Err ------------------------------------------------------------------------------
