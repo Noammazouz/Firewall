@@ -15577,3 +15577,104 @@ NOTES FOR THE NEXT ITERATION (also in ralph/fix_plan.md): option's Result.map ty
 ValueError; routing.command_type_of still non-exhaustive (spec 21: match + assert_never); RULES_NOT_FOUND defined, unused;
 ReDoS test timing; CRLF working tree.
 ================================================================================
+
+SESSION - 2026-11-23 - SPEC 20 REVIEW: sent back (3 findings, all Low)      [reviewer, Opus, ralph/REVIEW.md]
+================================================================================
+Start of spec = ed9dae0; commits ae653b0 (feat) + 71f72c0 (docs). Branch feature/complete-commands, nothing on main.
+
+§0 PREFLIGHT - read with the Read tool this session: ralph/REVIEW.md (sections §0-§8 must all appear), AGENT.md (the Python gate
+  list incl. mypy and alembic current), FIREWALL_RULES.md (Security Audit is mandatory; "Don'ts" now carries the option exception),
+  preflight.mdc (a tick is a claim, output is evidence), CLAUDE.local.md (tutor mode suspended for the P9 loop; audit as its own
+  step), ralph/PROMPT.md (G1-G10; "Frozen code stays frozen"), docs/plans/project9-ralph-plan.md (rulings 3,4,5,10,20),
+  docs/project9-migration-analysis.md (§2.4 trailing newline row), ralph/specs/20-*.md, ralph/fix_plan.md, the brief PDF (pdftotext:
+  Task 1 + "Precise Domain Types").
+
+§1 ORIENT - git diff ed9dae0..HEAD: 34 files (+1760/-52). Only existing test touched: test_command_contract.py (+23/-3, the edit
+  spec 20 §7 instructs). Handler diff = 4 ErrorCode substitutions. Implementer log entry read (line 15341+): acceptance checklist
+  1-18, COUNTS, G3-G10, Questions 1-2 all present.
+
+§2 RE-RUN (each command as the log wrote it, then the full gates)
+  npx tsc --noEmit                      exit 0
+  npm run lint                          0 errors, 4 warnings (same 4: seed.ts x3, PostgresRuleRepository.ts:168 - untouched)
+  npm test                              Tests: 318 passed / Test Suites: 21 passed
+  npm audit                             26 moderate (baseline 26, dev-only)       npm audit --omit=dev   found 0 vulnerabilities
+  python -m mypy src                    Success: no issues found in 40 source files ; grep -rn "type: ignore" src -> 5, all with reasons (spec 19)
+  pytest tests/unit -q -rw              424 passed (no warnings section)          pytest -q -rw (db up)  443 passed (no warnings)
+  pytest --collect-only -q              443 tests collected; per-file counts re-added = TESTING.md table (sum 424 unit)
+  pip-audit -r requirements.txt         No known vulnerabilities found (with option==2.1.0)
+  alembic current                       0002_processed_operations (head)
+  grep -rn 'code="' src | wc -l         0
+  mypy scratch (copied into tests/, deleted): Result assigned to NonEmptyList -> [assignment] error; mixed Ip+Port list into
+    CreateRulesCommand -> [arg-type] error. git status clean afterwards.
+
+§3 HUNT
+  Weakened tests: only test_command_contract.py changed; same call moved inside a stricter assert; nothing removed/skipped/loosened.
+  Differential (frozen handler): git archive ed9dae0 src -> scratchpad; every contracts/commands file (32) + 15 hostile inputs
+    (ip ok/newline/arabic digits/leading zero/leading space, domain ipv4-looking/ok/newline, port 80, huge port, upper-case mode,
+    garbage, empty body, duplicate ips, 5000-digit delete id) through handle_message with the same fakes: 47/47 IDENTICAL
+    (outcome, log event/code/detail, ack/nack, stored rules). Outcome table diff empty, 33 passed.
+  Spec defect: spec 19 contract file domain_trailing_newline.json vs spec 20 Part B / analysis §2.4 -> recorded under Questions
+    (ruling needed from the user; recommendation: keep parse_trimmed).
+  Mutations I made that the implementer did not (tests/unit, file restored from a byte copy, git status clean after):
+    MA from_sequence tail items[1:]->items[2:]        RED (1 failed)
+    MB status conversion passes `not active`          RED (1 failed)
+    MC _parse_ids EMPTY_IDS -> EMPTY_VALUES           SURVIVED (424 passed)  -> finding 2
+    MD Domain.parse without .lower()                  RED (1 failed)
+    ME CreateRulesCommand.rule_type -> constant IP    RED (1 failed)
+    MF parse_trimmed whitespace check -> `if False`   RED (1 failed)
+  Hostile inputs: huge ints (finding 1), nan, None, list, 2**31, NEL, trailing newline, Arabic-Indic digits, full-width dot,
+    Kelvin sign, 100k-char labels: all Err except the huge-int ValueError. ReDoS (Domain.parse, my own 7 inputs up to 100 000 chars,
+    "a."*50000+"-" worst): 0.19 - 15.55 ms, linear.
+  Two implementations of one rule: contracts/value-object-cases.json has ipv4 20 / domain 25 / port 16. I added 10 cases of my own
+    (0.0.0.0, five octets, trailing VT; U+180E prefix, tab/CR/space + mixed case, trailing dot, zero-width space; null, [80], 2**31)
+    -> Python 72 passed, jest 72 passed; file restored (git status clean).
+  Routing / Ownership / Failure paths: nothing in this spec touches them (handler/consumer unchanged; no SQL added).
+  Scope creep: Domain.parse_trimmed is the one addition beyond the spec's list - disclosed as Question 1, not a finding.
+  Stale docs: counts 424/443/318/761 re-added; the implementer's grep for 274/293/256/549 and "20 suites" over AGENT.md README.md
+    docs/TESTING.md scripts -> nothing left. README names option + why. Requirements in prose with no box: none found.
+
+§4 SECURITY AUDIT
+  4a Implementer's own audit: present, all 12 rows, three audit outputs - BUT rows 3 and 4 use a backslash-pipe inside grep -E
+    (a literal pipe, cannot match) -> finding 3 (the claims are true; the commands are vacuous).
+  4b Mine: npm audit 26 moderate / --omit=dev 0 / pip-audit clean (above).
+ | # | Category | Finding (command -> result) | Sev |
+ | 1 | Input Validation | to_trusted_command is the only new boundary; shape in Pydantic, rules in value objects; 72 shared cases pass in both languages; huge int makes parse raise (finding 1; unreachable from the queue: 5000-digit id -> ValidationError, 4300-digit -> Err) | Low |
+ | 2 | ReDoS | git diff ed9dae0..HEAD -- python-rule-service/src | grep -c "re\.compile" -> 1 (domain.py); 7 hostile inputs <= 100 000 chars, worst 15.55 ms | none |
+ | 3 | Error Leakage | messages go through bounded_repr (repr-escaped, 64 chars) except the unchanged IPv4Address constructor message; handler logs codes only: git diff ed9dae0..HEAD -- python-rule-service/src | grep -cE '^\+.*(log\.|logger\.)' -> 0 | none |
+ | 4 | Injection | grep -rnE "subprocess|os\.system|eval\(|exec\(|open\(" python-rule-service/src --include=*.py | wc -l -> 0; no SQL in the diff | none |
+ | 5 | Path Traversal | same grep -> 0 open(; contract test uses a fixed path | none |
+ | 6 | XSS | Node src untouched: git diff --stat ed9dae0..HEAD -- node-service/src | wc -l -> 0 | none |
+ | 7 | Sensitive Data | (PG, BP = the two passwords, lengths 32/32, never printed) git grep -c -F --untracked -e "$PG" -- . ':!.env.dev' ':!.env.prod' ':!python-rule-service/.env.dev' | wc -l -> 0; git log --all --oneline -S"$PG" | wc -l -> 0; git diff ed9dae0..HEAD | grep -c -F -e "$PG" -> 0; the same three for "$BP" -> 0 / 0 / 0; git check-ignore .env.dev .env.prod | wc -l -> 2 | none |
+ | 8 | Rate Limiting | Node untouched (row 6); carried P8 limiter-order item | carried Medium |
+ | 9 | CORS | Node untouched (row 6) | none |
+ | 10 | Dependencies | three audits above = baseline; requirements.txt +1 line (option==2.1.0, pinned, py.typed, MIT, last release 2022-04-18, Low maintenance risk, documented in README); yarl question from spec 19 still open | Low |
+ | 11 | Authentication | untouched; X-User-Id unauthenticated carried | carried High |
+ | 12 | Logging | grep -rnE "log\.|logger\.|structlog|print\(" python-rule-service/src/domain python-rule-service/src/adapters/inbound/rabbitmq/conversion.py | wc -l -> 0 | none |
+
+§5 RULES COMPLIANCE
+  Hexagonal: imports in src/domain other than domain.*, stdlib, option -> none; application imports of adapters/sqlalchemy/psycopg/
+    aio_pika -> 0; conversion.py (adapter) holds no business rule. Coding standards: mypy strict clean, no bare except/print added.
+  Type precision: ErrorCode enum, NonEmptyList, Result only where failure is expected; mismatched create fails mypy (proved).
+    Nit (no finding): non_empty_list.py uses Generic[T]/TypeVar while conversion.py uses PEP 695 syntax.
+  Duplication: three create branches collapsed to one _create; bounded_repr extracted. Docs: log entry present, CHANGELOG untouched.
+  Git: two Conventional commits, branch correct, not on main; origin/feature/complete-commands is older than HEAD (spec 20 not pushed).
+  G1-G10 in the implementer's entry: all ten present with evidence; G6 rows 3-4 vacuous (finding 3).
+  PDF ambiguity: the one ambiguity found was written under Questions (good).
+
+§6 CRITERIA vs BRIEF (Task 1) and analysis rows
+ | Criteria | Status | Evidence |
+ | Create command >= 1 value (NonEmptyList, EMPTY_VALUES) | Partial | type exists; call-site code wiring untested (finding 2) |
+ | Delete/status >= 1 integer id | Partial | EMPTY_IDS wiring untested (finding 2); RuleId 1..2147483647, bool rejected, red under mutation |
+ | Port in range | Met | 1..65535, bool rejected; both languages agree on 16+3 cases |
+ | IP and domain follow existing rules | Met | 25+20 (+7 mine) cases pass in Node and Python; _js_trim differential |
+ | Precise types / option on 3.14 | Met | option==2.1.0, py.typed, test_option_dependency 6 passed, mypy 0 errors |
+ | Duplicate rules not stored twice | Met (carried) | spec says spec 21 proves it for domain/port; IP already true |
+ | Raw -> trusted before use case | Met | to_trusted_command exhaustive (assert_never proven by the implementer) |
+ | parse never raises (spec criterion 6) | Missing for huge ints | finding 1 |
+ | Handler unchanged | Met | 47/47 differential, outcome-table diff empty |
+ | Analysis §2.4 trailing newline | Partial | spec defect, Question 1 |
+
+§8 VERDICT: SENT BACK - 3 findings (all Low): (1) parse raises on >4300-digit ints, (2) EMPTY_IDS/EMPTY_VALUES wiring untested
+  (mutation MC survives), (3) two vacuous G6 commands. Findings are in ralph/fix_plan.md under item 20; Implemented unticked.
+  The reviewer implemented nothing; the contract file was restored byte-identical after my extra cases.
+================================================================================

@@ -118,8 +118,47 @@ Review spec NN per ralph/REVIEW.md.
 
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet) - 2026-11-23, start `ed9dae0`; Question 1 below (domain trailing-newline) awaits the user's ruling
+  - [ ] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); **unticked by the review 2026-11-23: 3 findings, re-run them**
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-11-23, Opus — sent back, 3 findings, all 🟢 Low but each is an unmet criterion or a vacuous
+    audit command).** Start of spec = `ed9dae0`. Everything else reproduced: all gates green (tsc 0, lint 0 errors / 4 warnings,
+    jest 318/318, mypy 0 errors / 40 files, pytest 424 unit + 443 full, `-rw` no warnings, pip-audit clean, npm audit 26
+    moderate / 0 prod, alembic head), differential run pre-spec vs HEAD **47/47 identical** (32 contract files + 15 hostile
+    inputs through `handle_message`), outcome-table diff empty, 10 extra reviewer cases (3 per type, +1) pass in **both** languages.
+    1. **🟢 Low — `Port.parse` / `RuleId.parse` raise on a very large int; criterion 6 says `parse` "never raises".**
+       `bounded_repr` calls `repr(raw)`, and Python refuses to convert an int of more than 4300 digits to text:
+       ```
+       Port.parse(10**5000)    -> RAISED ValueError  Exceeds the limit (4300 digits) for integer string conversion
+       RuleId.parse(10**5000)  -> RAISED ValueError  (same)         RuleId.parse(-10**5000) -> RAISED ValueError
+       ```
+       Not reachable from the queue today (Pydantic rejects a 5000-digit id/port; a 4300-digit id gives `Err INVALID_RULE_ID`),
+       so no live exposure — but the value objects are the thing spec 21 and any other caller will use, and the guarantee is
+       documented in their docstrings ("Never raises").
+       **Done when:** `Port.parse(10**5000)`, `RuleId.parse(10**5000)` and `RuleId.parse(-10**5000)` return `Err` with
+       `INVALID_PORT` / `INVALID_RULE_ID` and a bounded message (e.g. do not `repr` an `int` beyond the cap — format by type/length);
+       a test for each (new tests only); mutation: restore the bare `repr(raw)` → those tests red (paste), revert, `git diff --stat` clean.
+    2. **🟢 Low — criterion 11 "every Ok and Err code tested" is not met for `EMPTY_IDS` / `EMPTY_VALUES` as wired in
+       `to_trusted_command`; a mutation survives.** Reviewer mutation MC, `conversion.py` `_parse_ids`:
+       `ErrorCode.EMPTY_IDS` → `ErrorCode.EMPTY_VALUES`:
+       ```
+       pytest tests/unit -q -x  -> 424 passed        <- nothing red
+       ```
+       `test_the_empty_branch_of_non_empty_uses_the_callers_code` calls the private helper `_non_empty` and *passes the code in
+       itself*, so the three call sites (`_create` → `EMPTY_VALUES`, `_parse_ids` for delete and for status → `EMPTY_IDS`) are
+       never exercised. (Reviewer mutations MA from_sequence drops an item, MB `active` flipped, MD no lower-casing, ME constant
+       `rule_type`, MF `parse_trimmed` no-op: all red — only MC survived.)
+       **Done when:** tests drive `to_trusted_command` itself into the defensive branch for all three messages (Pydantic's
+       `min_length=1` is bypassed with `model_construct` or equivalent — comment why) and assert `EMPTY_VALUES` for create and
+       `EMPTY_IDS` for delete and for status; MC → red (paste), reverted, `git diff --stat` clean.
+    3. **🟢 Low — two G6 audit commands are vacuous as written.** Row 3 `grep -cE '^\+.*(log\.\|logger\.)'` and row 4
+       `grep -rnE "subprocess\|os\.system\|eval\(\|exec\(\|open\("`: in an **extended** regex `\|` is a literal `|`, so neither can
+       match. Positive control: `grep -rnE "import re\b\|import enum" python-rule-service/src/domain | wc -l` → `0` although
+       `domain.py` has `import re`. Reviewer re-ran the working forms (`(log\.|logger\.)`, `subprocess|os\.system|eval\(|exec\(|open\(`)
+       → 0 and 0, so the claims were true — the evidence was not. (Same class as spec 19 finding 5 / R1.)
+       **Done when:** the re-run's G6 rows 3 and 4 paste working commands with a positive control each (a pattern + file that
+       must match), and the full G1–G10 table, G6 with all 12 rows.
+    **Not findings (recorded):** Question 1 below is a **spec defect** (spec 19's contract file vs spec 20 Part B), not the
+    implementer's fault; `Domain.parse_trimmed` is a reasonable applied default and stays until the user rules.
 
 - **21** — Task 2: dispatch, command handlers and database transactions → `ralph/specs/21-task2-command-handlers-transactions.md`
   Promise: `<promise>HANDLERS-TRANSACTIONS-COMPLETE</promise>` · max iterations 30
@@ -241,6 +280,14 @@ Continue with the rest of the spec rather than guessing.
   Alternative: change the contract example to a valid one (then `parse_trimmed` and its tests go, one file moves, the
   spec 19 outcome-table row for that file keeps `INVALID_MESSAGE` because of the interim guard). **User to choose; spec 21
   inherits whichever is ruled.** Not blocking.
+  **Reviewer note (2026-11-23, Opus):** confirmed a **spec defect** — spec 19's `domain_trailing_newline.json` ("a.com\n" rejected by
+  the domain layer) contradicts spec 20 Part B ("trailing `\n`" valid, Python == Node) and migration analysis §2.4. Two facts for the
+  ruling: (a) Node's Zod `.trim()` runs before the use case, so a conforming producer never sends surrounding whitespace — either
+  option is safe against Node; (b) with `parse_trimmed`, production code calls only `parse_trimmed`; `Domain.parse` (the one the
+  cross-language contract proves equal to Node) is reached only by tests and through `parse_trimmed`'s delegation, so the equivalence
+  proof still covers the format rule. **Recommendation: keep option A (`parse_trimmed`, as applied)** — strict at the queue, as
+  spec 19's models are; if chosen, amend analysis §2.4 to say "Node trims; a queue message with surrounding whitespace is `INVALID_DOMAIN`".
+  Spec 21 must not start before the user rules.
 - **Spec 20 (2026-11-23) - Question 2 (🟢 Low): JSON number spelling.** `80.0` is `80` to Node (`JSON.parse`), a `float` to
   Python (`json.loads`) - rejected by `Port.parse` and by spec 19's strict model. The shared contract file avoids such
   cases (`8080.5` only). Nothing publishes `80.0` (Node serialises `80`). Recorded, no action unless the user wants it
