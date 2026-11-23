@@ -207,7 +207,9 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-_Nothing blocked._ (Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
+Awaiting review of spec 20 (re-run for its 3 findings committed `6328bbb`, 2026-11-23). Spec 21 must not start before spec 20 is Reviewed - and the user's ruling on Question 1 (`Domain.parse_trimmed`).
+
+(Earlier note: Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
 
 ## Questions
 
