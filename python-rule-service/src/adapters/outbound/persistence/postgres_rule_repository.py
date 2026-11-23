@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from adapters.outbound.persistence.models import RuleRow
 from domain.entities import FirewallRule
 from domain.enums import RuleMode, RuleType
-from domain.errors import ApplicationError
+from domain.errors import ApplicationError, ErrorCode
 
 
 class PostgresRuleRepository:
@@ -58,13 +58,13 @@ class PostgresRuleRepository:
     def _translate_error(self, error: IntegrityError) -> ApplicationError:
         cause = error.orig
         if isinstance(cause, psycopg.errors.ForeignKeyViolation):
-            return ApplicationError(code="USER_NOT_FOUND", message="User not found.")
+            return ApplicationError(code=ErrorCode.USER_NOT_FOUND, message="User not found.")
         if isinstance(cause, psycopg.errors.UniqueViolation):
             return ApplicationError(
-                code="DUPLICATE_RULE",
+                code=ErrorCode.DUPLICATE_RULE,
                 message="A rule with this type and value already exists for this user.",
             )
-        return ApplicationError(code="DATABASE_ERROR", message="An unexpected database error occurred.")
+        return ApplicationError(code=ErrorCode.DATABASE_ERROR, message="An unexpected database error occurred.")
 
     def _to_domain(self, row: RuleRow) -> FirewallRule:
         rule_type = RuleType(row.type)

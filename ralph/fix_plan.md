@@ -118,7 +118,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - 2026-11-23, start `ed9dae0`; Question 1 below (domain trailing-newline) awaits the user's ruling
   - [ ] Reviewed (Opus)
 
 - **21** — Task 2: dispatch, command handlers and database transactions → `ralph/specs/21-task2-command-handlers-transactions.md`
@@ -229,7 +229,46 @@ Continue with the rest of the spec rather than guessing.
   (aio-pika's own `RobustConnection(url: URL)` signature); (B) leave it transitive and record it in the README
   dependency list. **Recommend A** (one line, and the direct import is then explicit). Not blocking spec 19.
 
+- **Spec 20 (2026-11-23) - Question 1: `a.com\n` is VALID for Node's `Domain` but spec 19's contract file says the
+  domain layer rejects it.** `contracts/commands/invalid/domain_trailing_newline.json` is `rejected_by: domain`,
+  `INVALID_DOMAIN`; the migration analysis (§ line 100) says Node trims first (`trim()` strips `\n`) so the value is
+  valid, and spec 20 Part B says Python's `Domain.parse` must equal Node's. Spec 20 criterion 11/12 (every
+  `rejected_by: domain` example converts to `Err`) and Part B (value-object contract case "trailing `\n`" valid) cannot
+  both hold with a single rule, and the spec forbids editing `contracts/commands/`. **Applied (no contract file touched):**
+  `Domain.parse` = Node's `Domain` (trims; the shared contract proves it); a second entry, `Domain.parse_trimmed`, rejects
+  surrounding whitespace, and `to_trusted_command` uses it for queue messages - reasoning: Node's Zod `.trim()` runs before
+  publishing, so whitespace on the queue means a non-Node producer, and spec 19's models are strict for the same reason.
+  Alternative: change the contract example to a valid one (then `parse_trimmed` and its tests go, one file moves, the
+  spec 19 outcome-table row for that file keeps `INVALID_MESSAGE` because of the interim guard). **User to choose; spec 21
+  inherits whichever is ruled.** Not blocking.
+- **Spec 20 (2026-11-23) - Question 2 (🟢 Low): JSON number spelling.** `80.0` is `80` to Node (`JSON.parse`), a `float` to
+  Python (`json.loads`) - rejected by `Port.parse` and by spec 19's strict model. The shared contract file avoids such
+  cases (`8080.5` only). Nothing publishes `80.0` (Node serialises `80`). Recorded, no action unless the user wants it
+  pinned in the contract.
+
 ## Notes for the next iteration
+
+### From spec 20 (2026-11-23)
+
+- **`option` 2.1.0 typing quirks (for spec 21):** `Result.map` is annotated `Union[Result[U, E], Result[T, E]]`
+  (`result.py:162`), which makes chained `.map` awkward under mypy strict; the conversion uses `is_err` / `unwrap` /
+  `unwrap_err` instead. `Result.unwrap()` on an `Err` raises `ValueError(<the error>)` (`result.py:230`), not the
+  `ApplicationError` - never `unwrap()` without checking `is_ok`.
+- **`routing.command_type_of` still falls through to `SET_RULE_STATUS`** (carried from spec 19): `to_trusted_command` is
+  exhaustive (`assert_never`; proven red with a dummy fourth message), `command_type_of` is not. Spec 21: `match` +
+  `assert_never` there too.
+- **`ErrorCode.RULES_NOT_FOUND` is defined but not raised yet** (spec 21); `EMPTY_VALUES`/`EMPTY_IDS` are only reachable
+  through the defensive `NonEmptyList` branch (Pydantic's `min_length=1` fires first).
+- **ReDoS timing test:** one run measured 655 ms on a 38 ms input (a scheduler/GC spike) - the test now takes the best of
+  5 runs per input. Worst case measured 20-30 ms (valid 100 000-char domains; linear work). The domain pattern is Node's with
+  its repeated group made non-capturing (same matches, faster).
+- **Working-tree line endings:** this Windows tree is CRLF (`core.autocrlf=true`; `.gitattributes` stores LF). A script that
+  rewrites a file in text mode changes endings - the mutation harness now restores raw bytes.
+- **Frozen importers of changed types** (listed per PROMPT "Frozen code stays frozen"): `IPv4Address` (added `rule_type`,
+  `parse`; constructor and its message unchanged) is imported by `handler.py`, `main/boundary.py`,
+  `add_ip_rules_use_case.py`, `apply_create_rules_command_use_case.py` - frozen, shown unchanged by the outcome table
+  (33 passed, diff empty) and the full suite. `domain.errors` gained `ErrorCode` (`ApplicationError` untouched); every raise
+  site under `src/` switched to the enum - the handler diff is only those substitutions.
 
 ### From the spec 19 re-review 2 (2026-11-22, pass)
 

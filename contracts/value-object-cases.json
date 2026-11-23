@@ -1,0 +1,377 @@
+{
+  "_comment": "Shared by node-service/tests/unit/domain/valueObjectContract.test.ts and python-rule-service/tests/unit/test_value_object_contract.py (plan ruling 10). Both services must agree on every case; a disagreement is fixed in Python unless Node is clearly wrong (then a Question). normalized: the stored form (domain: trimmed+lower-cased; port: the number; ipv4: the input).",
+  "ipv4": [
+    {
+      "input": "1.1.1.1",
+      "valid": true,
+      "normalized": "1.1.1.1",
+      "note": "plain"
+    },
+    {
+      "input": "0.0.0.0",
+      "valid": true,
+      "normalized": "0.0.0.0",
+      "note": "all zero octets"
+    },
+    {
+      "input": "255.255.255.255",
+      "valid": true,
+      "normalized": "255.255.255.255",
+      "note": "max octets"
+    },
+    {
+      "input": "",
+      "valid": false,
+      "normalized": null,
+      "note": "empty"
+    },
+    {
+      "input": "   ",
+      "valid": false,
+      "normalized": null,
+      "note": "whitespace only"
+    },
+    {
+      "input": " 1.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "leading space - IP is not trimmed (as Node)"
+    },
+    {
+      "input": "1.1.1.1 ",
+      "valid": false,
+      "normalized": null,
+      "note": "trailing space"
+    },
+    {
+      "input": "1.1.1.1\n",
+      "valid": false,
+      "normalized": null,
+      "note": "trailing newline - Python's $ would accept it; fullmatch must not"
+    },
+    {
+      "input": "\ufeff1.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "U+FEFF prefix"
+    },
+    {
+      "input": "\u00a01.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "U+00A0 prefix"
+    },
+    {
+      "input": "1.1.1.1\u2028",
+      "valid": false,
+      "normalized": null,
+      "note": "U+2028 suffix"
+    },
+    {
+      "input": "\u001c1.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "U+001C prefix"
+    },
+    {
+      "input": "256.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "octet above 255"
+    },
+    {
+      "input": "192.168.001.1",
+      "valid": false,
+      "normalized": null,
+      "note": "leading-zero octet"
+    },
+    {
+      "input": "01.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "leading-zero first octet"
+    },
+    {
+      "input": "\u0661\u0662\u0667.0.0.1",
+      "valid": false,
+      "normalized": null,
+      "note": "Arabic-Indic digits, not ASCII 0-9"
+    },
+    {
+      "input": "1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "three octets"
+    },
+    {
+      "input": "1.1.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "five octets"
+    },
+    {
+      "input": "localhost",
+      "valid": false,
+      "normalized": null,
+      "note": "hostname, not an IP"
+    },
+    {
+      "input": "1.1.1.1/24",
+      "valid": false,
+      "normalized": null,
+      "note": "CIDR is not a single address"
+    }
+  ],
+  "domain": [
+    {
+      "input": "example.com",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "plain"
+    },
+    {
+      "input": "EXAMPLE.Com",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "upper case is lower-cased"
+    },
+    {
+      "input": "sub.example.co.uk",
+      "valid": true,
+      "normalized": "sub.example.co.uk",
+      "note": "several labels"
+    },
+    {
+      "input": "a-b.com",
+      "valid": true,
+      "normalized": "a-b.com",
+      "note": "inner hyphen"
+    },
+    {
+      "input": "  example.com  ",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "surrounding spaces trimmed"
+    },
+    {
+      "input": "example.com\n",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "trailing newline trimmed by JS trim() - parse() equals Node"
+    },
+    {
+      "input": "\ufeffexample.com",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+FEFF is JS whitespace: trimmed"
+    },
+    {
+      "input": "\u00a0example.com\u00a0",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+00A0 is JS whitespace: trimmed"
+    },
+    {
+      "input": "example.com\u2028",
+      "valid": true,
+      "normalized": "example.com",
+      "note": "U+2028 is a JS line terminator: trimmed"
+    },
+    {
+      "input": "\u001cexample.com",
+      "valid": false,
+      "normalized": null,
+      "note": "U+001C is NOT JS whitespace (Python strip() would remove it)"
+    },
+    {
+      "input": "example.com\u0085",
+      "valid": false,
+      "normalized": null,
+      "note": "U+0085 is NOT JS whitespace (Python strip() would remove it)"
+    },
+    {
+      "input": "",
+      "valid": false,
+      "normalized": null,
+      "note": "empty"
+    },
+    {
+      "input": "   ",
+      "valid": false,
+      "normalized": null,
+      "note": "whitespace only"
+    },
+    {
+      "input": "http://a.com",
+      "valid": false,
+      "normalized": null,
+      "note": "scheme"
+    },
+    {
+      "input": "a.com/x",
+      "valid": false,
+      "normalized": null,
+      "note": "path"
+    },
+    {
+      "input": "a.com:80",
+      "valid": false,
+      "normalized": null,
+      "note": "port"
+    },
+    {
+      "input": "-a.com",
+      "valid": false,
+      "normalized": null,
+      "note": "leading hyphen"
+    },
+    {
+      "input": "a-.com",
+      "valid": false,
+      "normalized": null,
+      "note": "label ends with hyphen"
+    },
+    {
+      "input": "localhost",
+      "valid": false,
+      "normalized": null,
+      "note": "no dot"
+    },
+    {
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      "valid": true,
+      "normalized": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      "note": "63-char label"
+    },
+    {
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      "valid": false,
+      "normalized": null,
+      "note": "64-char label"
+    },
+    {
+      "input": "a..com",
+      "valid": false,
+      "normalized": null,
+      "note": "empty label"
+    },
+    {
+      "input": "exa mple.com",
+      "valid": false,
+      "normalized": null,
+      "note": "inner space"
+    },
+    {
+      "input": "\u0661\u0662.com",
+      "valid": false,
+      "normalized": null,
+      "note": "non-ASCII digits"
+    },
+    {
+      "input": "m\u00fcnchen.de",
+      "valid": false,
+      "normalized": null,
+      "note": "non-ASCII letter (IDN needs punycode)"
+    }
+  ],
+  "port": [
+    {
+      "input": 1,
+      "valid": true,
+      "normalized": 1,
+      "note": "minimum"
+    },
+    {
+      "input": 80,
+      "valid": true,
+      "normalized": 80,
+      "note": "common"
+    },
+    {
+      "input": 65535,
+      "valid": true,
+      "normalized": 65535,
+      "note": "maximum"
+    },
+    {
+      "input": 0,
+      "valid": false,
+      "normalized": null,
+      "note": "zero"
+    },
+    {
+      "input": 65536,
+      "valid": false,
+      "normalized": null,
+      "note": "above maximum"
+    },
+    {
+      "input": -1,
+      "valid": false,
+      "normalized": null,
+      "note": "negative"
+    },
+    {
+      "input": 8080.5,
+      "valid": false,
+      "normalized": null,
+      "note": "fraction"
+    },
+    {
+      "input": true,
+      "valid": false,
+      "normalized": null,
+      "note": "JSON true is not a port"
+    },
+    {
+      "input": false,
+      "valid": false,
+      "normalized": null,
+      "note": "JSON false is not a port"
+    },
+    {
+      "input": "80",
+      "valid": false,
+      "normalized": null,
+      "note": "string"
+    },
+    {
+      "input": "",
+      "valid": false,
+      "normalized": null,
+      "note": "empty string"
+    },
+    {
+      "input": null,
+      "valid": false,
+      "normalized": null,
+      "note": "null"
+    },
+    {
+      "input": [
+        80
+      ],
+      "valid": false,
+      "normalized": null,
+      "note": "array"
+    },
+    {
+      "input": 2147483648,
+      "valid": false,
+      "normalized": null,
+      "note": "above int32"
+    },
+    {
+      "input": 100000,
+      "valid": false,
+      "normalized": null,
+      "note": "six digits"
+    },
+    {
+      "input": 443,
+      "valid": true,
+      "normalized": 443,
+      "note": "https"
+    }
+  ]
+}

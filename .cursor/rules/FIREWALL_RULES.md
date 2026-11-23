@@ -355,6 +355,7 @@ sendAddRulesResponse(res, 'ip', mode, rules, values.length);
 ## Don'ts
 - ❌ Don't import Express types into domain/application layers (TS)
 - ❌ Don't import SQLAlchemy/psycopg into `domain/`/`application/` layers (Python) - same rule as the Express one, mirrored for the Python service
+- Exception (2026-11-22, Project 9 ruling 4): the `option` package (pure Option/Result types, no I/O) is the one third-party import allowed in Python `domain/`.
 - ❌ Don't catch errors and silently ignore them
 - ❌ Don't use `any` type (TS) / an untyped `def` or bare `except:` (Python)
 - ❌ Don't hardcode values (use constants/enums)

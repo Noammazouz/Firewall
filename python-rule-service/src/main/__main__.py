@@ -25,7 +25,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from adapters.inbound.rabbitmq.consumer import RabbitMqConsumer
-from domain.errors import ApplicationError
+from domain.errors import ApplicationError, ErrorCode
 from main.app import App, bootstrap
 from main.db import build_database_probe
 from main.logger import get_logger
@@ -69,7 +69,7 @@ def wait_for_database(
     # credential fragments, and FIREWALL_RULES forbids internal detail in a message a
     # log consumer outside the service would see. The cause is logged above as a count.
     raise ApplicationError(
-        code="DATABASE_UNREACHABLE",
+        code=ErrorCode.DATABASE_UNREACHABLE,
         message=f"Database was not reachable after {max_attempts} attempts.",
     ) from last_error
 
@@ -86,7 +86,7 @@ def expected_schema_head() -> str:
     config.set_main_option("script_location", str(_PROJECT_ROOT / "migrations"))
     head = ScriptDirectory.from_config(config).get_current_head()
     if head is None:
-        raise ApplicationError(code="DATABASE_SCHEMA_OUTDATED", message="No alembic revisions are shipped.")
+        raise ApplicationError(code=ErrorCode.DATABASE_SCHEMA_OUTDATED, message="No alembic revisions are shipped.")
     return head
 
 
@@ -109,7 +109,7 @@ def check_schema_is_current(session_factory: sessionmaker[Session], expected_hea
 
     if versions != [head]:
         raise ApplicationError(
-            code="DATABASE_SCHEMA_OUTDATED",
+            code=ErrorCode.DATABASE_SCHEMA_OUTDATED,
             message=f"Database schema is not at revision {head}. Run `alembic upgrade head` and restart.",
         )
 

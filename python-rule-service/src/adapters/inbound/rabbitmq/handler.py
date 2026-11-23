@@ -24,7 +24,7 @@ from application.use_cases.apply_create_rules_command_use_case import (
     ApplyCreateRulesCommandUseCase,
     CommandResult,
 )
-from domain.errors import ApplicationError
+from domain.errors import ApplicationError, ErrorCode
 from main.boundary import parse_ip_values
 from main.logger import get_logger
 
@@ -65,7 +65,7 @@ def parse_command(body: bytes) -> CreateRulesMessage:
     except ValidationError as error:
         fields = ", ".join(sorted({".".join(str(part) for part in e["loc"]) for e in error.errors()}))
         raise ApplicationError(
-            code="INVALID_MESSAGE",
+            code=ErrorCode.INVALID_MESSAGE,
             message=f"Message failed validation at: {fields or '<body>'}.",
         ) from error
     # INTERIM GUARD (spec 19, plan ruling 20): the message model now also parses domain and port
@@ -74,7 +74,7 @@ def parse_command(body: bytes) -> CreateRulesMessage:
     # location the handler reported before the model was widened. Spec 21 removes this guard
     # when dispatch lands.
     if not isinstance(command.payload, CreateIpRulesPayload):
-        raise ApplicationError(code="INVALID_MESSAGE", message="Message failed validation at: payload.type.")
+        raise ApplicationError(code=ErrorCode.INVALID_MESSAGE, message="Message failed validation at: payload.type.")
     return command
 
 
@@ -164,7 +164,7 @@ async def handle_message(
         # INVALID_MESSAGE's text is only a list of failing field paths (see parse_command),
         # which is what makes a rejected message diagnosable. Any other code's message may
         # embed the rejected value (INVALID_IPV4 does), so for those the code alone is logged.
-        detail = error.message if error.code == "INVALID_MESSAGE" else None
+        detail = error.message if error.code == ErrorCode.INVALID_MESSAGE else None
         log.error("message.rejected", outcome=MessageOutcome.REJECTED.value, code=error.code, detail=detail)
         await message.nack(requeue=False)
         return MessageOutcome.REJECTED

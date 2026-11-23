@@ -104,7 +104,7 @@ function Invoke-AllSuites {
         return
     }
 
-    # ---- Node: 256 tests, needs no database ------------------------------------------
+    # ---- Node: 318 tests, needs no database ------------------------------------------
     Write-Banner 'node-service (Jest)'
     Push-Location (Join-Path $RepoRoot 'node-service')
     npm test
@@ -144,7 +144,7 @@ function Invoke-AllSuites {
         return
     }
 
-    # ---- Python: 293 tests (274 unit + 19 integration) ----------------------------------
+    # ---- Python: 443 tests (424 unit + 19 integration) ----------------------------------
     Write-Banner 'python-rule-service (pytest)'
     Import-EnvFile (Join-Path $RepoRoot '.env.dev')                      # shared POSTGRES_*
     Import-EnvFile (Join-Path $RepoRoot 'python-rule-service\.env.dev')  # ENV/LOG_LEVEL/DB location

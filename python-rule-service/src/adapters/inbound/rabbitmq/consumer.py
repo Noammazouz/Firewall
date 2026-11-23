@@ -15,7 +15,7 @@ from yarl import URL
 
 from adapters.inbound.rabbitmq.handler import SessionFactory, UseCaseFactory, handle_message
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome
-from domain.errors import ApplicationError
+from domain.errors import ApplicationError, ErrorCode
 from main.logger import get_logger
 
 # How many unacknowledged messages the broker may hand this consumer at once. Without a
@@ -129,7 +129,7 @@ class RabbitMqConsumer:
             )
             await self.stop()
             raise ApplicationError(
-                code="BROKER_UNAVAILABLE",
+                code=ErrorCode.BROKER_UNAVAILABLE,
                 message="Unable to connect to the message broker or open the queue.",
             ) from None
 

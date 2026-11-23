@@ -1,7 +1,7 @@
 from application.ports.rule_repository_port import RuleRepositoryPort
 from domain.entities import FirewallRule
 from domain.enums import RuleMode, RuleType
-from domain.errors import ApplicationError
+from domain.errors import ApplicationError, ErrorCode
 from domain.value_objects.ip_address import IPv4Address
 
 
@@ -13,7 +13,7 @@ class AddIpRulesUseCase:
         self, values: list[IPv4Address], mode: RuleMode, user_id: int
     ) -> list[FirewallRule]:
         if not values:
-            raise ApplicationError(code="EMPTY_VALUES", message="At least one IP value is required.")
+            raise ApplicationError(code=ErrorCode.EMPTY_VALUES, message="At least one IP value is required.")
 
         rules: list[FirewallRule] = []
         processed_values: set[str] = set()
