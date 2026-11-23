@@ -16108,3 +16108,122 @@ G8 DOCS: counts measured: Python unit 432 -> 459 (+27 = test_commands +3, test_v
 G9: nothing new interpreted. Question 1 ruled A by the user; Question 2 (JSON number spelling) unchanged, still the user's.
 G10: Conventional Commit on feature/complete-commands (see git log); `git status --short` clean after the commit.
 ================================================================================
+
+SESSION - 2026-11-23 - SPEC 20 REVIEW (re-review of the independent review's 3 findings): pass      [reviewer, Opus 5.5, ralph/REVIEW.md]
+================================================================================
+Asked by the user: "Review spec 20 per ralph/REVIEW.md." Fresh session. Start of spec = ed9dae0; this re-run's start = da7285f;
+reviewed at 53e5b9b (tests + contract data + docs only; `git diff da7285f..HEAD -- python-rule-service/src node-service/src | wc -l` -> 0).
+
+§0 PREFLIGHT - read with the Read tool this session, one rule each:
+  AGENT.md ................ "Python unit ... MUST pass with no database or broker"; gate 6 "Ralph work is gated twice"
+  FIREWALL_RULES.md ....... Security Audit (MANDATORY) 12 categories; Don'ts carry the dated `option` exception (ruling 4)
+  preflight.mdc ........... "Counts in docs are measured, never copied" (this review's one correction is exactly that)
+  CLAUDE.local.md + tutor.mdc  tutor mode suspended for the P9 loop (ruling 1): reviewer writes the entry, fix_plan, commits - nothing else
+  ralph/PROMPT.md ......... "Every new guard gets a mutation run"; G8 "every subtotal re-added against its total"
+  ralph/REVIEW.md ......... §3 "Tests that cannot fail: do at least one the implementer did not"; §8 docs-only typos may be fixed directly
+  docs/plans/project9-ralph-plan.md  rulings 3, 4, 5, 10, 15, 20
+  docs/project9-migration-analysis.md  §2.2 / §2.4 (parse_trimmed at the queue, user ruling A)
+  ralph/specs/20-*.md (criteria 1-18), ralph/fix_plan.md (item 20, independent review findings 1-3), brief PDF Task 0 ("Keep
+  operation_id on every command") and Task 1 bullets.
+
+§1 ORIENT - git diff da7285f..HEAD: test_conversion.py +15/-0, test_value_objects.py +15/-0, test_commands.py +21/-0,
+  contracts/value-object-cases.json +120/-0, count comments in scripts/test-all.* (2/2 each), AGENT.md, README.md, docs/TESTING.md,
+  fix_plan, AI log. Read the implementer entry "SPEC 20 RE-RUN for the independent review's 3 findings" (G1-G10 present) and the
+  independent review's findings in fix_plan.
+
+§2 RE-RUN (env sourced, db up 23 h)
+  npx tsc --noEmit -> exit 0 | npm run lint -> 4 problems (0 errors, 4 warnings) | npm test -> Test Suites: 21 passed / Tests: 338 passed, 338 total
+  npm audit -> 26 moderate ({"info":0,"low":0,"moderate":26,"high":0,"critical":0}) = baseline | npm audit --omit=dev -> found 0 vulnerabilities
+  python -m mypy src -> Success: no issues found in 40 source files | grep -rn "type: ignore" src | wc -l -> 5 (spec 19, with reasons)
+  pytest tests/unit -q -rw -> 459 passed | pytest -q -rw -> 478 passed (no warnings in either)
+  pip-audit -r requirements.txt -> No known vulnerabilities found | alembic current -> 0002_processed_operations (head)
+  "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh -> exit 0, node-service PASS, python-rule-service PASS, "All suites passed."
+  Findings, as written in fix_plan (harness: one textual change, full `pytest -q` with db, raw bytes restored and asserted equal):
+    1. R13 delete user_id->1 RED (1 failed, 477) | R14 status user_id->1 RED (1) | R15 create operation_id->UUID(int=0) RED (3)
+       R16 delete op_id RED (1) | R17 status op_id RED (1) | R19 create user_id->1 RED (3)                       -> CLOSED
+    2. R5 Port __post_init__ `if False:` RED (2: [zero],[bool]) | R6 RuleId same RED (2) | R18 Create not frozen RED (1)
+       R7 Delete not frozen RED (2) | R8 Status not frozen RED (1)                                                -> CLOSED
+    3. R1 drop U+3000 RED [27-U+3000] | R2 drop U+1680 RED [13] | R2b drop U+2000 RED [14]; contract cases ipv4 20 / domain 45 / port 16  -> CLOSED
+  Spec criteria re-run: c1 grep -> 1 | c2 option Version 2.1.0, py.typed 1, requirements.txt:9 | c3 FIREWALL_RULES line 1; domain
+    import roots collections 1, dataclasses 8, datetime 1, domain 19, enum 2, option 5, re 2, typing 6, uuid 1 | c4 scratch (scratchpad,
+    project mypy config): line 5 "Incompatible types in assignment (expression has type "Result[NonEmptyList[int], ApplicationError]",
+    variable has type "NonEmptyList[int]")", line 6 (.unwrap()) clean | c5 `code="` in src -> 0 | c10 scratch: "Argument 4 to
+    "CreateRulesCommand" has incompatible type "NonEmptyList[object]"" | c11 dummy 4th message -> "conversion.py:118: error: Argument 1
+    to "assert_never" has incompatible type "DummyMessage"", restored -> Success, git status 0 | c12 collect: 1 + 7 + 7 + 25 = 40 |
+    c13 see §3 | c14 Port bool check removed RED (3), RuleId max+1 RED (3), _js_trim->str.strip RED (7), from_sequence accepts empty
+    RED (7), Port.parse INVALID_PORT->INVALID_DOMAIN RED (14) | c15 outcome-table diff vs ed9dae0 0 lines; contracts/commands changes 0;
+    handler.py vs ed9dae0 = the 4 ErrorCode substitutions only | c16 §3 | c17 one stale subtotal, fixed (§3) | c18 above.
+
+§3 HUNT
+  Weakened tests: `git diff --numstat da7285f..HEAD -- '*test*' contracts` -> deletions 0 in every test/contract file (scripts: 2 count
+    comments); removed lines in tests/ -> 0; skip/xfail/.only added -> 0. No input of an existing test changed.
+  Differential (frozen handler): `git archive ed9dae0 python-rule-service/src` -> scratchpad; pre vs HEAD through handle_message with
+    the outcome-table fakes, 32 contract files + 18 hostile inputs (IPv4 with U+3000/NEL, 4300-digit IP text, upper-case mode, 10 000
+    duplicate IPs, U+3000-wrapped and ZWSP domains, 5000-digit port, id 2**31-1, ids [-0], status [5,5], active null, user_id 2**31,
+    duplicate command_type keys, non-UTF-8, empty body, [], UTF-8 BOM body): 50/50 IDENTICAL (diff empty); 46 REJECTED nack(False),
+    4 APPLIED ack. `git diff cc384b2..HEAD -- src` -> 0 lines (the earlier 56/56 differential still describes this code).
+  Tests that cannot fail - mine, not run by the implementer or earlier reviews:
+    N1 conversion `Domain.parse_trimmed` -> `Domain.parse` (user ruling A unwired) RED (2: domain_trailing_newline, a.com\n Err)
+    N2 Domain __post_init__ keeps only `not _is_valid` (drops the normalisation half) RED (1)
+    N3 _js_trim -> lstrip RED (29) | N4 IPv4Address.rule_type -> DOMAIN RED (3) | N5 parse_trimmed checks leading whitespace only RED (3)
+    After all 24 mutations: `git status --short | wc -l` -> 0.
+  Two implementations: 4 reviewer contract cases (domain U+3000+U+2029+"Example.COM"+TAB -> example.com; domain U+0085 prefix invalid;
+    domain trailing ZWSP invalid; ipv4 "1.1.1.1"+U+3000 invalid) -> pytest 86 passed, jest 86 passed. Criterion 13 on a NEW case
+    (U+3000 flipped valid->false): pytest 1 failed/81, jest 1 failed/81. File restored byte-identical; git status 0.
+  Spec defects: none new (Question 1 ruled A; Question 2 recorded). Routing / Ownership / Failure paths: no src change this pass.
+  Scope creep: none (tests + data only). Requirements in prose: each finding's "Done when" met (no existing line changed; one new
+    assertion per class; both suites green on the new count).
+  Stale docs: implementer's grep as written -> only the dated note at docs/TESTING.md:190-191 (historical, kept). Re-adding the README
+    "Testing" bullets: 54 + 59 + 58 + 11 + 27 + 5 + 1 + 41 = 256 against "338 Node tests". At ed9dae0 they summed to the then total
+    (256); spec 20 pass 1 changed the total, not the Domain subtotal. Measured `npx jest tests/unit/domain` -> 136 passed.
+    FIXED BY THE REVIEWER (docs-only, REVIEW §8): README.md:633 "54" -> "136" (+ names the 82-case shared contract); now
+    136 + 59 + 58 + 11 + 27 + 5 + 1 + 41 = 338. Recorded in fix_plan Notes for spec 22 (which moves Node counts again).
+  Unrecorded notes: none - the implementer recorded the test-file mypy note. user_id 2**31 still APPLIED (carried to spec 21, Notes).
+
+§4 SECURITY AUDIT (own step)
+  4a Implementer's G6: present, 12 rows, every row a command + count; rows 3/4/12 with positive controls; reproduced below.
+  4b
+ | # | Category | Finding (command -> result) | Sev |
+ | 1 | Input Validation | `git diff da7285f..HEAD -- python-rule-service/src node-service/src | wc -l` -> 0; 18 hostile inputs identical pre/post (§3); 4 new contract cases equal in both languages | none |
+ | 2 | ReDoS | `git diff da7285f..HEAD | grep -cE '^\+.*(re\.compile|new RegExp|re\.(match|fullmatch|search)\()'` -> 1 = the AI-log line quoting the implementer's command (no code); `pytest tests/unit/test_value_objects.py -k "hostile or fast"` -> 1 passed (10 inputs, < 50 ms) | none |
+ | 3 | Error Leakage | `git diff da7285f..HEAD -- python-rule-service/src | grep -cE '^\+.*(log\.|logger\.|message=)'` -> 0; control `grep -cE '(log\.|logger\.)' .../rabbitmq/handler.py` -> 8 | none |
+ | 4 | Injection | `grep -rnE 'subprocess|os\.system|eval\(|exec\(|open\(' python-rule-service/src --include=*.py | wc -l` -> 0; `grep -rnE 'execute\(f|text\(f' python-rule-service/src | wc -l` -> 0; `grep -rnE 'child_process|eval\(|new Function' node-service/src | wc -l` -> 0; control `grep -rnE 'import re\b|import enum' python-rule-service/src/domain | wc -l` -> 2 | none |
+ | 5 | Path Traversal | `git diff da7285f..HEAD | grep -cE '^\+.*(open\(|Path\(|read_text|readFileSync)'` -> 0; control `grep -cE 'Path\(' tests/unit/test_value_object_contract.py` -> 1 (fixed path) | none |
+ | 6 | XSS | `git diff da7285f..HEAD -- node-service/src | wc -l` -> 0 | none |
+ | 7 | Sensitive Data | PG = POSTGRES_PASSWORD, BP = urlparse(CLOUDAMQP_URL).password (lengths 32/32, never printed): `git grep -c -F -e "$PG" -- . | wc -l` -> 0; `git log --all --oneline -S"$PG" | wc -l` -> 0; `git diff ed9dae0..HEAD | grep -c -F -e "$PG"` -> 0; same three for "$BP" -> 0 / 0 / 0; control `grep -c -F -e "$PG" .env.dev` -> 1; `git check-ignore .env.dev .env.prod python-rule-service/.env.dev | wc -l` -> 3; `git diff da7285f..HEAD | grep -ciE '^\+.*(amqps://|postgresql://)'` -> 1 = the implementer's audit text in the AI log (inspected with credentials masked: no URL) | none |
+ | 8 | Rate Limiting | Node src untouched (row 6) | none (P8 limiter order carried, Medium) |
+ | 9 | CORS | Node src untouched (row 6) | none |
+ | 10 | Dependencies | `git diff da7285f..HEAD -- python-rule-service/requirements*.txt node-service/package*.json | wc -l` -> 0; `grep -c '^option==2.1.0$' requirements.txt` -> 1; npm 26 moderate dev / 0 prod; pip-audit clean = baseline | Low carried (option maintenance, ruling 3) |
+ | 11 | Authentication | `git diff ed9dae0..HEAD -- node-service/src/adapters/in/http | wc -l` -> 0; X-User-Id unauthenticated | carried High (after Project 9) |
+ | 12 | Logging | `grep -rnE 'log\.|logger\.|structlog|print\(' python-rule-service/src/domain .../rabbitmq/conversion.py | wc -l` -> 0; no log line added (row 3) | none |
+  No Critical/High new. Nothing to send back.
+
+§5 RULES COMPLIANCE
+  Hexagonal: no src change; domain import roots stdlib + option + domain.* only (c3). Coding: mypy strict 0; new test functions typed;
+  no print/bare except added. Type precision: ErrorCode / RuleMode members asserted, UUID compared as UUID. Naming unchanged.
+  Duplication: one parametrized frozen test for three classes (existing test kept). Dependencies: none added. PDF ambiguity: none new.
+  Docs: implementer entry present; CHANGELOG untouched. Git: branch feature/complete-commands; 53e5b9b not on main
+  (`git branch --contains 53e5b9b main` -> 0); `git branch -r --contains HEAD` -> 0; non-Conventional subjects ed9dae0..HEAD -> 0.
+  G1-G10 present with evidence. Implementer gate G8 missed the README subtotal (fixed here, process note carried).
+
+§6 CRITERIA vs BRIEF (Task 1, + Task 0's operation_id) and analysis rows
+ | Criteria | Status | Evidence |
+ | Trusted command models for the three families | Met | frozen, all three tested (R7/R8/R18 red); mismatched create fails mypy (c10) |
+ | Pydantic -> precise internal types before the use case | Met | to_trusted_command exhaustive (c11); operation_id/user_id/mode pinned (R13-R19 red); wired in spec 21 |
+ | Create >= 1 value; delete/status >= 1 integer id | Met | NonEmptyList (c4, C14d red); EMPTY_VALUES/EMPTY_IDS through to_trusted_command |
+ | Port values within range | Met | 1..65535, bool rejected, constructor guard tested (R5, C14a red); contract both languages |
+ | IP and domain follow the existing rules | Met | 82 shared cases + 4 reviewer cases green in both; all 25 JS trim chars pinned (R1/R2/R2b, N3 red) |
+ | Duplicate rules not stored twice | Partial by design | IP true (P8); domain/port proven in spec 21 (spec 20 text) |
+ | Keep operation_id on every command (Task 0) | Met | R15/R16/R17 red |
+ | option Result on 3.14, typed | Met | 2.1.0, py.typed, mypy 0 |
+ | Handler unchanged (ruling 20) | Met | differential 50/50, outcome-table diff 0 |
+ | Analysis §2.2/§2.4 parse_trimmed at the queue (ruling A) | Met | N1 and N5 red: the queue path is held by tests |
+ Follow-ups: domain/port duplicate storage -> spec 21; user_id int4 overflow classification -> spec 21 (Notes).
+
+§8 VERDICT: PASS. Reviewed ticked in ralph/fix_plan.md item 20; Blocked line cleared; three Notes added. Reviewer changes: README.md:633
+  (docs-only count fix), fix_plan, this entry. No source or test file touched; every mutation and the contract edits restored
+  byte-identical (git status 0 after each batch). Scratch files (harness, probe, mypy scratch) live in the session scratchpad only.
+  Looked for and did not find: a surviving mutation in the conversion's id/mode mapping, the guards, the frozen commands, the trim set
+  or the parse_trimmed wiring; a handler outcome change; a Node/Python disagreement on new hostile cases; a secret in tree/history/diff;
+  a new dependency or advisory; a domain/ fence breach; a weakened or re-aimed test.
+================================================================================

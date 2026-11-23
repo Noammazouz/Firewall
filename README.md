@@ -630,7 +630,7 @@ Activate or deactivate rules.
 
 ✅ **338 Node tests** covering all layers (plus 478 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
-- **Domain layer**: 54 tests (value objects validation)
+- **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)
 - **Integration/E2E API tests**: 58 tests (full request/response cycle with 404 behavior, plus the `POST /ips` publishing contract against a recording `FakeCommandPublisher`)
 - **Persistence**: 11 tests (the `Database` singleton guard - using the handle before `init()` fails by name rather than as an undefined-property error - and non-empty connection-failure messages)

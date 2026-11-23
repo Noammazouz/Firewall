@@ -119,7 +119,13 @@ Review spec NN per ralph/REVIEW.md.
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
   - [x] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); re-run for the 3 review findings 2026-11-23 (start `09c68fa`) - unticked by the independent review below; **re-run 2 for the independent review's 3 findings 2026-11-23 (start `da7285f`, tests + contract data only, no `src/` change; run by Opus 5.5 - the user switched `/model` before this loop)**
-  - [ ] Reviewed (Opus) - the earlier "re-review: pass" (`cc384b2`) is **superseded** by the independent review of 2026-11-23 below (its commit, like `09c68fa`, carries a `Co-Authored-By: Claude Sonnet 5.5` trailer - plan ruling 15 has Opus review).
+  - [x] Reviewed (Opus) - re-review of the independent review's findings, 2026-11-23: **pass** (reviewed at `53e5b9b`). Findings 1-3
+    closed: R13-R17, R19 (ids/mode), R5, R6, R7, R8, R18 (guards/frozen), R1, R2, R2b (trim set) all red on the full suite (478);
+    reviewer mutations N1 (conversion calls `Domain.parse` - ruling A unwired), N2 (Domain constructor drops the normalisation half),
+    N3 (`_js_trim` -> `lstrip`), N4 (IPv4 `rule_type` -> DOMAIN), N5 (`parse_trimmed` checks leading only) all red; criterion 14's five
+    mutations red; differential `ed9dae0` vs HEAD **50/50 identical** (32 contract files + 18 hostile); 4 reviewer contract cases pass in
+    both languages (86/86), U+3000 case flipped -> both red. One docs-only fix by the reviewer: README "Domain layer: 54" -> 136 (the
+    subtotals summed to 256 against a 338 total since spec 20 pass 1). The earlier "re-review: pass" (`cc384b2`) stays superseded.
   - **Independent review (2026-11-23, Opus 5.5 — sent back, 3 findings).** Start of spec = `ed9dae0`; reviewed at `cc384b2`. Re-run
     only these three; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 318/318; mypy 0 / 40
     files; pytest 432 unit + 451 full, `-rw` no warnings; pip-audit clean; npm audit 26 moderate dev-only / 0 prod; alembic head;
@@ -250,8 +256,7 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-Spec 20 re-run 2 for the independent review's 3 findings done 2026-11-23 (start `da7285f`) - awaiting review of spec 20.
-(Question 1, `Domain.parse_trimmed`, was ruled A by the user 2026-11-23 - no longer blocking spec 21.)
+(Spec 20 reviewed - pass, 2026-11-23. Question 1, `Domain.parse_trimmed`, was ruled A by the user 2026-11-23. Nothing blocks spec 21.)
 
 (Earlier note: Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
 
@@ -349,6 +354,16 @@ Continue with the rest of the spec rather than guessing.
   pinned in the contract.
 
 ## Notes for the next iteration
+
+### From the spec 20 re-review (2026-11-23, pass)
+
+- **G8 must re-add the README "Testing" bullet subtotals, not only grep old totals (🟢 Low, fixed by the reviewer).** Spec 20 pass 1
+  changed the README total (256 -> 318) but left "Domain layer: 54"; three passes and two reviews missed it because every stale grep
+  looked for *old totals*. Now 136 + 59 + 58 + 11 + 27 + 5 + 1 + 41 = 338. Spec 22 changes Node counts heavily: re-add this list.
+- **`user_id: 2147483648` is still APPLIED by today's handler** (differential probe, fake repository - identical before/after spec 20).
+  Spec 21 reaches real SQL with it: classify the `int4` overflow as permanent (`REJECTED`), as noted under the spec 19 review.
+- **Model split (informational):** spec 20 re-run 2 (`53e5b9b`) was implemented by Opus 5.5 at the user's choice; this review ran in a
+  separate fresh session.
 
 - **Test files are not type-checked (🟢 Low, found 2026-11-23, spec 20 re-run 2):** `mypy` on `tests/unit/test_conversion.py` reports `Need type annotation for "result"` at the `_non_empty([], ...)` line (pre-existing: line 131 at `da7285f`). The G3 gate is `mypy src`, so nothing is red; if tests ever join the gate, annotate it (`result: Result[NonEmptyList[int], ApplicationError]`).
 
