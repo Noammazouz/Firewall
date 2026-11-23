@@ -144,7 +144,7 @@ function Invoke-AllSuites {
         return
     }
 
-    # ---- Python: 443 tests (424 unit + 19 integration) ----------------------------------
+    # ---- Python: 451 tests (432 unit + 19 integration) ----------------------------------
     Write-Banner 'python-rule-service (pytest)'
     Import-EnvFile (Join-Path $RepoRoot '.env.dev')                      # shared POSTGRES_*
     Import-EnvFile (Join-Path $RepoRoot 'python-rule-service\.env.dev')  # ENV/LOG_LEVEL/DB location

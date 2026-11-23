@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from adapters.inbound.rabbitmq.conversion import _non_empty, to_trusted_command
-from adapters.inbound.rabbitmq.messages import parse_rule_command_message
+from adapters.inbound.rabbitmq.messages import RuleCommandMessage, parse_rule_command_message
 from domain.commands import CreateRulesCommand, DeleteRulesCommand, SetRuleStatusCommand
 from domain.enums import RuleMode, RuleType
 from domain.errors import ErrorCode
@@ -93,6 +93,36 @@ def test_the_first_invalid_value_short_circuits() -> None:
     assert result.unwrap_err().code == ErrorCode.INVALID_IPV4
     assert "bad" in result.unwrap_err().message
     assert "worse" not in result.unwrap_err().message
+
+
+def _emptied(body: bytes, field: str) -> RuleCommandMessage:
+    """
+    A valid message whose `values` / `ids` list is emptied *after* validation.
+
+    Pydantic's `min_length=1` rejects an empty list at parse time, so the defensive
+    NonEmptyList branch in `to_trusted_command` is unreachable through a message; `model_copy`
+    does not validate, which is the way to drive that branch through the real entry point.
+    """
+    message = parse_rule_command_message(body)
+    return message.model_copy(update={"payload": message.payload.model_copy(update={field: []})})
+
+
+@pytest.mark.parametrize(
+    ("body", "field", "code"),
+    [
+        (_create("ip", ["1.1.1.1"]), "values", ErrorCode.EMPTY_VALUES),
+        (_create("domain", ["a.com"]), "values", ErrorCode.EMPTY_VALUES),
+        (_create("port", [80]), "values", ErrorCode.EMPTY_VALUES),
+        (_ids_message("delete_rules", [1]), "ids", ErrorCode.EMPTY_IDS),
+        (_ids_message("set_rule_status", [1], active=True), "ids", ErrorCode.EMPTY_IDS),
+    ],
+)
+def test_to_trusted_command_reports_the_empty_code_of_its_own_message_kind(
+    body: bytes, field: str, code: ErrorCode
+) -> None:
+    result = to_trusted_command(_emptied(body, field))
+    assert result.is_err
+    assert result.unwrap_err().code == code
 
 
 def test_the_empty_branch_of_non_empty_uses_the_callers_code() -> None:

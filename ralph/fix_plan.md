@@ -118,7 +118,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **20** — Task 1: strengthen the Python domain and application layer → `ralph/specs/20-task1-domain-application-types.md`
   Promise: `<promise>DOMAIN-TYPES-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); **unticked by the review 2026-11-23: 3 findings, re-run them**
+  - [x] Implemented (Sonnet) - first pass 2026-11-23 (start `ed9dae0`, commits `ae653b0`, `71f72c0`); re-run for the 3 review findings 2026-11-23 (start `09c68fa`)
   - [ ] Reviewed (Opus)
   - **Review findings (2026-11-23, Opus — sent back, 3 findings, all 🟢 Low but each is an unmet criterion or a vacuous
     audit command).** Start of spec = `ed9dae0`. Everything else reproduced: all gates green (tsc 0, lint 0 errors / 4 warnings,

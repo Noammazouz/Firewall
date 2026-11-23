@@ -114,6 +114,23 @@ def test_rule_id_rejects_bool(raw: bool) -> None:
     assert RuleId.parse(raw).unwrap_err().code == ErrorCode.INVALID_RULE_ID
 
 
+# ---- a huge int must not make `parse` raise (CPython refuses int->str above 4300 digits) ----
+_HUGE = 10**5000
+
+
+def test_port_parse_of_a_huge_int_is_an_err_with_a_bounded_message() -> None:
+    error = Port.parse(_HUGE).unwrap_err()
+    assert error.code == ErrorCode.INVALID_PORT
+    assert len(error.message) < 200
+
+
+@pytest.mark.parametrize("raw", [_HUGE, -_HUGE], ids=["huge_positive", "huge_negative"])  # ids: pytest str()s ints
+def test_rule_id_parse_of_a_huge_int_is_an_err_with_a_bounded_message(raw: int) -> None:
+    error = RuleId.parse(raw).unwrap_err()
+    assert error.code == ErrorCode.INVALID_RULE_ID
+    assert len(error.message) < 200
+
+
 # ---- ReDoS ----------------------------------------------------------------------------
 _HOSTILE = [
     "a" * 100_000,

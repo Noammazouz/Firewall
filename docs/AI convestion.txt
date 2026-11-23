@@ -15678,3 +15678,91 @@ Start of spec = ed9dae0; commits ae653b0 (feat) + 71f72c0 (docs). Branch feature
   (mutation MC survives), (3) two vacuous G6 commands. Findings are in ralph/fix_plan.md under item 20; Implemented unticked.
   The reviewer implemented nothing; the contract file was restored byte-identical after my extra cases.
 ================================================================================
+
+================================================================================
+2026-11-23 - SPEC 20 RE-RUN (implementer, Sonnet) - review findings 1-3
+Start of this re-run = 09c68fa (review). Spec start = ed9dae0.
+================================================================================
+
+PREFLIGHT (G1): AGENT.md (commands; mypy gate), FIREWALL_RULES.md (Security Audit is its own step, 12 categories),
+preflight.mdc (never stub; verify by execution), CLAUDE.local.md + ralph/PROMPT.md (tutor mode suspended for the loop, ruling 1),
+ralph/fix_plan.md (item 20 first unchecked; item 19 Reviewed) and ralph/specs/20-*.md, all Read this iteration.
+
+WHAT / WHY / BEST PRACTICE
+  What:  (1) domain/value_objects/_bounded.py: `bounded_repr` no longer calls repr() on an int wider than 64 bits - it returns
+         "<int of N bits>"; CPython refuses int->str above 4300 digits, so Port.parse / RuleId.parse raised on 10**5000.
+         (2) tests/unit/test_conversion.py: 5 new cases drive to_trusted_command itself into the defensive NonEmptyList branch
+         (message emptied after validation with model_copy - Pydantic's min_length=1 otherwise fires first) for create ip /
+         domain / port -> EMPTY_VALUES and delete / status -> EMPTY_IDS. (3) G6 rows 3 and 4 below re-run with working commands
+         and a positive control each.
+  Why:   review findings 1-3 (criterion 6 "parse never raises"; criterion 11 "every Ok and Err code tested"; vacuous audit commands).
+  Best practice: Yes. Port/RuleId.parse keep one pattern (Result, never raise); the fix is in the one shared helper, not per type.
+         Gap: none known. (Other repr() inputs - str/float/list - are bounded by the 64-char cap after repr.)
+
+REVIEW FINDINGS (G2)
+ 1. parse of a huge int.
+      mutation M1 (`if isinstance(raw, int) and raw.bit_length() > _MAX_INT_BITS:` -> `if False:`, i.e. bare repr(raw)):
+      pytest tests/unit -q -x -> FAILED test_value_objects.py::test_port_parse_of_a_huge_int_is_an_err_with_a_bounded_message
+                                 1 failed, 428 passed          (reverted -> 432 passed, git diff --stat = intended files only)
+    Tests: test_port_parse_of_a_huge_int_is_an_err_with_a_bounded_message; test_rule_id_parse_of_a_huge_int_is_an_err_with_a_bounded_message
+      [huge_positive, huge_negative]. They assert Err + code INVALID_PORT / INVALID_RULE_ID + len(message) < 200. (explicit ids=: pytest
+      calls str() on a parametrized int and would itself hit the 4300-digit limit - found when collecting.)
+ 2. EMPTY_IDS / EMPTY_VALUES wiring: test_to_trusted_command_reports_the_empty_code_of_its_own_message_kind (5 params).
+      MC  conversion.py _parse_ids  EMPTY_IDS -> EMPTY_VALUES : 1 failed, 72 passed  (...[delete_rules...-ids-EMPTY_IDS])  reverted
+      MC2 conversion.py _create     EMPTY_VALUES -> EMPTY_IDS : 1 failed, 69 passed  (...[create_rules...-values-EMPTY_VALUES]) reverted
+      after revert: pytest tests/unit -q -> 432 passed; `git diff --stat` = _bounded.py, test_conversion.py, test_value_objects.py only.
+ 3. G6 rows 3 and 4: working commands + positive controls pasted in G6 below.
+
+ACCEPTANCE CHECKLIST (spec 20, criteria 1-18; this pass re-ran every gate; only the three findings changed code/tests)
+  6  parse never raises  -> finding 1 above (+ the existing per-contract-case test; 432 passed)
+  11 every Ok/Err code tested -> finding 2 above; conversion.py not edited this pass (`grep -c "except"` unchanged, 0)
+  15 handler unchanged -> `git diff 09c68fa -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l` -> 0 ;
+     `git diff 09c68fa -- python-rule-service/src/adapters/inbound/rabbitmq/handler.py | wc -l` -> 0
+  16 no existing assertion changed -> see G5
+  17 counts -> see G8
+  1-5, 7-10, 12-14, 18: unchanged since the first pass and the reviewer's reproduction (differential 47/47 identical etc.);
+     the gates below were all re-run on this tree.
+
+G3 FULL GATES (this pass)
+  node-service: npx tsc --noEmit -> exit 0 ; npm run lint -> 4 problems (0 errors, 4 warnings - same 4 as the spec start) ;
+                npm test -> Test Suites: 21 passed, 21 total / Tests: 318 passed, 318 total
+  python-rule-service: python -m mypy src -> Success: no issues found in 40 source files
+                pytest tests/unit -q -rw -> 432 passed (no warnings) ; pytest -q -rw (db up) -> 451 passed (no warnings)
+                pytest --collect-only -q -> 451 tests collected ; python -m alembic current -> 0002_processed_operations (head)
+G4: nothing stubbed or mocked past a failure. The db was already up (`docker compose ... up -d db`: Running; pg_isready accepting).
+G5 TESTS NOT WEAKENED: `git diff 09c68fa -- '*test*'` -> 4 files, 50 insertions, 3 deletions. The three removed lines:
+     test_conversion.py:  `from ...messages import parse_rule_command_message` -> `... import RuleCommandMessage, parse_rule_command_message`
+                          (import only; the new helper `_emptied` needs the type)
+     scripts/test-all.sh:60 and scripts/test-all.ps1:147: a comment's counts (443/424 -> 451/432) - not tests; they match the '*test*' glob.
+   No assertion, expected value or input of an existing test changed. Outcome-table diff: 0 lines (pasted above).
+G6 SECURITY AUDIT (own step)
+  npm audit (node-service)         -> 26 moderate, all dev-only (jest/nodemon transitive glob/minimatch; fix is breaking --force) = baseline
+  npm audit --omit=dev             -> found 0 vulnerabilities
+  pip-audit -r requirements.txt    -> No known vulnerabilities found
+ | # | Category | Evidence | Severity |
+ | 1 | Input Validation | a hostile value (10**5000) is now an Err instead of a raise; Port/RuleId.parse tests + 5 empty-branch tests | none |
+ | 2 | ReDoS | no regex added/changed: `git diff 09c68fa -- python-rule-service/src | grep -c "re\.compile"` -> 0; timing test green | none |
+ | 3 | Error Leakage | message is "<int of N bits>" - size only, no value or internals; test asserts len(message) < 200 | none |
+ | 4 | Injection | `grep -rnE "subprocess|os\.system|eval\(|exec\(|open\(" python-rule-service/src/domain python-rule-service/src/adapters/inbound/rabbitmq/conversion.py | wc -l` -> 0 ; positive control `grep -rnE "import re\b|import enum" python-rule-service/src/domain | wc -l` -> 2 (pattern form works) | none |
+ | 5 | Path Traversal | no file paths from input; the same grep (open\() -> 0 | none |
+ | 6 | XSS | no HTML/response code touched (Python domain only) | none |
+ | 7 | Sensitive Data | `git grep -c -F -e "$POSTGRES_PASSWORD" -- . | wc -l` -> 0 ; `git diff 09c68fa -- . | grep -c -F -e "$POSTGRES_PASSWORD"` -> 0 ; broker password (extracted from CLOUDAMQP_URL, never printed): `git grep -c -F -e "$BP" -- . | wc -l` -> 0 ; `git diff 09c68fa -- . | grep -c -F -e "$BP"` -> 0 | none |
+ | 8 | Rate Limiting | untouched (Node) | none |
+ | 9 | CORS | untouched | none |
+ | 10 | Dependencies | pip-audit clean; npm audit 0 prod / 26 dev baseline; no dependency added | none |
+ | 11 | Authentication | untouched; X-User-Id unauthenticated carried (High, fixed after Project 9) | carried High |
+ | 12 | Logging | `git diff ae653b0^..HEAD -- python-rule-service/src | grep -cE '^\+.*(log\.|logger\.)'` -> 0 ; positive control `grep -rcE "(log\.|logger\.)" python-rule-service/src/adapters/inbound/rabbitmq/handler.py` -> 8 (pattern works) | none |
+  (Review finding 3: the earlier `\|` forms in an extended regex were literal pipes and could not match; the commands above use `|`.)
+G7 RULES: domain imports stdlib + option + domain.* only (no new import); mypy strict clean; type hints on new helper `_emptied`;
+   no any / bare except / print; ErrorCode members, no strings; one shared helper changed (no per-type duplication).
+   Importers of `bounded_repr`: domain.py, ip_address.py, port.py, rule_id.py - its output changes only for an int wider than 64 bits,
+   which previously raised; for every other input the text is identical (outcome table green, 0-line diff; frozen handler unaffected).
+G8 DOCS: counts re-measured: unit 424 -> 432 (+8 = 1 port + 2 rule_id + 5 empty-branch), full 443 -> 451, total 761 -> 769.
+   Updated: AGENT.md (19,57,58,88,101), README.md (24,122,374,631), docs/TESTING.md (5,11,106,114,152,153,191,241 + rows
+   test_value_objects 50 -> 53, test_conversion 15 -> 20), scripts/test-all.sh:60, scripts/test-all.ps1:147.
+   Stale grep: `grep -nE "\b(424|443|761)\b" AGENT.md README.md docs/TESTING.md scripts/test-all.*` -> only README.md:517 (a port number in
+   an API example). Arithmetic: per-file rows sum to 429 + test_boundary 3 = 432 (`pytest --collect-only` per file agrees);
+   integration 7 + 4 + 8 = 19; 432 + 19 = 451; 318 + 451 = 769. CHANGELOG untouched (spec 25 only).
+G9: nothing new interpreted. Question 1 (Domain.parse_trimmed) and Question 2 unchanged, still the user's to rule.
+G10: Conventional Commit on feature/complete-commands (see git log); `git status --short` clean after the commit.
+================================================================================
