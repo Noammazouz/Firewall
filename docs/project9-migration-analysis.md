@@ -77,7 +77,8 @@ Statuses today: `200`, `201`, `400` (`VALIDATION_ERROR`, `INVALID_DOMAIN`), `404
 ### 2.2 Proposed boundary
 Node: Zod (unchanged), the `Domain` format check **before** publishing (so a bad domain stays a `400`, as
 `PublishIpRulesUseCase` does for IPs), `operation_id`, publish, `202`. Python (spec 20 value object,
-spec 21 use case): re-parse the same format rule (`Domain.parse` → `Result`), lowercase, in-batch and
+spec 21 use case): re-parse the same format rule (`Domain.parse_trimmed` → `Result`: surrounding whitespace on the
+queue is rejected, then `Domain.parse`'s Node rule — user ruling A 2026-11-23), lowercase, in-batch and
 stored duplicates, insert `ON CONFLICT DO NOTHING`, user FK, ledger, transaction.
 
 ### 2.3 Behaviour that changes on purpose
@@ -97,7 +98,7 @@ stored duplicates, insert `ON CONFLICT DO NOTHING`, user FK, ledger, transaction
 | in-batch duplicate (`A.com`, `a.com`) | 201 partial_success | 202 | one row; counts logged |
 | already stored | 200 "All values were duplicates" | 202 | APPLIED, 0 saved |
 | foreign/missing user | 404 | 202 | `USER_NOT_FOUND` logged |
-| trailing `\n` (`"a.com\n"`) | JS `trim()` strips it → valid | valid | Python must strip the same characters (spec 20 compares `str.strip()` with `trim()`) |
+| trailing `\n` (`"a.com\n"`) | JS `trim()` strips it → valid | valid (Node trims and publishes `a.com`) | if it arrived **on the queue** with the whitespace: `INVALID_DOMAIN` (`Domain.parse_trimmed`, user ruling A 2026-11-23); `Domain.parse` itself trims exactly as JS `trim()` (proven by `contracts/value-object-cases.json`) |
 
 ### 2.5 Command
 ```json

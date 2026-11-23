@@ -161,7 +161,7 @@ Review spec NN per ralph/REVIEW.md.
        **Done when:** `contracts/value-object-cases.json` gains domain cases that together cover every remaining JS whitespace /
        line-terminator code point (e.g. one case per character, or a few cases each wrapping `example.com` in several of them), valid,
        normalised `example.com`; jest and pytest both green on the new count; R1 → pytest red (paste), reverted.
-    **Not findings (recorded):** Question 1 (`Domain.parse_trimmed`) still waits for the user's ruling - spec 21 must not start before it;
+    **Not findings (recorded):** Question 1 (`Domain.parse_trimmed`) - **ruled A by the user 2026-11-23** (keep it; see Questions);
     the carried 🟢 Low (`IPv4Address.parse` / `Domain.parse` typed `str` but documented "never raises") stays in Notes.
   - **Review findings (2026-11-23, Opus — sent back, 3 findings, all 🟢 Low but each is an unmet criterion or a vacuous
     audit command).** Start of spec = `ed9dae0`. Everything else reproduced: all gates green (tsc 0, lint 0 errors / 4 warnings,
@@ -250,8 +250,8 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-Spec 20 was sent back by the independent review of 2026-11-23 (3 findings, item 20) - re-run spec 20, then review again. Spec 21 must
-also not start before the user's ruling on Question 1 (`Domain.parse_trimmed`).
+Spec 20 was sent back by the independent review of 2026-11-23 (3 findings, item 20) - re-run spec 20, then review again.
+(Question 1, `Domain.parse_trimmed`, was ruled A by the user 2026-11-23 - no longer blocking spec 21.)
 
 (Earlier note: Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
 
@@ -334,6 +334,15 @@ Continue with the rest of the spec rather than guessing.
   proof still covers the format rule. **Recommendation: keep option A (`parse_trimmed`, as applied)** — strict at the queue, as
   spec 19's models are; if chosen, amend analysis §2.4 to say "Node trims; a queue message with surrounding whitespace is `INVALID_DOMAIN`".
   Spec 21 must not start before the user rules.
+  **→ RULED A by the user 2026-11-23** (after a web + repo check: OWASP "all validation failures should result in input
+  rejection"; RFC 9413 §2.1 "ignoring faulty or ambiguous input is almost always the incorrect solution" and §5 "early
+  implementations … closely follow specifications"; repo precedent `CHANGELOG.md:123-126`, Python's lenient `$` accepting
+  `"9.9.9.9\n"`). Keep `Domain.parse_trimmed` for queue messages and `Domain.parse` == Node's `Domain`;
+  `contracts/commands/invalid/domain_trailing_newline.json` stays as it is (no spec amendment needed). Migration analysis §2.2 / §2.4
+  amended the same day. **Spec 21 must call `to_trusted_command` (→ `parse_trimmed`), never `Domain.parse`, on queue values;
+  spec 22 must publish domains normalized (its criterion 6) - otherwise a request Node trims and accepts would 202 and then be
+  rejected by Python.** Accepted nuance: the queue rule is strict on whitespace only; upper case is still lower-cased (identical in
+  JS and Python for ASCII, the only characters the regex admits).
 - **Spec 20 (2026-11-23) - Question 2 (🟢 Low): JSON number spelling.** `80.0` is `80` to Node (`JSON.parse`), a `float` to
   Python (`json.loads`) - rejected by `Port.parse` and by spec 19's strict model. The shared contract file avoids such
   cases (`8080.5` only). Nothing publishes `80.0` (Node serialises `80`). Recorded, no action unless the user wants it

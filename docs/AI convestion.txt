@@ -15928,3 +15928,34 @@ Both earlier review commits (09c68fa, cc384b2) carry a `Co-Authored-By: Claude S
   Looked for and did not find: a handler outcome change, a log-rendering change from the StrEnum, a trim-set divergence from Node, a
   ReDoS, a secret in tree/history/diff, a stale count, a new dependency beyond option, a domain/ fence breach.
 ================================================================================
+
+SESSION - 2026-11-23 - USER RULING: spec 20 Question 1 (domain surrounding whitespace on the queue) -> A      [Opus]
+================================================================================
+User question: which option is best practice and best for security - (A) keep Domain.parse_trimmed (a queue message with
+surrounding whitespace -> INVALID_DOMAIN; Domain.parse == Node's Domain) or (B) change spec 19's contract example
+domain_trailing_newline.json to a valid one and let Python trim.
+
+Research (web + repo, read-only, then re-checked at the user's request):
+  - OWASP Secure Coding Practices checklist: "All validation failures should result in input rejection". (OWASP's
+    "encode input to a common character set before validating" is about character sets, not trimming - it does not decide this.)
+  - RFC 9413 "Maintaining Robust Protocols": nuanced, not "always strict" - but §2.1 "ignoring faulty or ambiguous input is
+    almost always the incorrect solution", §5 "Early implementations ... closely follow specifications", §6 lax interpretation
+    -> security problems; it applies when both sides can be updated (true: one repo).
+  - Repo: Node trims (schemas.ts:10, Domain.ts:7) and spec 22 publishes domains normalized (criterion 6); messages.py:21 is
+    strict/extra=forbid; IPs are trimmed by neither service; CHANGELOG.md:123-126 (lenient Python `$` let "9.9.9.9\n" past the
+    unique constraint). B would also need spec 20 amended: the outcome table is keyed by path (completeness check, line 116) and
+    spec 20 criterion 15 requires its diff empty.
+  - Correction made in the re-check: the first answer overstated RFC 9413 as "be strict, not liberal" and called B "sanitizing";
+    both corrected. Recommendation unchanged.
+
+Ruling (user, 2026-11-23): A.
+Changes (docs only, no code):
+  - ralph/fix_plan.md: Question 1 marked RULED A with reasons and the two obligations it creates (spec 21 converts queue values
+    through to_trusted_command/parse_trimmed, never Domain.parse; spec 22 publishes domains normalized); Blocked note and the
+    item-20 "Not findings" line updated (no longer blocking spec 21).
+  - docs/project9-migration-analysis.md §2.2 and §2.4: trailing-newline row and the Python boundary text now name parse_trimmed.
+  - contracts/commands/invalid/domain_trailing_newline.json unchanged; no spec amendment needed.
+Security: no code or dependency changed in this session; the ruling keeps the stricter queue boundary (a non-Node producer's
+whitespace-wrapped domain is rejected, never normalized and stored). npm audit / pip-audit not re-run for a docs-only change
+(last run this session: 26 moderate dev-only / 0 prod / pip-audit clean).
+================================================================================
