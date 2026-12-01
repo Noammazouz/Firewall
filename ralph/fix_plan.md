@@ -212,7 +212,13 @@ Review spec NN per ralph/REVIEW.md.
 - **21** — Task 2: dispatch, command handlers and database transactions → `ralph/specs/21-task2-command-handlers-transactions.md`
   Promise: `<promise>HANDLERS-TRANSACTIONS-COMPLETE</promise>` · max iterations 30
   - [x] Implemented (Sonnet) - first pass 2026-12-01 (start `a0e2c78`, commit `9ee981f`) - unticked by the review below; **re-run for the 4 review findings 2026-12-01 (start `265e9c5`)**, log entry "SPEC 21 re-run for the 4 review findings"
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - re-review of the 4 findings, 2026-12-01: **pass** (reviewed at `2bfa425`). Findings 1-4 closed: all gates
+    reproduced (tsc 0; lint 0 / 4 warnings; jest 338/338; mypy Success / 45; pytest 566 unit + 596 full, `-rw` no warnings; pip-audit
+    clean; npm audit 27 = 26 moderate + cross-spawn dev-only, `--omit=dev` 0; alembic head); implementer mutations M1, M2, N2, N4, N8, N9
+    red; reviewer mutations R1 (not_found log for delete only), R2 (rejected ids not de-duplicated), R3 (port values unbounded alone),
+    R4 (bound 101), R5 (`>`→`>=` truncation) red; differential `265e9c5` vs HEAD on 60 inputs: 44 identical, 16 = exactly the two named
+    changes (12 over-100 inputs → `REJECTED INVALID_MESSAGE`, 0 repository calls; 4 `RULES_NOT_FOUND` lines gained `not_found_*`);
+    secrets 0 in tree / history / diff / log. The implementer's Question (two edited tests) resolved as A by the reviewer.
   - **Review findings (2026-12-01, Opus 5.5 — sent back, 4 findings).** Start of spec = `a0e2c78`; reviewed at `9ee981f`. Re-run
     only these four; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 338/338; mypy
     Success / 45 files; pytest 533 unit + 562 full, `-rw` no warnings; pip-audit clean; npm audit `--omit=dev` 0, full 27 = 26 moderate +
@@ -321,7 +327,7 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-Awaiting review of spec 21
+(Spec 21 reviewed - pass, 2026-12-01. **Spec 22 must not start until it is amended with the 100-item bound and the user approves the amendment** - see Notes.)
 
 (Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 
@@ -462,8 +468,22 @@ Continue with the rest of the spec rather than guessing.
   "unbounded sizes" note) became `test_a_huge_ids_list_is_rejected_by_the_cap_without_a_slowdown`: same 100 000-id body and time guard, the assertion
   is now `pytest.raises(ValidationError)`. PROMPT.md names no replacement for either; neither was avoidable once finding 1's bound landed. Options if the reviewer
   disagrees: (A) keep as done; (B) delete both and rely on the new file (needs a PROMPT.md permitted-replacement line).
+  **→ Reviewer (2026-12-01, Opus): A, accepted.** Both old inputs run at HEAD give exactly the outcome the user ruled (121 ids / 100 000 ids →
+  `INVALID_MESSAGE`); each test keeps its claim; the 120-id cap moved to the shared helper and is mutation-proven (R5). Review finding 1's
+  "Done when" said "no existing row changed" and did not foresee these two tests - a reviewer omission, not weakening. The user may overrule.
 
 ## Notes for the next iteration
+
+### From the spec 21 re-review (2026-12-01, pass)
+
+- **Spec 22 is not yet amended for the bound.** `grep -nE "max\(100\)|\b100\b|too_many" ralph/specs/22-task3-node-write-migration.md` → 0
+  lines. Before spec 22 runs, the spec writer adds: Zod `.max(100)` on `values` (ip / domain / port) and `ids` (delete / status) → 400, counted
+  before de-duplication; the three `contracts/commands/invalid/*_too_many*.json` in Node's contract run; a mutation removing `.max(100)` → red;
+  the user approves the amendment (H2).
+- **Interim gap until spec 22 (🟢 Low, branch-only):** `POST /ips` with 101+ values → Node 202, then Python `REJECTED INVALID_MESSAGE` - a command
+  lost after a 202. Nothing is deployed; spec 22's `.max(100)` closes it. Spec 23 must not run before spec 22.
+- **The brief PDF could not be read in the review session** (Read needs `pdftoppm`; not installed). Spec 21's verbatim quotes were used. If later
+  reviews need the PDF, the user can install poppler or paste the task text.
 
 ### From the spec 21 re-run (2026-12-01)
 
@@ -569,7 +589,9 @@ Continue with the rest of the spec rather than guessing.
 - **`X-User-Id` is a trusted, unauthenticated header (🟠 High, carried).** Its shape is also loose
   (`requestHelpers.ts` accepts 1.5, -1, Infinity, ' 7 ') while Python rejects non-positive ints — a
   202 for a command Python drops. Fixed after Project 9, together.
-- **Unbounded sizes:** no cap on `values` / `ids` length or body size beyond Express's default. Carried.
+- **Unbounded sizes:** no cap on `values` / `ids` length or body size beyond Express's default. Carried. **Partly closed 2026-12-01
+  (user ruling, spec 21):** Python bounds `values` / `ids` at 100 per command; Node's matching `.max(100)` is spec 22. Body size and
+  Express's 500 on oversized/malformed JSON stay carried.
 - **`waitForConfirms()` waits for every outstanding confirm on the shared channel** — one nack can turn
   an unrelated concurrent publish into a 503. Fails safe. Relevant to ruling 8's `basic.return`
   handling in spec 22: correlate by a per-message property.
