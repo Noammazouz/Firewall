@@ -211,8 +211,67 @@ Review spec NN per ralph/REVIEW.md.
 
 - **21** — Task 2: dispatch, command handlers and database transactions → `ralph/specs/21-task2-command-handlers-transactions.md`
   Promise: `<promise>HANDLERS-TRANSACTIONS-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet) - first pass 2026-12-01 (start `a0e2c78`); log entry "SPEC 21 ... IMPLEMENTER, first pass"
+  - [ ] Implemented (Sonnet) - first pass 2026-12-01 (start `a0e2c78`, commit `9ee981f`); log entry "SPEC 21 ... IMPLEMENTER, first pass" - **unticked by the review below**
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-12-01, Opus 5.5 — sent back, 4 findings).** Start of spec = `a0e2c78`; reviewed at `9ee981f`. Re-run
+    only these four; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 338/338; mypy
+    Success / 45 files; pytest 533 unit + 562 full, `-rw` no warnings; pip-audit clean; npm audit `--omit=dev` 0, full 27 = 26 moderate +
+    1 critical `cross-spawn` dev-only, already a Question; alembic head), new integration file 10/10 twice in a row; differential
+    `a0e2c78` vs HEAD through `handle_message` on 63 inputs (32 contract files + 31 hostile): 39 identical, the 24 differences are exactly
+    the 13 named outcome-table rows + 11 hostile non-IP inputs that the pre-spec guard rejected; **every IP-create input identical**,
+    no client value in any log line. Implementer mutations 12a, 12g re-run → red. Reviewer mutations N1 (Err raised after the `with`
+    block), N3 (delete records CREATE_RULES), N5 (cap 51), N6 (`deduplicated` identity), N7 (raw `command_type` logged) → red.
+    1. **🟡 Medium — a command too big for one statement is requeued as "temporary" forever (poison message, consumer stalls).**
+       Postgres accepts at most 65 535 bind parameters per statement. Reviewer probe against the dev db (each transaction rolled back):
+       ```
+       delete_owned(10 000 ids)    -> ok, 0.09 s
+       delete_owned(65 535 ids)    -> OperationalError  is_temporary_database_error -> True
+       save_many(9 000 port rules) -> ok
+       save_many(11 000 port rules)-> OperationalError  is_temporary_database_error -> True
+       HTTP body for 11 000 ports {"values":[1..11000],"mode":"blacklist"} = 65 927 bytes  (< Express default 100 kb)
+       ```
+       `OperationalError` → `REQUEUED_TEMPORARY` + pause → `SELECT 1` succeeds → resume → the same message again, without end. Spec 21
+       is what makes port/domain creates and delete/status reach this SQL; after spec 22 one ~66 KB `POST /ports` (X-User-Id is
+       unauthenticated) stalls the consumer. The spec lists "caps on ids/values length" as **out of scope (carried)**, and REVIEW §3 asks
+       "can it loop forever" — a **spec defect**, so the fix needs the user's ruling (see Questions, "Spec 21 review — oversized commands").
+       **Done when:** the ruled option is implemented (if A: `max_length` on `values` and `ids` in `messages.py`, one new
+       `contracts/commands/invalid/*_too_many.json` per family with `expected_code: INVALID_MESSAGE`, its outcome-table row, a mutation
+       removing the bound → red); the reviewer's probe above re-run → no `REQUEUED_TEMPORARY` for an oversized command; nothing else changes.
+    2. **🟡 Medium — `RULES_NOT_FOUND` logs no ids; README says it does.** Spec §2: *"The `RULES_NOT_FOUND` message is fixed text; the
+       ids go in the log line, not the error."* (ruling 2: missing/foreign ids listed as ints). Reviewer probe, delete `[999, 1000]` of
+       user 1 through `handle_message` with fakes:
+       ```
+       {... 'command_type': 'delete_rules', 'outcome': 'rejected', 'code': RULES_NOT_FOUND, 'detail': None, 'event': 'message.rejected'}
+       ```
+       No `not_found_ids`, no count — the operator cannot tell which ids were missing. `README.md:128` states *"`RULES_NOT_FOUND` (fixed
+       text, ids only in the log line, capped at 50)"* — false today. A requirement in prose with no numbered box (REVIEW §3).
+       **Done when:** the `message.rejected` line for `RULES_NOT_FOUND` carries `not_found_count` and `not_found_ids` (the requested ids,
+       repeats removed, ints, at most 50 + `not_found_truncated`) — for delete and for status; the error text stays fixed; a unit test
+       per family asserts the fields (and the 50-cap on that line); mutation dropping the field → red; README:128 true as written.
+    3. **🟡 Medium — four behaviours with no test that can fail** (PROMPT: "every new guard gets a mutation run"). Reviewer mutations,
+       full suite, db up:
+       ```
+       N2 postgres_rule_repository.set_status_owned  .values(active=active) -> .values(active=False)          562 passed  SURVIVED
+       N4 add_rules_use_case  find_duplicate(rule_type, ...) -> find_duplicate(RuleType.IP, ...)            562 passed  SURVIVED
+       N8 handler  values_received = len(command.values) if ... -> values_received = 0                       562 passed  SURVIVED
+       N9 apply_set_rule_status  ids = command.ids.deduplicated() -> ids = command.ids                      562 passed  SURVIVED
+       ```
+       N2: no real-SQL test ever **activates** a rule (integration 3, 6 and the repository test all send `False`) — the "activate" half of
+       a brief family is unproven against Postgres. N4: no test that a stored **domain/port** duplicate is skipped by its own type, or that
+       an IP rule `1.2.3.4` does not block the domain create `1.2.3.4` (`create_domain_ipv4_looking.json`). N8: `values_received` (spec §4
+       log field) is asserted nowhere. N9: the status twin of `test_delete_duplicate_ids_are_deduplicated_before_the_statement` is missing.
+       **Done when:** new tests only (no existing line changed), each of N2, N4, N8, N9 → red (paste), reverted, `git diff --stat` clean.
+    4. **🟢 Low — stale docs and a silent spec/analysis disagreement.** (a) `docs/TESTING.md:153-154` still say `# all 478` and `# 459`
+       (live command comments, not dated history — the log's G8 said only dated lines remain). (b) Criterion 15: migration analysis rows
+       touched by this spec marked "implemented in spec 21" — §4.3/§5.3 are, but §2 (domains) and §3 (ports), whose Python side spec 21
+       implements, are not. (c) Analysis §4.4:189 and §5.4:228 say `missing_ids` logged; spec and code say `not_found_ids` — align the
+       analysis to the spec's name (the spec's own rule: a disagreement is a Question, not a silent pick; trivial, so fix and note it).
+       **Done when:** `grep -nE "\b(478|459|816)\b" docs/TESTING.md README.md AGENT.md scripts/test-all.*` → only dated history lines
+       (paste); §2 and §3 carry the "implemented in spec 21" note; `grep -c missing_ids docs/project9-migration-analysis.md` → 0.
+    **Not findings (recorded):** criterion 2's grep returns 3 hits, all comments (disclosed by the implementer; reviewer: executable
+    hits 0); `command_type` in logs is extracted before validation but only as a `CommandType` member value (tested, N7 red); `IN (...)`
+    instead of `= ANY(:ids)` (same single bound statement); the `cross-spawn` advisory (🟡 Medium in practice: dev-only via eslint and
+    jest→execa, prod 0, Node untouched by this spec) stays the implementer's Question for the user.
 
 - **22** — Task 3: migrate the remaining Node.js write endpoints → `ralph/specs/22-task3-node-write-migration.md`
   Promise: `<promise>NODE-MIGRATION-COMPLETE</promise>` · max iterations 30
@@ -362,6 +421,20 @@ Continue with the rest of the spec rather than guessing.
   outside spec 21 and a lockfile change is a dependency change (PROMPT: any other new dependency is a Question). Options: (A) run
   `npm audit fix` in a small chore commit before spec 22 (recommended - non-breaking, and spec 22 changes Node tests anyway);
   (B) leave until Project 9 closes. Spec 22's G6 must report the count either way.
+
+- **Spec 21 review (2026-12-01, Opus) — oversized commands loop forever (spec defect; user to rule before the spec 21 re-run).**
+  A statement with more than 65 535 bind parameters fails with `OperationalError`, which the P8 table classifies as temporary →
+  requeue + pause → redelivered → the same failure, forever (review finding 1; probe: delete of 65 535 ids, create of 11 000 ports;
+  11 000 ports is a 66 KB HTTP body, under Express's 100 KB default, so reachable from `POST /ports` once spec 22 lands). Spec 21 keeps
+  "caps on ids/values length" out of scope as a carried P8 item (user decision 2026-11-04: fixed after P9). Options:
+  (A) **bound the arrays at the contract** — `max_length` on `values` / `ids` in Python's `messages.py` (→ `INVALID_MESSAGE`, never
+  reaches SQL) and the same bound in Node's Zod in spec 22 (→ 400), e.g. 1 000; one contract example per family. Pulls the carried
+  item forward only for these paths.
+  (B) **classify the parameter-limit error as permanent** in `outcomes.py` — matches driver message text (fragile across psycopg
+  versions) and changes the P8 classification table.
+  (C) **chunk the statements** in the repository — keeps one transaction, no limit, but unbounded work per message stays carried.
+  **Reviewer's recommendation: A** (validation at the boundary is FIREWALL_RULES' own rule; a fixed limit is also the cheapest
+  rate-of-work control; both services reject the same input). The bound value is the user's choice.
 
 ## Notes for the next iteration
 

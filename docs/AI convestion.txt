@@ -16432,3 +16432,117 @@ G10 Committed on feature/complete-commands with Conventional Commits; `git statu
 - `main.boundary.parse_ip_values` is no longer used by the handler; it stays for scripts/verify_task4.py (noted in fix_plan Notes).
 - ErrorCode.RULES_NOT_FOUND is now raised; EMPTY_VALUES / EMPTY_IDS remain defensive-only.
 ================================================================================
+
+SESSION - 2026-12-01 - SPEC 21 REVIEW: sent back (4 findings)
+Reviewer: Opus 5.5, fresh VS Code session, ralph/REVIEW.md §0-§8. Start of spec = a0e2c78; reviewed at 9ee981f (one implementer commit).
+
+§0 PREFLIGHT - read this session with the Read tool:
+  - AGENT.md: "Python unit, 533 / integration 29" counts and the db-up rule (integration needs real Postgres) - re-measured below.
+  - .cursor/rules/FIREWALL_RULES.md: Security Audit as its own step with all 12 categories - §4 below.
+  - .cursor/rules/preflight.mdc: "verify by executing" - every criterion re-run, nothing read-only.
+  - CLAUDE.local.md + .cursor/rules/tutor.mdc: tutor mode suspended for the P9 loop (plan ruling 1); the reviewer only writes the
+    review entry, fix_plan and the commit.
+  - ralph/PROMPT.md: "every new guard gets a mutation run" - the basis of finding 3.
+  - ralph/REVIEW.md: §3 "Failure paths - can it loop forever" - the basis of finding 1.
+  - docs/plans/project9-ralph-plan.md ruling 2: missing/foreign ids listed as ints in the log - finding 2.
+  - docs/project9-migration-analysis.md §4.4/§5.4 - the behavioural contract; finding 4(b)(c).
+  - ralph/specs/21-*.md §2 "the ids go in the log line, not the error" - finding 2.
+  - Brief (Task 2, quoted in the spec): one use case per family, one transaction, operation_id in the same transaction, ack after commit.
+
+§1 ORIENT: git log a0e2c78..HEAD -> 9ee981f feat(python): dispatch all three command families through one transaction (spec 21).
+  Full diff read (35 files, +1996/-246). Implementer entry "2026-12-01 - RALPH - SPEC 21 ... IMPLEMENTER, first pass" read. First review.
+
+§2 RE-RUN (db up, env sourced):
+  npx tsc --noEmit -> exit 0 | npm run lint -> 0 errors, 4 warnings | npm test -> Tests: 338 passed, 338 total (21 suites)
+  npm audit -> 27 vulnerabilities (26 moderate, 1 critical: cross-spawn 7.0.0-7.0.6, dev-only) | npm audit --omit=dev -> found 0
+  python -m mypy src -> Success: no issues found in 45 source files
+  pytest tests/unit -q -rw -> 533 passed | pytest -q -rw -> 562 passed (no warnings summary) | collect: 562 / 533
+  pip-audit -r requirements.txt -> No known vulnerabilities found | alembic current -> 0002_processed_operations (head)
+  Criteria as the log wrote them: c2 grep -> 3 (all comments; executable 0); c2b -> 0; c4 application imports -> dataclasses, option,
+  typing, uuid only; c4b find_duplicate -> one caller, `.is_some`; c6 aio_pika/abc.py:215 `routing_key: Optional[str]` confirmed;
+  c7 `rollback()` in inbound -> 0; c10b `payload.type` in handler -> 0; c11 test_command_handlers_integration.py -> 10 passed, then
+  10 passed again; c14 verify_task4.py -> inserted + cleaned up id=12292, publish_raw.py --help -> usage with the three command types.
+  Per-file unit counts re-added: 5+4+3+72+23+6+20+2+33+18+10+7+6+13+73+17+13+21+48+82+57 = 533. All reproduce.
+
+§3 HUNT
+  Weakened tests: `git diff a0e2c78..HEAD -- '*test*' '*fixtures*' | grep -E '^-[^-]'` read line by line - only the named
+    replacements (7 Option asserts, call shapes, the interim test flip, 13 outcome rows + harness setup); no input changed, no
+    skip/xfail; the two removed outcome-table assertions (`assert repository.stored`, stored type) reappear as `assert created` and the
+    same type check over created rules.
+  Differential (frozen IP-create path): `git archive a0e2c78` vs HEAD, real handle_message with fakes, 63 inputs (32 contract files +
+    31 hostile: IP trailing \n / leading space / Arabic digit / leading zero / in-batch + stored dup / user_id true / user_id 2^31 /
+    5000 values / mode upper / duplicate "type" key / empty / [] / "x" / 100k nesting / non-UTF-8 / command_type with newline;
+    delete [5,5] / foreign / missing / mixed / 2^31-1 / [true] / 10 000 ids; status active 1 / same state; domain upper / trailing
+    space / non-ASCII; port 80.0 / dup) -> 39 identical; 24 different = the 13 named outcome rows exactly + 11 hostile non-IP inputs
+    (pre-spec guard rejected them). Every IP-create input identical in outcome, code, ack/nack and stored rows. Leaks: 0 / 0.
+  Spec defects: "caps on ids/values out of scope (carried)" vs "can it loop forever" -> finding 1 + Question.
+  Tests that cannot fail - reviewer mutations (scratchpad harness, raw bytes restored, git status clean after each):
+    N1 Err raised after the `with` block (ledger committed) -> 3 red (integration 4, 8; unit rollback test)
+    N2 set_status_owned writes active=False always -> 562 passed SURVIVED
+    N3 delete use case records CREATE_RULES in the ledger -> red (test_delete_applies_and_records_the_operation)
+    N4 AddRulesUseCase find_duplicate(RuleType.IP, ...) -> 562 passed SURVIVED
+    N5 not-found cap 50 -> 51 -> red;  N6 deduplicated() identity -> 3 red;  N7 raw command_type logged -> red
+    N8 values_received = 0 -> 562 passed SURVIVED;  N9 status without deduplicated() -> 562 passed SURVIVED
+    Implementer's 12a (no AND user_id in delete) -> 2 red; 12g (skip routing check) -> 5 red. Reproduced.
+  Hostile/failure paths on the real db (each transaction rolled back): delete_owned 10 000 ids ok 0.09 s; 65 535 and 70 000 ids ->
+    OperationalError, is_temporary_database_error True; save_many 9 000 port rules ok, 11 000 -> OperationalError, temporary True;
+    11 000 ports as an HTTP body = 65 927 bytes (< Express 100 kb) -> finding 1. RULES_NOT_FOUND probe: rejected line has code only,
+    no ids -> finding 2.
+  Two implementations of one rule: no value object changed by this spec; 3 reviewer cases added to value-object-cases.json
+    (IPv4 "203.0.113.061" invalid, domain "p9-a.b-c.example.test" valid, port 59099 valid) -> pytest 85 passed, jest 85 passed;
+    file restored byte-identical.
+  Routing: routing key checked against the validated command_type, None/""/other prefix rejected, key never logged (tests + 12g).
+  Ownership: postgres_rule_repository.py:66 and :75 both `RuleRow.user_id == user_id`; foreign == missing (integration 4).
+  Failure paths: Err -> raised inside the block -> rollback incl. ledger (N1 red); unexpected after the DELETE -> rolled back,
+    requeued once (integration 7); oversized statement -> infinite temporary requeue (finding 1).
+  Scope creep: none (no DLQ/retry/queue/endpoint; extract_command_type is a log helper, enum values only).
+  Stale docs: docs/TESTING.md:153-154 "all 478" / "459" -> finding 4(a).
+  Requirements in prose: spec §2 "ids go in the log line" -> finding 2; criterion 15 analysis §2/§3 -> finding 4(b).
+  Unrecorded notes: analysis `missing_ids` vs spec `not_found_ids` -> finding 4(c).
+
+§4 SECURITY AUDIT (own step)
+  4a. Implementer's G6 present with commands and counts on all 12 rows; re-run as written: row 2 -> 0 (control 1), row 4 -> 3
+      pre-existing constants, row 5 -> 0, row 7 -> 0/0/0 for both secrets (control 1). Reproduces.
+  4b. | Category | Finding | Severity |
+  | Input Validation | queue input: strict Pydantic -> routing check -> value objects; 25 invalid contract files rejected with their code; but no upper bound on ids/values before SQL (finding 1) | 🟡 Medium (finding 1) |
+  | ReDoS | `git diff a0e2c78 -- '*.py' | grep -cE '^\+.*(re\.compile|re\.(match|search|fullmatch)|RegExp)'` -> 0 (control `grep -cE 're\.compile' src/domain/value_objects/domain.py` -> 1) | none |
+  | Error Leakage | RULES_NOT_FOUND text fixed; routing error fixed; DB errors log error_type only (differential: 0 value leaks in 63 cases) | none |
+  | Injection | `grep -rnE 'text\(|execute\(f|f"(SELECT|INSERT|DELETE|UPDATE)' src --include=*.py | wc -l` -> 3, all pre-existing constant text() in main/; new SQL is Core delete()/update() with bound params; routing key compared, never built from input | none |
+  | Path Traversal | `grep -rnE 'subprocess|os\.system|eval\(|exec\(|open\(' src --include=*.py | wc -l` -> 0 | none |
+  | XSS | Python serves no HTTP; `git diff a0e2c78..HEAD --stat -- node-service` -> empty | none |
+  | Sensitive Data | PG / broker password (32 / 32 chars, never printed): `git grep -c -F -e "$V" -- .. | wc -l` -> 0, `git log --all --oneline -S"$V" | wc -l` -> 0, `git diff a0e2c78 -- .. | grep -c -F -e "$V"` -> 0 for each; control `grep -c -F -e "$PG" ../.env.dev` -> 1; scratchpad probe outputs -> 0 files contain it; database.connect logs the URI as `****` | none |
+  | Rate Limiting | Node untouched; one oversized message can stall the consumer (finding 1) - the queue-side cost control a bound would give | 🟡 Medium (finding 1) |
+  | CORS | Node untouched | none |
+  | Dependencies | pip-audit clean; npm --omit=dev 0; full 27 = baseline 26 + cross-spawn critical (dev-only: eslint, jest->execa; spawn args not attacker-controlled; already a Question); no dependency added (requirements*.txt, package*.json unchanged) | 🟡 Medium in practice, carried as the implementer's Question |
+  | Authentication | X-User-Id unauthenticated (High, carried); ownership enforced in Python SQL, mutation 12a red | none new |
+  | Logging | new fields ints/enum only (command_type a CommandType value - N7 red); no value, key or driver text (differential 0 leaks); RULES_NOT_FOUND lacks the ids the spec asks for (finding 2) | 🟡 Medium (finding 2) |
+
+§5 RULES COMPLIANCE
+  | Hexagonal | domain/application import no sqlalchemy/psycopg/aio_pika/alembic/pydantic (grep 0), no adapters/main (0); aio_pika only consumer.py; dispatch has no rule logic | ✅ |
+  | Coding standards | type hints on every new def; no bare except/print/Any (grep 0); no new `# type: ignore` in src | ✅ |
+  | Type precision | Result on all three use cases, Option only on find_duplicate, NonEmptyList ids, Literal status, ErrorCode | ✅ |
+  | Naming | Apply<Verb><Noun>CommandUseCase, AddRulesUseCase, RuleRepositoryPort, ApplicationError | ✅ |
+  | Error handling | ApplicationError; Err raised inside the transaction; nothing internal outward | ✅ |
+  | Duplication | delete/status use cases are intentional twins; dedupe shared via NonEmptyList.deduplicated | ✅ |
+  | Don'ts | no SQLAlchemy in application; no silent catch; cap constant named | ✅ |
+  | Dependencies | none added | ✅ |
+  | PDF ambiguity | none decided silently except the analysis naming (finding 4c, trivial) | ⚠️ |
+  | Docs part of done | entry present; TESTING stale lines, analysis §2/§3 (finding 4) | ⚠️ |
+  | Git | Conventional `feat(python): ...` on feature/complete-commands; not pushed (origin..HEAD = 9ee981f only) | ✅ |
+  | G1-G10 | all ten in the implementer's entry with evidence; G8's "only dated history" claim false (finding 4a) | ⚠️ |
+
+§6 CRITERIA vs BRIEF (Task 2 + Task 1 runtime half + Command Routing)
+  | One use case per command family | ✅ Met | three Apply*CommandUseCase, dispatch exhaustive (c5) |
+  | DB details inside the repository adapter | ✅ Met | Core statements only in postgres_rule_repository.py |
+  | Atomic per command | ⚠️ Partial | one transaction (integration 7, N1); oversized commands cannot commit and loop (finding 1) |
+  | operation_id in the same transaction | ✅ Met | integration 2/3/4, N1 red |
+  | No ack before commit | ✅ Met | implementer's 12e red; ack after the block |
+  | Duplicate operation_id no-op | ✅ Met | integration 6, unit "rules repo not called" |
+  | Semantic failures structured + logged with operation_id, consumer survives | ⚠️ Partial | RULES_NOT_FOUND logged without its ids (finding 2); integration 8 survives |
+  | Dispatch to use cases, not rule logic in the adapter | ✅ Met | dispatch.py |
+  | Analysis §2/§3 Python side (domain, port create) | ✅ behaviour / ⚠️ doc | integration 1 lower-case + decimal text; not marked (finding 4b) |
+  | Analysis §4.4/§5.4 | ⚠️ Partial | outcomes match; activate on real SQL unproven (finding 3, N2); `missing_ids` naming (4c) |
+
+VERDICT: sent back, 4 findings (3 🟡 Medium, 1 🟢 Low) - see ralph/fix_plan.md item 21. Implemented unticked. Finding 1 needs the
+user's ruling first (Questions: "Spec 21 review - oversized commands"); the re-run starts after it.
+================================================================================
