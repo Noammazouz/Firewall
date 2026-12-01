@@ -9,7 +9,7 @@ wrapper around handle_message.
 
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from typing import Protocol
 from uuid import UUID
@@ -25,7 +25,7 @@ from adapters.inbound.rabbitmq.outcomes import MessageOutcome, is_temporary_data
 from adapters.inbound.rabbitmq.routing import check_routing_key
 from application.use_cases.apply_create_rules_command_use_case import CommandResult
 from application.use_cases.rule_ids_result import RuleIdsResult
-from domain.commands import CreateRulesCommand, RuleCommand
+from domain.commands import CreateRulesCommand, DeleteRulesCommand, RuleCommand, SetRuleStatusCommand
 from domain.enums import CommandType
 from domain.errors import ApplicationError, ErrorCode
 from main.logger import get_logger
@@ -56,6 +56,19 @@ class IncomingMessage(Protocol):
     async def ack(self) -> None: ...
 
     async def nack(self, multiple: bool = ..., requeue: bool = ...) -> None: ...
+
+
+def _not_found_log_fields(not_found_ids: Sequence[int]) -> dict[str, object]:
+    """
+    The log fields that say which requested ids matched nothing: a count, the first 50 (ints only - an
+    id is a number, never client text) and whether the list was cut. Shared by `message.persisted`
+    (a partial match) and `message.rejected` (RULES_NOT_FOUND), so the two cannot drift apart.
+    """
+    return {
+        "not_found_count": len(not_found_ids),
+        "not_found_ids": list(not_found_ids[:_MAX_LOGGED_NOT_FOUND_IDS]),
+        "not_found_truncated": len(not_found_ids) > _MAX_LOGGED_NOT_FOUND_IDS,
+    }
 
 
 def parse_command(body: bytes) -> RuleCommandMessage:
@@ -190,6 +203,8 @@ async def handle_message(
     )
     log.info("message.received")
 
+    # Bound before the try so the ApplicationError branch can tell which ids a RULES_NOT_FOUND was about.
+    command: RuleCommand | None = None
     try:
         command = to_command(message.body, message.routing_key, expected_routing_key)
         # Blocking the event loop here would starve aio-pika's heartbeats and make the
@@ -200,7 +215,14 @@ async def handle_message(
         # which is what makes a rejected message diagnosable. Any other code's message may
         # embed the rejected value (INVALID_IPV4 does), so for those the code alone is logged.
         detail = error.message if error.code == ErrorCode.INVALID_MESSAGE else None
-        log.error("message.rejected", outcome=MessageOutcome.REJECTED.value, code=error.code, detail=detail)
+        # RULES_NOT_FOUND's text is fixed; which ids it was about goes in the log line (plan ruling 2). None
+        # of the requested ids matched, so all of them (repeats removed, as the use case saw them) are listed.
+        not_found: dict[str, object] = {}
+        if error.code == ErrorCode.RULES_NOT_FOUND and isinstance(command, DeleteRulesCommand | SetRuleStatusCommand):
+            not_found = _not_found_log_fields([rule_id.value for rule_id in command.ids.deduplicated()])
+        log.error(
+            "message.rejected", outcome=MessageOutcome.REJECTED.value, code=error.code, detail=detail, **not_found
+        )
         await message.nack(requeue=False)
         return MessageOutcome.REJECTED
     except SQLAlchemyError as error:
@@ -260,9 +282,7 @@ async def handle_message(
             outcome=outcome.value,
             status=result.status,
             rules_affected=result.rules_affected,
-            not_found_count=len(result.not_found_ids),
-            not_found_ids=list(result.not_found_ids[:_MAX_LOGGED_NOT_FOUND_IDS]),
-            not_found_truncated=len(result.not_found_ids) > _MAX_LOGGED_NOT_FOUND_IDS,
+            **_not_found_log_fields(result.not_found_ids),
         )
     # Applied and duplicate alike: a recognised duplicate's intended effect is already present.
     await message.ack()

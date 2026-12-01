@@ -211,7 +211,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **21** — Task 2: dispatch, command handlers and database transactions → `ralph/specs/21-task2-command-handlers-transactions.md`
   Promise: `<promise>HANDLERS-TRANSACTIONS-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) - first pass 2026-12-01 (start `a0e2c78`, commit `9ee981f`); log entry "SPEC 21 ... IMPLEMENTER, first pass" - **unticked by the review below**
+  - [x] Implemented (Sonnet) - first pass 2026-12-01 (start `a0e2c78`, commit `9ee981f`) - unticked by the review below; **re-run for the 4 review findings 2026-12-01 (start `265e9c5`)**, log entry "SPEC 21 re-run for the 4 review findings"
   - [ ] Reviewed (Opus)
   - **Review findings (2026-12-01, Opus 5.5 — sent back, 4 findings).** Start of spec = `a0e2c78`; reviewed at `9ee981f`. Re-run
     only these four; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 338/338; mypy
@@ -453,7 +453,24 @@ Continue with the rest of the spec rather than guessing.
   amendment, approved by the user, before it starts. Carried for after Project 9: one-query duplicate check
   (`WHERE value = ANY(...)` instead of one SELECT per value) - would allow a larger bound if bulk imports are ever needed.
 
+- **Spec 21 re-run (2026-12-01) - two existing tests contradicted the user's bound and were edited in place (🟢 Low, reviewer to confirm).**
+  `test_rabbitmq_handler.py::test_not_found_ids_are_capped_at_fifty_in_the_log_but_counted_in_full` sent 120 missing ids (now a contract rejection at 101+):
+  changed to 99 missing + 1 owned (`not_found_count` 120 -> 99); the 120-id cap is pinned on the shared log helper in
+  `test_command_bounds_and_log_pins.py`. `test_rule_command_messages.py::test_a_large_ids_list_parses_without_a_cap` (a measurement of the carried
+  "unbounded sizes" note) became `test_a_huge_ids_list_is_rejected_by_the_cap_without_a_slowdown`: same 100 000-id body and time guard, the assertion
+  is now `pytest.raises(ValidationError)`. PROMPT.md names no replacement for either; neither was avoidable once finding 1's bound landed. Options if the reviewer
+  disagrees: (A) keep as done; (B) delete both and rely on the new file (needs a PROMPT.md permitted-replacement line).
+
 ## Notes for the next iteration
+
+### From the spec 21 re-run (2026-12-01)
+
+- **Spec 22 must add `.max(100)` to Node's Zod schemas** (`values` for ip / domain / port, `ids` for delete and status) and the three new
+  `contracts/commands/invalid/*_too_many*.json` files belong in Node's contract run too (→ 400). Constant on the Python side: `MAX_ITEMS_PER_COMMAND` in `messages.py`.
+- **The bound applies to the list as sent**, so `[1, 2] * 50 + [1]` (101 entries, 2 distinct) is rejected - Node must count before de-duplicating too.
+- **`message.rejected` for `RULES_NOT_FOUND`** now carries `not_found_count` / `not_found_ids` (all requested ids, repeats removed, none matched) / `not_found_truncated`.
+  `handle_message` binds `command = None` before the `try` so that branch can read the ids.
+- **Test files still outside the mypy gate** (`mypy tests/unit/test_command_bounds_and_log_pins.py` -> 10 errors, same class as the carried note); unchanged policy.
 
 ### From spec 21 (2026-12-01)
 

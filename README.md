@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
 - ✅ **Add IP is asynchronous (Project 7):** `POST /ips` validates, publishes a command to RabbitMQ (CloudAMQP) and returns **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (338 Node + 562 Python = 900 tests)
+- ✅ Comprehensive test suite (338 Node + 596 Python = 934 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -119,13 +119,13 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
-    tests/                     # unit/ (533, no db, no broker) + integration/ (29, real Postgres) + fixtures/
+    tests/                     # unit/ (566, no db, no broker) + integration/ (30, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
 `node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
 
-The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes **three command families** from its queue (`src/adapters/inbound/rabbitmq/`): `create_rules` (ip, domain or port), `delete_rules` and `set_rule_status`. Each message is validated with Pydantic, its routing key is checked against its `command_type` (a mismatch is rejected with fixed text; the received key is never logged), it is converted to trusted domain objects, and `dispatch.py` hands it to exactly one use case (`ApplyCreateRulesCommandUseCase`, `ApplyDeleteRulesCommandUseCase`, `ApplySetRuleStatusCommandUseCase`) - no rule behaviour lives in the adapter. The use case writes to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and the message is acknowledged only after the commit. **Ownership:** delete and status are one SQL statement each with `AND user_id = <the command's user>`, so a rule another user owns is indistinguishable from a missing one; when none of the ids are the user's the command fails with `RULES_NOT_FOUND` (fixed text, ids only in the log line, capped at 50), the failure is raised inside the transaction block and the ledger row rolls back with it, and the message is nacked without requeue. Ids repeated in one command count once (`[5, 5]` is one rule). A semantic failure never stops the consumer; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a malformed message (bad JSON, schema, IPv4, unknown user) is nacked and not requeued; a temporary database failure is nacked **with** requeue and the consumer pauses (cancels its consumer tag, probes `SELECT 1` every 5 s, then resumes); an unexpected error is requeued once and dropped if the redelivery fails too. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
+The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes **three command families** from its queue (`src/adapters/inbound/rabbitmq/`): `create_rules` (ip, domain or port), `delete_rules` and `set_rule_status`. Each message is validated with Pydantic, its routing key is checked against its `command_type` (a mismatch is rejected with fixed text; the received key is never logged), it is converted to trusted domain objects, and `dispatch.py` hands it to exactly one use case (`ApplyCreateRulesCommandUseCase`, `ApplyDeleteRulesCommandUseCase`, `ApplySetRuleStatusCommandUseCase`) - no rule behaviour lives in the adapter. The use case writes to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and the message is acknowledged only after the commit. **Ownership:** delete and status are one SQL statement each with `AND user_id = <the command's user>`, so a rule another user owns is indistinguishable from a missing one; when none of the ids are the user's the command fails with `RULES_NOT_FOUND` (fixed text, ids only in the log line, capped at 50), the failure is raised inside the transaction block and the ledger row rolls back with it, and the message is nacked without requeue. Ids repeated in one command count once (`[5, 5]` is one rule). **Size limit:** a command carries at most **100** `values` (a create) or `ids` (a delete / status change), counted as sent; 101 is rejected at the contract as `INVALID_MESSAGE` (field paths only) and never reaches SQL, so an oversized command cannot be requeued as a "temporary" database failure forever. Node's matching limit (HTTP 400) arrives with spec 22. A semantic failure never stops the consumer; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a malformed message (bad JSON, schema, IPv4, unknown user) is nacked and not requeued; a temporary database failure is nacked **with** requeue and the consumer pauses (cancels its consumer tag, probes `SELECT 1` every 5 s, then resumes); an unexpected error is requeued once and dropped if the redelivery fails too. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
 
 ### Request Flow
 
@@ -371,7 +371,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 562 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 596 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -628,7 +628,7 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **338 Node tests** covering all layers (plus 562 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **338 Node tests** covering all layers (plus 596 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
 - **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)

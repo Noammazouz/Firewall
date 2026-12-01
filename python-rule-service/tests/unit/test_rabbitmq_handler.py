@@ -902,14 +902,17 @@ def test_the_persisted_log_of_a_delete_carries_the_counts_and_the_not_found_ids(
 
 
 def test_not_found_ids_are_capped_at_fifty_in_the_log_but_counted_in_full() -> None:
-    missing = list(range(1000, 1120))  # 120 ids none of which exist
+    # Was 120 missing ids; the per-command bound of 100 (user ruling 2026-12-01) now rejects that at the
+    # contract, so this is the most a command can carry: 99 missing + 1 owned. The 120-id cap check lives
+    # in test_command_bounds_and_log_pins.py, on the log helper itself.
+    missing = list(range(1000, 1099))  # 99 ids none of which exist
     message = _FakeMessage(_delete_body([5, *missing]), routing_key="test.delete_rules")
 
     with capture_logs() as logs:
         _run(message, FakeRuleRepository(stored=[_owned_rule(5)]))
 
     persisted = next(entry for entry in logs if entry["event"] == "message.persisted")
-    assert persisted["not_found_count"] == 120
+    assert persisted["not_found_count"] == 99
     assert persisted["not_found_ids"] == missing[:50]
     assert persisted["not_found_truncated"] is True
 

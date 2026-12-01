@@ -41,6 +41,7 @@ _IP_DUPLICATE_DELETE = "203.0.113.65"
 _IP_DUPLICATE_STATUS = "203.0.113.66"
 _IP_ATOMIC = "203.0.113.67"
 _IP_SURVIVES = "203.0.113.68"
+_IP_ACTIVATE = "203.0.113.70"
 _DOMAIN_TYPED = "P9-Create.Example.TEST"
 _DOMAIN_STORED = "p9-create.example.test"
 _PORT = 59001
@@ -429,3 +430,21 @@ def test_the_repository_methods_never_commit_and_only_touch_owned_rows(
     assert len(_rows(db_session, seeded_user_id, "ip", "203.0.113.69")) == 1
     assert [row.active for row in _rows(db_session, other_user_id, "ip", "203.0.113.69")] == [True]
 
+
+# 3b (spec 21 review finding 3, N2) - the "activate" half of the status family ---------------------------
+
+
+def test_set_status_activates_an_inactive_rule_in_real_sql(
+    db_session: Session, seeded_user_id: int, created: _Created
+) -> None:
+    rule_id = _insert_rule(db_session, created, seeded_user_id, "ip", _IP_ACTIVATE, active=False)
+    operation_id = created.operation()
+
+    outcome, message, _ = _deliver(
+        bootstrap(), _status_body(operation_id, [rule_id], True, seeded_user_id), CommandType.SET_RULE_STATUS
+    )
+
+    assert outcome is MessageOutcome.APPLIED
+    assert (message.ack_calls, message.nack_calls) == (1, [])
+    assert [row.active for row in _rows(db_session, seeded_user_id, "ip", _IP_ACTIVATE)] == [True]
+    assert _ledger_count(db_session, operation_id) == 1

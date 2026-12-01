@@ -63,6 +63,8 @@ EXPECTED: dict[str, tuple[MessageOutcome, str | None]] = {
     "invalid/ids_float.json": _REJECTED,
     "invalid/ids_negative.json": (MessageOutcome.REJECTED, "INVALID_RULE_ID"),
     "invalid/ids_string.json": _REJECTED,
+    "invalid/ids_too_many_delete.json": _REJECTED,
+    "invalid/ids_too_many_status.json": _REJECTED,
     "invalid/ids_zero.json": (MessageOutcome.REJECTED, "INVALID_RULE_ID"),
     "invalid/ip_256.json": (MessageOutcome.REJECTED, "INVALID_IPV4"),
     "invalid/missing_operation_id.json": _REJECTED,
@@ -73,6 +75,7 @@ EXPECTED: dict[str, tuple[MessageOutcome, str | None]] = {
     "invalid/port_zero.json": (MessageOutcome.REJECTED, "INVALID_PORT"),
     "invalid/unknown_command_type.json": _REJECTED,
     "invalid/user_id_zero.json": _REJECTED,
+    "invalid/values_too_many.json": _REJECTED,
 }
 
 

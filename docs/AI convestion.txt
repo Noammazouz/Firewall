@@ -16569,3 +16569,138 @@ boundary test, new outcome-table rows, mutation, probe re-run); the Question mar
 resolved. Spec 22 must add Zod `.max(100)` (-> 400) - needs a user-approved amendment before spec 22 starts. Carried after P9: a
 one-query duplicate check (`= ANY(...)`) if a larger bound is ever wanted.
 ================================================================================
+
+2026-12-01 - RALPH - SPEC 21 re-run for the 4 review findings (start 265e9c5) - IMPLEMENTER (Sonnet 5.5)
+================================================================================
+Preflight: AGENT.md (Ralph work is gated twice, G1-G10 then review); .cursor/rules/FIREWALL_RULES.md (Security Audit with all 12
+categories is its own step, docs in the same session); .cursor/rules/preflight.mdc (verify by running, never stub past a failure);
+CLAUDE.local.md (tutor mode suspended for the Project 9 loop, plan ruling 1; audit proactively); ralph/PROMPT.md; ralph/fix_plan.md.
+Item taken: spec 21 (first unchecked "Implemented"); spec 20 is Reviewed.
+
+WHAT / WHY / BEST PRACTICE
+  What:  (1) messages.py: one named constant MAX_ITEMS_PER_COMMAND = 100, `max_length` on the five lists (create values x3, delete ids,
+             status ids); 3 new contract files (values_too_many / ids_too_many_delete / ids_too_many_status, 101 items) and their
+             outcome-table rows. (2) handler.py: a RULES_NOT_FOUND rejection now logs not_found_count / not_found_ids (<=50) /
+             not_found_truncated; one helper `_not_found_log_fields` shared with message.persisted. (3) New tests for N2, N4, N8, N9.
+             (4) Docs: counts, migration analysis, README limit, TESTING.md.
+  Why:   review findings 1-4 (user ruling A, bound 100, 2026-12-01).
+  Best practice: Yes - validation at the boundary (FIREWALL_RULES), a poison message can no longer reach SQL; one helper, no drift
+         between the two log lines. Gap: Node's matching Zod .max(100) is spec 22's job.
+
+ACCEPTANCE (the four findings) - commands run THIS pass
+  F1  messages.py bounds values/ids at 100, one constant:
+      $ grep -n "max_length\|MAX_ITEMS" python-rule-service/src/adapters/inbound/rabbitmq/messages.py
+        28:MAX_ITEMS_PER_COMMAND = 100   49,60,71,101,126: conlist(..., min_length=1, max_length=MAX_ITEMS_PER_COMMAND)   -> 1 constant, 5 uses, no literal
+      101 -> INVALID_MESSAGE, field paths only, never reaching SQL; checked on the list as sent:
+      $ pytest tests/unit/test_command_bounds_and_log_pins.py -q          -> 24 passed
+        (test_one_more_than_the_bound_is_rejected_at_the_contract_and_never_reaches_sql[ip|domain|port|delete|status]: REJECTED,
+         nack [False], repository.sql_calls == 0, no value in the logs; test_the_bound_counts_the_list_as_sent_not_after_de_duplication:
+         [1,2]*50+[1] = 101 entries, 2 distinct -> REJECTED)
+      Exactly 100 applied: test_exactly_the_bound_of_values_is_applied[ip|domain|port] and test_exactly_the_bound_of_ids_is_applied[delete|status] -> APPLIED, ack.
+      Three contract files + outcome-table rows (new rows only, no existing row changed):
+      $ git diff 265e9c5 -- python-rule-service/tests/unit/test_handler_outcome_table.py | grep '^[-+][^-+]'
+        +    "invalid/ids_too_many_delete.json": _REJECTED,   +    "invalid/ids_too_many_status.json": _REJECTED,   +    "invalid/values_too_many.json": _REJECTED,
+      Reviewer's probe through handle_message (65 535 ids, 11 000 ports): test_the_reviewers_oversized_probes_are_rejected_never_requeued_as_temporary[65535-ids|11000-ports]
+        -> MessageOutcome.REJECTED (not REQUEUED_TEMPORARY), nack [False], sql_calls 0 - PASSED.
+      MUTATION M1 (delete `, max_length=MAX_ITEMS_PER_COMMAND` from all five lists): 18 failed, 578 passed - red on the three new outcome rows
+        (invalid/ids_too_many_delete, invalid/ids_too_many_status, invalid/values_too_many), the three new test_command_contract rows x2, and the
+        5+1 unit tests above. Reverted; `git diff --stat -- messages.py` = the intended 12 insertions / 5 deletions only.
+      README "Python service" states the limit ("**Size limit:** ... at most 100 ...").
+  F2  RULES_NOT_FOUND logs the ids:
+      test_a_rules_not_found_rejection_logs_the_requested_ids_once_each[delete|status]: delete/status [999, 1000, 999] -> message.rejected
+        code RULES_NOT_FOUND, detail None, not_found_count 2, not_found_ids [999, 1000], not_found_truncated False  - PASSED
+      test_the_not_found_ids_of_a_rejection_are_capped_at_fifty[delete|status]: 100 missing -> count 100, ids first 50, truncated True - PASSED
+      test_the_not_found_log_fields_cap_a_list_of_120_ids_at_fifty_but_count_all (the 120-id case, on the helper both lines share) - PASSED
+      test_other_rejections_carry_no_not_found_fields (INVALID_IPV4 line has no not_found_*) - PASSED
+      MUTATION M2 (drop `**not_found` from the rejected line): 4 failed, 592 passed - the four [delete|status] tests above. Reverted, clean.
+      README:128 "(fixed text, ids only in the log line, capped at 50)" is now true as written.
+  F3  new tests (no existing line changed - see G5 for the two forced edits elsewhere), each mutation red -> reverted:
+      N2 postgres set_status_owned `.values(active=active)` -> `.values(active=False)`: 1 failed, 595 passed
+         FAILED tests/integration/test_command_handlers_integration.py::test_set_status_activates_an_inactive_rule_in_real_sql (real SQL, active=False -> True)
+      N4 add_rules_use_case `find_duplicate(rule_type, ...)` -> `find_duplicate(type(rule_type).IP, ...)`: 2 failed, 594 passed
+         FAILED ...::test_a_stored_domain_is_a_duplicate_of_the_same_domain_and_is_not_stored_again
+         FAILED ...::test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4
+         (first attempt used `RuleType.IP`, which is not imported in that file: 55 failed with NameError - discarded as an invalid mutation, redone as above)
+      N8 handler `values_received = len(command.values) if` -> `values_received = 0 if`: 1 failed, 595 passed
+         FAILED ...::test_the_persisted_log_of_a_create_carries_values_received_and_rules_saved (3 sent, 1 repeat: values_received 3, rules_saved 2)
+      N9 apply_set_rule_status `ids = command.ids.deduplicated()` -> `ids = command.ids`: 1 failed, 595 passed
+         FAILED ...::test_set_status_duplicate_ids_are_deduplicated_before_the_statement
+      After each: file restored from raw bytes; `git status --short -- src` shows only handler.py and messages.py (the intended changes).
+  F4  stale docs:
+      (a) $ grep -nE "\b(478|459|816)\b" docs/TESTING.md README.md AGENT.md scripts/test-all.*
+            docs/TESTING.md:195: ...Python unit rows = 459, plus 19 integration = 478.   <- dated history line (spec 20 re-run, 2026-11-23)
+          (the live command comments at 153-154 now say "# all 596" and "# 566")
+      (b) migration analysis §2 (domains) and §3 (ports) now carry "**Python side implemented in spec 21 (2026-12-01):**" (lines 94, 136); §4/§5 already did (184, 224).
+      (c) $ grep -c missing_ids docs/project9-migration-analysis.md  -> 0   (both rows now say not_found_ids, the spec's name)
+      Also: the 100-item change is a row in §1.3 / §2.3 ("More than 100 values / ids ... user ruling 2026-12-01"); §3.3 "same table as §2.3", §4.3/§5 inherit via §4.3 - see note below.
+
+OTHER SPEC 21 CRITERIA RE-RUN THIS PASS (reviewer said they reproduced; checked again)
+  c2  grep -rnE "commit|rollback" src/adapters/outbound/persistence/ -> 0 lines; grep -rnE "text\(|execute\(f" same dir -> 0
+  c4  application/ imports: only domain, application, option, stdlib (none outside, grep above printed nothing)
+  c4b grep -rn find_duplicate src | grep -c "is None" -> 0
+  c5  dispatch.py:52 assert_never(command) (exhaustive match)
+  c6  aio_pika/abc.py:215 AbstractIncomingMessage.routing_key: Optional[str]
+  c7  grep -rn "rollback()" src/adapters/inbound -> 0
+  c10b grep -c "payload.type" handler.py -> 0
+  c13 git diff 265e9c5 --stat -- consumer.py -> empty (untouched)
+  c14 verify_task4.py: "Inserted rule: ... 203.0.113.77 ... Cleaned up rule id=28761"; publish_raw.py --help prints its usage.
+  c11 integration file twice in a row: 11 passed, 11 passed (cleanup proven; includes the new activate test).
+
+G1-G10
+| # | Gate | Evidence |
+| G1 | rules read this iteration | Preflight block above: AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, PROMPT.md, fix_plan.md, spec 21 |
+| G2 | every criterion / finding run this pass | F1-F4 and criteria above, output pasted |
+| G3 | gates | tsc exit 0; lint 0 errors / 4 warnings (same 4 as before); jest 21 suites, 338/338; mypy "Success: no issues found in 45 source files"; pytest tests/unit -q -rw -> 566 passed; pytest -q -rw (db up) -> 596 passed; no warnings summary; alembic current -> 0002_processed_operations (head) |
+| G4 | nothing stubbed past a failure | db was up; nothing mocked; the only doubles are the fakes the spec names. Nothing blocked |
+| G5 | no test weakened or re-aimed | see below |
+| G6 | Security Audit | see below |
+| G7 | rules compliance | hexagonal: handler.py (adapter) imports domain.commands only for isinstance; the bound lives in the adapter's contract model, no rule behaviour moved; type hints on every new function (`_not_found_log_fields(not_found_ids: Sequence[int]) -> dict[str, object]`), mypy strict green; no `any`, no bare except, no print; one named constant, no literal 100 x3; one helper instead of two copies of the cap logic |
+| G8 | docs | counts re-measured: `pytest --collect-only -q` per file summed = 566 unit (5+4+3+24+78+23+6+20+2+36+18+10+7+6+13+73+17+13+21+48+82+57) + 30 integration (11+7+4+8) = 596; Node 338; repo 934. Updated TESTING.md, README.md, AGENT.md, scripts/test-all.ps1/.sh, migration analysis. Stale grep below. CHANGELOG untouched (spec 25 only) |
+| G9 | ambiguity | one Question written: two existing tests contradicted by the ruling (below) |
+| G10 | commit | Conventional Commit on feature/complete-commands, `git status --short` clean after it |
+
+G5 - tests removed or changed (`git diff 265e9c5 -- '*test*' | grep -E '^-[^-]'`, every line):
+  - tests/unit/test_rabbitmq_handler.py: `missing = list(range(1000, 1120))  # 120 ids none of which exist` -> `list(range(1000, 1099))  # 99 ids`; `assert persisted["not_found_count"] == 120` -> `== 99`.
+    WHY: the user's bound (100 per command, ruling 2026-12-01) makes a 121-id delete a contract rejection, so this test cannot send 120 ids any more.
+    The claim it tests (the persisted log caps the id list at 50 but counts all) is intact at 99 and the 120-id case now lives in
+    test_the_not_found_log_fields_cap_a_list_of_120_ids_at_fifty_but_count_all. NOT a named replacement in PROMPT.md -> recorded as a Question, flagged for the reviewer.
+  - tests/unit/test_rule_command_messages.py: `test_a_large_ids_list_parses_without_a_cap` -> `test_a_huge_ids_list_is_rejected_by_the_cap_without_a_slowdown`: same
+    100 000-id body and the same `elapsed_ms < 5000` guard; `parse_rule_command_message(body)` + `assert len(parsed.payload.ids) == 100_000` became
+    `with pytest.raises(ValidationError)`. WHY: the test's premise ("no cap") is the thing the ruling reverses. Same Question.
+  - scripts/test-all.ps1:147, scripts/test-all.sh:60: comment lines (counts 562/533/29 -> 596/566/30), not tests.
+  Tests before 562 (533+29), -0 deleted (2 edited in place), +34 new = 596 after (unit 533 -> 566: +24 new file, +3 outcome rows, +6 contract rows (3 files x 2 tests)
+  [24+3+6 = 33]; integration 29 -> 30: +1). Outcome-table EXPECTED diff: 3 added rows, 0 changed, 33 unchanged rows untouched.
+  Frozen code: messages.py is shared by every command; the only behavioural change is the bound; every valid/ contract file (7) still APPLIED, every pre-existing
+  invalid/ row unchanged (outcome-table diff above). handler.py importers: consumer.py (calls handle_message, diff empty), tests. Bound applies to RuleCommandMessage
+  only; no other importer of the five models.
+
+G6 - SECURITY AUDIT (own section)
+  $ cd node-service && npm audit --omit=dev            -> found 0 vulnerabilities
+  $ cd node-service && npm audit                       -> 27 vulnerabilities (26 moderate, 1 critical)  - same as the first pass: the dev-only cross-spawn
+        advisory (GHSA-ghv9-86vm-4v8m) already recorded as a Question; baseline 26 moderate + that one. Node and its lockfile untouched by this spec.
+  $ cd python-rule-service && python -m pip_audit -r requirements.txt  -> No known vulnerabilities found
+  | Category | Finding (command as run -> result) | Sev |
+  | Input Validation | the bound IS the fix: `grep -n "max_length" messages.py` -> 5 hits (28 constant + 5 uses); 101 items rejected for all 5 lists (tests above) | none; improves |
+  | ReDoS | `git diff 265e9c5 -- '*.py' | grep -c "re\.compile"` -> 0 (positive control: `git grep -c "re\.compile" -- python-rule-service/src/domain` -> domain.py:1, ip_address.py:1) | none |
+  | Error Leakage | rejected line carries code + field paths + ints only; test_one_more_than_the_bound... asserts no value in `repr(logs)`; RULES_NOT_FOUND text fixed | none |
+  | Injection | `grep -rnE "text\(|execute\(f" src/adapters/outbound/persistence/` -> 0; the new log fields are ints from RuleId (an int), never client strings; no new SQL | none |
+  | Path Traversal | `git diff 265e9c5 -- python-rule-service/src | grep -cE '^\+.*(subprocess|os\.system|eval\(|exec\(|open\()'` -> 0; no file path from input | none |
+  | XSS | no HTML/response bodies in this change (Python consumer, no HTTP) | n/a |
+  | Sensitive Data | `git grep -c -F -e "$POSTGRES_PASSWORD" -- . | wc -l` -> 0; `git diff 265e9c5 -- . | grep -c -F -e "$POSTGRES_PASSWORD"` -> 0; same two for the broker password (extracted from CLOUDAMQP_URL) -> 0 and 0; untracked new files: 0 | none |
+  | Rate Limiting | Node limiter untouched (carried); the bound is itself a work-per-request control (<= 100 duplicate lookups) | carried, none new |
+  | CORS | untouched | n/a |
+  | Dependencies | audits above; no dependency added or changed (`git diff 265e9c5 --stat -- '*requirements*' '*package*.json'` empty) | cross-spawn already a Question |
+  | Authentication | untouched; X-User-Id still unauthenticated (carried, spec 22 reaches Node) | carried |
+  | Logging | the one new `log.error` argument set: code, detail (field paths), ints; `git diff 265e9c5 -- python-rule-service/src | grep -cE '^\+.*(log\.|logger\.)'` -> 1 (the changed log.error). No password/token/PII; a hostile 65 535-id body now logs one INVALID_MESSAGE line with paths, nothing else | none |
+  Severity of anything found: none new. The poison-message loop (review finding 1, Medium) is closed.
+
+G8 stale-doc grep
+  $ grep -nE "\b(533|562|900|478|459|816)\b" docs/TESTING.md README.md AGENT.md scripts/test-all.*
+    -> only docs/TESTING.md:195-196 (dated history lines inside the "Spec 20 / Spec 21" measurement paragraph). All live counts say 566 / 596 / 30 / 934.
+  $ grep -rniE "unbounded|no cap|without a cap|caps on" README.md docs/*.md AGENT.md -> 0 live claims.
+  Analysis: the "More than 100" row is in §1.3, §2.3 (§3.3 says "same table as §2.3") and §4.3 (§5 is "Identical to §4.2 and §4.3"). $ grep -c "More than 100" docs/project9-migration-analysis.md -> 3
+
+QUESTIONS (G9) - written to ralph/fix_plan.md
+  Two existing tests contradicted the user's ruling and had to be edited in place (details under G5). PROMPT.md names no replacement for them. The edit keeps the
+  claim, changes the number (120 -> 99) / the expectation (parses -> rejected). Reviewer: confirm, or tell me to change the approach.
+================================================================================

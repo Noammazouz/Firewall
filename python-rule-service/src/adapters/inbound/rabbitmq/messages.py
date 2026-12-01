@@ -20,6 +20,13 @@ from domain.enums import RuleMode
 # for the RuleMode enum (those have no JSON-native form).
 _STRICT_CONTRACT = ConfigDict(extra="forbid", strict=True, frozen=True)
 
+# The most `values` (a create) or `ids` (a delete / status change) one command may carry, counted as
+# sent - before any de-duplication. Plan ruling (user, 2026-12-01): a statement with more than 65 535
+# bind parameters fails with OperationalError, which the P8 table requeues as "temporary" forever, so
+# an oversized command must be rejected at the contract and never reach SQL. 100 also bounds the
+# per-value duplicate lookups a create performs. Node's Zod schemas carry the same number (spec 22).
+MAX_ITEMS_PER_COMMAND = 100
+
 # Shape here, rules in the domain: these models check JSON types and non-emptiness only.
 # Port range, ID range, IPv4 and domain syntax belong to the value objects (spec 20), so each
 # rule has exactly one home and nothing is validated twice. min_length=1 stays here because
@@ -39,7 +46,7 @@ class CreateIpRulesPayload(BaseModel):
     mode: RuleMode
     # Strings, not IPv4Address: turning a string into a trusted domain object is the
     # boundary's job (spec 20), done once, after this shape check.
-    values: conlist(str, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
+    values: conlist(str, min_length=1, max_length=MAX_ITEMS_PER_COMMAND)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
 
 
@@ -50,7 +57,7 @@ class CreateDomainRulesPayload(BaseModel):
 
     type: Literal["domain"]
     mode: RuleMode
-    values: conlist(str, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
+    values: conlist(str, min_length=1, max_length=MAX_ITEMS_PER_COMMAND)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
 
 
@@ -61,7 +68,7 @@ class CreatePortRulesPayload(BaseModel):
 
     type: Literal["port"]
     mode: RuleMode
-    values: conlist(int, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
+    values: conlist(int, min_length=1, max_length=MAX_ITEMS_PER_COMMAND)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
 
 
@@ -91,7 +98,7 @@ class DeleteRulesPayload(BaseModel):
 
     model_config = _STRICT_CONTRACT
 
-    ids: conlist(int, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
+    ids: conlist(int, min_length=1, max_length=MAX_ITEMS_PER_COMMAND)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
 
 
@@ -116,7 +123,7 @@ class SetRuleStatusPayload(BaseModel):
 
     model_config = _STRICT_CONTRACT
 
-    ids: conlist(int, min_length=1)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
+    ids: conlist(int, min_length=1, max_length=MAX_ITEMS_PER_COMMAND)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     active: bool
     user_id: int = Field(gt=0)
 

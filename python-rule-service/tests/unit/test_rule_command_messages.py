@@ -146,15 +146,16 @@ def test_deeply_nested_json_is_a_validation_error_not_a_recursion_error() -> Non
         parse_rule_command_message(body)
 
 
-def test_a_large_ids_list_parses_without_a_cap() -> None:
-    # Measurement for the carried "unbounded sizes" note, not a cap: the number is printed
-    # with -s, the assertion only guards against a pathological slowdown.
+def test_a_huge_ids_list_is_rejected_by_the_cap_without_a_slowdown() -> None:
+    # Was "parses_without_a_cap" (a measurement for the carried unbounded-sizes note). The user's ruling of
+    # 2026-12-01 bounds ids at 100, so the same 100 000-id body is now a ValidationError; the number is
+    # still printed with -s and the assertion still only guards against a pathological slowdown.
     body = json.dumps(_delete(list(range(1, 100_001)))).encode()
     started = time.perf_counter()
-    parsed = parse_rule_command_message(body)
+    with pytest.raises(ValidationError):
+        parse_rule_command_message(body)
     elapsed_ms = (time.perf_counter() - started) * 1000
-    print(f"100000 ids parsed in {elapsed_ms:.1f} ms")
-    assert len(parsed.payload.ids) == 100_000
+    print(f"100000 ids rejected in {elapsed_ms:.1f} ms")
     assert elapsed_ms < 5000
 
 

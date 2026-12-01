@@ -16,8 +16,8 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 900 (338 Node + 562 Python). Starts the dev database if it is not already
-up — 29 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
+One command for all 934 (338 Node + 596 Python). Starts the dev database if it is not already
+up — 30 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
 ```bash
@@ -54,8 +54,8 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 ```bash
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
-python -m pytest tests/unit -v     # 533 tests; MUST pass with no database or broker running
-python -m pytest -v                # 562; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 566 tests; MUST pass with no database or broker running
+python -m pytest -v                # 596; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
 python -m mypy src                 # strict type gate (Project 9, spec 19) - expect "Success: no issues found"
 python -m alembic current          # schema gate - expect 0002_processed_operations (head)
@@ -85,8 +85,8 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 338 | not needed (nor a broker) |
-| Python unit, 533 | not needed (nor a broker, nor any env var) |
-| Python integration, 29 | **required** — real Postgres by design |
+| Python unit, 566 | not needed (nor a broker, nor any env var) |
+| Python integration, 30 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite does **not** hang (the engine has a 5 s
 connect timeout) - it fails: 18 of the 19 integration tests fail at ~10 s each (the other one never
@@ -98,7 +98,7 @@ connects), i.e. several minutes in total (measured 2026-11-04, see `docs/TESTING
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 562 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 596 tests
 ```
 
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue

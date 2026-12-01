@@ -41,6 +41,7 @@ current behaviour; its message class is renamed `CreateRulesMessage` and the `ty
 |---|---|
 | Unroutable publish → `503` instead of a lost `202` | ruling 8 |
 | `user_id` range stays `> 0` | spec 19 §3 (unchanged) |
+| More than 100 `values` / `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
 
 ### 1.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |
@@ -88,6 +89,9 @@ stored duplicates, insert `ON CONFLICT DO NOTHING`, user FK, ledger, transaction
 | `404 USER_NOT_FOUND` → async `USER_NOT_FOUND` rejection logged | ruling 2 |
 | `409` race → no conflict possible (`ON CONFLICT DO NOTHING`) | ruling 9 |
 | Invalid domain mid-batch: Node still rejects the whole request before publishing | unchanged in effect |
+| More than 100 `values` / `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
+
+**Python side implemented in spec 21 (2026-12-01):** `ApplyCreateRulesCommandUseCase` → `AddRulesUseCase` stores a `domain` command's values as `domain` rules (lower-cased, one `find_duplicate` per value under its own type, `save_many`), with `to_trusted_command`'s `Domain.parse_trimmed`. Node half: spec 22.
 
 ### 2.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |
@@ -128,6 +132,8 @@ insert, ledger.
 
 ### 3.3 Behaviour that changes on purpose
 Same table as §2.3.
+
+**Python side implemented in spec 21 (2026-12-01):** a `port` command's values are stored as `port` rules (decimal text, `Port` value objects, duplicate lookup under type `port`). Node half: spec 22.
 
 ### 3.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |
@@ -174,6 +180,7 @@ ints in the structured result log.
 | IDs `≤ 0` or `> 2_147_483_647`: accepted by Zod today → `400` | ruling 6 |
 | `200` body listing removed rules → `202` | ruling 13 |
 | Duplicate ids in one request (`[5, 5]`): `207` with empty `notFound` today → de-duplicated (order kept) before the statement, one row deleted, no error | spec 21 §1 "Duplicate ids in one command" (user-approved 2026-11-22) |
+| More than 100 `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
 
 **Python side implemented in spec 21 (2026-12-01):** every "New Python outcome" in §4.4 is now what `ApplyDeleteRulesCommandUseCase` does (ledger row first; one `DELETE … AND user_id`; `Err(RULES_NOT_FOUND)` raised inside the transaction when nothing matched; partial apply logs `not_found_ids`, at most 50). The Node half (202, the 400s) is spec 22.
 
@@ -186,7 +193,7 @@ ints in the structured result log.
 | in-batch duplicate `[5, 5]` | **207** with `notFound: []` (one row deleted, 1 < 2) | 202 | one row deleted; set semantics, no error |
 | already-stored duplicate | n/a | n/a | n/a |
 | foreign or missing `[999]` | 404 | 202 | `RULES_NOT_FOUND`, rolled back, nack, logged |
-| mixed owned + missing `[5, 999]` | 207 | 202 | APPLIED, 1 deleted, `missing_ids=[999]` logged |
+| mixed owned + missing `[5, 999]` | 207 | 202 | APPLIED, 1 deleted, `not_found_ids=[999]` logged |
 | same `operation_id` again | n/a | n/a | DUPLICATE → ack, no effect |
 
 ### 4.5 Command
@@ -225,7 +232,7 @@ statement; authority: spec 21 §1 "Duplicate ids in one command", user-approved 
 | one invalid among valid | 200/207 | **400** | `INVALID_RULE_ID` if it arrived |
 | `[5, 5]` | 207, `notFound: []` | 202 | one row updated |
 | foreign/missing | 404 | 202 | `RULES_NOT_FOUND`, rolled back, nack, logged |
-| mixed owned + missing | 207 | 202 | APPLIED, `missing_ids` logged |
+| mixed owned + missing | 207 | 202 | APPLIED, `not_found_ids` logged |
 | already in that state | 200 | 202 | APPLIED (counted as matched) |
 | `active:"true"`, `active:1` | 400 | 400 | contract rejection |
 
