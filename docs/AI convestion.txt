@@ -16227,3 +16227,208 @@ reviewed at 53e5b9b (tests + contract data + docs only; `git diff da7285f..HEAD 
   or the parse_trimmed wiring; a handler outcome change; a Node/Python disagreement on new hostile cases; a secret in tree/history/diff;
   a new dependency or advisory; a domain/ fence breach; a weakened or re-aimed test.
 ================================================================================
+
+================================================================================
+2026-12-01 - RALPH - SPEC 21 (Task 2: dispatch, command handlers and database transactions) - IMPLEMENTER, first pass
+Start of spec = a0e2c78. Model: Sonnet 5.5. Branch feature/complete-commands. Docker Desktop was down at the start of the
+session (iteration 1 recorded Blocked; the user started it; the dev db container was started with `docker compose ... up -d db`).
+
+PREFLIGHT (G1) - read this iteration with the Read tool: ralph/PROMPT.md (every spec: G1-G10), AGENT.md (build/test commands),
+.cursor/rules/FIREWALL_RULES.md (hexagonal layers; Security Audit as its own step), .cursor/rules/preflight.mdc (never stub past a
+real failure), CLAUDE.local.md (tutor mode suspended for the Project 9 loop, plan ruling 1), ralph/fix_plan.md, ralph/specs/21-*.md.
+
+BASELINE (measured at a0e2c78, db up): pytest -q -rw -> 478 passed; mypy src -> Success, 40 files; alembic current ->
+0002_processed_operations (head); Node 338.
+
+WHAT / WHY / BEST PRACTICE
+  What: one path for all three command families. handle_message: operation_id -> parse_rule_command_message (Pydantic, field paths
+  only) -> check_routing_key (fixed text, key never echoed) -> to_trusted_command (value objects, Result) -> to_thread(persist_command)
+  { with session_factory() as session, session.begin(): dispatch(...) ; Err -> raise INSIDE the block (context manager rolls back
+  ledger row and rules together) } -> ack. New: application/use_cases/add_rules_use_case.py (AddRulesUseCase: ip|domain|port, in-batch
+  dedupe, find_duplicate skip, save_many; AddIpRulesUseCase now delegates), apply_delete_rules_command_use_case.py,
+  apply_set_rule_status_command_use_case.py, rule_ids_result.py (RuleIdsResult); ports gain delete_owned / set_status_owned and
+  find_duplicate -> Option[FirewallRule]; PostgresRuleRepository implements both as one SQLAlchemy Core statement each
+  (DELETE/UPDATE ... WHERE id IN (...) AND user_id = :user RETURNING id), no commit, no rollback; adapters/inbound/rabbitmq/dispatch.py
+  (CommandUseCases + exhaustive match/assert_never); handler.py rewritten around to_command / persist_command; routing.command_type_of
+  now match + assert_never (carried note); main/app.py command_use_cases(); consumer takes use_cases + expected_routing_key;
+  NonEmptyList.deduplicated(). The interim spec-19 guard (`payload.type`) is gone.
+  Why: brief Task 2 (one use case per family, clear transaction boundary, record operation_id in the same transaction, ack after
+  commit, duplicate operation_id = no-op), Task 1 runtime half (structured errors logged with operation_id), "Command Routing".
+  Best practice: Yes - domain/application import only domain + ports + option; the adapter validates, converts and dispatches, rules
+  live in use cases; Result for expected failures, exceptions for bugs/infrastructure (P8 classification table untouched).
+  Known trade-offs: ids use IN (...) rather than = ANY(:ids) (same plan, one statement); Node still writes directly until spec 22.
+
+--- ACCEPTANCE CHECKLIST (spec 21), filled in
+1. Spec 20 Reviewed: fix_plan.md item 20 -> "- [x] Reviewed (Opus) - re-review of the independent review's findings, 2026-11-23: **pass** (reviewed at `53e5b9b`)".
+2. Ports + adapter exist; no commit/rollback; no string SQL.
+   `grep -rn "commit\|rollback" src/adapters/outbound/persistence/` -> 3 hits, ALL comments ("The caller's transaction owns commit and
+   rollback", "No commit and no rollback: ...", "... the caller owns both."); executable hits 0.
+   `git diff a0e2c78 -- src | grep -cE '^\+.*(text\(|execute\(f)'` -> 0 (the 3 existing `text("SELECT ...")` calls are constants in main/).
+3. Three use cases, ledger first; unit tests applied / duplicate / RULES_NOT_FOUND / partial / [5, 5]; rules repo NOT called on duplicate:
+   tests/unit/test_command_use_cases.py (23 tests): test_delete_applies_and_records_the_operation, ..._with_no_owned_id_is_rules_not_found,
+   ..._of_a_rule_another_user_owns_is_indistinguishable..., ..._with_some_missing_ids_reports_them_and_still_applies,
+   ..._of_duplicate_ids_is_set_semantics, ..._are_deduplicated_before_the_statement (statement sees [5, 6]),
+   test_a_duplicate_delete_operation_is_a_no_op_and_never_reaches_the_rules_repository (events == [record_if_new, delete_owned,
+   record_if_new]), ..._records_the_operation_before_it_touches_the_rules; the same set for set_status (+ "already in that state
+   counts as matched"). Create: tests/unit/test_apply_create_rules_command_use_case.py (4, unchanged claims). -> 23 + 4 passed.
+4. application/ imports: `grep -rhE "^(from|import) " src/application | sort | uniq | grep -vE "^from (domain|application)\."` ->
+   dataclasses.dataclass, option.{Err,Ok,Result,Option}, typing.{Literal,Protocol}, uuid.UUID. Nothing else (no sqlalchemy/pydantic/aio_pika).
+4b. find_duplicate returns Option[FirewallRule] in port, adapter, fake. `grep -rn "find_duplicate" src/` -> adapter def, port def, and ONE
+   caller (add_rules_use_case.py:35 `.is_some`), no `is None`. Option API used (verified in spec 20, option_.py): Some :443, Option.NONE()
+   :82, is_some :121, is_none :134, unwrap :172. Named assertion rewrite (tests/integration/test_postgres_rule_repository.py):
+     -  assert found is not None                      +  assert found.is_some
+     -  assert found.id == inserted[0].id             +  assert found.unwrap().id == inserted[0].id
+     -  assert found.value == _IP_FIND_DUPLICATE      +  assert found.unwrap().value == _IP_FIND_DUPLICATE
+     -  assert missing is None                        +  assert missing.is_none
+     -  assert found is not None                      +  assert found.is_some
+     -  assert found.value == _PORT_TO_DOMAIN         +  assert found.unwrap().value == _PORT_TO_DOMAIN
+     -  assert isinstance(found.value, int)           +  assert isinstance(found.unwrap().value, int)
+   Mutation (adapter returns Option.NONE() always): FAILED tests/integration/test_postgres_rule_repository.py::
+   test_find_duplicate_finds_an_existing_rule_and_returns_none_when_there_is_none; (fake returns NONE always): FAILED
+   tests/unit/test_command_use_cases.py::test_add_rules_does_not_store_a_value_twice_in_one_batch_or_again_from_storage. Both reverted.
+5. dispatch exhaustive: dummy 4th command added to RuleCommand -> `mypy src` -> "src\adapters\inbound\rabbitmq\dispatch.py:52: error: Argument 1
+   to "assert_never" has incompatible type "_DummyCommand"; expected "Never"  [arg-type]  Found 1 error"; reverted -> "Success: no
+   issues found in 45 source files"; `git diff --stat -- src/domain/commands.py` empty.
+6. routing_key: aio_pika/abc.py:215 (`class AbstractIncomingMessage` ... `routing_key: Optional[str]`), protocol property `routing_key: str | None`.
+   Mismatch test: test_a_routing_key_that_does_not_match_the_command_type_is_rejected_and_writes_nothing[test.delete_rules|somebody.else||None]
+   (4 cases: REJECTED, nack False, detail "Routing key does not match command_type."); test_the_received_routing_key_appears_in_no_log_line_
+   and_no_error (key "SECRET-ROUTING-KEY-FROM-THE-BROKER" absent from repr(logs) and str(error)).
+7. Err path: test_a_semantic_failure_rolls_the_transaction_back_and_nacks_without_requeue -> (begin, commits, rollbacks) == (1, 0, 1),
+   ack 0, nack [False], code RULES_NOT_FOUND, detail None. `grep -rn "rollback()" src/adapters/inbound/ | wc -l` -> 0.
+8. Every log line carries operation_id, redelivered, command_type: test_every_log_line_carries_operation_id_redelivered_and_command_type
+   (5 messages, 10 lines, all three keys on all 10; command_type per line asserted). command_type comes from extract_command_type, which
+   returns a CommandType member's value or None - test_a_command_type_that_is_not_a_known_one_is_logged_as_none_never_as_raw_text
+   ("line one\nFAKE LOG LINE" -> None, absent from the logs). not_found_ids cap: test_not_found_ids_are_capped_at_fifty_in_the_log_but_
+   counted_in_full (120 missing ids -> not_found_count 120, not_found_ids == first 50, not_found_truncated True).
+9. Interim test flipped: test_a_valid_delete_rules_body_is_still_rejected_until_task_2 -> test_a_valid_delete_rules_body_is_applied
+   (named replacement: REJECTED/nack [False]/INVALID_MESSAGE -> APPLIED/ack 1/no INVALID_MESSAGE; same body; repository seeded with rule 5).
+   Changed-call tests (no asserted value changed) - before -> after:
+     test_apply_create_rules_command_use_case.py (4): execute(operation_id, _values(), RuleMode.BLACKLIST, user_id=1) -> execute(_command(operation_id)).unwrap();
+        AddIpRulesUseCase(rules) -> AddRulesUseCase(rules); _values() list -> _command() building the same two IPs; fake find_duplicate annotation -> Option.
+     test_rabbitmq_handler.py: _FakeMessage gains routing_key; _factory_for returns CommandUseCases; handle_message(msg, sf, factory) ->
+        handle_message(msg, sf, factory, _expected_routing_key) (~12 call sites); _command(values) -> to_command(...) (so the two
+        "malformed IPv4" tests raise inside their `with pytest.raises` exactly as before: code INVALID_IPV4, nothing written, begin_calls == 0);
+        _SpyUseCase subclasses AddRulesUseCase and records list(values) (assertions on the recorded values unchanged);
+        test_parse_command_* unchanged (payload.ip.mode is a substring of create_rules.payload.ip.mode).
+     test_rabbitmq_consumer.py (2 sites): use_case_factory=lambda... -> use_cases=cast(Any, None), expected_routing_key=lambda ...
+     tests/integration/test_rabbitmq_handler_integration.py / test_reliability.py: app.apply_create_rules_command_use_case ->
+        app.command_use_cases(), app.settings.routing_key_for (7 sites); _RecordingMessage gains routing_key.
+     test_handler_outcome_table.py: see 10b.
+   `git diff a0e2c78 -- '*test*' '*fixtures*' | grep -E '^-[^-]'` reviewed line by line: every removed line is (a) an import swap,
+   (b) one of the call-shape lines above, (c) the 7 asserts rewritten in 4b, (d) the 14 outcome-table rows / harness lines in 10b,
+   (e) the interim test's REJECTED/[False]/INVALID_MESSAGE assertions (flipped by name), (f) fixture find_duplicate signature/return.
+   No test deleted, no skip/xfail/.only, no test INPUT changed (the interim test's body, every contract file and every message dict unchanged).
+10. test_command_contract.py through handle_message: valid 7 -> all APPLIED (`-k through_handle_message_is_applied` collects 7);
+   invalid 25 -> all REJECTED with expected_code (collects 25). `pytest tests/unit/test_command_contract.py -q` -> 72 passed (40 before + 32).
+10b. Outcome table: 33 tests (32 rows + completeness), all green. CHANGED ROWS (13), before -> after:
+     valid/create_domain.json                REJECTED INVALID_MESSAGE -> APPLIED
+     valid/create_domain_ipv4_looking.json   REJECTED INVALID_MESSAGE -> APPLIED (stored as DOMAIN, asserted)
+     valid/create_port.json                  REJECTED INVALID_MESSAGE -> APPLIED (stored as PORT, asserted)
+     valid/delete_rules.json                 REJECTED INVALID_MESSAGE -> APPLIED
+     valid/set_rule_status_activate.json     REJECTED INVALID_MESSAGE -> APPLIED
+     valid/set_rule_status_deactivate.json   REJECTED INVALID_MESSAGE -> APPLIED
+     invalid/domain_trailing_newline.json    REJECTED INVALID_MESSAGE -> REJECTED INVALID_DOMAIN
+     invalid/domain_with_scheme.json         REJECTED INVALID_MESSAGE -> REJECTED INVALID_DOMAIN
+     invalid/ids_above_int32.json, ids_negative.json, ids_zero.json   REJECTED INVALID_MESSAGE -> REJECTED INVALID_RULE_ID
+     invalid/port_65536.json, port_zero.json REJECTED INVALID_MESSAGE -> REJECTED INVALID_PORT
+   (each new value equals the file's own `expected_code`, checked by listing every invalid file.) UNCHANGED rows: 19 (create_ip APPLIED -
+   only spelled `_APPLIED`, same tuple - and the 18 contract rejections incl. ip_256 INVALID_IPV4). 13 + 19 = 32 rows.
+   Harness change (setup, not a claim): the repository is seeded with rules 5 and 6 of user 1 so delete/status have something to find;
+   the rejected branch asserts `repository.stored == _seeded_rules()` (was `== []` - same claim "a rejected message touches nothing");
+   the APPLIED branch asserts the created rules' type equals the payload type for creates (never ip for a domain), deleted ids gone for
+   deletes, `active` flipped for status. Interim guard gone: `grep -c "payload.type" handler.py` -> 0; `_UNION_TAGS|parse_ip_values|CreateIpRulesPayload`
+   in handler.py -> 0. Mutation (AddRulesUseCase stores type=RuleType.IP): FAILED create_domain.json, create_domain_ipv4_looking.json,
+   create_port.json (3 failed, 30 passed); reverted, git status of the file back to "??" (new file, content restored).
+11. Integration tests 1-8 (tests/integration/test_command_handlers_integration.py, 10 tests incl. the parametrized duplicate and a direct
+   repository test), real Postgres 5433: `pytest tests/integration/test_command_handlers_integration.py -q -v` -> run 1: 10 passed; run 2:
+   10 passed. After both runs: select (users id 999999101), (rules with 203.0.113.6x / p9-% / '59001'), -> 0|0 (processed_operations 24 rows,
+   unchanged by the runs). Mapping: 1 test_create_domain_and_port_store_one_row_each_and_a_second_operation_adds_no_second_row; 2
+   test_delete_owned_removes_the_row_and_records_the_operation_in_one_commit; 3 test_set_status_flips_active_and_records_the_operation; 4
+   test_another_users_rule_cannot_be_deleted_or_changed_and_leaves_no_ledger_row (second user 999_999_101 by raw SQL, columns id/name/
+   password per alembic 0001, absence asserted, removed in teardown with its rules; both commands -> REJECTED RULES_NOT_FOUND, other row
+   unchanged, 0 ledger rows); 5 test_a_delete_naming_an_owned_and_a_missing_id_... (also [5, x, 5] set semantics; not_found_ids == [x]);
+   6 test_a_redelivered_delete_or_status_is_a_duplicate_acked_without_error[delete|status]; 7 test_a_delete_that_fails_after_the_ledger_
+   insert_and_the_delete_persists_neither (real DELETE executed, then RuntimeError: REQUEUED_UNEXPECTED, rule still there, 0 ledger rows);
+   8 test_a_semantic_failure_does_not_stop_the_consumer_path_the_next_message_is_applied.
+12. Mutations (one line each; raw bytes restored by the harness; `git diff --stat` of each file empty afterwards):
+   (a) delete_owned without `AND user_id`      -> FAILED integration ...test_another_users_rule_cannot_be_deleted_or_changed_and_leaves_no_ledger_row
+   (b) set_status_owned without `AND user_id`  -> FAILED the same test
+   (c) delete use case returns Ok instead of Err(RULES_NOT_FOUND) -> FAILED test_delete_with_no_owned_id_is_rules_not_found (1 failed, 85 passed)
+   (d) record_if_new moved after delete_owned  -> FAILED test_a_duplicate_delete_operation_is_a_no_op_and_never_reaches_the_rules_repository
+   (e) ack before to_thread(persist_command) returns -> FAILED test_command_contract.py::test_valid_example_through_handle_message_is_applied[create_domain] (ack 2)
+   (f) delete and status swapped in dispatch   -> FAILED ...through_handle_message_is_applied[delete_rules]
+   (g) check_routing_key skipped               -> FAILED test_a_routing_key_that_does_not_match_the_command_type_is_rejected_and_writes_nothing[test.delete_rules]
+   Plus 4b, 5, 10b above. The guard added for the spec-19 finding-8 assertion (no payload.values string in logs) still runs on all 32 rows.
+13. consumer.py diff (constructor only): imports (ExpectedRoutingKey, CommandUseCases), `use_case_factory` -> `use_cases` + `expected_routing_key` in
+   __init__, and the handle_message call passes them. No pause/probe/resume line changed; test_rabbitmq_consumer.py 13 passed (the two
+   call-shape edits above only).
+14. `python scripts/verify_task4.py` -> "Inserted rule: FirewallRule(id=2800, ... value='203.0.113.77' ...)  Cleaned up rule id=2800";
+   `publish_raw.py --help` -> usage: publish_raw.py [-h] [--command-type {create_rules,delete_rules,set_rule_status}] file.
+15. Docs: README "Python service" paragraph (three families, dispatch, routing-key check, ownership, RULES_NOT_FOUND, rollback, [5, 5]) and the
+   "Until spec 21" paragraph; docs/TESTING.md (counts, test table, new files); AGENT.md and scripts/test-all.* counts; migration analysis
+   §4.3 and §5.3 "Python side implemented in spec 21". Stale grep below (G8).
+16. Full gates (G3) below; audits (G6) below.
+
+--- GATE CHECKLIST
+G1 Preflight: above. 
+G2 Every criterion run this pass: output above under each.
+G3 Full gates (run after the last code edit):
+   `npx tsc --noEmit` -> exit 0, no output (Node untouched)
+   `npm run lint` -> 0 errors, 4 warnings (the same 4 `no-explicit-any` warnings as the baseline; Node untouched)
+   `npm test` -> Test Suites: 21 passed, 21 total; Tests: 338 passed, 338 total
+   `python -m mypy src` -> Success: no issues found in 45 source files (40 + dispatch, add_rules_use_case, rule_ids_result, two apply_* use cases)
+   `pytest tests/unit -q -rw` -> 533 passed (no warnings summary)
+   `pytest -q -rw` (db up) -> 562 passed (no warnings summary)
+   `pytest --collect-only -q` -> 562 tests collected; unit 533. Arithmetic: before 478 (459 unit + 19 integration); deleted 0; added 74 unit + 10
+   integration = 84; after 562 (533 + 29). Unit +74 = test_command_use_cases 23 + test_rabbitmq_handler +17 (56 -> 73) + test_command_contract
+   +32 (40 -> 72) + test_non_empty_list +2 (5 -> 7) = 74. `python -m alembic current` -> 0002_processed_operations (head).
+G4 Nothing stubbed past a real failure: the database was started (not mocked); the integration tests hit real Postgres; fakes are used only
+   where the spec asks for them (unit tests). The broker was not touched (spec 23).
+G5 No test weakened or re-aimed: see criterion 9 (named replacements, call-shape lines, outcome table rows 13 changed / 19 unchanged, the
+   interim test flip). Outcome table diff = exactly the rows listed in 10b, nothing else in EXPECTED.
+G6 SECURITY AUDIT (own step):
+   `npm audit --omit=dev` -> found 0 vulnerabilities.
+   `npm audit` -> 27 vulnerabilities (26 moderate, 1 CRITICAL). BASELINE WAS 26 moderate: the 27th is NEW - cross-spawn 7.0.0-7.0.6
+   "Command injection on Windows when spawning batch files" (GHSA-ghv9-86vm-4v8m), a transitive DEV dependency (not in --omit=dev), "fix
+   available via `npm audit fix`". Node is untouched by this spec (`git diff a0e2c78 --stat -- node-service | wc -l` -> 0) and a lockfile
+   change is out of scope -> recorded as a QUESTION (fix_plan) for the user; severity 🟠 High as a rule (critical advisory) but dev-only and
+   not reachable from the running service (no spawn of user input anywhere in src). Not fixed here on purpose.
+   `pip-audit -r requirements.txt` -> No known vulnerabilities found.
+   | # | Category | Finding (command -> result) | Sev |
+   | 1 | Input Validation | queue input is still Pydantic (strict) -> value objects; new input: the routing key, compared to the validated command_type (test: 4 mismatch cases + key None); 25 invalid contract files all rejected with their code through handle_message | none |
+   | 2 | ReDoS | `git diff a0e2c78 -- '*.py' | grep -cE '^\+.*(re\.compile|re\.(match|search|fullmatch)|RegExp)'` -> 0; control `grep -cE 're\.compile' src/domain/value_objects/domain.py` -> 1 | none |
+   | 3 | Error Leakage | RULES_NOT_FOUND text is fixed ("No matching rules were found."; test asserts the id is absent); routing-key error fixed; DB errors log error_type only (probe: DataError -> `(None, None, 'DataError')`) | none |
+   | 4 | Injection | `grep -rnE 'text\(|execute\(f|f"(SELECT|INSERT|DELETE|UPDATE)' src --include=*.py` -> 3 hits, all pre-existing constant `text("SELECT 1"/"SELECT version_num ...")` in main/; `git diff a0e2c78 -- src | grep -cE '^\+.*(text\(|execute\(f)'` -> 0; control `grep -rn 'execute(' src/adapters/outbound/persistence/*.py | wc -l` -> 5; ownership + ids go through bound parameters (Core delete()/update()) | none |
+   | 5 | Path Traversal | `grep -rnE 'subprocess|os\.system|eval\(|exec\(|open\(' src --include=*.py | wc -l` -> 0; control `grep -rnE 'open\(|import' src/main/logger.py | head -1` -> `1:import logging` | none |
+   | 6 | XSS | no HTML produced by the Python service; `git diff a0e2c78 --stat -- node-service | wc -l` -> 0 | none |
+   | 7 | Sensitive Data | PG = POSTGRES_PASSWORD from .env.dev, BP = password part of CLOUDAMQP_URL (lengths 32/32, never printed): `git grep -c -F -e "$PG" -- .. | wc -l` -> 0; `git log --all --oneline -S"$PG" | wc -l` -> 0; `git diff a0e2c78 -- .. | grep -c -F -e "$PG"` -> 0; the same three for $BP -> 0, 0, 0; control `grep -c -F -e "$PG" ../.env.dev` -> 1 (the untracked env file does contain it) | none |
+   | 8 | Rate Limiting | Node untouched (row 6); carried P8 limiter order | none new (Medium carried) |
+   | 9 | CORS | Node untouched | none |
+   | 10 | Dependencies | `git diff a0e2c78 -- requirements.txt requirements-dev.txt ../node-service/package*.json | wc -l` -> 0 (no dependency added); audits above | 🟠 cross-spawn critical advisory, dev-only transitive (Question) |
+   | 11 | Authentication | no HTTP change; the ownership boundary is `AND user_id` in SQL, proven by mutations 12a/12b and integration test 4 (unauthenticated X-User-Id carried High, after Project 9) | none new |
+   | 12 | Logging | new fields: `command_type` (CommandType member value or None - hostile text test), `rules_affected`, `not_found_count`, `not_found_ids` (ints, max 50), `not_found_truncated`, `values_received` (int). `git diff a0e2c78 -- src | grep -E '^\+ +(rules_|not_found|values_received|command_type|status)='` lists exactly those; no value, routing key, SQL or driver text; the outcome table's no-payload.values-in-logs assertion still runs on all 32 rows | none |
+   Behaviour found while auditing: `user_id: 2147483648` (carried from the spec 19 review) - probed on the real db: create / delete / status all
+   -> REJECTED, nack [False], error_type DataError (int4 overflow = permanent, never requeued). Closed.
+G7 Rules compliance: fences - `grep -rnE '^(from|import) (sqlalchemy|psycopg|aio_pika|alembic|pydantic)' src/domain src/application | wc -l` -> 0;
+   `grep -rnE '^(from|import) (adapters|main)' src/domain src/application | wc -l` -> 0; `aio_pika` imported only in rabbitmq/consumer.py
+   (`grep -rnE '^(from|import) aio_pika' src` -> 3 lines, all consumer.py). Type hints on every new def; no `any`/bare except/print
+   (`git diff a0e2c78 -- src | grep -E '^\+.*(except:|print\(|: Any|-> Any)' | wc -l` -> 0); no new `# type: ignore` in src; the 3 in tests carry reasons.
+   Enum/Literal: ErrorCode.RULES_NOT_FOUND, RuleIdsResult.status Literal, CommandType. Naming: Apply<Verb>...CommandUseCase, CommandUseCases,
+   AddRulesUseCase. Duplication: the delete and status use cases are twins on purpose (FIREWALL_RULES: similar use cases per type OK); the shared
+   dedupe is NonEmptyList.deduplicated().
+G8 Docs: this entry; README / TESTING / AGENT / scripts/test-all.* / migration analysis updated. Stale grep:
+   `grep -rnE "\b(478|459|816)\b" --include=*.md --include=*.sh --include=*.ps1 . | grep -v "node_modules|venv|ralph/|CHANGELOG"` -> only dated history
+   (docs/TESTING.md:192-193 "Spec 20 ... = 478" note, kept; AGENT.md:92 dated 2026-11-04 measurement). Subtotals re-added: TESTING Python unit rows =
+   48+73+18+17+21+72+33+57+82+20+6+(7+6+2)+13+5+4+23+(10+13)+3 = 533; integration 10+7+4+8 = 29; 533+29 = 562; with Node 338 -> 900. README
+   Testing bullets (Node, unchanged): 136+59+58+11+27+5+1+41 = 338. CHANGELOG untouched (spec 25 only).
+G9 Questions (fix_plan): (1) NEW npm advisory (cross-spawn) - see G6. (2) None needed for the spec itself; see "decisions" below.
+G10 Committed on feature/complete-commands with Conventional Commits; `git status --short` shown after the commit in the final message.
+
+--- DECISIONS / NOTES (no brief ambiguity; recorded)
+- Error-location text changed one prefix: the handler now parses the whole `RuleCommandMessage` union, so a create's bad mode is reported at
+  `create_rules.payload.ip.mode` (was `payload.ip.mode`). Still field paths only, no value; the two tests that assert it use `in`.
+- command_type in logs is extracted best-effort before validation (like operation_id) so even a rejected message's lines carry it; unknown -> None.
+- IN (...) instead of `= ANY(:ids)`: same single statement, no string SQL.
+- `main.boundary.parse_ip_values` is no longer used by the handler; it stays for scripts/verify_task4.py (noted in fix_plan Notes).
+- ErrorCode.RULES_NOT_FOUND is now raised; EMPTY_VALUES / EMPTY_IDS remain defensive-only.
+================================================================================

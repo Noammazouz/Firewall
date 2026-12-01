@@ -74,3 +74,81 @@ def test_invalid_example_is_rejected_where_it_says(path: Path) -> None:
         result = to_trusted_command(parse_rule_command_message(body))
         assert result.is_err
         assert result.unwrap_err().code == example["expected_code"]
+
+
+# --- spec 21: every example through the whole handler (fakes, no database) -----------------------
+
+import asyncio  # noqa: E402 - kept with the spec 21 block it serves
+
+from structlog.testing import capture_logs  # noqa: E402
+
+from adapters.inbound.rabbitmq.dispatch import CommandUseCases  # noqa: E402
+from adapters.inbound.rabbitmq.handler import handle_message  # noqa: E402
+from adapters.inbound.rabbitmq.outcomes import MessageOutcome  # noqa: E402
+from application.use_cases.add_rules_use_case import AddRulesUseCase  # noqa: E402
+from application.use_cases.apply_create_rules_command_use_case import ApplyCreateRulesCommandUseCase  # noqa: E402
+from application.use_cases.apply_delete_rules_command_use_case import ApplyDeleteRulesCommandUseCase  # noqa: E402
+from application.use_cases.apply_set_rule_status_command_use_case import (  # noqa: E402
+    ApplySetRuleStatusCommandUseCase,
+)
+from domain.entities import FirewallRule  # noqa: E402
+from domain.enums import RuleMode, RuleType  # noqa: E402
+from fixtures.fake_processed_operation_repository import FakeProcessedOperationRepository  # noqa: E402
+from fixtures.fake_rule_repository import FakeRuleRepository  # noqa: E402
+from fixtures.fake_session import FakeSession, as_session  # noqa: E402
+
+
+class _Message:
+    def __init__(self, body: bytes, routing_key: str) -> None:
+        self.body = body
+        self.routing_key = routing_key
+        self.redelivered = False
+        self.ack_calls = 0
+        self.nack_calls: list[bool] = []
+
+    async def ack(self) -> None:
+        self.ack_calls += 1
+
+    async def nack(self, multiple: bool = False, requeue: bool = True) -> None:
+        self.nack_calls.append(requeue)
+
+
+def _through_handler(message: dict[str, Any]) -> tuple[MessageOutcome, _Message, list[dict[str, Any]]]:
+    # Rules 5 and 6 of user 1 exist, so the delete / status examples (ids 5 and 6) have something to find.
+    repository = FakeRuleRepository(
+        stored=[
+            FirewallRule(rule_id, 1, RuleType.IP, RuleMode.BLACKLIST, f"203.0.113.{rule_id}", True, None)
+            for rule_id in (5, 6)
+        ]
+    )
+    ledger = FakeProcessedOperationRepository()
+    use_cases = CommandUseCases(
+        create_rules=lambda session: ApplyCreateRulesCommandUseCase(ledger, AddRulesUseCase(repository)),
+        delete_rules=lambda session: ApplyDeleteRulesCommandUseCase(ledger, repository),
+        set_rule_status=lambda session: ApplySetRuleStatusCommandUseCase(ledger, repository),
+    )
+    wire = _Message(json.dumps(message).encode(), f"test.{message.get('command_type')}")
+    with capture_logs() as logs:
+        outcome = asyncio.run(
+            handle_message(wire, lambda: as_session(FakeSession()), use_cases, lambda t: f"test.{t.value}")
+        )
+    return outcome, wire, logs
+
+
+@pytest.mark.parametrize("path", _VALID, ids=lambda p: p.stem)
+def test_valid_example_through_handle_message_is_applied(path: Path) -> None:
+    outcome, wire, _ = _through_handler(json.loads(path.read_text(encoding="utf-8")))
+
+    assert outcome is MessageOutcome.APPLIED
+    assert (wire.ack_calls, wire.nack_calls) == (1, [])
+
+
+@pytest.mark.parametrize("path", _INVALID, ids=lambda p: p.stem)
+def test_invalid_example_through_handle_message_is_rejected_with_its_expected_code(path: Path) -> None:
+    example: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+
+    outcome, wire, logs = _through_handler(example["message"])
+
+    assert outcome is MessageOutcome.REJECTED
+    assert (wire.ack_calls, wire.nack_calls) == (0, [False])
+    assert [entry["code"] for entry in logs if "code" in entry] == [example["expected_code"]]

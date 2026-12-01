@@ -6,8 +6,12 @@ from adapters.outbound.persistence.postgres_processed_operation_repository impor
     PostgresProcessedOperationRepository,
 )
 from adapters.outbound.persistence.postgres_rule_repository import PostgresRuleRepository
+from adapters.inbound.rabbitmq.dispatch import CommandUseCases
 from application.use_cases.add_ip_rules_use_case import AddIpRulesUseCase
+from application.use_cases.add_rules_use_case import AddRulesUseCase
 from application.use_cases.apply_create_rules_command_use_case import ApplyCreateRulesCommandUseCase
+from application.use_cases.apply_delete_rules_command_use_case import ApplyDeleteRulesCommandUseCase
+from application.use_cases.apply_set_rule_status_command_use_case import ApplySetRuleStatusCommandUseCase
 from main.db import build_engine, build_session_factory
 from main.logger import configure_logging
 from main.settings import Settings, load_settings
@@ -29,12 +33,22 @@ class App:
         # Still used by scripts/verify_task4.py, which has no operation_id to record.
         return AddIpRulesUseCase(PostgresRuleRepository(session))
 
-    def apply_create_rules_command_use_case(self, session: Session) -> ApplyCreateRulesCommandUseCase:
-        # Both repositories share the one session, so the caller's transaction covers the
-        # ledger row and the rules alike.
-        return ApplyCreateRulesCommandUseCase(
-            PostgresProcessedOperationRepository(session),
-            AddIpRulesUseCase(PostgresRuleRepository(session)),
+    def command_use_cases(self) -> CommandUseCases:
+        """
+        One factory per command family. Each builds its use case around the message's one Session, so
+        the ledger repository and the rule repository share the caller's transaction.
+        """
+        return CommandUseCases(
+            create_rules=lambda session: ApplyCreateRulesCommandUseCase(
+                PostgresProcessedOperationRepository(session),
+                AddRulesUseCase(PostgresRuleRepository(session)),
+            ),
+            delete_rules=lambda session: ApplyDeleteRulesCommandUseCase(
+                PostgresProcessedOperationRepository(session), PostgresRuleRepository(session)
+            ),
+            set_rule_status=lambda session: ApplySetRuleStatusCommandUseCase(
+                PostgresProcessedOperationRepository(session), PostgresRuleRepository(session)
+            ),
         )
 
 

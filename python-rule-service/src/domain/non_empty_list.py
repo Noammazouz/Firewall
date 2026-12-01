@@ -41,5 +41,10 @@ class NonEmptyList(Generic[T]):
     def __len__(self) -> int:
         return 1 + len(self.tail)
 
+    def deduplicated(self) -> "NonEmptyList[T]":
+        """The same items with repeats dropped, first occurrence kept, order kept. Never empty: `head` stays."""
+        unique = list(dict.fromkeys(self))
+        return NonEmptyList(head=unique[0], tail=tuple(unique[1:]))
+
     def to_list(self) -> list[T]:
         return [self.head, *self.tail]

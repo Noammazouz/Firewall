@@ -13,7 +13,8 @@ from aio_pika.abc import (
 from aio_pika.exceptions import CONNECTION_EXCEPTIONS
 from yarl import URL
 
-from adapters.inbound.rabbitmq.handler import SessionFactory, UseCaseFactory, handle_message
+from adapters.inbound.rabbitmq.dispatch import CommandUseCases
+from adapters.inbound.rabbitmq.handler import ExpectedRoutingKey, SessionFactory, handle_message
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome
 from domain.errors import ApplicationError, ErrorCode
 from main.logger import get_logger
@@ -71,7 +72,8 @@ class RabbitMqConsumer:
         url_redacted: str,
         queue_name: str,
         session_factory: SessionFactory,
-        use_case_factory: UseCaseFactory,
+        use_cases: CommandUseCases,
+        expected_routing_key: ExpectedRoutingKey,
         database_probe: Callable[[], bool],
         prefetch_count: int = _PREFETCH_COUNT,
         probe_interval_seconds: float = _DATABASE_PROBE_INTERVAL_SECONDS,
@@ -80,7 +82,8 @@ class RabbitMqConsumer:
         self._url_redacted = url_redacted
         self._queue_name = queue_name
         self._session_factory = session_factory
-        self._use_case_factory = use_case_factory
+        self._use_cases = use_cases
+        self._expected_routing_key = expected_routing_key
         self._database_probe = database_probe
         self._prefetch_count = prefetch_count
         self._probe_interval_seconds = probe_interval_seconds
@@ -188,7 +191,9 @@ class RabbitMqConsumer:
         if task is not None:
             self._in_flight.add(task)
             task.add_done_callback(self._in_flight.discard)
-        outcome = await handle_message(message, self._session_factory, self._use_case_factory)
+        outcome = await handle_message(
+            message, self._session_factory, self._use_cases, self._expected_routing_key
+        )
         if outcome is MessageOutcome.REQUEUED_TEMPORARY:
             self._start_pause()
 

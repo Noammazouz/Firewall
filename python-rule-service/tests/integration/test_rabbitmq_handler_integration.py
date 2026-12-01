@@ -18,7 +18,9 @@ from sqlalchemy.orm import Session
 
 from adapters.inbound.rabbitmq.handler import handle_message
 from adapters.outbound.persistence.models import ProcessedOperationRow, RuleRow
+from domain.enums import CommandType
 from main.app import bootstrap
+from main.settings import load_settings
 
 # RFC 5737 TEST-NET-3, like every other integration fixture. Taken by other tests:
 # 203.0.113.21 - .25. Unique per test under UniqueConstraint("user_id", "type", "value").
@@ -36,6 +38,8 @@ class _RecordingMessage:
     def __init__(self, body: bytes) -> None:
         self.body = body
         self.redelivered = False  # a first delivery; part of the IncomingMessage protocol
+        # The producer's create_rules key, derived from the same settings the service runs on.
+        self.routing_key: str | None = load_settings().routing_key_for(CommandType.CREATE_RULES)
         self.ack_calls = 0
         self.nack_calls: list[bool] = []
 
@@ -84,7 +88,7 @@ def test_a_valid_message_consumed_creates_the_expected_database_row(
     message = _RecordingMessage(body)
 
     try:
-        asyncio.run(handle_message(message, app.session_factory, app.apply_create_rules_command_use_case))
+        asyncio.run(handle_message(message, app.session_factory, app.command_use_cases(), app.settings.routing_key_for))
 
         rows = _rows_for(db_session, seeded_user_id, _IP_HANDLER_HAPPY_PATH)
 
@@ -151,8 +155,8 @@ def test_the_same_message_delivered_twice_creates_one_rule_and_one_ledger_row(
 
     try:
         with capture_logs() as logs:
-            asyncio.run(handle_message(first, app.session_factory, app.apply_create_rules_command_use_case))
-            asyncio.run(handle_message(second, app.session_factory, app.apply_create_rules_command_use_case))
+            asyncio.run(handle_message(first, app.session_factory, app.command_use_cases(), app.settings.routing_key_for))
+            asyncio.run(handle_message(second, app.session_factory, app.command_use_cases(), app.settings.routing_key_for))
 
         assert len(_rows_for(db_session, seeded_user_id, _IP_REDELIVERED)) == 1
         assert _ledger_count(db_session, operation_id) == 1
@@ -176,7 +180,7 @@ def test_a_failed_rule_insert_rolls_back_the_ledger_row_too(nonexistent_user_id:
         assert _ledger_count(session, operation_id) == 0
 
         try:
-            asyncio.run(handle_message(message, app.session_factory, app.apply_create_rules_command_use_case))
+            asyncio.run(handle_message(message, app.session_factory, app.command_use_cases(), app.settings.routing_key_for))
 
             assert message.ack_calls == 0
             assert message.nack_calls == [False]
@@ -210,7 +214,7 @@ def test_a_batch_with_one_existing_rule_still_inserts_the_new_one(
     )
 
     try:
-        asyncio.run(handle_message(message, app.session_factory, app.apply_create_rules_command_use_case))
+        asyncio.run(handle_message(message, app.session_factory, app.command_use_cases(), app.settings.routing_key_for))
 
         assert len(_rows_for(db_session, seeded_user_id, _IP_RACE_EXISTING)) == 1
         assert len(_rows_for(db_session, seeded_user_id, _IP_RACE_NEW)) == 1

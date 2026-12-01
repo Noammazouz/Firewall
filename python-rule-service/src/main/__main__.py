@@ -152,7 +152,8 @@ async def _serve(app: App) -> int:
         url_redacted=settings.CLOUDAMQP_URL_REDACTED,
         queue_name=settings.RABBITMQ_QUEUE,
         session_factory=app.session_factory,
-        use_case_factory=app.apply_create_rules_command_use_case,
+        use_cases=app.command_use_cases(),
+        expected_routing_key=settings.routing_key_for,
         database_probe=build_database_probe(app.session_factory),
     )
 

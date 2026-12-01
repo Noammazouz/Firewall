@@ -45,3 +45,13 @@ def test_the_tail_is_a_tuple_so_the_source_list_cannot_change_it() -> None:
     items = NonEmptyList.from_sequence(source, _EMPTY).unwrap()
     source.append(4)
     assert items.to_list() == [1, 2, 3]
+
+
+def test_deduplicated_drops_repeats_keeps_first_occurrence_and_order() -> None:
+    items = NonEmptyList(5, (6, 5, 7, 6, 5))
+
+    assert items.deduplicated().to_list() == [5, 6, 7]
+
+
+def test_deduplicated_never_empties_the_list() -> None:
+    assert NonEmptyList(3, (3, 3)).deduplicated() == NonEmptyList(3)

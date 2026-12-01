@@ -75,12 +75,12 @@ def test_find_duplicate_finds_an_existing_rule_and_returns_none_when_there_is_no
         )
 
         found = repository.find_duplicate(RuleType.IP, _IP_FIND_DUPLICATE, seeded_user_id)
-        assert found is not None
-        assert found.id == inserted[0].id
-        assert found.value == _IP_FIND_DUPLICATE
+        assert found.is_some
+        assert found.unwrap().id == inserted[0].id
+        assert found.unwrap().value == _IP_FIND_DUPLICATE
 
         missing = repository.find_duplicate(RuleType.IP, _IP_FIND_DUPLICATE_ABSENT, seeded_user_id)
-        assert missing is None
+        assert missing.is_none
     finally:
         for rule in inserted:
             _delete_by_id(db_session, rule.id)
@@ -162,9 +162,9 @@ def test_to_domain_converts_a_ports_stored_string_back_to_an_int(
         assert isinstance(inserted[0].value, int)
 
         found = repository.find_duplicate(RuleType.PORT, str(_PORT_TO_DOMAIN), seeded_user_id)
-        assert found is not None
-        assert found.value == _PORT_TO_DOMAIN
-        assert isinstance(found.value, int)
+        assert found.is_some
+        assert found.unwrap().value == _PORT_TO_DOMAIN
+        assert isinstance(found.unwrap().value, int)
     finally:
         for rule in inserted:
             _delete_by_id(db_session, rule.id)

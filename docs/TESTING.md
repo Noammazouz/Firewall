@@ -2,14 +2,14 @@
 
 ## Test Coverage
 
-**816 tests across two services.** They are separate toolchains with different rules about
+**900 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **338** across 21 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **459** unit | pytest | ❌ no — nor a broker, nor any environment variable |
-| `python-rule-service/` | **19** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
+| `python-rule-service/` | **533** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `python-rule-service/` | **29** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
 
@@ -103,7 +103,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 478 tests
+## Python service — 562 tests
 
 ```
 python-rule-service/tests/
@@ -111,11 +111,12 @@ python-rule-service/tests/
 │   ├── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
 │   ├── fake_processed_operation_repository.py # Records record_if_new calls; False for a seen id
 │   └── fake_session.py                  # Session stand-in recording commit/rollback
-├── unit/                                # 459 tests - no database, no broker
+├── unit/                                # 533 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
 │   ├── test_apply_create_rules_command_use_case.py # Insert-first idempotency, duplicate not re-applied
+│   ├── test_command_use_cases.py        # Delete / set-status use cases (applied, duplicate, RULES_NOT_FOUND, partial, [5, 5], ledger first), AddRulesUseCase for all three types, dispatch
 │   ├── test_boundary.py                 # Raw strings -> trusted domain objects
 │   ├── test_main_entrypoint.py          # Container entry point: readiness wait + alembic schema-head check
 │   ├── test_rabbitmq_messages.py        # Message contract: strict, extra="forbid"
@@ -129,10 +130,10 @@ python-rule-service/tests/
 │   ├── test_error_code.py               # ErrorCode
 │   ├── test_option_dependency.py        # the option package on Python 3.14
 │   ├── test_routing.py                  # routing_key_for + check_routing_key
-│   ├── test_handler_outcome_table.py    # Every contracts/commands file through today's handler = the pre-spec-19 outcome (frozen-code guard); no payload.values string in the logs
+│   ├── test_handler_outcome_table.py    # Every contracts/commands file through the handler = its outcome row (13 rows changed in spec 21, 19 still the pre-spec-19 outcome); no payload.values string in the logs
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, outcome classification, logs carry operation_id + redelivered
 │   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket; pause/probe/resume with a fake queue
-└── integration/                         # 19 tests - REAL Postgres required, no broker
+└── integration/                         # 29 tests - REAL Postgres required, no broker
     ├── conftest.py
     ├── test_postgres_rule_repository.py # The adapter, incl. error translation
     ├── test_rabbitmq_handler_integration.py # A valid message through handle_message -> a real row
@@ -189,7 +190,8 @@ copied from an older version of this file. Re-measure rather than edit by hand w
 (Spec 20, 2026-11-23: the Domain-layer and Python tables were re-measured with `jest` and
 `pytest --collect-only`; the other Node sections are unchanged. Sums re-added: Node 116 + 59 + 84 + 59 = 318;
 Python unit rows = 432, plus 19 integration = 451. Spec 20 re-run for the independent review, 2026-11-23:
-Node 136 + 59 + 84 + 59 = 338; Python unit rows = 459, plus 19 integration = 478.)
+Node 136 + 59 + 84 + 59 = 338; Python unit rows = 459, plus 19 integration = 478.
+Spec 21, 2026-12-01: Python unit rows = 533, plus 29 integration = 562; with Node 338 the repo total is 900.)
 
 ### 1. Domain layer - 136 tests (pure logic, no mocks)
 
@@ -239,28 +241,30 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 478 tests
+### 5. Python service - 562 tests
 
 | Group | Tests | Needs |
 |---|---|---|
 | `test_settings.py` | 48 | nothing |
-| `test_rabbitmq_handler.py` | 56 | nothing - fake message, no broker |
+| `test_rabbitmq_handler.py` | 73 | nothing - fake message, no broker; spec 21 adds every command family end to end, routing-key mismatch, rollback on `Err`, the log fields and the 50-id cap |
 | `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
 | `test_rule_command_messages.py` | 21 | nothing - the three command messages: discrimination per branch, strict rejections, hostile inputs (5000-deep nesting, 100 000 ids, duplicate keys) |
-| `test_command_contract.py` | 40 | nothing - every file in `contracts/commands/` (7 valid, 25 invalid) through the Python contract, then through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) |
-| `test_handler_outcome_table.py` | 33 | nothing - every `contracts/commands/` file through today's handler = the pre-spec-19 outcome (frozen-code guard) |
+| `test_command_contract.py` | 72 | nothing - every file in `contracts/commands/` (7 valid, 25 invalid) through the Python contract, through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) and, since spec 21, through `handle_message` (valid -> `APPLIED`; invalid -> `REJECTED` with `expected_code`) |
+| `test_handler_outcome_table.py` | 33 | nothing - every `contracts/commands/` file through the handler = its table row (spec 21 changed 13 rows: 6 valid files now `APPLIED`, 7 `rejected_by: domain` files now carry the value object's code) |
 | `test_value_objects.py` | 57 | nothing - `IPv4Address` / `Domain` / `Port` / `RuleId` `parse` Ok and Err, `bool` rejected, `_js_trim` vs `str.strip`, bounded error text (a huge int included), the `Port` / `RuleId` constructor guards, ReDoS timing on 10 hostile inputs |
 | `test_value_object_contract.py` | 82 | nothing - the Python half of the cross-language contract (`contracts/value-object-cases.json`) |
 | `test_conversion.py` | 20 | nothing - `to_trusted_command`: every Ok class (with the `operation_id`, `user_id` and `mode` actually sent), every Err code, first error short-circuits, the defensive empty branch, driven through `to_trusted_command` for all five message kinds |
 | `test_option_dependency.py` | 6 | nothing - the `option` API this phase uses, on Python 3.14, with `file:line` citations |
-| `test_non_empty_list.py` / `test_commands.py` / `test_error_code.py` | 5 / 6 / 2 | nothing - `NonEmptyList`, the frozen trusted commands (all three classes), `ErrorCode` |
+| `test_non_empty_list.py` / `test_commands.py` / `test_error_code.py` | 7 / 6 / 2 | nothing - `NonEmptyList`, the frozen trusted commands (all three classes), `ErrorCode` |
 | `test_routing.py` | 13 | nothing - `routing_key_for` over every `CommandType`, `check_routing_key` 3x3 table |
 | `test_add_ip_rules_use_case.py` | 5 | nothing - fake repository |
+| `test_command_use_cases.py` | 23 | nothing - `ApplyDeleteRulesCommandUseCase` / `ApplySetRuleStatusCommandUseCase` (applied, duplicate with the rules repository not called, `RULES_NOT_FOUND`, partial, `[5, 5]`, ledger first), `AddRulesUseCase` for ip / domain / port, `find_duplicate` as an `Option`, `dispatch` to exactly one use case |
 | `test_apply_create_rules_command_use_case.py` | 4 | nothing - fake ledger and fake repository: insert-first, duplicate not re-applied |
 | `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 10 / 13 | nothing - dead or silent socket, no broker; fake queue and probe for pause/resume |
 | `test_boundary.py` | 3 | nothing |
 | `test_postgres_rule_repository.py` | 7 | **real Postgres** |
+| `test_command_handlers_integration.py` | 10 | **real Postgres**, no broker (spec 21): create domain / port (lower-cased, decimal text, no second row under a new operation_id); delete and status commit with their ledger row; ownership (a second user's rule untouched, no ledger row); mixed owned + missing; duplicate delete / status redelivery; atomicity (a failure after the real `DELETE` leaves neither it nor the ledger row); a semantic failure does not stop the next message; the repository's ownership SQL never commits |
 | `test_rabbitmq_handler_integration.py` | 4 | **real Postgres**, no broker: a valid message creates the expected row; the same message twice leaves one row and one ledger row; an FK failure leaves no ledger row; a batch with one pre-existing value inserts the rest |
 | `test_reliability.py` | 8 | **real Postgres**, no broker: the Task 5 suite, see "Reliability (Project 8, Task 5)" below |
 

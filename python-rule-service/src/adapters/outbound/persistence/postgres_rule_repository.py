@@ -1,5 +1,6 @@
 import psycopg.errors
-from sqlalchemy import select
+from option import Option, Some
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -8,20 +9,22 @@ from adapters.outbound.persistence.models import RuleRow
 from domain.entities import FirewallRule
 from domain.enums import RuleMode, RuleType
 from domain.errors import ApplicationError, ErrorCode
+from domain.non_empty_list import NonEmptyList
+from domain.value_objects.rule_id import RuleId
 
 
 class PostgresRuleRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def find_duplicate(self, rule_type: RuleType, value: str, user_id: int) -> FirewallRule | None:
+    def find_duplicate(self, rule_type: RuleType, value: str, user_id: int) -> Option[FirewallRule]:
         stmt = select(RuleRow).where(
             RuleRow.type == rule_type.value,
             RuleRow.value == str(value),
             RuleRow.user_id == user_id,
         )
         row = self._session.execute(stmt).scalar_one_or_none()
-        return self._to_domain(row) if row is not None else None
+        return Some(self._to_domain(row)) if row is not None else Option.NONE()
 
     def save_many(self, rules: list[FirewallRule]) -> list[FirewallRule]:
         if not rules:
@@ -54,6 +57,26 @@ class PostgresRuleRepository:
             raise self._translate_error(error) from error
 
         return [self._to_domain(row) for row in rows]
+
+    def delete_owned(self, ids: NonEmptyList[RuleId], user_id: int) -> list[int]:
+        # One statement; ownership is the WHERE clause, so a foreign id deletes nothing and is
+        # indistinguishable from a missing one. No commit and no rollback: the caller owns both.
+        stmt = (
+            delete(RuleRow)
+            .where(RuleRow.id.in_([rule_id.value for rule_id in ids]), RuleRow.user_id == user_id)
+            .returning(RuleRow.id)
+        )
+        return list(self._session.execute(stmt).scalars())
+
+    def set_status_owned(self, ids: NonEmptyList[RuleId], active: bool, user_id: int) -> list[int]:
+        # RETURNING lists every matched row, including one already in the requested state.
+        stmt = (
+            update(RuleRow)
+            .where(RuleRow.id.in_([rule_id.value for rule_id in ids]), RuleRow.user_id == user_id)
+            .values(active=active)
+            .returning(RuleRow.id)
+        )
+        return list(self._session.execute(stmt).scalars())
 
     def _translate_error(self, error: IntegrityError) -> ApplicationError:
         cause = error.orig

@@ -211,7 +211,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **21** — Task 2: dispatch, command handlers and database transactions → `ralph/specs/21-task2-command-handlers-transactions.md`
   Promise: `<promise>HANDLERS-TRANSACTIONS-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - first pass 2026-12-01 (start `a0e2c78`); log entry "SPEC 21 ... IMPLEMENTER, first pass"
   - [ ] Reviewed (Opus)
 
 - **22** — Task 3: migrate the remaining Node.js write endpoints → `ralph/specs/22-task3-node-write-migration.md`
@@ -256,7 +256,9 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-(Spec 20 reviewed - pass, 2026-11-23. Question 1, `Domain.parse_trimmed`, was ruled A by the user 2026-11-23. Nothing blocks spec 21.)
+(Spec 20 reviewed - pass, 2026-11-23. Question 1, `Domain.parse_trimmed`, was ruled A by the user 2026-11-23.)
+
+(Spec 21, iteration 1 2026-12-01: Docker Desktop was down - resolved the same day, the user started it and the loop brought the `db` container up; entry removed.)
 
 (Earlier note: Spec 19 iteration 1's Docker Desktop blockage was resolved 2026-11-22 - the dev db has been up since; entry removed in the re-run for review finding 6.)
 
@@ -353,7 +355,31 @@ Continue with the rest of the spec rather than guessing.
   cases (`8080.5` only). Nothing publishes `80.0` (Node serialises `80`). Recorded, no action unless the user wants it
   pinned in the contract.
 
+- **Spec 21 (2026-12-01) - NEW npm advisory, 🟠 High as a rule, dev-only (user to decide).** `npm audit` -> 27 vulnerabilities
+  (26 moderate, **1 critical**); baseline was 26 moderate. The new one: `cross-spawn` 7.0.0-7.0.6 "Command injection on Windows when
+  spawning batch files" (GHSA-ghv9-86vm-4v8m), a **transitive dev dependency**; `npm audit --omit=dev` is still **0**, and no src code spawns
+  anything. `npm audit` says "fix available via `npm audit fix`" (lockfile only, not `--force`). Not applied: Node dependencies are
+  outside spec 21 and a lockfile change is a dependency change (PROMPT: any other new dependency is a Question). Options: (A) run
+  `npm audit fix` in a small chore commit before spec 22 (recommended - non-breaking, and spec 22 changes Node tests anyway);
+  (B) leave until Project 9 closes. Spec 22's G6 must report the count either way.
+
 ## Notes for the next iteration
+
+### From spec 21 (2026-12-01)
+
+- **Handler error locations gained a prefix:** the handler parses the whole `RuleCommandMessage` union, so a create's bad mode is reported at
+  `create_rules.payload.ip.mode` (was `payload.ip.mode`); an unknown/missing `command_type` is reported at the union's own location.
+  Paths only, no value; the two tests that assert it use `in`. Docs that quote the old path: none found by grep.
+- **`user_id: 2147483648` is closed:** probed on the real db, create / delete / status -> `REJECTED`, `nack(requeue=False)`, `error_type=DataError`
+  (int4 overflow is a permanent DataError). Test-pinned? No dedicated test (the probe is in the log); spec 24 may add one.
+- **`main.boundary.parse_ip_values` is no longer used by the handler;** it stays for `scripts/verify_task4.py` (spec 21 §4).
+- **`ErrorCode.RULES_NOT_FOUND` is now raised** (delete / status); `EMPTY_VALUES` / `EMPTY_IDS` are still defensive-only.
+- **`routing.command_type_of` is now exhaustive** (`match` + `assert_never`) - the carried note from specs 19/20 is closed.
+- **`IPv4Address.parse` / `Domain.parse` typed `str` but documented "never raises"** (carried 🟢 Low from spec 20) - still open; the handler
+  reaches them only through strict Pydantic strings.
+- **The delete / status statements use `id IN (...)`** (SQLAlchemy `in_`), not `= ANY(:ids)` as the spec text sketches - one statement, bound
+  parameters, no string SQL; no behaviour difference. Unbounded `ids` lists are still carried (not measured against a very long `IN` list this pass).
+- **Spec 22 needs:** Node must publish domains normalised (spec 20 ruling A) and must use routing keys equal to `settings.routing_key_for`.
 
 ### From the spec 20 re-review (2026-11-23, pass)
 

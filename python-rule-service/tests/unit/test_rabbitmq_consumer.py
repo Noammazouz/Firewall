@@ -29,7 +29,8 @@ def _consumer(port: int) -> RabbitMqConsumer:
         url_redacted=f"amqp://test_user:****@127.0.0.1:{port}/test_vhost",
         queue_name="test.queue",
         session_factory=lambda: nullcontext(cast(Session, object())),
-        use_case_factory=lambda session: cast(Any, None),
+        use_cases=cast(Any, None),
+        expected_routing_key=lambda command_type: command_type.value,
         database_probe=lambda: True,
     )
 
@@ -162,7 +163,8 @@ def _paused_consumer(
         url_redacted="amqp://u:****@127.0.0.1:1/v",
         queue_name="test.queue",
         session_factory=lambda: nullcontext(cast(Session, object())),
-        use_case_factory=lambda session: cast(Any, None),
+        use_cases=cast(Any, None),
+        expected_routing_key=lambda command_type: command_type.value,
         database_probe=probe,
         probe_interval_seconds=interval,
     )

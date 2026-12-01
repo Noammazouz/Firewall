@@ -18,23 +18,26 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from adapters.inbound.rabbitmq.messages import CreateIpRulesPayload, CreateRulesMessage
+from adapters.inbound.rabbitmq.conversion import to_trusted_command
+from adapters.inbound.rabbitmq.dispatch import CommandUseCases, dispatch
+from adapters.inbound.rabbitmq.messages import RuleCommandMessage, parse_rule_command_message
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome, is_temporary_database_error
-from application.use_cases.apply_create_rules_command_use_case import (
-    ApplyCreateRulesCommandUseCase,
-    CommandResult,
-)
+from adapters.inbound.rabbitmq.routing import check_routing_key
+from application.use_cases.apply_create_rules_command_use_case import CommandResult
+from application.use_cases.rule_ids_result import RuleIdsResult
+from domain.commands import CreateRulesCommand, RuleCommand
+from domain.enums import CommandType
 from domain.errors import ApplicationError, ErrorCode
-from main.boundary import parse_ip_values
 from main.logger import get_logger
 
 # One Session per message (a message is the unit of work, as main/app.py documents), so
 # the handler takes a factory rather than a Session. A sessionmaker satisfies this: a
 # Session is a context manager that closes itself on exit.
 SessionFactory = Callable[[], AbstractContextManager[Session]]
-# Builds the use case around a session - App.apply_create_rules_command_use_case in production. Injected
-# so this adapter never imports main.app (the composition root) or a concrete repository.
-UseCaseFactory = Callable[[Session], ApplyCreateRulesCommandUseCase]
+# The routing key a command type must arrive under - Settings.routing_key_for in production.
+ExpectedRoutingKey = Callable[[CommandType], str]
+# How many not-found ids one log line may carry; more are counted, not listed.
+_MAX_LOGGED_NOT_FOUND_IDS = 50
 
 
 class IncomingMessage(Protocol):
@@ -46,14 +49,19 @@ class IncomingMessage(Protocol):
     @property
     def redelivered(self) -> bool | None: ...
 
+    # aio_pika/abc.py:215, AbstractIncomingMessage.routing_key: Optional[str].
+    @property
+    def routing_key(self) -> str | None: ...
+
     async def ack(self) -> None: ...
 
     async def nack(self, multiple: bool = ..., requeue: bool = ...) -> None: ...
 
 
-def parse_command(body: bytes) -> CreateRulesMessage:
+def parse_command(body: bytes) -> RuleCommandMessage:
     """
-    Turns raw bytes from the broker into a validated command, or raises ApplicationError.
+    Turns raw bytes from the broker into the one validated message class its `command_type` names,
+    or raises ApplicationError.
 
     RabbitMQ is an external system boundary: the bytes are not trusted just because they
     arrived on our queue. Pydantic's own error is deliberately not forwarded - it echoes
@@ -61,21 +69,31 @@ def parse_command(body: bytes) -> CreateRulesMessage:
     a log. Only the *locations* of the failures are kept, which is what a developer needs.
     """
     try:
-        command = CreateRulesMessage.model_validate_json(body)
+        return parse_rule_command_message(body)
     except ValidationError as error:
         fields = ", ".join(sorted({".".join(str(part) for part in e["loc"]) for e in error.errors()}))
         raise ApplicationError(
             code=ErrorCode.INVALID_MESSAGE,
             message=f"Message failed validation at: {fields or '<body>'}.",
         ) from error
-    # INTERIM GUARD (spec 19, plan ruling 20): the message model now also parses domain and port
-    # creates, but nothing can apply them yet - the use case and parse_ip_values are IP-only.
-    # Without this a domain-typed "1.2.3.4" would be written as an IP rule. Same fixed text and
-    # location the handler reported before the model was widened. Spec 21 removes this guard
-    # when dispatch lands.
-    if not isinstance(command.payload, CreateIpRulesPayload):
-        raise ApplicationError(code=ErrorCode.INVALID_MESSAGE, message="Message failed validation at: payload.type.")
-    return command
+
+
+def to_command(
+    body: bytes, routing_key: str | None, expected_routing_key: ExpectedRoutingKey
+) -> RuleCommand:
+    """
+    Raw bytes -> trusted command: shape (Pydantic), routing key, then the value objects.
+
+    Each step raises ApplicationError on failure, so the caller has one rejection path. The routing key
+    is broker-controlled text: the error says only that it did not match, never what it was.
+    """
+    message = parse_command(body)
+    if routing_key is None or not check_routing_key(message, routing_key, expected_routing_key):
+        raise ApplicationError(code=ErrorCode.INVALID_MESSAGE, message="Routing key does not match command_type.")
+    converted = to_trusted_command(message)
+    if converted.is_err:
+        raise converted.unwrap_err()
+    return converted.unwrap()
 
 
 def extract_operation_id(body: bytes) -> str | None:
@@ -103,33 +121,46 @@ def extract_operation_id(body: bytes) -> str | None:
         return None
 
 
-def persist_command(
-    command: CreateRulesMessage,
-    session_factory: SessionFactory,
-    use_case_factory: UseCaseFactory,
-) -> CommandResult:
+def extract_command_type(body: bytes) -> str | None:
     """
-    The synchronous half: strings -> trusted IPv4Address objects -> use case -> commit.
+    Best-effort command_type for logging, like extract_operation_id: only a value that is one of
+    the CommandType members is returned, so attacker-controlled text never reaches a log.
+    Must never raise.
+    """
+    try:
+        raw = json.loads(body)["command_type"]
+        return CommandType(raw).value if isinstance(raw, str) else None
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return None
 
-    Runs in a worker thread (see handle_message). The conversion is main/boundary.py's
-    parse_ip_values, reused rather than reimplemented - it is the documented conversion
-    point for raw external input. It raises INVALID_IPV4 before the use case is built, so
-    a bad address anywhere in the batch means nothing is written at all.
+
+def persist_command(
+    command: RuleCommand,
+    session_factory: SessionFactory,
+    use_cases: CommandUseCases,
+) -> CommandResult | RuleIdsResult:
     """
-    payload = command.payload
-    values = parse_ip_values(list(payload.values))
-    # THIS is the transaction: the processed_operations row and the rules commit together on
+    The synchronous half: trusted command -> one use case -> commit.
+
+    Runs in a worker thread (see handle_message). A use case's expected failure comes back as an Err
+    and is raised here, INSIDE the transaction block, so the context manager rolls back the ledger row
+    and every rule change together - there is no manual rollback to forget.
+    """
+    # THIS is the transaction: the processed_operations row and the rule change commit together on
     # exiting the block, or roll back together on any exception. The ack in handle_message
     # runs only after this function returns, i.e. after the commit.
     with session_factory() as session, session.begin():
-        use_case = use_case_factory(session)
-        return use_case.execute(command.operation_id, values, payload.mode, payload.user_id)
+        outcome = dispatch(command, session, use_cases)
+        if outcome.is_err:
+            raise outcome.unwrap_err()
+        return outcome.unwrap()
 
 
 async def handle_message(
     message: IncomingMessage,
     session_factory: SessionFactory,
-    use_case_factory: UseCaseFactory,
+    use_cases: CommandUseCases,
+    expected_routing_key: ExpectedRoutingKey,
 ) -> MessageOutcome:
     """
     Validates, persists, and only then acknowledges one message. Returns what happened to it.
@@ -146,20 +177,24 @@ async def handle_message(
     connection dies on the way back). The message is requeued, redelivered, and recognised
     as a DUPLICATE by the ledger - acked, nothing written twice.
 
-    Every log line carries operation_id and redelivered, which is what makes one request
+    Every log line carries operation_id, redelivered and command_type, which is what makes one request
     followable from the Node HTTP log across the queue into this one. Failure logs carry the
     error *code* or type only - ApplicationError messages and SQLAlchemy errors can embed the
     rejected value, SQL text, or driver detail with host fragments.
     """
     redelivered = message.redelivered is True
-    log = get_logger(__name__).bind(operation_id=extract_operation_id(message.body), redelivered=redelivered)
+    log = get_logger(__name__).bind(
+        operation_id=extract_operation_id(message.body),
+        redelivered=redelivered,
+        command_type=extract_command_type(message.body),
+    )
     log.info("message.received")
 
     try:
-        command = parse_command(message.body)
+        command = to_command(message.body, message.routing_key, expected_routing_key)
         # Blocking the event loop here would starve aio-pika's heartbeats and make the
         # broker drop the connection - a failure that looks like a network fault.
-        result = await asyncio.to_thread(persist_command, command, session_factory, use_case_factory)
+        result = await asyncio.to_thread(persist_command, command, session_factory, use_cases)
     except ApplicationError as error:
         # INVALID_MESSAGE's text is only a list of failing field paths (see parse_command),
         # which is what makes a rejected message diagnosable. Any other code's message may
@@ -208,13 +243,27 @@ async def handle_message(
         return MessageOutcome.DROPPED_UNEXPECTED
 
     outcome = MessageOutcome.APPLIED if result.status == "applied" else MessageOutcome.DUPLICATE
-    log.info(
-        "message.persisted",
-        outcome=outcome.value,
-        status=result.status,
-        rules_saved=result.rules_saved,
-        values_received=len(command.payload.values),
-    )
+    if isinstance(result, CommandResult):
+        # A create is the only command with `values`; the type narrows `command` for mypy.
+        values_received = len(command.values) if isinstance(command, CreateRulesCommand) else 0
+        log.info(
+            "message.persisted",
+            outcome=outcome.value,
+            status=result.status,
+            rules_saved=result.rules_saved,
+            values_received=values_received,
+        )
+    else:
+        # Ints only, and at most the first 50: the count says how many, the list says which.
+        log.info(
+            "message.persisted",
+            outcome=outcome.value,
+            status=result.status,
+            rules_affected=result.rules_affected,
+            not_found_count=len(result.not_found_ids),
+            not_found_ids=list(result.not_found_ids[:_MAX_LOGGED_NOT_FOUND_IDS]),
+            not_found_truncated=len(result.not_found_ids) > _MAX_LOGGED_NOT_FOUND_IDS,
+        )
     # Applied and duplicate alike: a recognised duplicate's intended effect is already present.
     await message.ack()
     return outcome

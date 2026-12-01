@@ -10,7 +10,7 @@
 # PowerShell 7+ and are parser errors here, which is exactly the trip-up that motivated
 # this file.
 #
-# Starts the dev database if it is not already up - 19 of the Python tests are integration
+# Starts the dev database if it is not already up - 29 of the Python tests are integration
 # tests against real Postgres by design. The container is left running afterwards;
 # stopping something the caller may have started themselves would be a surprise.
 #
@@ -111,7 +111,7 @@ function Invoke-AllSuites {
     $NodeStatus = $LASTEXITCODE
     Pop-Location
 
-    # ---- Database: required by the 19 Python integration tests ------------------------
+    # ---- Database: required by the 29 Python integration tests ------------------------
     Write-Banner 'dev database'
     $Running = & docker @ComposeArgs ps --status running --format '{{.Service}}'
     if ($Running -contains 'db') {
@@ -144,7 +144,7 @@ function Invoke-AllSuites {
         return
     }
 
-    # ---- Python: 478 tests (459 unit + 19 integration) ----------------------------------
+    # ---- Python: 562 tests (533 unit + 29 integration) ----------------------------------
     Write-Banner 'python-rule-service (pytest)'
     Import-EnvFile (Join-Path $RepoRoot '.env.dev')                      # shared POSTGRES_*
     Import-EnvFile (Join-Path $RepoRoot 'python-rule-service\.env.dev')  # ENV/LOG_LEVEL/DB location

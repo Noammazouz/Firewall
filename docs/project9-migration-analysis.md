@@ -175,6 +175,8 @@ ints in the structured result log.
 | `200` body listing removed rules → `202` | ruling 13 |
 | Duplicate ids in one request (`[5, 5]`): `207` with empty `notFound` today → de-duplicated (order kept) before the statement, one row deleted, no error | spec 21 §1 "Duplicate ids in one command" (user-approved 2026-11-22) |
 
+**Python side implemented in spec 21 (2026-12-01):** every "New Python outcome" in §4.4 is now what `ApplyDeleteRulesCommandUseCase` does (ledger row first; one `DELETE … AND user_id`; `Err(RULES_NOT_FOUND)` raised inside the transaction when nothing matched; partial apply logs `not_found_ids`, at most 50). The Node half (202, the 400s) is spec 22.
+
 ### 4.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |
 |---|---|---|---|
@@ -212,6 +214,8 @@ Statuses today: `200`, `207`, `400`, `404`, `429`, `500`.
 Identical to §4.2 and §4.3, with `set_rule_status` — including the `[5, 5]` row (de-duplicated before the
 statement; authority: spec 21 §1 "Duplicate ids in one command", user-approved 2026-11-22). Setting a rule to the state it already has counts as
 **matched** (the `UPDATE … RETURNING` returns it today), so it is not a `RULES_NOT_FOUND`.
+
+**Python side implemented in spec 21 (2026-12-01):** `ApplySetRuleStatusCommandUseCase` and `PostgresRuleRepository.set_status_owned` - every "New Python outcome" in §5.4. Node half: spec 22.
 
 ### 5.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |

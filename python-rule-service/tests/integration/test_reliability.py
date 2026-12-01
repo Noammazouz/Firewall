@@ -27,8 +27,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from adapters.inbound.rabbitmq.handler import handle_message
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome
 from adapters.outbound.persistence.models import ProcessedOperationRow, RuleRow
+from domain.enums import CommandType
 from main.app import App, bootstrap
 from main.db import build_session_factory
+from main.settings import load_settings
 
 _IP_ACK_AFTER_COMMIT = "203.0.113.51"
 _IP_NOT_ACKED_ON_FAILURE = "203.0.113.52"
@@ -62,6 +64,8 @@ class _RecordingMessage:
     ) -> None:
         self.body = body
         self.redelivered = redelivered
+        # The producer's create_rules key, derived from the same settings the service runs on.
+        self.routing_key: str | None = load_settings().routing_key_for(CommandType.CREATE_RULES)
         self.ack_calls = 0
         self.nack_calls: list[bool] = []
         self._on_ack = on_ack
@@ -126,7 +130,7 @@ def _body(operation_id: UUID, values: list[str], user_id: int) -> bytes:
 
 def _handle(app: App, message: _RecordingMessage) -> MessageOutcome:
     return asyncio.run(
-        handle_message(message, app.session_factory, app.apply_create_rules_command_use_case)
+        handle_message(message, app.session_factory, app.command_use_cases(), app.settings.routing_key_for)
     )
 
 
@@ -144,7 +148,7 @@ def _handle_with_unreachable_database(app: App, message: _RecordingMessage) -> M
     try:
         return asyncio.run(
             handle_message(
-                message, build_session_factory(dead_engine), app.apply_create_rules_command_use_case
+                message, build_session_factory(dead_engine), app.command_use_cases(), app.settings.routing_key_for
             )
         )
     finally:

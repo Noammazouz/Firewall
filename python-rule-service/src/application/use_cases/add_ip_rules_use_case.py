@@ -1,44 +1,24 @@
 from application.ports.rule_repository_port import RuleRepositoryPort
+from application.use_cases.add_rules_use_case import AddRulesUseCase
 from domain.entities import FirewallRule
-from domain.enums import RuleMode, RuleType
+from domain.enums import RuleMode
 from domain.errors import ApplicationError, ErrorCode
+from domain.non_empty_list import NonEmptyList
 from domain.value_objects.ip_address import IPv4Address
 
 
 class AddIpRulesUseCase:
+    """The IP-only entry point (scripts/verify_task4.py); the work is AddRulesUseCase's."""
+
     def __init__(self, repository: RuleRepositoryPort) -> None:
-        self._repository = repository
+        self._add_rules = AddRulesUseCase(repository)
 
     def execute(
         self, values: list[IPv4Address], mode: RuleMode, user_id: int
     ) -> list[FirewallRule]:
-        if not values:
-            raise ApplicationError(code=ErrorCode.EMPTY_VALUES, message="At least one IP value is required.")
-
-        rules: list[FirewallRule] = []
-        processed_values: set[str] = set()
-
-        for ip in values:
-            value = str(ip)  # already validated by the caller's boundary conversion
-
-            if value in processed_values:
-                continue  # duplicate within the same request batch
-
-            existing = self._repository.find_duplicate(RuleType.IP, value, user_id)
-            if existing is not None:
-                continue  # duplicate already in storage
-
-            rules.append(
-                FirewallRule(
-                    id=None,  # not persisted yet - Postgres assigns the real id on insert
-                    user_id=user_id,
-                    type=RuleType.IP,
-                    mode=mode,
-                    value=value,
-                    active=True,
-                    expires_at=None,
-                )
-            )
-            processed_values.add(value)
-
-        return self._repository.save_many(rules)
+        non_empty = NonEmptyList.from_sequence(
+            values, ApplicationError(code=ErrorCode.EMPTY_VALUES, message="At least one IP value is required.")
+        )
+        if non_empty.is_err:
+            raise non_empty.unwrap_err()
+        return self._add_rules.execute(non_empty.unwrap(), mode, user_id)

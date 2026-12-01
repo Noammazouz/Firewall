@@ -9,7 +9,6 @@ pytest plugin is needed.
 
 import asyncio
 import json
-from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -22,24 +21,27 @@ from sqlalchemy.exc import (
     ProgrammingError,
 )
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
-from sqlalchemy.orm import Session
 from structlog.testing import capture_logs
 
+from adapters.inbound.rabbitmq.dispatch import CommandUseCases
 from adapters.inbound.rabbitmq.handler import (
     extract_operation_id,
     handle_message,
     parse_command,
     persist_command,
+    to_command,
 )
-from adapters.inbound.rabbitmq.messages import CreateRulesMessage
 from adapters.inbound.rabbitmq.outcomes import MessageOutcome, is_temporary_database_error
-from application.use_cases.add_ip_rules_use_case import AddIpRulesUseCase
+from application.use_cases.add_rules_use_case import AddRulesUseCase, RuleValues
 from application.use_cases.apply_create_rules_command_use_case import (
     ApplyCreateRulesCommandUseCase,
     CommandResult,
 )
+from application.use_cases.apply_delete_rules_command_use_case import ApplyDeleteRulesCommandUseCase
+from application.use_cases.apply_set_rule_status_command_use_case import ApplySetRuleStatusCommandUseCase
+from domain.commands import RuleCommand
 from domain.entities import FirewallRule
-from domain.enums import RuleMode
+from domain.enums import CommandType, RuleMode, RuleType
 from domain.errors import ApplicationError
 from domain.value_objects.ip_address import IPv4Address
 from fixtures.fake_processed_operation_repository import FakeProcessedOperationRepository
@@ -50,6 +52,13 @@ _OPERATION_ID = "0b5f7b8e-3c0e-4c53-9d2a-6a1f2b7c9d10"
 
 # Deep enough that json.loads raises RecursionError; ~400 KB, far under RabbitMQ's size limit.
 _DEEPLY_NESTED_BODY = b"[" * 200_000 + b"]" * 200_000
+
+
+def _expected_routing_key(command_type: CommandType) -> str:
+    return f"test.{command_type.value}"
+
+
+_CREATE_KEY = "test.create_rules"
 
 
 def _message_dict(values: list[str] | None = None) -> dict[str, Any]:
@@ -77,9 +86,12 @@ def _session_factory() -> Any:
 class _FakeMessage:
     """Records ack/nack calls; satisfies the handler's IncomingMessage protocol."""
 
-    def __init__(self, body: bytes, redelivered: bool | None = False) -> None:
+    def __init__(
+        self, body: bytes, redelivered: bool | None = False, routing_key: str | None = _CREATE_KEY
+    ) -> None:
         self.body = body
         self.redelivered = redelivered
+        self.routing_key = routing_key
         self.ack_calls = 0
         self.nack_calls: list[bool] = []
 
@@ -99,36 +111,39 @@ class _RaisingRepository(FakeRuleRepository):
         raise self._error
 
 
-class _SpyUseCase(AddIpRulesUseCase):
+class _SpyUseCase(AddRulesUseCase):
     """Records what execute() received, then behaves exactly like the real use case."""
 
     def __init__(self, repository: FakeRuleRepository) -> None:
         super().__init__(repository)
         self.calls: list[tuple[list[IPv4Address], RuleMode, int]] = []
 
-    def execute(
-        self, values: list[IPv4Address], mode: RuleMode, user_id: int
-    ) -> list[FirewallRule]:
-        self.calls.append((values, mode, user_id))
+    def execute(self, values: RuleValues, mode: RuleMode, user_id: int) -> list[FirewallRule]:
+        self.calls.append((list(values), mode, user_id))  # type: ignore[arg-type]  # these tests only send IPs
         return super().execute(values, mode, user_id)
 
 
 def _factory_for(
     repository: FakeRuleRepository,
     processed: FakeProcessedOperationRepository | None = None,
-    rules_use_case: AddIpRulesUseCase | None = None,
-) -> Callable[[Session], ApplyCreateRulesCommandUseCase]:
+    rules_use_case: AddRulesUseCase | None = None,
+) -> CommandUseCases:
     ledger = processed if processed is not None else FakeProcessedOperationRepository()
-    inner = rules_use_case if rules_use_case is not None else AddIpRulesUseCase(repository)
-    return lambda session: ApplyCreateRulesCommandUseCase(ledger, inner)
+    inner = rules_use_case if rules_use_case is not None else AddRulesUseCase(repository)
+    return CommandUseCases(
+        create_rules=lambda session: ApplyCreateRulesCommandUseCase(ledger, inner),
+        delete_rules=lambda session: ApplyDeleteRulesCommandUseCase(ledger, repository),
+        set_rule_status=lambda session: ApplySetRuleStatusCommandUseCase(ledger, repository),
+    )
 
 
 def _handle(message: _FakeMessage, repository: FakeRuleRepository) -> None:
-    asyncio.run(handle_message(message, _session_factory, _factory_for(repository)))
+    asyncio.run(handle_message(message, _session_factory, _factory_for(repository), _expected_routing_key))
 
 
-def _command(values: list[str]) -> CreateRulesMessage:
-    return parse_command(_body(_message_dict(values)))
+def _command(values: list[str]) -> RuleCommand:
+    # Raises ApplicationError for a bad value, exactly as the handler's own conversion does.
+    return to_command(_body(_message_dict(values)), _CREATE_KEY, _expected_routing_key)
 
 
 # --- parse_command / extract_operation_id ------------------------------------------------
@@ -331,7 +346,7 @@ def test_the_sync_persistence_call_runs_off_the_event_loop_thread() -> None:
     async def scenario() -> None:
         loop_thread.append(threading.get_ident())
         await handle_message(
-            _FakeMessage(_body()), _session_factory, _factory_for(_ThreadRecordingRepository())
+            _FakeMessage(_body()), _session_factory, _factory_for(_ThreadRecordingRepository()), _expected_routing_key
         )
 
     asyncio.run(scenario())
@@ -408,8 +423,8 @@ def test_a_duplicate_operation_is_acked_exactly_once_and_never_nacked() -> None:
     first, second = _FakeMessage(_body()), _FakeMessage(_body())
 
     with capture_logs() as logs:
-        asyncio.run(handle_message(first, _session_factory, factory))
-        asyncio.run(handle_message(second, _session_factory, factory))
+        asyncio.run(handle_message(first, _session_factory, factory, _expected_routing_key))
+        asyncio.run(handle_message(second, _session_factory, factory, _expected_routing_key))
 
     assert (first.ack_calls, first.nack_calls) == (1, [])
     assert (second.ack_calls, second.nack_calls) == (1, [])
@@ -458,7 +473,9 @@ def test_a_malformed_ipv4_never_opens_a_transaction() -> None:
 
 
 def _run_handler(message: _FakeMessage, repository: FakeRuleRepository) -> MessageOutcome:
-    return asyncio.run(handle_message(message, _session_factory, _factory_for(repository)))
+    return asyncio.run(
+        handle_message(message, _session_factory, _factory_for(repository), _expected_routing_key)
+    )
 
 
 def _db_error(kind: type[Exception]) -> Exception:
@@ -479,8 +496,8 @@ def test_outcome_duplicate_acks() -> None:
     first, second = _FakeMessage(_body()), _FakeMessage(_body())
 
     outcomes = [
-        asyncio.run(handle_message(first, _session_factory, factory)),
-        asyncio.run(handle_message(second, _session_factory, factory)),
+        asyncio.run(handle_message(first, _session_factory, factory, _expected_routing_key)),
+        asyncio.run(handle_message(second, _session_factory, factory, _expected_routing_key)),
     ]
 
     assert outcomes == [MessageOutcome.APPLIED, MessageOutcome.DUPLICATE]
@@ -575,7 +592,10 @@ def test_task4_database_outage_does_not_ack_requeues_and_persists_nothing() -> N
 
     outcome = asyncio.run(
         handle_message(
-            message, lambda: as_session(_DownSession()), _factory_for(repository, processed=ledger)
+            message,
+            lambda: as_session(_DownSession()),
+            _factory_for(repository, processed=ledger),
+            _expected_routing_key,
         )
     )
 
@@ -604,7 +624,9 @@ def test_task3_malformed_messages_are_rejected_and_touch_no_repository(body: byt
     message = _FakeMessage(body)
 
     outcome = asyncio.run(
-        handle_message(message, _session_factory, _factory_for(repository, processed=ledger))
+        handle_message(
+            message, _session_factory, _factory_for(repository, processed=ledger), _expected_routing_key
+        )
     )
 
     assert outcome is MessageOutcome.REJECTED
@@ -651,14 +673,25 @@ def test_every_log_line_carries_operation_id_and_redelivered(redelivered: bool) 
     assert all(entry["redelivered"] is redelivered for entry in logs)
 
 
-# --- interim behaviour, spec 19 ------------------------------------------------------------
+# --- the other two command families ---------------------------------------------------------
 
 
-def test_a_valid_delete_rules_body_is_still_rejected_until_task_2() -> None:
+def _owned_rule(rule_id: int, user_id: int = 1, active: bool = True) -> FirewallRule:
+    return FirewallRule(
+        id=rule_id,
+        user_id=user_id,
+        type=RuleType.IP,
+        mode=RuleMode.BLACKLIST,
+        value=f"203.0.113.{rule_id}",
+        active=active,
+        expires_at=None,
+    )
+
+
+def test_a_valid_delete_rules_body_is_applied() -> None:
     """
-    Documents the interim state: spec 19 defines the delete_rules contract, but nothing may
-    apply it before spec 21 wires a use case behind it (plan ruling 20). Spec 21 replaces this
-    expectation with APPLIED.
+    Spec 21 replacement of spec 19's interim "valid delete_rules is REJECTED" test (plan ruling 20):
+    dispatch now applies the command, so the same body is APPLIED and acked.
     """
     body = _body(
         {
@@ -667,11 +700,231 @@ def test_a_valid_delete_rules_body_is_still_rejected_until_task_2() -> None:
             "payload": {"ids": [5], "user_id": 1},
         }
     )
-    message = _FakeMessage(body)
+    message = _FakeMessage(body, routing_key="test.delete_rules")
+    repository = FakeRuleRepository(stored=[_owned_rule(5)])
 
     with capture_logs() as logs:
-        outcome = asyncio.run(handle_message(message, _session_factory, _factory_for(FakeRuleRepository())))
+        outcome = asyncio.run(
+            handle_message(message, _session_factory, _factory_for(repository), _expected_routing_key)
+        )
+
+    assert outcome is MessageOutcome.APPLIED
+    assert (message.ack_calls, message.nack_calls) == (1, [])
+    assert repository.stored == []
+    assert not any(entry.get("code") == "INVALID_MESSAGE" for entry in logs)
+
+
+# --- spec 21: every command family end to end, routing key, rollback, log fields -----------------
+
+
+def _delete_body(ids: list[int], user_id: int = 1) -> bytes:
+    return _body(
+        {
+            "operation_id": _OPERATION_ID,
+            "command_type": "delete_rules",
+            "payload": {"ids": ids, "user_id": user_id},
+        }
+    )
+
+
+def _status_body(ids: list[int], active: bool = False) -> bytes:
+    return _body(
+        {
+            "operation_id": _OPERATION_ID,
+            "command_type": "set_rule_status",
+            "payload": {"ids": ids, "active": active, "user_id": 1},
+        }
+    )
+
+
+def _create_body(payload_type: str, values: list[Any]) -> bytes:
+    return _body(
+        {
+            "operation_id": _OPERATION_ID,
+            "command_type": "create_rules",
+            "payload": {"type": payload_type, "mode": "blacklist", "values": values, "user_id": 1},
+        }
+    )
+
+
+def _run(message: _FakeMessage, repository: FakeRuleRepository, session: FakeSession | None = None) -> MessageOutcome:
+    fake = session if session is not None else FakeSession()
+    return asyncio.run(
+        handle_message(message, lambda: as_session(fake), _factory_for(repository), _expected_routing_key)
+    )
+
+
+@pytest.mark.parametrize(
+    ("payload_type", "values", "stored_type", "stored_value"),
+    [
+        ("ip", ["203.0.113.80"], RuleType.IP, "203.0.113.80"),
+        ("domain", ["P9-Example.COM"], RuleType.DOMAIN, "p9-example.com"),
+        ("domain", ["1.2.3.4"], RuleType.DOMAIN, "1.2.3.4"),  # looks like an IP; it is a domain
+        ("port", [59001], RuleType.PORT, "59001"),
+    ],
+    ids=["ip", "domain", "domain-ipv4-looking", "port"],
+)
+def test_each_create_type_is_applied_and_stored_as_its_own_type(
+    payload_type: str, values: list[Any], stored_type: RuleType, stored_value: str
+) -> None:
+    message = _FakeMessage(_create_body(payload_type, values))
+    repository = FakeRuleRepository()
+
+    outcome = _run(message, repository)
+
+    assert outcome is MessageOutcome.APPLIED
+    assert [(rule.type, rule.value) for rule in repository.stored] == [(stored_type, stored_value)]
+    assert (message.ack_calls, message.nack_calls) == (1, [])
+
+
+def test_a_set_rule_status_message_is_applied() -> None:
+    message = _FakeMessage(_status_body([5], active=False), routing_key="test.set_rule_status")
+    repository = FakeRuleRepository(stored=[_owned_rule(5)])
+
+    outcome = _run(message, repository)
+
+    assert outcome is MessageOutcome.APPLIED
+    assert repository.stored[0].active is False
+    assert (message.ack_calls, message.nack_calls) == (1, [])
+
+
+@pytest.mark.parametrize("routing_key", ["test.delete_rules", "somebody.else", "", None])
+def test_a_routing_key_that_does_not_match_the_command_type_is_rejected_and_writes_nothing(
+    routing_key: str | None,
+) -> None:
+    message = _FakeMessage(_body(), routing_key=routing_key)  # a create_rules body under another key
+    repository = FakeRuleRepository()
+
+    with capture_logs() as logs:
+        outcome = _run(message, repository)
 
     assert outcome is MessageOutcome.REJECTED
-    assert message.nack_calls == [False]
-    assert any(entry.get("code") == "INVALID_MESSAGE" for entry in logs)
+    assert (message.ack_calls, message.nack_calls) == (0, [False])
+    assert repository.received_batches == []
+    rejected = [entry for entry in logs if entry["event"] == "message.rejected"]
+    assert [(entry["code"], entry["detail"]) for entry in rejected] == [
+        ("INVALID_MESSAGE", "Routing key does not match command_type.")
+    ]
+
+
+def test_the_received_routing_key_appears_in_no_log_line_and_no_error() -> None:
+    secret_key = "SECRET-ROUTING-KEY-FROM-THE-BROKER"
+    message = _FakeMessage(_body(), routing_key=secret_key)
+
+    with capture_logs() as logs:
+        _run(message, FakeRuleRepository())
+    with pytest.raises(ApplicationError) as excinfo:
+        to_command(_body(), secret_key, _expected_routing_key)
+
+    assert secret_key not in repr(logs)
+    assert secret_key not in str(excinfo.value)
+
+
+def test_a_semantic_failure_rolls_the_transaction_back_and_nacks_without_requeue() -> None:
+    # delete of an id the user does not own: the use case has already recorded the operation, so the
+    # Err must be raised INSIDE the transaction block - the ledger row rolls back with the (absent) change.
+    session = FakeSession()
+    message = _FakeMessage(_delete_body([99]), routing_key="test.delete_rules")
+
+    with capture_logs() as logs:
+        outcome = _run(message, FakeRuleRepository(stored=[_owned_rule(5)]), session)
+
+    assert outcome is MessageOutcome.REJECTED
+    assert (session.begin_calls, session.commits, session.rollbacks) == (1, 0, 1)
+    assert (message.ack_calls, message.nack_calls) == (0, [False])
+    rejected = [entry for entry in logs if entry["event"] == "message.rejected"]
+    assert [entry["code"] for entry in rejected] == ["RULES_NOT_FOUND"]
+    assert rejected[0]["detail"] is None
+
+
+def test_a_consumer_survives_a_semantic_failure_and_applies_the_next_message() -> None:
+    repository = FakeRuleRepository(stored=[_owned_rule(5)])
+    bad = _FakeMessage(_delete_body([99]), routing_key="test.delete_rules")
+    good = _FakeMessage(_delete_body([5]), routing_key="test.delete_rules")
+
+    outcomes = [_run(bad, repository), _run(good, repository)]
+
+    assert outcomes == [MessageOutcome.REJECTED, MessageOutcome.APPLIED]
+    assert repository.stored == []
+
+
+def test_every_log_line_carries_operation_id_redelivered_and_command_type() -> None:
+    cases = [
+        (_body(), _CREATE_KEY),
+        (_delete_body([5]), "test.delete_rules"),
+        (_status_body([5]), "test.set_rule_status"),
+        (_delete_body([99]), "test.delete_rules"),  # rejected after validation
+        (_body(), "wrong.key"),  # rejected on the routing key
+    ]
+    with capture_logs() as logs:
+        for body, key in cases:
+            _run(_FakeMessage(body, routing_key=key), FakeRuleRepository(stored=[_owned_rule(5)]))
+
+    assert len(logs) == 10
+    assert all({"operation_id", "redelivered", "command_type"} <= entry.keys() for entry in logs)
+    assert [entry["command_type"] for entry in logs] == [
+        "create_rules",
+        "create_rules",
+        "delete_rules",
+        "delete_rules",
+        "set_rule_status",
+        "set_rule_status",
+        "delete_rules",
+        "delete_rules",
+        "create_rules",
+        "create_rules",
+    ]
+
+
+def test_a_command_type_that_is_not_a_known_one_is_logged_as_none_never_as_raw_text() -> None:
+    hostile = _body({**_message_dict(), "command_type": "line one\nFAKE LOG LINE"})
+
+    with capture_logs() as logs:
+        _run(_FakeMessage(hostile), FakeRuleRepository())
+
+    assert all(entry["command_type"] is None for entry in logs)
+    assert "FAKE LOG LINE" not in repr(logs)
+
+
+def test_the_persisted_log_of_a_delete_carries_the_counts_and_the_not_found_ids() -> None:
+    message = _FakeMessage(_delete_body([5, 77, 78]), routing_key="test.delete_rules")
+
+    with capture_logs() as logs:
+        _run(message, FakeRuleRepository(stored=[_owned_rule(5)]))
+
+    persisted = next(entry for entry in logs if entry["event"] == "message.persisted")
+    assert persisted["status"] == "applied"
+    assert persisted["rules_affected"] == 1
+    assert persisted["not_found_count"] == 2
+    assert persisted["not_found_ids"] == [77, 78]
+    assert persisted["not_found_truncated"] is False
+    assert "rules_saved" not in persisted
+
+
+def test_not_found_ids_are_capped_at_fifty_in_the_log_but_counted_in_full() -> None:
+    missing = list(range(1000, 1120))  # 120 ids none of which exist
+    message = _FakeMessage(_delete_body([5, *missing]), routing_key="test.delete_rules")
+
+    with capture_logs() as logs:
+        _run(message, FakeRuleRepository(stored=[_owned_rule(5)]))
+
+    persisted = next(entry for entry in logs if entry["event"] == "message.persisted")
+    assert persisted["not_found_count"] == 120
+    assert persisted["not_found_ids"] == missing[:50]
+    assert persisted["not_found_truncated"] is True
+
+
+def test_a_duplicate_delete_is_acked_and_logged_as_duplicate_without_an_error() -> None:
+    repository = FakeRuleRepository(stored=[_owned_rule(5)])
+    factory = _factory_for(repository)
+    first = _FakeMessage(_delete_body([5]), routing_key="test.delete_rules")
+    second = _FakeMessage(_delete_body([5]), routing_key="test.delete_rules")
+
+    with capture_logs() as logs:
+        outcomes = [
+            asyncio.run(handle_message(m, _session_factory, factory, _expected_routing_key)) for m in (first, second)
+        ]
+
+    assert outcomes == [MessageOutcome.APPLIED, MessageOutcome.DUPLICATE]
+    assert (second.ack_calls, second.nack_calls) == (1, [])
+    assert [e["status"] for e in logs if e["event"] == "message.persisted"] == ["applied", "duplicate"]
