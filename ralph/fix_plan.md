@@ -321,6 +321,8 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
+Awaiting review of spec 21
+
 (Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 
 (Spec 20 reviewed - pass, 2026-11-23. Question 1, `Domain.parse_trimmed`, was ruled A by the user 2026-11-23.)
