@@ -234,9 +234,15 @@ Review spec NN per ralph/REVIEW.md.
        is what makes port/domain creates and delete/status reach this SQL; after spec 22 one ~66 KB `POST /ports` (X-User-Id is
        unauthenticated) stalls the consumer. The spec lists "caps on ids/values length" as **out of scope (carried)**, and REVIEW §3 asks
        "can it loop forever" — a **spec defect**, so the fix needs the user's ruling (see Questions, "Spec 21 review — oversized commands").
-       **Done when:** the ruled option is implemented (if A: `max_length` on `values` and `ids` in `messages.py`, one new
-       `contracts/commands/invalid/*_too_many.json` per family with `expected_code: INVALID_MESSAGE`, its outcome-table row, a mutation
-       removing the bound → red); the reviewer's probe above re-run → no `REQUEUED_TEMPORARY` for an oversized command; nothing else changes.
+       **→ RULED A, bound 100, by the user 2026-12-01** (see Questions).
+       **Done when:** `messages.py` bounds `values` (each create payload) and `ids` (delete, status) at **100** items (`max_length=100`, one
+       named constant, not three literals), so 101 → `INVALID_MESSAGE` with field paths only, never reaching SQL; the bound is checked on the
+       list **as sent** (before de-duplication); three new contract files `contracts/commands/invalid/values_too_many.json`,
+       `ids_too_many_delete.json`, `ids_too_many_status.json` (101 items, `rejected_by: contract`, `expected_code: INVALID_MESSAGE`) and a
+       valid boundary case of exactly 100 (new unit test, APPLIED); their outcome-table rows added (new rows, no existing row changed);
+       mutation `max_length=100` → removed → the three new rows red, reverted; the reviewer's probe re-run through `handle_message` with
+       65 535 ids and 11 000 ports → `REJECTED INVALID_MESSAGE`, never `REQUEUED_TEMPORARY`; README "Python service" states the limit.
+       Node's matching Zod `.max(100)` (→ 400) is **spec 22's** job — not touched here.
     2. **🟡 Medium — `RULES_NOT_FOUND` logs no ids; README says it does.** Spec §2: *"The `RULES_NOT_FOUND` message is fixed text; the
        ids go in the log line, not the error."* (ruling 2: missing/foreign ids listed as ints). Reviewer probe, delete `[999, 1000]` of
        user 1 through `handle_message` with fakes:
@@ -314,6 +320,8 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
+
+(Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 
 (Spec 20 reviewed - pass, 2026-11-23. Question 1, `Domain.parse_trimmed`, was ruled A by the user 2026-11-23.)
 
@@ -435,6 +443,15 @@ Continue with the rest of the spec rather than guessing.
   (C) **chunk the statements** in the repository — keeps one transaction, no limit, but unbounded work per message stays carried.
   **Reviewer's recommendation: A** (validation at the boundary is FIREWALL_RULES' own rule; a fixed limit is also the cheapest
   rate-of-work control; both services reject the same input). The bound value is the user's choice.
+  **→ RULED A, bound 100 items per request, by the user 2026-12-01** (after discussing the cost with the reviewer). Reasons: a create
+  does one `find_duplicate` round trip per value - measured 0.16 s for 100 / 0.92 s for 1 000 on local Docker; published round trips
+  are 0.5-2 ms local, 5-20 ms across a network, so 1 000 could take 5-20 s remotely while 100 stays around 1 s; 100 is ~100x under the
+  65 535-parameter ceiling for create (6 params per row). It is a **per-request** bound, not a per-customer quota: totals stay unlimited;
+  with Node's limiter (100 requests / 15 min / client IP, `env.ts:536-537`) one client can add up to 10 000 values per 15 minutes.
+  Applies to `values` (all three create types) and `ids` (delete, status), counted as sent. **Spec 22 must add the same bound to Node's
+  Zod schemas (`.max(100)` → 400)** so Node never 202s a command Python rejects (same principle as ruling 6) - spec 22 needs this
+  amendment, approved by the user, before it starts. Carried for after Project 9: one-query duplicate check
+  (`WHERE value = ANY(...)` instead of one SELECT per value) - would allow a larger bound if bulk imports are ever needed.
 
 ## Notes for the next iteration
 

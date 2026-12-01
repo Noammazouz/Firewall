@@ -16546,3 +16546,26 @@ Reviewer: Opus 5.5, fresh VS Code session, ralph/REVIEW.md §0-§8. Start of spe
 VERDICT: sent back, 4 findings (3 🟡 Medium, 1 🟢 Low) - see ralph/fix_plan.md item 21. Implemented unticked. Finding 1 needs the
 user's ruling first (Questions: "Spec 21 review - oversized commands"); the re-run starts after it.
 ================================================================================
+
+SESSION - 2026-12-01 - SPEC 21 REVIEW FINDING 1: USER RULING (A, bound 100 per request)
+Question (fix_plan "Spec 21 review - oversized commands loop forever"): a statement over 65 535 bind parameters raises
+OperationalError, classified temporary -> requeue + pause forever. Options A (bound at the contract), B (classify as permanent),
+C (chunk statements).
+Discussion with the reviewer (Opus 5.5), in order of the user's questions:
+  - Why 1 000? Not derived - a placeholder. Hard ceilings: delete/status 65 535 ids; create ~10 922 values (6 params per row in
+    save_many); Express 100 KB body ~14-15k ids/ports. Measured create (real repository, rolled back): 100 -> 0.16 s, 1 000 -> 0.92 s,
+    5 000 -> 4.29 s, 10 000 -> 8.68 s (linear; one find_duplicate SELECT per value).
+  - Is it a per-customer limit? No - per request. Stored totals stay unlimited.
+  - Only create is slow: delete/status are one statement (10 000 ids in 0.09 s).
+  - Is ~1 s good? Web check: Nielsen's 0.1 / 1 / 10 s limits (NN/g) apply to what a user waits for - here the 202, which does not
+    include the database work (RFC 9110: 202 = accepted, not completed). No published standard for queue processing time. Round trips
+    are 0.5-2 ms local, 5-20 ms across a network (N+1 write-ups, Neon), so 1 000 values could take 5-20 s on a remote db - a correction
+    to the reviewer's earlier "a few seconds".
+  - Customer impact: more than 100 values -> several requests, each with its own operation_id, each atomic on its own; with Node's
+    limiter (100 req / 15 min / client IP, env.ts:536-537) up to 10 000 values per 15 minutes.
+RULING: A, bound 100 items per request on `values` (all create types) and `ids` (delete, status), counted as sent.
+Recorded in ralph/fix_plan.md: finding 1's "Done when" made concrete (named constant, three new invalid contract files + a 100-item
+boundary test, new outcome-table rows, mutation, probe re-run); the Question marked ruled; the implementer's Blocked line marked
+resolved. Spec 22 must add Zod `.max(100)` (-> 400) - needs a user-approved amendment before spec 22 starts. Carried after P9: a
+one-query duplicate check (`= ANY(...)`) if a larger bound is ever wanted.
+================================================================================
