@@ -287,9 +287,57 @@ Review spec NN per ralph/REVIEW.md.
 
 - **22** — Task 3: migrate the remaining Node.js write endpoints → `ralph/specs/22-task3-node-write-migration.md`
   Promise: `<promise>NODE-MIGRATION-COMPLETE</promise>` · max iterations 30
-  - [x] Implemented (Sonnet) - first pass 2026-12-02 (start `4265573`; run by Opus 5.5, the session's model), log entry "SPEC 22 - Task 3"
-    in `docs/AI convestion.txt`
+  - [ ] Implemented (Sonnet) - first pass 2026-12-02 (start `4265573`; run by Opus 5.5, the session's model), log entry "SPEC 22 - Task 3"
+    in `docs/AI convestion.txt` - unticked by the review below
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-12-02, Opus 5.5 — sent back, 3 findings).** Start of spec = `4265573`; reviewed at `27769ce`. Re-run only
+    these three; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 444/444, 22 suites;
+    mypy Success / 45; pytest 574 unit + 604 full, `-rw` no warnings; pip-audit clean; npm audit 27 = 26 moderate + 1 critical
+    `cross-spawn` dev-only, `--omit=dev` 0; alembic head); outcome-table diff 0 lines; differential `4265573` vs HEAD through the real
+    Express app on 76 `POST /ips` + `GET /rules` inputs: **74 identical, 2 = the named exception** (101 / 5000 values → 400); 68 hostile
+    inputs on the four migrated routes: every non-202 published nothing, and **all 27 published commands pass Python's
+    `parse_rule_command_message` + `to_trusted_command`**; criterion 10 re-run live (own row id 29367: GET 200, DELETE → 503 and the row
+    kept, `ids:[0]` → 400; row deleted); implementer mutations 9a, 9b, 9f-status red; reviewer mutations R3 (brokerStartup resolves
+    delete under the status key), R4 (`HTTP_ACCEPTED` 200), R5 (`active: true`), Python `ROUTING_SUFFIXES` delete → `rule.status` red;
+    every subtotal re-added (README 444, TESTING 444, Python 574).
+    1. **🟡 Medium — on four of the five write routes nothing tests that `X-User-Id` reaches `payload.user_id`; a controller that
+       ignores the header survives.** `user_id` is the ownership key (rulings 2 / 9: Python scopes every rule SQL by it), and
+       `X-User-Id` is the only identity Node has. Every HTTP test of the migrated routes sends `X-User-Id: 1`, and the contract files
+       all carry `user_id: 1`; the use-case tests use `USER_ID = 4` but call the use case directly, so the controller → use case hop is
+       unpinned. Reviewer mutations, full jest suite, each `const userId = extractUserId(req);` → `extractUserId(req); const userId = 1;`:
+       ```
+       R1 RulesController.deleteRules   jest exit 0 -> SURVIVED   (444 passed)
+       R6 RulesController.updateStatus  jest exit 0 -> SURVIVED
+       R2 DomainController.addDomains   jest exit 0 -> SURVIVED
+       R8 PortController.addPorts       jest exit 0 -> SURVIVED
+       R7 IpController.addIps           RED 1 failed - "carries the X-User-Id header value into payload.user_id" (ipPublishing, P7)
+       ```
+       Live effect of R1 if it shipped: user 2's `DELETE /rules` would publish `user_id: 1` and Python would delete user 1's rules.
+       **Done when:** per migrated route (`POST /domains`, `POST /ports`, `DELETE /rules`, `PATCH /rules/status`) one new HTTP test
+       sends a header other than `1` (e.g. `'4'`) and asserts the published `payload.user_id === 4` (new tests only, no existing line
+       changed; count arithmetic reported); R1, R2, R6, R8 each → red (paste), reverted, `git diff --stat` clean.
+    2. **🟢 Low — G6 rows without the exact command (REVIEW §4a: automatically a finding), and the secret-count row without its
+       commands** (carried R1 note from the spec 19 re-review 2: "Counts alone are a send-back next time"). Input Validation, Error
+       Leakage, Injection, Path Traversal, XSS, Rate Limiting, CORS, Authentication and Logging carry prose ("unchanged", "tests read fixed
+       paths") instead of a command + count or a diff hunk; Sensitive Data gives "password/secret literal pattern -> 0" with no command
+       and no whole-tree / history count. The claims are **true** - the reviewer re-ran working forms (secrets: tree 0 / history 0 /
+       diff 0 / AI log 0 for both the Postgres and the broker password; `git diff 4265573..HEAD -- node-service/src/adapters/in/http/server.ts`
+       / `errorHandler.ts` / `requestHelpers.ts` → 0 lines each; new src regexes 0 with a positive control; fs/path in the src diff 0) -
+       the evidence was not pasted. **Done when:** the re-run's G6 pastes, on all 12 rows, the exact command as run and its count (or a
+       diff hunk), each grep with a positive control; row 7 pastes the six secret commands (`git grep -c -F -e "$PG" -- . | wc -l`,
+       `git log --all --oneline -S"$PG" | wc -l`, `git diff 4265573..HEAD | grep -c -F -e "$PG"`, the same three for the broker password).
+    3. **🟢 Low — the migration analysis (ruling 11, "the reviewer checks the implementation against it") has one wrong row and was
+       not updated for the Node half.** (a) §3.4 row `` `true`, `"80"`, `80.0` `` says Old HTTP 400 / New HTTP 400. Measured at HEAD:
+       raw body `{"values":[80.0],"mode":"blacklist"}` → **202**, published `[80]`, Python `to_trusted_command` Ok - `80.0` is the JSON
+       number 80 after `JSON.parse`, so Zod `.int()` accepts it (as before this spec; spec 20 Question 2 recorded the same fact). The
+       behaviour is correct and safe; the row is not. (b) §2, §3, §4, §5 still end "Node half: spec 22" - spec 21 review finding 4(b) set
+       the precedent that rows a spec implements are marked. **Done when:** §3.4 splits the row (`true`, `"80"` → 400; `80.0` → 202,
+       published as `80`, APPLIED); §2-§5 carry "Node half implemented in spec 22 (2026-12-02)"; `grep -cE "Node half(: | \(202, the 400s\) is )spec 22"
+       docs/project9-migration-analysis.md` → 0 (today 4; paste).
+    **Not findings (recorded):** the implementer's Question 1 (strengthened publish-options literal) - **accepted (A) by the reviewer**,
+    see Questions; Question 2 (`cross-spawn`) stays the user's; criterion 11's "5 pre-existing lint warnings" is a spec typo (baseline 4
+    since spec 20); `findById` removed as unused (G9, correct: `grep -rn findById node-service/src` → 0); `X-User-Id` accepting `1.5`,
+    `-1`, `2147483648` (→ 202, Python drops) is the carried 🟠 High, now on all five routes, still out of scope by the spec.
 
 - **23** — Task 4 (+ optional Task 7): full-system verification, with the user → `ralph/specs/23-task4-7-live-verification.md`
   Promise: `<promise>LIVE-VERIFICATION-COMPLETE</promise>` · max iterations 25 · **needs H4 + H5 first**
@@ -477,6 +525,9 @@ Continue with the rest of the spec rather than guessing.
   requires `mandatory: true` + `messageId`, so the exact-match literal now also lists those two fields; the original two are asserted
   unchanged. Strictly stronger, no input changed - but PROMPT's spec-22 list names only the four routes' HTTP tests, the four use
   cases and the repository writes. Alternative was `objectContaining` (weaker). The user may overrule.
+  **→ Reviewer (2026-12-02, Opus): A, accepted.** The two original fields are still asserted with the same values, the input is
+  unchanged, and the literal only gains the two fields spec 22 §3 requires; reviewer mutation 9a (`mandatory` removed) turns exactly this
+  test red, so it now guards the new requirement too. Not weakening. The user may overrule.
 - **Spec 22 (2026-12-02) - Question 2 (🟠 by npm's rating "critical", dev-only in practice): cross-spawn advisory escalated.**
   `npm audit` -> "27 vulnerabilities (26 moderate, 1 critical)"; the critical is cross-spawn 7.0.6 ("Command injection on Windows
   when spawning batch files") via eslint and jest -> execa - the same package spec 21's Question rated High. `--omit=dev` 0;

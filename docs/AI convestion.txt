@@ -17081,3 +17081,163 @@ G9 Questions written to fix_plan: (1) the strengthened publisher-options asserti
 G10 Commit below on feature/complete-commands; git status --short clean after commit. Side note: a scratch `git worktree add` for
    per-file baseline counts left an empty .git/worktrees/base folder that `git worktree prune` cannot delete ("Permission denied",
    likely the OneDrive sync lock); `git worktree list` shows only the main tree. Harmless; the user can delete it.
+
+================================================================================
+SESSION - 2026-12-02 - SPEC 22 REVIEW: sent back (3 findings)
+================================================================================
+Reviewer: Opus 5.5, fresh VS Code session, ralph/REVIEW.md §0-§8. Start of spec = 4265573 (the approved amendment commit); reviewed
+at 27769ce (one implementer commit). User request: "Review spec 22 per ralph/REVIEW.md."
+
+§0 PREFLIGHT - read this session with the Read tool:
+  - AGENT.md: "1048 (444 Node + 604 Python)" and "Python unit MUST pass with no database" - re-measured below.
+  - .cursor/rules/FIREWALL_RULES.md: Security Audit with all 12 categories as its own step - §4; "Validate at boundaries" - §3 probes.
+  - .cursor/rules/preflight.mdc: "Verify by executing" - every criterion re-run, criterion 10 live on the real db.
+  - CLAUDE.local.md + .cursor/rules/tutor.mdc: tutor mode suspended for the P9 loop (plan ruling 1); reviewer writes only this
+    entry, fix_plan and the commit.
+  - ralph/PROMPT.md: "Every new guard gets a mutation run" / spec 22 named replacements - §3 test-diff check and finding 1.
+  - ralph/REVIEW.md: §3 "Ownership" and §4a "exact command and count on every row" - findings 1 and 2.
+  - docs/plans/project9-ralph-plan.md rulings 6/7/8/12/13/18 (+ 2, 9 for ownership, 11 "reviewer checks against the analysis").
+  - docs/project9-migration-analysis.md §2-§5 - finding 3.
+  - ralph/specs/22-task3-node-write-migration.md (incl. the 2026-12-02 bound amendment).
+  - Brief: instraction/Cyber Security Project 9 - 2026 (2).pdf, Task 3 - READ this time (pdftotext is in Git Bash's mingw64):
+    "1. Authenticate/authorize according to the existing API rules ... 5. Return 202 Accepted only when publication is confirmed.
+    Formatting failures remain synchronous HTTP errors."
+
+§1 ORIENT: git log 4265573..HEAD -> 27769ce feat(node): migrate the remaining write endpoints to queue commands (spec 22).
+  Full src diff read (messaging, main, domain, ports, use cases, controllers, schemas, helpers, repositories); test diff read with
+  --diff-filter=M for removed lines. Implementer entry "SPEC 22 - Task 3 ... Ralph iteration 1" read. First review.
+
+§2 RE-RUN (db up, env sourced):
+  npx tsc --noEmit -> exit 0 | npm run lint -> "4 problems (0 errors, 4 warnings)" (seed.ts x3, PostgresRuleRepository:29 any)
+  npm test -> "Tests: 444 passed, 444 total" / "Test Suites: 22 passed, 22 total"
+  npm audit -> "27 vulnerabilities (26 moderate, 1 critical)" (cross-spawn 7.0.0-7.0.6, glob, minimatch - dev-only) | --omit=dev -> 0
+  python -m mypy src -> "Success: no issues found in 45 source files"
+  pytest tests/unit -q -rw -> "574 passed in 5.47s" | pytest -q -rw -> "604 passed in 11.33s" (no warnings summary)
+  pip-audit -r requirements.txt -> "No known vulnerabilities found" | alembic current -> "0002_processed_operations (head)"
+  c1 fix_plan spec 21 Reviewed line present. c2 union vs messages.py read side by side - matches (ip/domain str, port int, ids int,
+  active bool, user_id int; lengths in Zod/conlist); routing-keys tests green both sides. c3 amqplib importers -> only
+  adapters/out/messaging/RabbitMqCommandPublisher.ts. c5/c5b writeRoutes 82 tests green. c8 noRuleWrites 11 green. c10 live (below).
+  c10b(d) git diff 4265573..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l -> 0. c11 lint as above.
+  Per-file jest counts (jest --json) re-added: domain 2+21+20+11+82=136, application 2+8+5+28=43, other unit 11+39+11+6+41+6=114,
+  integration 25+1+32+1+82+10=151 -> 444; README list 136+43+150+11+39+6+1+41+6+11=444; Python 572+2=574 (+30 = 604). All reproduce.
+  c10 LIVE (reviewer's own row): absent first (count 0) -> INSERT id 29367 ip blacklist 203.0.113.63 user 1; Node from src/main/index.ts
+  (ts-node, PORT 3098, CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none -> "starting degraded", no queue touched);
+  GET ?type=ip -> 200 containing {"id":29367,...,"value":"203.0.113.63"}; GET -> keys ips/domains/ports; DELETE {"ids":[29367]} -> 503
+  MESSAGE_BROKER_UNAVAILABLE and the row still there (count 1); PATCH {"ids":[0],...} -> 400; server stopped (by PID); my row deleted
+  (DELETE 1, count 0); grep -ciE "placeholder|password" node log -> 0.
+
+§3 HUNT
+  Weakened tests: every removed line in modified test files listed (git diff --diff-filter=M -w 4265573..HEAD -- tests). Only wiring
+    (-> buildTestApp), call shape (createPayloadOf, resolver arg, routingKeyFor), setup (save/saveMany -> seed; POST /domains setup ->
+    seed of the same rule) and the named replacements (6 api.test.ts tests + 4 deleted use-case files). No input or asserted value
+    changed in a frozen test. Implementer Question 1 (publish-options literal gained mandatory + messageId) -> accepted, see fix_plan.
+  Differential (frozen POST /ips, GET /rules): git archive 4265573 node-service/src -> scratchpad; the real Express app built from each
+    tree with a recording publisher and a pre-filled InMemoryRuleRepository; 76 inputs (25 POST bodies incl. 99/100/101/5000 values,
+    unicode digits, "\n", 50 000-char value, nested, extra fields; 8 X-User-Id shapes; duplicate JSON keys; text/plain; 503; 8 GET
+    queries x 5 headers). diff pre.jsonl head.jsonl -> exactly 2 lines differ: "POST 101" and "POST 5000" 202 -> 400 "values must
+    contain at most 100 items", published [] - the named exception (amendment 2026-12-02). 74/76 identical.
+  Hostile inputs on the 4 migrated routes (68 cases: domain whitespace incl. U+FEFF/U+3000/U+1680/U+2028, "a.com\n", IDN, 64-char
+    label, 90 KB domain, ports 0/65536/-0/80.0/8e1/1e999/true/"80", ids 0/-1/1.5/"1"/true/2^31/2^53+1/-0/1.0, active "true"/1/null,
+    101 entries) -> 41 non-202, each with ZERO publishes; 27 x 202, each published command fed to Python's
+    parse_rule_command_message + to_trusted_command -> "202s: 27; Python rejects among them: 0". Domains published normalised.
+  Spec defects: criterion 11 "5 pre-existing lint warnings" - baseline is 4 since spec 20 (typo, implementer reported). None else.
+  Tests that cannot fail (reviewer mutations, harness: one change, full jest, original bytes restored + sha256 compared, all true):
+    R1 RulesController.deleteRules userId hard-coded 1 -> SURVIVED | R6 updateStatus same -> SURVIVED | R2 DomainController -> SURVIVED
+    | R8 PortController -> SURVIVED | R7 IpController -> RED 1 (P7's "carries the X-User-Id header value into payload.user_id")
+    | R3 brokerStartup resolves DELETE_RULES with SET_RULE_STATUS -> RED 1 | R4 HTTP_ACCEPTED 202 -> 200 -> RED 31
+    | R5 PublishSetRuleStatusUseCase active -> true -> RED 4 | Python settings.ROUTING_SUFFIXES delete -> "rule.status" ->
+    test_routing_key_contract.py 1 failed, restored, 2 passed. Implementer's 9a -> RED 7, 9b -> RED 10, 9f-status -> RED 4 (reproduce).
+    -> FINDING 1 (R1/R2/R6/R8).
+  Two implementations: routing tables both tied to contracts/routing-keys.json (both sides mutation-proven); Node commands -> Python
+    parser 27/27 (above).
+  Routing: key from command.command_type via a Record built at start-up (brokerStartup) - never from request input; unbound key ->
+    basic.return -> 503 BROKER_UNROUTABLE_MESSAGE (adapter tests + 9b).
+  Ownership: Node has no rules SQL any more (noRuleWrites green; drizzle only in adapters/database + PostgresRuleRepository reads).
+    The ownership key now travels in the command - and its HTTP -> command hop is untested on 4 routes (finding 1).
+  Failure paths: publish catch clears the returned-id entry and answers 503; return-before-confirm ordering per the cited RabbitMQ doc
+    (basic.return before basic.ack; amqplib emits 'return' while reading frames, before the confirm callback); a return without a
+    messageId is logged, not dropped; the set is emptied by delete() on both paths. No loop, no lost 202 found.
+  Scope creep: none (no DLQ/retry/second queue/status API/new endpoint/auth change). findById removal is a G9-listed reading of
+    "reads only - whatever is still used" (grep -rn findById node-service/src | wc -l -> 0).
+  Stale docs: grep -nE "\b(338|602|572|566|596|940|934|1046|442)\b" README AGENT TESTING API_EXAMPLES scripts/test-all.* -> only
+    TESTING.md:201-204 dated history. Removed names (AddDomain/AddPort/RemoveRules/UpdateRuleStatus use cases + ports,
+    sendBatchOperationResponse, sendAddRulesResponse, RABBITMQ_ROUTING_KEY) -> 0 in README/AGENT/TESTING/API_EXAMPLES/src;
+    remaining hits only in the migration analysis's "current responsibility split" (history by design).
+  Requirements in prose: §1 "keep the docstrings pointing at each other" - messages.py:86/110/136 name CommandPublisherPort.ts; §3
+    "clear the entry", §4 extraction, §5 IpController helper, §6 @ts-expect-error - all present. Analysis rows vs behaviour -> FINDING 3.
+  Unrecorded notes: none beyond the implementer's (docker python-test mount, stale .git/worktrees/base, flaky baseline run).
+
+§4 SECURITY AUDIT (own step)
+  4a Implementer's G6: npm/pip audits pasted with counts; ReDoS and Sensitive Data rows carry a command; the other rows are prose
+     ("unchanged", "none", "tests read fixed contracts/ paths") and row 7 has no whole-tree/history secret counts -> FINDING 2.
+  4b Reviewer, scoped to 4265573..HEAD:
+  | Input Validation | hostile probe above: 68 cases, 41 x 400 with 0 publishes, 27 x 202 all accepted by Python's parser |
+      Node never looser than Python on these inputs; ids 1..2^31-1, arrays <= 100 counted as sent | none |
+  | ReDoS | git diff 4265573..HEAD -- node-service/src, '+' lines minus comments, grep -cE 'new RegExp|\.(test|match|replace|search)\(/|= /[^/*]'
+      -> 0; positive control, same pattern on Domain.ts -> 2; new test regexes (5 distinct) anchored/simple, run on repo files only | none |
+  | Error Leakage | '+' lines matching 'Error\(|_MESSAGE = ' -> 5: TOO_MANY_VALUES/IDS (fixed, constant only), BROKER_UNROUTABLE_MESSAGE
+      (fixed), requireNonEmpty (caller's fixed text); git diff 4265573..HEAD -- .../middleware/errorHandler.ts | wc -l -> 0 | none |
+  | Injection | grep -rn "routingKeyFor(\|buildRoutingKey(" node-service/src -> callers pass command.command_type or CommandType.* only;
+      "SQL" grep on the src diff -> 4 hits, all `.execute(` use-case calls (no SQL) | none |
+  | Path Traversal | src diff '+' lines grep -cE "readFile|createReadStream|path\.(join|resolve)|require\(" -> 0; test reads (12 lines) use
+      fixed contracts/ and src/ paths | none |
+  | XSS | sendAcceptedResponse body = {status:'accepted', operation_id} (randomUUID); write routes no longer echo rules | none |
+  | Sensitive Data | $PG / $BR from .env.dev (32 chars each, never printed): git grep -c -F -e "$PG" -- . | wc -l -> 0; same $BR -> 0;
+      git log --all --oneline -S"$PG" | wc -l -> 0; same $BR -> 0; git diff 4265573..HEAD | grep -c -F -e "$PG" -> 0, $BR -> 0;
+      grep -c -F in the AI log -> 0 / 0; amqp URLs with userinfo on '+' lines -> 4, only fakes "amqps://user:pass@host" /
+      "amqps://user:****@host" | none |
+  | Rate Limiting | git diff 4265573..HEAD -- node-service/src/adapters/in/http/server.ts | wc -l -> 0 (limiter 100/15 min unchanged);
+      per-request cost now bounded at 100 items | carried order decision |
+  | CORS | same server.ts diff -> 0 lines | none |
+  | Dependencies | npm audit 27 (26 moderate + 1 critical cross-spawn, dev-only; predates this spec - spec 21 Question, the user's call);
+      --omit=dev 0; pip-audit clean; git diff 4265573..HEAD -- node-service/package*.json python-rule-service/requirements*.txt -> 0
+      lines | 🟡 carried (Question) |
+  | Authentication | git diff 4265573..HEAD -- .../utils/requestHelpers.ts | wc -l -> 0; probe: X-User-Id "1.5", "-1", "2147483648" -> 202
+      (Python drops: user_id gt=0 / int) - carried 🟠 High, now on all five routes, out of scope by the spec; header -> payload hop
+      untested on 4 routes | finding 1 (🟡) |
+  | Logging | 2 new logger calls: warn 'Command was not routed to any queue' {broker: urlRedacted, operationId, commandType, routingKey};
+      warn 'Unroutable message returned without a messageId' {broker: urlRedacted}; the return body is never read; errorHandler
+      unchanged -> the carried INVALID_DOMAIN/INVALID_IPV4 value-in-message decision is not made worse (criterion 13 confirmed;
+      probe: "Invalid domain: a.com/x ..." is the pre-existing text) | none new |
+
+§5 RULES COMPLIANCE
+  | Hexagonal | application imports: domain/*, ports/*, utils/commandHelpers, node:crypto only; domain outward imports -> 0; express in
+      application/domain -> 0; amqplib -> 1 file (messaging); controllers: parse -> extractUserId -> use case -> sendAcceptedResponse | ok |
+  | Coding standards | explicit return types (lint rule, 0 new warnings); async/await; '+' lines with ": any|as any|console." -> 0 | ok |
+  | Type precision | CommandType as-const union; Record<CommandType, ...> tables (missing key = compile error); NonEmptyList via
+      requireNonEmpty; readonly commands; no sentinel | ok |
+  | Naming | Publish…UseCase, Publish…Port, sendAcceptedResponse, CommandType | ok |
+  | Error handling | ValidationError / ServiceUnavailableError through the central handler; fixed texts | ok |
+  | Duplication | id-generate-build-publish extracted to application/utils (5 users); one 202 helper (5 controllers); test wiring ->
+      buildTestApp | ok |
+  | Don'ts | no Express/amqplib in application; no silent catch (publish catch logs + rethrows 503); no hard-coded routing keys | ok |
+  | Dependencies | none added | ok |
+  | PDF ambiguity | none decided silently (findById / lint count listed under G9) | ok |
+  | Docs part of done | AI log entry present; README/API_EXAMPLES/AGENT/TESTING updated; CHANGELOG untouched (spec 25) | ok, analysis
+      not marked -> finding 3 |
+  | Git | 27769ce Conventional, branch feature/complete-commands, not pushed, nothing on main | ok |
+  | G1-G10 in the implementer's log | present; G6 evidence incomplete -> finding 2 |
+
+§6 CRITERIA vs THE BRIEF (Task 3) and the migration analysis
+  | Write endpoints validate format and publish instead of mutating rules | ✅ Met | noRuleWrites 11 green; RuleRepositoryPort reads
+      only; live DELETE -> 503, row kept |
+  | Reuse CommandPublisher port + RabbitMQ adapter; no amqplib in routes | ✅ Met | amqplib importers -> 1 (adapter) |
+  | Node may keep read endpoints | ✅ Met | live GET /rules 200 with the reviewer's row; differential GET 40/40 identical |
+  | 1. Authenticate/authorize per existing API rules | ⚠️ Partial | extractUserId unchanged (diff 0), but its value reaching the
+      command is untested on 4 routes -> finding 1 |
+  | 2. Validate the complete HTTP request format | ✅ Met | 68-case hostile probe, 0 publishes on any non-202; bound 100 on all five |
+  | 3. Create operation_id and the command | ✅ Met | contract deep-equal for all 7 valid/*.json; body UUID == published |
+  | 4. Publish through the direct exchange, wait for confirmation | ✅ Met | waitForConfirms + mandatory; one key per family (R3, 9c red) |
+  | 5. 202 only when confirmed (and routed, ruling 8) | ✅ Met | 9a / 9b red; 503 on failed publish per route |
+  | Formatting failures sync / semantic failures async | ✅ Met | no write route raises RULES_NOT_FOUND; 400s synchronous |
+  | Behavioural equivalence verified (AI-assisted workflow) | ⚠️ Partial | analysis §3.4 80.0 row wrong; Node half not marked -> finding 3 |
+  | Frozen POST /ips (<= 100) and GET /rules | ✅ Met | differential 74/76, the 2 diffs = the named exception; outcome-table diff 0 |
+  Follow-ups: findings 1-3 (this spec's re-run). Carried: X-User-Id shape/auth (after P9), cross-spawn (user), GET /rules automated
+  Postgres test (spec 24 if wanted).
+
+What I looked for and did not find: a lost 202 (unrouted, nacked, or over-bound); a return matched to the wrong publish; a routing key
+from input; a Node 202 that Python would reject (0/27); behaviour change on the frozen routes beyond the named one; secrets in tree/
+history/diff/log; new regexes; new dependencies; any rules write left in Node.
+
+VERDICT: sent back (3 findings: 1 🟡 Medium, 2 🟢 Low). Implemented unticked in ralph/fix_plan.md; findings with "Done when" there.
+Implementer Question 1 ruled A (accepted) by the reviewer; Question 2 (cross-spawn) remains the user's.
