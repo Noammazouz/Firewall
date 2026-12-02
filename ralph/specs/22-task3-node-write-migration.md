@@ -19,7 +19,16 @@ confirmation. 5. Return 202 Accepted only when publication is confirmed. Formatt
 synchronous HTTP errors. Semantic failures discovered later by Python are asynchronous processing
 outcomes."*
 
-Plan rulings this spec executes: **6, 7, 8, 12, 13, 18**.
+Plan rulings this spec executes: **6, 7, 8, 12, 13, 18**, plus the **spec 21 review ruling (2026-12-01):
+at most 100 items per command**.
+
+> **Amendment 2026-12-02 — 100-item bound (awaiting user approval, H2).** Python rejects `values` / `ids`
+> longer than `MAX_ITEMS_PER_COMMAND = 100` (`messages.py`) with `INVALID_MESSAGE`. Node must reject the
+> same requests with a synchronous 400 **before publishing**, so it never 202s a command Python drops (the
+> ruling 6 principle). Touches §5, §7, criteria 5b, 9(f)(g), 10b and Out of scope. Done **before** this
+> spec starts, in the amendment commit: `values_too_many_ip.json` / `values_too_many_domain.json` added and
+> their two rows added to `test_handler_outcome_table.py` (Python unit 566 → 572). The `<start>` of
+> criterion 10b(d) is therefore the commit **after** the amendment, and that diff must still be empty.
 
 ## What to build
 
@@ -91,7 +100,20 @@ table below — never repeated string literals.
   operation_id}` via **one** new `sendAcceptedResponse(res, operationId)` in
   `adapters/in/http/utils/responseHelpers.ts`; `IpController` uses it too.
 - `schemas.ts`: `ids` → `z.array(z.number().int().min(1).max(2147483647)).min(1, …)` (ruling 6).
-  Everything else unchanged. Zod errors stay synchronous 400s.
+  Zod errors stay synchronous 400s.
+- **100-item bound (amendment 2026-12-02):** add `.max(MAX_ITEMS_PER_COMMAND, …)` to the **array** (not
+  the elements) for `values` in the ip, domain and port schemas and for `ids` in the delete and status
+  schemas: five schemas, one constant.
+  - **The constant:** Node `MAX_ITEMS_PER_COMMAND = 100`, defined once in the application layer next to
+    the command union (a schema and a use case can both import it without crossing a layer). Its comment
+    points at Python's constant of the same name in `messages.py`. The shared source of truth across
+    the two services is the five `contracts/commands/invalid/*_too_many*.json` files (101 items each), and
+    each service's tests tie its constant to them (§7). Do **not** add a separate `limits.json` (user,
+    2026-12-02: redundant with those files).
+  - The array is counted **as sent, before any de-duplication or trimming**: `[1, 2] × 50 + [1]`
+  (101 entries, 2 distinct) → 400, just as Python counts it. The error message is fixed text (no echo of
+  the input). The status code is 400, the same as every other Zod failure. Do not add a new error code.
+- Everything else in `schemas.ts` unchanged.
 - `sendAddRulesResponse` / `sendBatchOperationResponse` deleted if unused (grep).
 - `NotFoundError('RULES_NOT_FOUND')` is no longer raised by any write route (it is Python's async
   outcome now — migration analysis §3).
@@ -120,6 +142,18 @@ table below — never repeated string literals.
   - every write route: malformed bodies (missing field, wrong type, empty array, `ids: [0]`,
     `ids: [2147483648]`, port `0`/`65536`/`"80"`, invalid domain, invalid IP, `active: "true"`) → 400
     **and `publisher.calls.length === 0`**; plus a positive control per route with exactly one call;
+  - **bound (amendment 2026-12-02), all five write routes:** 101 items → 400 + zero publishes;
+    exactly 100 items → 202 + one publish (boundary control); 101 entries with duplicates
+    (`[1, 2] × 50 + [1]`, or 101 copies of one IP/domain) → 400 (counted as sent);
+  - **contract, the five bound files:** `contracts/commands/invalid/values_too_many_ip.json`,
+    `values_too_many_domain.json` (both added 2026-12-02), `values_too_many.json` (port),
+    `ids_too_many_delete.json` and `ids_too_many_status.json`. Send each file's `payload` (minus
+    `user_id`, which travels as `X-User-Id`) to the matching route → 400 + zero publishes. Read the files
+    at test time. Do not copy them;
+  - **constant tied to the contract:** a Node test asserts every `*_too_many*.json` array's length
+    `=== MAX_ITEMS_PER_COMMAND + 1`. Python is already tied the same way, so it needs no new test: the
+    five files must be rejected (`test_command_contract.py`), and `test_command_bounds_and_log_pins.py`
+    pins the constant at 100 and accepts exactly 100;
   - every write route: success → 202, body `{status:'accepted', operation_id}` (UUID), the published
     command's `operation_id` equals the body's, `command_type` and routing key correct;
   - publisher fails → 503, no 202 (existing pattern, now per route);
@@ -148,6 +182,10 @@ paste the before/after counts. `CHANGELOG.md` is spec 25's.
    tests above green.
 5. ☐ Five write routes return 202 + `operation_id` on success and 400 + zero publishes on each
    malformed case (table pasted from the test output).
+5b. ☐ **100-item bound** (amendment 2026-12-02): per route, 100 → 202, 101 → 400 + zero publishes,
+    101-with-duplicates → 400; the five `*_too_many*.json` contract tests and the constant-vs-file
+    test green; `grep -rn "MAX_ITEMS_PER_COMMAND" node-service/src` shows one definition and five
+    schema uses.
 6. ☐ Domain values published normalized; contract deep-equal test green for every `valid/` file.
 7. ☐ `RuleRepositoryPort` has reads only (paste the file); the four use cases and their tests deleted
    and replacements listed with arithmetic.
@@ -155,13 +193,19 @@ paste the before/after counts. `CHANGELOG.md` is spec 25's.
    `rulesTable` insert → red; restore.
 9. ☐ **Mutations** (paste red/green, revert): (a) remove `mandatory: true` → a test red; (b) ignore the
    `return` → red; (c) route `delete_rules` to `rule.status` → red (Node test **and** the
-   routing-keys contract); (d) loosen `ids` to `.int()` → red; (e) publish before validating domains → red.
+   routing-keys contract); (d) loosen `ids` to `.int()` → red; (e) publish before validating domains → red;
+   (f) remove `.max(MAX_ITEMS_PER_COMMAND)` from each of the five schemas, one at a time → that route's
+   bound test **and** its contract test red; (g) change Node's constant to 101 → the constant-vs-file
+   test red (revert).
 10. ☐ `GET /rules` integration green against the real database.
 10b. ☐ **Frozen routes stay frozen** (added 2026-11-22 after the spec 19 review): `POST /ips` and
     `GET /rules` change no behaviour even though the types under them (`CommandPublisherPort` union,
     `RuleRepositoryPort`, the publisher) do. Evidence: (a) every importer of a changed type listed
     (`grep -rln "CommandPublisherPort\|RuleRepositoryPort\|RabbitMqCommandPublisher" src/`), each marked
-    "behaviour changes on purpose (ruling N)" or "frozen"; (b) for the frozen ones, their existing
+    "behaviour changes on purpose (ruling N)" or "frozen". **One deliberate exception (amendment
+    2026-12-02):** `POST /ips` with more than 100 values changes from 202 to 400 (spec 21 review ruling).
+    For ≤ 100 values `POST /ips` stays frozen, and the new bound tests are **added** tests, not edits to
+    existing ones; (b) for the frozen ones, their existing
     tests pass with **no input or assertion changed** — `git diff <start>..HEAD` of those test blocks
     pasted (call-shape edits only, each explained); (c) the IP command built for
     `contracts/commands/valid/create_ip.json`'s values deep-equals that file (as before this spec);
@@ -178,7 +222,9 @@ paste the before/after counts. `CHANGELOG.md` is spec 25's.
 ## Out of scope
 
 Live broker runs (spec 23); auth changes (`X-User-Id` stays as is — carried High); rate limiter or
-body-parser order (carried decision); caps on array sizes (carried); `CHANGELOG`/version (spec 25).
+body-parser order (carried decision); request **body size** limits beyond Express's default and the
+500 on oversized/malformed JSON (carried). The 100-item **array** cap is now **in** scope (amendment
+2026-12-02, §5), and only for `values` / `ids`. `CHANGELOG`/version (spec 25).
 
 ## If blocked
 

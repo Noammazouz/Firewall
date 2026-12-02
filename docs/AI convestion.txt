@@ -16829,3 +16829,51 @@ VERDICT: PASS. Reviewed ticked; the implementer's Question on the two edited tes
 Next: amend spec 22 with the bound (.max(100) on values/ids -> 400, the three *_too_many files in Node's contract run), get the user's approval,
 then run spec 22.
 ================================================================================
+
+================================================================================
+2026-12-02 - Spec 22 amended with the 100-item bound (spec-writing only, no code)
+================================================================================
+User: asked why the Ralph loop was blocked, then "so implement the changes".
+Why blocked: spec 21 review ruling (2026-12-01) bounds values/ids at 100 in Python (MAX_ITEMS_PER_COMMAND); spec 22 text had no
+matching Node bound (grep max(100)/100/too_many -> 0). Without it Node would 202 a 101-item POST that Python then rejects (lost command).
+Done (ralph/specs/22-task3-node-write-migration.md):
+  - header amendment note; rulings line names the spec 21 review ruling
+  - §5: .max(MAX_ITEMS_PER_COMMAND) on the array for values (ip/domain/port) and ids (delete/status) -> 400; one constant = 100 in the
+    application layer, mirroring messages.py; counted as sent (before de-dup/trim); fixed message, no new error code
+  - §7: per-route 100 -> 202 / 101 -> 400 + zero publishes / 101-with-duplicates -> 400; the three contracts/commands/invalid/*_too_many*.json
+    files run through Node (400 + zero publishes); a test asserts constant == file length - 1 (all three files measured: 101)
+  - criteria: new 5b; mutations 9(f) remove each .max -> red, 9(g) constant 101 -> red; 10b names POST /ips >100 as the one deliberate
+    behaviour change (<=100 stays frozen)
+  - Out of scope: array cap moved in scope; body size / 500 on malformed JSON stay carried
+ralph/fix_plan.md Blocked line: amendment written, awaiting user approval (H2). No code changed, nothing committed.
+Security audit (run anyway, per the every-pass rule): npm audit --omit=dev 0; full npm audit 27 = 26 moderate + 1 critical cross-spawn
+(dev-only via eslint/jest, already an open Question, fix_plan Questions); pip-audit -r requirements.txt clean. 12 categories: no code
+changed, so no new exposure; the amendment itself closes an Input Validation gap (unbounded arrays -> 400) and asks for a fixed error
+message (no echo = no log forging / Error Leakage).
+
+2026-12-02 (same session, follow-up) - user: "make two more payload files for ip and domain"; asked whether the shared constant should
+live in one cross-language file.
+  - Added contracts/commands/invalid/values_too_many_ip.json (10.0.0.1-10.0.0.101) and values_too_many_domain.json
+    (host1..host101.example.com): 101 distinct, individually valid values, so the count is the only defect; same shape as
+    values_too_many.json (rejected_by: contract, expected_code: INVALID_MESSAGE).
+  - test_handler_outcome_table.py: 2 rows added (_REJECTED) - required by test_every_contract_file_has_an_expected_row. Named addition,
+    before spec 22's <start>, so spec 22 c10b(d) stays satisfiable.
+  - Python unit 566 -> 572 (+4 test_command_contract, +2 outcome table), all green; mypy src clean (mypy src tests: 102 import-path
+    errors, identical with the change stashed - pre-existing). Counts updated in README.md, AGENT.md, docs/TESTING.md (total 934 -> 940).
+  - Shared constant decision (user: "if shared it should live high up"): contracts/limits.json {"max_items_per_command": 100} as the
+    single source of truth, written into spec 22 (created by spec 22, not now). Each service keeps its own code constant and a test
+    asserts it equals the file - same pattern as routing-keys.json. Not read at run time: neither Dockerfile copies contracts/, and a
+    start-up file dependency adds a failure mode. Spec 22 §5, §7, c5b, c9(g) updated accordingly.
+  Security: no new dependency or runtime code; test data only. Audits as above (npm --omit=dev 0; full 27 incl. known cross-spawn;
+  pip-audit clean). 12 categories unchanged; test values are RFC1918 / example.com, no secrets.
+
+2026-12-02 (follow-up 2) - user: "why do I need the constant if it's only for the test / do we still need that file?" -> "drop it".
+  Clarified: MAX_ITEMS_PER_COMMAND is the runtime limit (Pydantic max_length / Zod .max) and stays; only contracts/limits.json was
+  test-only. Dropped limits.json from the spec 22 amendment (never created): the five *_too_many*.json files are the cross-service
+  contract. Node gets one test (each array length == MAX_ITEMS_PER_COMMAND + 1); Python already tied (files rejected +
+  test_command_bounds_and_log_pins pins 100 and accepts exactly 100). Spec 22 §5, §7, c5b, c9(g) updated. No code changed.
+  Noted, not fixed (pre-existing, unverified): docker-compose.dev.yml python-test mounts only ./python-rule-service, so contract tests
+  that resolve contracts/ via parents[3] likely cannot find it in that container.
+
+2026-12-02 (follow-up 3) - user: "approved". Spec 22 amendment approved (H2 row updated); the "Spec 22 must not start" Blocked line
+removed from ralph/fix_plan.md. Spec 22 may now run. Committed spec + contracts + outcome-table rows + doc counts + this log together.

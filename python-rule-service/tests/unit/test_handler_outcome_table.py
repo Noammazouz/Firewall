@@ -76,6 +76,9 @@ EXPECTED: dict[str, tuple[MessageOutcome, str | None]] = {
     "invalid/unknown_command_type.json": _REJECTED,
     "invalid/user_id_zero.json": _REJECTED,
     "invalid/values_too_many.json": _REJECTED,
+    # Added 2026-12-02 (spec 22 amendment): ip / domain siblings of values_too_many.json, so Node's contract run covers every create type.
+    "invalid/values_too_many_domain.json": _REJECTED,
+    "invalid/values_too_many_ip.json": _REJECTED,
 }
 
 

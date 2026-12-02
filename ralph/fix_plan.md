@@ -312,7 +312,7 @@ Review spec NN per ralph/REVIEW.md.
 | # | Step | Status |
 |---|---|---|
 | H1 | Commit or stash the pending edits on `feature/reliable-processing`; cut `feature/complete-commands` from its tip | ✅ done by the user 2026-11-22 (commit `4ad9a78`) |
-| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change · **specs 19–22, 24, 25 amended 2026-11-22 after the spec 19 review, at the user's request** ("Frozen code stays frozen": spec 19 §6 guard + outcome table, 20 c15, 21 c10b, 22 c10b, 24 bullet 3, 25 closing section) — **✅ amendments approved by the user 2026-11-22**, incl. reading ruling 20 as "handler *behaviour* unchanged" (an interim guard is a code change that keeps behaviour) |
+| H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change · **specs 19–22, 24, 25 amended 2026-11-22 after the spec 19 review, at the user's request** ("Frozen code stays frozen": spec 19 §6 guard + outcome table, 20 c15, 21 c10b, 22 c10b, 24 bullet 3, 25 closing section) — **✅ amendments approved by the user 2026-11-22**, incl. reading ruling 20 as "handler *behaviour* unchanged" (an interim guard is a code change that keeps behaviour) · **spec 22 amended 2026-12-02 with the 100-item bound** (spec 21 review ruling; §5, §7, c5b, c9(f)(g), c10b, Out of scope; `values_too_many_ip/domain.json` added; no `limits.json`, the too_many files are the shared contract) — **✅ approved by the user 2026-12-02** |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | **dev ✅ 2026-11-22 14:45** — `noammazouz.rules` bound from `firewall.commands` with `noammazouz.rule.create|delete|status` (seen in the management UI: Bindings (4), queue empty, 0 consumers, `expires` 28 days); **prod: no `noammazouz.rules.prod` queue exists** (Queues list shows only `noammazouz.rules`, 2026-11-22 14:47) — nothing to bind, skipped by the user's decision ✅ |
 | H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 23 |
@@ -326,8 +326,6 @@ breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
 
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
-
-(Spec 21 reviewed - pass, 2026-12-01. **Spec 22 must not start until it is amended with the 100-item bound and the user approves the amendment** - see Notes.)
 
 (Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 

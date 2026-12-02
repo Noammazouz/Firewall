@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**934 tests across two services.** They are separate toolchains with different rules about
+**940 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **338** across 21 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **566** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `python-rule-service/` | **572** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **30** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -103,7 +103,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 596 tests
+## Python service — 602 tests
 
 ```
 python-rule-service/tests/
@@ -111,7 +111,7 @@ python-rule-service/tests/
 │   ├── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
 │   ├── fake_processed_operation_repository.py # Records record_if_new calls; False for a seen id
 │   └── fake_session.py                  # Session stand-in recording commit/rollback
-├── unit/                                # 566 tests - no database, no broker
+├── unit/                                # 572 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -152,8 +152,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 596; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 566; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 602; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 572; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -193,7 +193,7 @@ copied from an older version of this file. Re-measure rather than edit by hand w
 `pytest --collect-only`; the other Node sections are unchanged. Sums re-added: Node 116 + 59 + 84 + 59 = 318;
 Python unit rows = 432, plus 19 integration = 451. Spec 20 re-run for the independent review, 2026-11-23:
 Node 136 + 59 + 84 + 59 = 338; Python unit rows = 459, plus 19 integration = 478.
-Spec 21, 2026-12-01: Python unit rows = 533, plus 29 integration = 562; with Node 338 the repo total is 900. Spec 21 re-run for the review findings, 2026-12-01: Python unit rows = 566, plus 30 integration = 596; with Node 338 the repo total is 934.)
+Spec 21, 2026-12-01: Python unit rows = 533, plus 29 integration = 562; with Node 338 the repo total is 900. Spec 21 re-run for the review findings, 2026-12-01: Python unit rows = 566, plus 30 integration = 596; with Node 338 the repo total is 934. Spec 22 amendment, 2026-12-02: two contract files added (`values_too_many_ip/domain.json`) -> +4 in `test_command_contract.py`, +2 in `test_handler_outcome_table.py`: Python unit rows = 572, plus 30 integration = 602; with Node 338 the repo total is 940.)
 
 ### 1. Domain layer - 136 tests (pure logic, no mocks)
 
@@ -243,7 +243,7 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 596 tests
+### 5. Python service - 602 tests
 
 | Group | Tests | Needs |
 |---|---|---|
@@ -252,8 +252,8 @@ every negative test.
 | `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
 | `test_rule_command_messages.py` | 21 | nothing - the three command messages: discrimination per branch, strict rejections, hostile inputs (5000-deep nesting, a 100 000-id list rejected by the bound, duplicate keys) |
-| `test_command_contract.py` | 78 | nothing - every file in `contracts/commands/` (7 valid, 28 invalid) through the Python contract, through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) and, since spec 21, through `handle_message` (valid -> `APPLIED`; invalid -> `REJECTED` with `expected_code`) |
-| `test_handler_outcome_table.py` | 36 | nothing - every `contracts/commands/` file through the handler = its table row (spec 21 changed 13 rows: 6 valid files now `APPLIED`, 7 `rejected_by: domain` files now carry the value object's code; the spec 21 re-run added 3 rows for the over-the-bound files) |
+| `test_command_contract.py` | 82 | nothing - every file in `contracts/commands/` (7 valid, 30 invalid) through the Python contract, through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) and, since spec 21, through `handle_message` (valid -> `APPLIED`; invalid -> `REJECTED` with `expected_code`) |
+| `test_handler_outcome_table.py` | 38 | nothing - every `contracts/commands/` file through the handler = its table row (spec 21 changed 13 rows: 6 valid files now `APPLIED`, 7 `rejected_by: domain` files now carry the value object's code; the spec 21 re-run added 3 rows for the over-the-bound files; the spec 22 amendment, 2026-12-02, added 2 more - ip / domain) |
 | `test_command_bounds_and_log_pins.py` | 24 | nothing - the bound of 100 per command (101 rejected at the contract for every family and never reaching SQL, exactly 100 applied, counted as sent, the 65 535-id and 11 000-port probes), the `not_found_*` fields on a `RULES_NOT_FOUND` rejection, and pins for duplicate lookup by type, `values_received` and status-id de-duplication |
 | `test_value_objects.py` | 57 | nothing - `IPv4Address` / `Domain` / `Port` / `RuleId` `parse` Ok and Err, `bool` rejected, `_js_trim` vs `str.strip`, bounded error text (a huge int included), the `Port` / `RuleId` constructor guards, ReDoS timing on 10 hostile inputs |
 | `test_value_object_contract.py` | 82 | nothing - the Python half of the cross-language contract (`contracts/value-object-cases.json`) |
