@@ -56,7 +56,7 @@ python -m alembic current
 ```
 
 Paste each command's summary line. Any new **warning** (`-rw`) is a finding. Audit baseline
-(2026-11-22): `--omit=dev` 0, full 26 moderate dev-only, `pip-audit` clean.
+(2026-12-02, after the user-approved `npm audit fix`): `--omit=dev` 0, full 19 moderate dev-only, `pip-audit` clean.
 
 ## §3. Hunt — what a checklist misses
 

@@ -377,6 +377,9 @@ Review spec NN per ralph/REVIEW.md.
 Audit baseline measured 2026-11-22 (planning session): `npm audit --omit=dev` **0**; full `npm audit`
 **26 moderate**, all dev-only (jest/nodemon transitive `glob` / `minimatch`; the offered fix is a
 breaking `--force` downgrade); `pip-audit -r requirements.txt` **clean**.
+**Re-measured 2026-12-02** after the user-approved `npm audit fix` (no `--force`; `package-lock.json` only, 18 entries, all dev, 0
+production): full `npm audit` **19 moderate**, dev-only (`glob` / `minimatch` via nodemon and test-exclude, fix still a breaking
+`--force`); `--omit=dev` **0**; `cross-spawn` 7.0.6 → 7.1.2, the critical is gone. This is the baseline from spec 23 on.
 
 ## Blocked
 
@@ -491,6 +494,7 @@ Continue with the rest of the spec rather than guessing.
   outside spec 21 and a lockfile change is a dependency change (PROMPT: any other new dependency is a Question). Options: (A) run
   `npm audit fix` in a small chore commit before spec 22 (recommended - non-breaking, and spec 22 changes Node tests anyway);
   (B) leave until Project 9 closes. Spec 22's G6 must report the count either way.
+  **→ RESOLVED 2026-12-02: the user chose A** (after spec 22's review) - see Question 2 under spec 22.
 
 - **Spec 21 review (2026-12-01, Opus) — oversized commands loop forever (spec defect; user to rule before the spec 21 re-run).**
   A statement with more than 65 535 bind parameters fails with `OperationalError`, which the P8 table classifies as temporary →
@@ -540,6 +544,11 @@ Continue with the rest of the spec rather than guessing.
   when spawning batch files") via eslint and jest -> execa - the same package spec 21's Question rated High. `--omit=dev` 0;
   `fixAvailable: true`. A lockfile bump is a dependency change outside the loop's authorization - user to decide (e.g.
   `npm audit fix` without `--force`, then the full gates).
+  **→ RESOLVED 2026-12-02 by the user: `npm audit fix` (no `--force`) applied.** `package-lock.json` only (`package.json` unchanged),
+  18 entries changed, all `dev`, 0 production: `cross-spawn` 7.0.6 → 7.1.2, `eslint` 10.14.0 → 10.16.0, `@typescript-eslint/*`
+  8.72.1 → 8.74.0, `@eslint/config-array` 0.23.5 → 0.23.7, `glob` 13.0.6 → 13.0.7, three nested `minimatch@11.0.10` and
+  `@isaacs/nonrecursive-glob-match@1.1.0` added. `npm audit` 27 → **19 moderate**, 0 critical; `--omit=dev` 0. Full gates green
+  (tsc 0; lint 0 errors / the same 4 warnings; jest 449/449; mypy Success / 45; pytest 574 + 604; pip-audit clean; alembic head).
 
 ## Notes for the next iteration
 

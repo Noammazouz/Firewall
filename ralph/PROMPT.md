@@ -188,9 +188,10 @@ would contain the thing being searched for — count matches (`grep -c`), do not
 `--omit=dev`) for Node, `pip-audit` for Python, plus **all twelve** categories in `FIREWALL_RULES.md` —
 its own explicit section in every log entry (gate G6), on every pass, including a re-run that fixes
 one line. Deferring it ("left to the close-out") is a guaranteed send-back (P8 spec 12, 2026-11-01).
-Baseline measured 2026-11-22: `npm audit --omit=dev` **0**; full `npm audit` **26 moderate, dev-only**
-(jest/nodemon transitive `glob`/`minimatch`, fix is a breaking `--force`); `pip-audit` **clean**. A new
-or higher advisory is a finding.
+Baseline re-measured 2026-12-02 after the user-approved `npm audit fix` (no `--force`, lockfile only):
+`npm audit --omit=dev` **0**; full `npm audit` **19 moderate, dev-only** (jest/nodemon transitive
+`glob`/`minimatch`, the remaining fix is a breaking `--force`); `pip-audit` **clean**. (Was 26 moderate on
+2026-11-22, 27 with the `cross-spawn` critical from spec 21 until 2026-12-02.) A new or higher advisory is a finding.
 
 **Documentation is part of done.** No `docs/AI convestion.txt` entry, not complete. **Grep every doc
 for the number or name you just changed** (test counts, endpoint status codes, `RemoveRulesUseCase`,

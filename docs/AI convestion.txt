@@ -17458,3 +17458,50 @@ Start of spec = 4265573; previous review b673910 (sent back, 3 findings); re-run
   -> "...spec 22 (2026-12-02): the 202 and the 400s." (the 4-count grep is unchanged). Looked for and did not find: weakened or re-aimed
   tests, any src / dependency change, a logged command that does not reproduce, a secret anywhere, stale counts outside dated history.
   Open for the user: Question 2 (cross-spawn `npm audit fix`), before spec 23.
+
+
+
+================================================================================
+SESSION - 2026-12-02 - USER DECISION: cross-spawn advisory -> `npm audit fix` (no --force)      [Opus 5.5, same session as the spec 22 review]
+================================================================================
+User question: "what does the cross-spawn do?" - explained: a cross-platform child-process launcher (Windows .cmd/.bat shims,
+shebangs, argument quoting); GHSA-ghv9-86vm-4v8m = command injection on Windows when spawning batch files with attacker-influenced
+arguments; here only reached by dev tools (eslint; jest -> jest-changed-files -> execa; ts-jest -> ... -> glob -> foreground-child), never by
+node-service/src, not in the production install. User request: "run npm audit fix (without --force) for the cross-spawn advisory, then
+re-run the full gates." Resolves spec 21's npm Question (A) and spec 22 Question 2.
+
+WHAT / WHY / BEST PRACTICE
+  What: `cd node-service && npm audit fix` - node-service/package-lock.json only (package.json unchanged). 18 lockfile entries changed,
+        all "dev": true, 0 production (python diff of HEAD vs working lockfile `packages`):
+          cross-spawn 7.0.6 -> 7.1.2; eslint 10.14.0 -> 10.16.0; @typescript-eslint/* (10 packages) 8.72.1 -> 8.74.0;
+          @eslint/config-array 0.23.5 -> 0.23.7; glob 13.0.6 -> 13.0.7; added: three nested minimatch@11.0.10
+          (eslint, @eslint/config-array, @typescript-eslint/typescript-estree) and @isaacs/nonrecursive-glob-match@1.1.0.
+        Live audit baselines updated: ralph/PROMPT.md, ralph/REVIEW.md, ralph/fix_plan.md (baseline paragraph + both Questions resolved).
+  Why: the only critical advisory in the tree; the fix is within the declared semver ranges (no --force, no major bump).
+  Best practice: Yes - smallest available fix, lockfile only, every gate re-run. Known gap: 19 moderate dev-only advisories remain
+        (glob/minimatch via nodemon and test-exclude); their only fix is a breaking --force (nodemon downgrade) - carried, unchanged.
+
+GATES (after the fix)
+  node-service: npx tsc --noEmit -> exit 0 | npm run lint -> "4 problems (0 errors, 4 warnings)" - the same four as before (seed.ts 5:1
+    explicit-function-return-type, 6:3 and 26:3 no-console; PostgresRuleRepository.ts 29:27 no-explicit-any), no new rule fired after
+    the eslint 10.16 / typescript-eslint 8.74 bump | npm test -> "Test Suites: 22 passed, 22 total / Tests: 449 passed, 449 total".
+  python-rule-service (env sourced, db up): mypy src -> "Success: no issues found in 45 source files" | pytest tests/unit -q -rw ->
+    "574 passed" | pytest -q -rw -> "604 passed" | pip-audit -r requirements.txt -> "No known vulnerabilities found" |
+    alembic current -> "0002_processed_operations (head)".
+
+SECURITY AUDIT (own step; scope = package-lock.json)
+  npm audit -> "19 moderate severity vulnerabilities" (glob 9.0.0-14.0.5, minimatch 7.0.0-11.0.7; was 27 = 26 moderate + 1 critical);
+  npm audit | grep -ciE "critical|cross-spawn" -> 0; npm audit --omit=dev -> "found 0 vulnerabilities"; pip-audit clean.
+  | Category | Evidence | Finding |
+  | Input Validation, ReDoS, Error Leakage, Injection, Path Traversal, XSS, Rate Limiting, CORS, Authentication, Logging |
+      git diff --name-only -- node-service/src node-service/package.json python-rule-service | wc -l -> 0 (no application code, config or
+      Python change; these categories cannot change) | none |
+  | Sensitive Data | git diff | grep -c -F -e "$PG" -e "$BR" -> 0; git grep -c -F -e "$PG" -e "$BR" -- . | wc -l -> 0; control
+      grep -c -F -e "$PG" -e "$BR" .env.dev -> 2 (values read into shell vars, never printed) | none |
+  | Dependencies (supply chain) | added "resolved" hosts: 18 x registry.npmjs.org, 0 other; changed entries without sha512 integrity:
+      0 of 18; hasInstallScript among changed: none; grep -c '"resolved": "http://' package-lock.json -> 0 | critical fixed; 19 moderate
+      dev-only carried (breaking --force) 🟢 Low in practice |
+
+DOCS: no README / AGENT / TESTING line quotes the audit count (git grep for cross-spawn / "27 vulnerabilities" / "26 moderate" outside
+  the AI log and ralph/archive -> only the ralph files updated above and dated review history in fix_plan.md, left as history).
+  CHANGELOG is spec 25's. Not committed in this session (left for the user to approve).
