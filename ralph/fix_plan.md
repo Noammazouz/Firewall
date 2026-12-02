@@ -287,8 +287,8 @@ Review spec NN per ralph/REVIEW.md.
 
 - **22** — Task 3: migrate the remaining Node.js write endpoints → `ralph/specs/22-task3-node-write-migration.md`
   Promise: `<promise>NODE-MIGRATION-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet) - first pass 2026-12-02 (start `4265573`; run by Opus 5.5, the session's model), log entry "SPEC 22 - Task 3"
-    in `docs/AI convestion.txt` - unticked by the review below
+  - [x] Implemented (Sonnet) - first pass 2026-12-02 (start `4265573`; run by Opus 5.5, the session's model), log entry "SPEC 22 - Task 3"
+    in `docs/AI convestion.txt` - unticked by the review below; **re-run for the 3 review findings 2026-12-02 (start `b673910`)**, log entry "SPEC 22 re-run for the 3 review findings"
   - [ ] Reviewed (Opus)
   - **Review findings (2026-12-02, Opus 5.5 — sent back, 3 findings).** Start of spec = `4265573`; reviewed at `27769ce`. Re-run only
     these three; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 444/444, 22 suites;

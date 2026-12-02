@@ -91,7 +91,7 @@ stored duplicates, insert `ON CONFLICT DO NOTHING`, user FK, ledger, transaction
 | Invalid domain mid-batch: Node still rejects the whole request before publishing | unchanged in effect |
 | More than 100 `values` / `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
 
-**Python side implemented in spec 21 (2026-12-01):** `ApplyCreateRulesCommandUseCase` → `AddRulesUseCase` stores a `domain` command's values as `domain` rules (lower-cased, one `find_duplicate` per value under its own type, `save_many`), with `to_trusted_command`'s `Domain.parse_trimmed`. Node half: spec 22.
+**Python side implemented in spec 21 (2026-12-01):** `ApplyCreateRulesCommandUseCase` → `AddRulesUseCase` stores a `domain` command's values as `domain` rules (lower-cased, one `find_duplicate` per value under its own type, `save_many`), with `to_trusted_command`'s `Domain.parse_trimmed`. Node half implemented in spec 22 (2026-12-02).
 
 ### 2.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |
@@ -127,13 +127,13 @@ Statuses today: as domains, `400 INVALID_PORT` only reachable if Zod is bypassed
 
 ### 3.2 Proposed boundary
 Node: Zod (range kept — a `400` for `0`/`65536`), publish `values: number[]`. Python: strict `int` in the
-message (`true`/`"80"`/`80.0` rejected), `Port.parse` re-checks 1–65535 (`INVALID_PORT`), duplicates,
+message (`true`/`"80"`/`80.0` rejected by Python's strict `int`; Node never publishes `80.0` - see §3.4), `Port.parse` re-checks 1–65535 (`INVALID_PORT`), duplicates,
 insert, ledger.
 
 ### 3.3 Behaviour that changes on purpose
 Same table as §2.3.
 
-**Python side implemented in spec 21 (2026-12-01):** a `port` command's values are stored as `port` rules (decimal text, `Port` value objects, duplicate lookup under type `port`). Node half: spec 22.
+**Python side implemented in spec 21 (2026-12-01):** a `port` command's values are stored as `port` rules (decimal text, `Port` value objects, duplicate lookup under type `port`). Node half implemented in spec 22 (2026-12-02).
 
 ### 3.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |
@@ -143,7 +143,8 @@ Same table as §2.3.
 | one invalid among valid (`[59001, 0]`) | 400, nothing written | 400, nothing published | `INVALID_PORT` if it arrived |
 | in-batch duplicate `[59001, 59001]` | 201 partial_success | 202 | one row |
 | already stored | 200 | 202 | APPLIED, 0 saved |
-| `true`, `"80"`, `80.0` | 400 | 400 | contract rejection `INVALID_MESSAGE` |
+| `true`, `"80"` | 400 | 400 | contract rejection `INVALID_MESSAGE` |
+| `80.0` (raw JSON body) | 202 | 202, published as `80` | APPLIED - `JSON.parse` reads `80.0` as the number 80, so Zod `.int()` accepts it and Node publishes the integer `80` (measured 2026-12-02 at spec 22 re-run; spec 20 Question 2 recorded the same fact) |
 
 ### 3.5 Command
 ```json
@@ -182,7 +183,7 @@ ints in the structured result log.
 | Duplicate ids in one request (`[5, 5]`): `207` with empty `notFound` today → de-duplicated (order kept) before the statement, one row deleted, no error | spec 21 §1 "Duplicate ids in one command" (user-approved 2026-11-22) |
 | More than 100 `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
 
-**Python side implemented in spec 21 (2026-12-01):** every "New Python outcome" in §4.4 is now what `ApplyDeleteRulesCommandUseCase` does (ledger row first; one `DELETE … AND user_id`; `Err(RULES_NOT_FOUND)` raised inside the transaction when nothing matched; partial apply logs `not_found_ids`, at most 50). The Node half (202, the 400s) is spec 22.
+**Python side implemented in spec 21 (2026-12-01):** every "New Python outcome" in §4.4 is now what `ApplyDeleteRulesCommandUseCase` does (ledger row first; one `DELETE … AND user_id`; `Err(RULES_NOT_FOUND)` raised inside the transaction when nothing matched; partial apply logs `not_found_ids`, at most 50). Node half implemented in spec 22 (2026-12-02). (202, the 400s)
 
 ### 4.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |
@@ -222,7 +223,7 @@ Identical to §4.2 and §4.3, with `set_rule_status` — including the `[5, 5]` 
 statement; authority: spec 21 §1 "Duplicate ids in one command", user-approved 2026-11-22). Setting a rule to the state it already has counts as
 **matched** (the `UPDATE … RETURNING` returns it today), so it is not a `RULES_NOT_FOUND`.
 
-**Python side implemented in spec 21 (2026-12-01):** `ApplySetRuleStatusCommandUseCase` and `PostgresRuleRepository.set_status_owned` - every "New Python outcome" in §5.4. Node half: spec 22.
+**Python side implemented in spec 21 (2026-12-01):** `ApplySetRuleStatusCommandUseCase` and `PostgresRuleRepository.set_status_owned` - every "New Python outcome" in §5.4. Node half implemented in spec 22 (2026-12-02).
 
 ### 5.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |

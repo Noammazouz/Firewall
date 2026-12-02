@@ -155,6 +155,15 @@ describe('write routes publish commands (spec 22)', () => {
       expect(response.body.code).toBe('VALIDATION_ERROR');
       expect(publisher.calls).toHaveLength(0);
     });
+
+    // user_id is the ownership key Python scopes every rule statement by. Every other test here
+    // sends user 1, which a controller hard-coding 1 would also satisfy - so use a different one.
+    it('carries the X-User-Id header value (4, not the default 1) into payload.user_id', async () => {
+      await send(route, route.validBody, '4').expect(202);
+
+      expect(publisher.calls).toHaveLength(1);
+      expect(publisher.calls[0].payload.user_id).toBe(4);
+    });
   });
 
   it('POST /domains publishes the normalized domain (trimmed, lower-cased)', async () => {

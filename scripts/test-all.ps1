@@ -104,7 +104,7 @@ function Invoke-AllSuites {
         return
     }
 
-    # ---- Node: 444 tests, needs no database ------------------------------------------
+    # ---- Node: 449 tests, needs no database ------------------------------------------
     Write-Banner 'node-service (Jest)'
     Push-Location (Join-Path $RepoRoot 'node-service')
     npm test

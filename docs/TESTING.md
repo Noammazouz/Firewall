@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**1048 tests across two services.** They are separate toolchains with different rules about
+**1053 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **444** across 22 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **449** across 22 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **574** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **30** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 444 tests, 22 suites
+## Node service — 449 tests, 22 suites
 
 ### Test Structure
 
@@ -203,6 +203,7 @@ Spec 21, 2026-12-01: Python unit rows = 533, plus 29 integration = 562; with Nod
 Spec 22, 2026-12-02 (measured with `jest --json` and `pytest --collect-only`): Node 136 + 43 + 114 + 151 = 444
 (338 - 44 deleted use-case tests - 6 replaced `api.test.ts` tests + 6 replacements + 150 new); Python unit rows = 574
 (+2 `test_routing_key_contract.py`), plus 30 integration = 604; the repo total is 1048.)
+Spec 22 re-run, 2026-12-02 (review finding 1): +5 tests in `writeRoutes.test.ts` (one per write route: the `X-User-Id` header value reaches `payload.user_id`): Node 136 + 43 + 114 + 156 = 449 (HTTP/E2E 151 -> 156, measured with `jest --json`; `writeRoutes.test.ts` 82 -> 87); Python unchanged at 574 unit + 30 integration = 604; the repo total is 449 + 604 = 1053.
 
 ### 1. Domain layer - 136 tests (pure logic, no mocks)
 
@@ -239,12 +240,12 @@ missing ids - is Python's and tested there (`test_command_use_cases.py`, `test_c
 | `noRuleWrites.test.ts` | 11 | Spec 22 architecture guard: no `.insert/.update/.delete(rulesTable)` anywhere in `src/` (the seed's `insert(usersTable)` is the one allowed write and must be found - positive control); no `rulesTable` alias; no raw SQL write to `rules`; none of the removed write-method names; `RuleRepositoryPort` has no `saveMany` (`@ts-expect-error`) |
 | `env.test.ts` | 41 | `ENV`-keyed database selection, identical or wrong-environment database names refused, broker settings, broker names refused for the wrong `ENV` (ruling 13), `CLOUDAMQP_URL_REDACTED` (malformed shapes included), missing-variable errors |
 
-### 4. HTTP / E2E - 151 tests (real Express app, supertest, in-memory repository)
+### 4. HTTP / E2E - 156 tests (real Express app, supertest, in-memory repository)
 
 | File | Tests | What it covers |
 |---|---|---|
 | `api.test.ts` | 25 | Every write route's 202 (spec 22 replaced the six 200/201/404 tests of domains, ports, DELETE and PATCH with 202 equivalents), the domain / port format 400s, GET, health, error handling, CORS, rate limiting. The GET tests **seed through `SeedableRuleRepository`** - no route writes any more |
-| `writeRoutes.test.ts` | 82 | Spec 22, per write route (5): 202 with only `status` + UUID `operation_id` and exactly one command (the positive control), 503 when the publisher fails, 400 without `X-User-Id`; 37 malformed bodies -> 400 + nothing published (`ids: [0]`, `[2147483648]`, port `0` / `65536` / `"80"`, invalid domain / IP, `active: "true"`, ...); the 100-item bound per route (100 -> 202, 101 -> 400, 101 with duplicates -> 400, 101 copies -> 400); the five `*_too_many*.json` contract files read at test time -> 400 + nothing published, and each holds exactly `MAX_ITEMS_PER_COMMAND + 1` items |
+| `writeRoutes.test.ts` | 87 | Spec 22, per write route (5): 202 with only `status` + UUID `operation_id` and exactly one command (the positive control), 503 when the publisher fails, 400 without `X-User-Id`, and the header value (4, not 1) reaches `payload.user_id`; 37 malformed bodies -> 400 + nothing published (`ids: [0]`, `[2147483648]`, port `0` / `65536` / `"80"`, invalid domain / IP, `active: "true"`, ...); the 100-item bound per route (100 -> 202, 101 -> 400, 101 with duplicates -> 400, 101 copies -> 400); the five `*_too_many*.json` contract files read at test time -> 400 + nothing published, and each holds exactly `MAX_ITEMS_PER_COMMAND + 1` items |
 | `writeRoutesRouting.test.ts` | 10 | The real publisher built by `createCommandPublisher(config)` over a mocked `amqplib`: each route publishes under `test.rule.create` / `.delete` / `.status` with `mandatory` + `messageId`; a `basic.return` -> 503 with the fixed message, per route |
 | `brokerUnavailable.test.ts` | 1 | The real `RabbitMqCommandPublisher` over an `amqplib` whose `connect` always rejects, started via `connectOrStartDegraded`: `POST /ips` answers **503** `MESSAGE_BROKER_UNAVAILABLE`, body has no URL, `amqp`, host or password |
 | `negativeConfirm.test.ts` | 1 | The real adapter whose `waitForConfirms` rejects (negative publisher confirm): `POST /ips` answers **503**, never 202, no `operation_id`, no URL, `amqp`, host, password or broker text; the positive control is that `channel.publish` was called once |

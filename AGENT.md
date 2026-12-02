@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 1048 (444 Node + 604 Python). Starts the dev database if it is not already
+One command for all 1053 (449 Node + 604 Python). Starts the dev database if it is not already
 up — 30 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -41,7 +41,7 @@ make npm a prerequisite for running Python tests.
 cd node-service
 npm install
 npx tsc --noEmit       # typecheck — must be clean
-npm test               # jest — expect 444/444 across 22 suites
+npm test               # jest — expect 449/449 across 22 suites
 npm run lint
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
@@ -84,7 +84,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 | Suite | Docker |
 |---|---|
-| Node, all 444 | not needed (nor a broker) |
+| Node, all 449 | not needed (nor a broker) |
 | Python unit, 574 | not needed (nor a broker, nor any env var) |
 | Python integration, 30 | **required** — real Postgres by design |
 
