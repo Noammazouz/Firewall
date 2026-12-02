@@ -17334,3 +17334,127 @@ GATES G1-G10
     CHANGELOG untouched (spec 25).
  G9 No brief point interpreted; `80.0` -> 202 was measured and recorded, behaviour unchanged. New test also covers POST /ips (5 routes, not 4) - disclosed.
  G10 Conventional Commit on feature/complete-commands, not pushed; git status --short clean after the commit.
+
+
+
+================================================================================
+SESSION - 2026-12-02 - SPEC 22 REVIEW: pass (re-review of the 3 findings)      [reviewer, Opus 5.5, fresh VS Code session, ralph/REVIEW.md]
+================================================================================
+Start of spec = 4265573; previous review b673910 (sent back, 3 findings); re-run commit 9c8bd15; reviewed at 9c8bd15.
+
+§0 PREFLIGHT (Read tool, this session)
+  AGENT.md - "Ralph work is gated twice ... a spec is done only when Reviewed is ticked".
+  .cursor/rules/FIREWALL_RULES.md - Security Audit: npm audit + pip-audit + all 12 categories before marking complete.
+  .cursor/rules/preflight.mdc - "Verify by executing, paste real output. A tick is a claim; output is evidence."
+  CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode suspended for the Project 9 loop (plan ruling 1); the reviewer writes only the
+    review entry and fix_plan.md, and commits.
+  ralph/PROMPT.md - G5 "list every removed/changed line of an existing test"; spec 22's named-replacement list.
+  ralph/REVIEW.md - §2 "run the command exactly as the log wrote it".
+  docs/plans/project9-ralph-plan.md - rulings 11-13 (the analysis is the contract; Node loses writes; the 202 contract).
+  docs/project9-migration-analysis.md - §2-§5 "Node half" lines and §3.4 (finding 3).
+  ralph/specs/22-task3-node-write-migration.md + ralph/fix_plan.md (the 3 findings' "Done when").
+  Brief: instraction/Cyber Security Project 9 - 2026 (2).pdf, Task 3 - read this time with `pdftotext -layout` (mingw64): "For each
+    write request: 1. Authenticate/authorize according to the existing API rules ... 5. Return 202 Accepted only when publication is
+    confirmed." (Earlier reviews could not read the PDF; pdftotext is available, pdftoppm is not.)
+
+§1 ORIENT
+  git log 4265573..HEAD: 27769ce feat (spec 22), b673910 review sent back, 9c8bd15 test (re-run). Re-run diff b673910..HEAD: 9 files,
+  +126/-22 - writeRoutes.test.ts +9 (one it() in the existing describe.each), analysis §2-§5 + §3.4, counts in README / AGENT / TESTING /
+  test-all.*, fix_plan, AI log. `git diff b673910..HEAD --numstat -- node-service/src python-rule-service/src | wc -l` -> 0.
+  Read the implementer entry "SPEC 22 re-run for the 3 review findings" and the 3 findings in fix_plan.md.
+
+§2 RE-RUN (exact commands)
+  node-service: npx tsc --noEmit -> exit 0 | npm run lint -> "4 problems (0 errors, 4 warnings)" | npm test -> "Test Suites: 22 passed,
+    22 total / Tests: 449 passed, 449 total" | npm audit -> "27 vulnerabilities (26 moderate, 1 critical)" (cross-spawn 7.0.0-7.0.6,
+    GHSA-ghv9-86vm-4v8m, Question 2) | npm audit --omit=dev -> "found 0 vulnerabilities".
+  python-rule-service (env sourced, db container up): python -m mypy src -> "Success: no issues found in 45 source files" |
+    pytest tests/unit -q -rw -> "574 passed" | pytest -q -rw -> "604 passed" (no warnings section) | pip-audit -r requirements.txt ->
+    "No known vulnerabilities found" | alembic current -> "0002_processed_operations (head)".
+  Finding 1: npx jest tests/integration/adapters/in/http/writeRoutes.test.ts -t "carries the X-User-Id" -> "82 skipped, 5 passed, 87 total"
+    (as logged). The test sends X-User-Id '4' via send(route, validBody, '4') and asserts publisher.calls[0].payload.user_id === 4.
+  Finding 2: every G6 command in the implementer entry re-run as written -> ReDoS 0 / control 1; Error Leakage 0 / control 9;
+    Injection 0 / control 6; Path 0 / control 1; XSS control 1; Authentication grep -> requestHelpers.ts:1, CommandPublisherPort.ts:1;
+    console.log files -> seed.ts, Logger.ts. All reproduce. Row 7 pastes the six secret commands (reviewer counts below).
+  Finding 3: grep -cE "Node half(: | \(202, the 400s\) is )spec 22" docs/project9-migration-analysis.md -> 0;
+    grep -c "Node half implemented in spec 22 (2026-12-02)" -> 4; §3.4 split (`true`,`"80"` 400/400; `80.0` 202 published as 80, APPLIED).
+
+§3 HUNT
+  Weakened tests: git diff b673910..HEAD -- '*test*' | grep -E '^[-+][^-+]' -> 6 added test lines (+ the 2 "Node: 444/449 tests" comment
+    lines in scripts/test-all.*); 0 removed or changed test lines, no input changed.
+  Differential (frozen code): no src / contracts / package / requirements change since 27769ce
+    (git diff 27769ce..HEAD --stat -- node-service/src python-rule-service/src contracts node-service/package*.json
+    python-rule-service/requirements*.txt -> empty), so the first review's differential (76 POST /ips + GET /rules inputs: 74 identical +
+    the 2 named >100 exceptions) stands for HEAD. Outcome table: git diff 4265573..HEAD -- .../test_handler_outcome_table.py | wc -l -> 0.
+  Tests that cannot fail (harness: cp backup, sed one line, FULL jest, restore raw bytes):
+    R1 RulesController.ts:30 deleteRules  `const userId = extractUserId(req);` -> `extractUserId(req); const userId = 1;`  1 failed, 448 passed  RED
+    R6 RulesController.ts:75 updateStatus same                                                                  1 failed, 448 passed  RED
+    R2 DomainController.ts:24             same                                                                  1 failed, 448 passed  RED
+    R8 PortController.ts:24               same                                                                  1 failed, 448 passed  RED
+    Reviewer mutations the implementer did not do:
+    N1 requestHelpers.ts:9 `return userId;` -> `return 1;`                                                    6 failed, 443 passed  RED
+    N2 PublishSetRuleStatusUseCase.ts:23 `user_id: userId,` -> `user_id: 1,`                                   3 failed, 446 passed  RED
+    N3 RulesController.ts:75 -> `const userId = extractUserId(req) === 4 ? 1 : extractUserId(req);` (only user 4 rewritten)
+                                                                                                             1 failed, 448 passed  RED
+    After all seven: git status --short | wc -l -> 0, git diff --stat | wc -l -> 0.
+  Hostile inputs: no new boundary this pass (src diff 0). X-User-Id '1.5' / '-1' / '2147483648' -> 202 is the carried High (recorded
+    by the first review), unchanged.
+  Two implementations of one rule: 3 reviewer cases appended temporarily to contracts/value-object-cases.json (ipv4 "1.2.3" invalid;
+    domain "Xn--P9-Review.Example.TEST" valid -> "xn--p9-review.example.test"; port -1 invalid): jest valueObjectContract -> 85 passed /
+    85; pytest test_value_object_contract.py -> 85 passed; file restored byte-for-byte, git status clean. routing-keys contract: in the
+    green suites, file unchanged.
+  Routing / Ownership / Failure paths / Scope creep: no src change this pass - nothing new; finding 1 pins the ownership key's HTTP hop.
+  Stale docs: grep -nE "\b(444|1048|151|150|82)\b" README.md AGENT.md docs/TESTING.md docs/API_EXAMPLES.md scripts/test-all.* -> only
+    TESTING.md:203-205 (dated history) and the unrelated "82-case" value-object contract counts. Subtotals re-added: README
+    136+43+155+11+39+6+1+41+6+11 = 449; TESTING §4 table 25+87+10+1+1+32 = 156; 136+43+114+156 = 449; repo 449+604 = 1053.
+  Requirements in prose: the 3 findings' "Done when" each met; the new test also covers POST /ips (5 routes, disclosed under G9).
+  Unrecorded notes: the implementer disclosed a first R6 attempt on the wrong line (getRules, 87 passed) and redid it - disclosed, fine.
+  Spec defects: none found this pass.
+
+§4 SECURITY AUDIT (its own step)
+  4a. Implementer's G6: present, all 12 rows with exact commands and counts, each grep with a positive control; row 7 has the six secret
+      commands. Reproduced as written (§2). Finding 2 closed.
+  4b. Reviewer's run - npm audit 27 (26 moderate + 1 critical cross-spawn, dev-only, Question 2), --omit=dev 0, pip-audit clean.
+  | Category | Reviewer command (as run) -> result | Finding | Severity |
+  | Input Validation | git diff 4265573..HEAD -- node-service/src/adapters/in/http/validation/schemas.ts | wc -l -> 70; grep -c 'max(MAX_ITEMS_PER_COMMAND' schemas.ts -> 5; re-run src diff -> 0 | spec-22 hardening as reviewed; nothing new | none |
+  | ReDoS | git diff 4265573..HEAD -- node-service/src | grep -cE '^\+.*(new RegExp|/\^|\.match\(|\.test\()' -> 0; control Domain.ts grep -cE 'RegExp|/\^' -> 1 | no new regex | none |
+  | Error Leakage | same diff | grep -cE '^\+.*(\.stack|err(or)?\.message|CLOUDAMQP_URL[^_])' -> 0; errorHandler.ts diff | wc -l -> 0; control grep -cE '\.message' errorHandler.ts -> 9 | none | none |
+  | Injection | same diff | grep -cE '^\+.*(child_process|\bexec\(|\beval\(|sql`|\.raw\()' -> 0; routing key: RabbitMqCommandPublisher.ts:60 `this.routingKeyFor(command.command_type)` | enum-built key | none |
+  | Path Traversal | same diff | grep -cE "^\+.*(from 'fs'|from 'path'|readFile|createReadStream)" -> 0; control writeRoutes.test.ts grep -c "from 'fs'" -> 1 | tests only, fixed paths | none |
+  | XSS | same diff | grep -cE '^\+.*res\.(send|render|write)\(' -> 0; control responseHelpers.ts -> 1 | JSON only | none |
+  | Sensitive Data | PG / BR read from .env.dev into shell vars, never printed (32 chars each); control grep -c -F in .env.dev -> 1 / 1;
+      git grep -c -F -e "$v" -- . | wc -l -> 0 / 0; git log --all --oneline -S"$v" | wc -l -> 0 / 0; git diff 4265573..HEAD | grep -c -F -e "$v" -> 0 / 0;
+      grep -c -F -e "$v" "docs/AI convestion.txt" -> 0 / 0; ralph/fix_plan.md -> 0 / 0 | none | none |
+  | Rate Limiting | git diff 4265573..HEAD -- node-service/src/adapters/in/http/server.ts | wc -l -> 0; control grep -c 'rateLimit\|apiLimiter' -> 2 | unchanged | none |
+  | CORS | same server.ts diff -> 0; control grep -c cors -> 2 | unchanged | none |
+  | Dependencies | git diff 4265573..HEAD --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt python-rule-service/requirements-dev.txt -> 0 lines; audits as above | cross-spawn critical, dev-only, unchanged since spec 21 | Medium in practice, carried (user's Question 2) |
+  | Authentication | git diff 4265573..HEAD -- node-service/src/adapters/in/http/utils/requestHelpers.ts | wc -l -> 0; header -> payload.user_id now pinned on 5 routes (R1/R2/R6/R8, N1-N3 red) | finding 1 closed; X-User-Id unauthenticated / loose shape | High, carried, out of scope by the spec |
+  | Logging | same src diff | grep -E '^\+.*(logger|log)\.(info|warn|error|debug)' -> 2 (both unroutable warnings: operationId / commandType / routing key / redacted broker, no values); console.log added -> 0; errorHandler.ts diff 0 -> the carried INVALID_DOMAIN value-in-message decision is not made worse | none new | none |
+
+§5 RULES COMPLIANCE
+  Hexagonal / import fences: no src change this pass (diff 0); the first review's checks stand. Coding standards: the new test is typed, no any.
+  Type precision / naming / error handling / duplication: unchanged; the new test sits in the existing describe.each (not 5 copies).
+  Don'ts: none. Dependencies: none added. PDF ambiguity: none interpreted (80.0 measured and recorded). Docs part of done: implementer AI
+  log entry present, docs committed with the test. Git: 9c8bd15 `test(node): ...` Conventional, branch feature/complete-commands, nothing on
+  main, nothing pushed. G1-G10 reproduced in the implementer entry with evidence; its G5 command was `git diff HEAD` (run pre-commit) -
+  re-run scoped as b673910..HEAD above, same result.
+
+§6 CRITERIA SELF-CHECK (brief Task 3 + analysis rows)
+  | Criteria | Status | Evidence |
+  | Remaining write endpoints publish commands, no direct rules writes | Met | noRuleWrites.test.ts in the 449 green; src unchanged since 27769ce (first review) |
+  | Reuse CommandPublisher port + RabbitMQ adapter; no amqplib in routes | Met | first review criterion 3; src diff 0 |
+  | 1. Authenticate/authorize per the existing API rules | Met (existing rules = unauthenticated X-User-Id, carried High) | header -> payload.user_id pinned on all 5 routes; R1/R2/R6/R8, N1-N3 red |
+  | 2. Validate the complete HTTP request format | Met | 37 malformed bodies x routes -> 400 + 0 publishes; 100-item bound (first review) |
+  | 3. Create operation_id and the command | Met | 202 body UUID equals the published operation_id (writeRoutes success tests) |
+  | 4. Publish through the direct exchange, wait for confirm | Met | writeRoutesRouting.test.ts, negativeConfirm.test.ts green |
+  | 5. 202 only when confirmed | Met | 503 tests per route; basic.return -> 503 |
+  | Formatting failures synchronous; semantic failures async | Met | 400s synchronous; RULES_NOT_FOUND no longer raised by Node (first review) |
+  | Analysis §2-§5 "Node half" rows | Met | grep -> 0 old / 4 new |
+  | Analysis §3.4 `80.0` row | Met | split row; implementer probe 202, published [80] |
+  | Live end-to-end with the broker | Partial - by design | spec 23 (Task 4) |
+
+§7 n/a (spec 23 only).
+
+§8 VERDICT: PASS. Reviewed ticked in ralph/fix_plan.md. Reviewer docs-only fix: analysis §4.3 "...spec 22 (2026-12-02). (202, the 400s)"
+  -> "...spec 22 (2026-12-02): the 202 and the 400s." (the 4-count grep is unchanged). Looked for and did not find: weakened or re-aimed
+  tests, any src / dependency change, a logged command that does not reproduce, a secret anywhere, stale counts outside dated history.
+  Open for the user: Question 2 (cross-spawn `npm audit fix`), before spec 23.

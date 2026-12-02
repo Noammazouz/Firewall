@@ -183,7 +183,7 @@ ints in the structured result log.
 | Duplicate ids in one request (`[5, 5]`): `207` with empty `notFound` today → de-duplicated (order kept) before the statement, one row deleted, no error | spec 21 §1 "Duplicate ids in one command" (user-approved 2026-11-22) |
 | More than 100 `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
 
-**Python side implemented in spec 21 (2026-12-01):** every "New Python outcome" in §4.4 is now what `ApplyDeleteRulesCommandUseCase` does (ledger row first; one `DELETE … AND user_id`; `Err(RULES_NOT_FOUND)` raised inside the transaction when nothing matched; partial apply logs `not_found_ids`, at most 50). Node half implemented in spec 22 (2026-12-02). (202, the 400s)
+**Python side implemented in spec 21 (2026-12-01):** every "New Python outcome" in §4.4 is now what `ApplyDeleteRulesCommandUseCase` does (ledger row first; one `DELETE … AND user_id`; `Err(RULES_NOT_FOUND)` raised inside the transaction when nothing matched; partial apply logs `not_found_ids`, at most 50). Node half implemented in spec 22 (2026-12-02): the 202 and the 400s.
 
 ### 4.4 Equivalence checklist
 | Input | Old HTTP | New HTTP | New Python outcome |

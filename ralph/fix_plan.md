@@ -289,7 +289,14 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>NODE-MIGRATION-COMPLETE</promise>` · max iterations 30
   - [x] Implemented (Sonnet) - first pass 2026-12-02 (start `4265573`; run by Opus 5.5, the session's model), log entry "SPEC 22 - Task 3"
     in `docs/AI convestion.txt` - unticked by the review below; **re-run for the 3 review findings 2026-12-02 (start `b673910`)**, log entry "SPEC 22 re-run for the 3 review findings"
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - re-review of the 3 findings, 2026-12-02: **pass** (reviewed at `9c8bd15`). Findings 1-3 closed: all gates
+    reproduced (tsc 0; lint 0 / 4 warnings; jest 449/449, 22 suites; mypy Success / 45; pytest 574 unit + 604 full, `-rw` no warnings;
+    pip-audit clean; npm audit 27 = 26 moderate + 1 critical `cross-spawn` dev-only (Question 2, unchanged), `--omit=dev` 0; alembic head);
+    no `src/` / contract / dependency change since `27769ce` (diff 0), so the first review's differential run stands; R1, R2, R6, R8 red
+    on the **full** suite (1 failed each); reviewer mutations N1 (`extractUserId` returns 1 → 6 red), N2 (status use case `user_id: 1` → 3
+    red), N3 (controller swaps only user 4 for 1 → 1 red); 3 reviewer value-object cases pass in both languages (85/85); every logged G6
+    command reproduces as written; secrets 0 in tree / history / diff / AI log / fix_plan (both passwords, positive control 1 each).
+    Reviewer docs-only fix: analysis §4.3 trailing "(202, the 400s)" reworded.
   - **Review findings (2026-12-02, Opus 5.5 — sent back, 3 findings).** Start of spec = `4265573`; reviewed at `27769ce`. Re-run only
     these three; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 444/444, 22 suites;
     mypy Success / 45; pytest 574 unit + 604 full, `-rw` no warnings; pip-audit clean; npm audit 27 = 26 moderate + 1 critical
