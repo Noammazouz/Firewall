@@ -6,8 +6,14 @@ import { EventEmitter } from 'events';
 import { connect, ChannelModel } from 'amqplib';
 import { RabbitMqCommandPublisher } from '../../../../../src/adapters/out/messaging/RabbitMqCommandPublisher';
 import { ServiceUnavailableError } from '../../../../../src/domain/errors/ServiceUnavailableError';
-import { CreateRulesCommand } from '../../../../../src/application/ports/out/CommandPublisherPort';
+import {
+  CreateRulesCommand,
+  DeleteRulesCommand,
+  SetRuleStatusCommand,
+} from '../../../../../src/application/ports/out/CommandPublisherPort';
+import { CommandType } from '../../../../../src/domain/enums/CommandType';
 import { RuleMode } from '../../../../../src/domain/enums/RuleMode';
+import { BROKER_UNROUTABLE_MESSAGE } from '../../../../../src/adapters/out/messaging/brokerErrorMessages';
 import { CONSTANTS } from '../../../../../src/main/env';
 import { Logger } from '../../../../../src/main/Logger';
 
@@ -31,6 +37,13 @@ describe('RabbitMqCommandPublisher', () => {
   const URL_REDACTED = 'amqps://user:****@host/vhost';
   const EXCHANGE = 'firewall.commands';
   const ROUTING_KEY = 'noammazouz.rule.create';
+  // Spec 22: the publisher takes a resolver from command type to key (plan ruling 7), the
+  // shape main/brokerStartup.ts builds from configuration. Create still resolves to ROUTING_KEY.
+  const ROUTING_KEYS: Readonly<Record<CommandType, string>> = {
+    create_rules: ROUTING_KEY,
+    delete_rules: 'noammazouz.rule.delete',
+    set_rule_status: 'noammazouz.rule.status',
+  };
 
   // EventEmitters, like amqplib's real objects, so tests can emit `error` / `close`.
   type MockChannel = EventEmitter & {
@@ -62,7 +75,7 @@ describe('RabbitMqCommandPublisher', () => {
   });
 
   function buildPublisher(): RabbitMqCommandPublisher {
-    return new RabbitMqCommandPublisher(URL, URL_REDACTED, EXCHANGE, ROUTING_KEY);
+    return new RabbitMqCommandPublisher(URL, URL_REDACTED, EXCHANGE, type => ROUTING_KEYS[type]);
   }
 
   it('opens one connection and one confirm channel, asserting the exchange as direct/durable', async () => {
@@ -99,7 +112,14 @@ describe('RabbitMqCommandPublisher', () => {
       EXCHANGE,
       ROUTING_KEY,
       Buffer.from(JSON.stringify(command)),
-      { persistent: true, contentType: 'application/json' }
+      // Spec 22 (plan ruling 8) adds `mandatory` and `messageId` to the options this test pins;
+      // the two original fields are asserted exactly as before.
+      {
+        persistent: true,
+        contentType: 'application/json',
+        mandatory: true,
+        messageId: command.operation_id,
+      }
     );
     expect(mockChannel.waitForConfirms).toHaveBeenCalledTimes(1);
   });
@@ -462,5 +482,197 @@ describe('RabbitMqCommandPublisher', () => {
       expect(mockedConnect).toHaveBeenCalledTimes(2);
       expect(newChannel.publish).toHaveBeenCalledTimes(2);
     });
+  });
+  /**
+   * Spec 22 / plan ruling 8: "202 only when publication is confirmed" means confirmed AND
+   * routed. An unroutable `mandatory` message is confirmed (basic.ack) but first handed back
+   * with basic.return, so the adapter must turn that return into a 503 - matched to the
+   * publish by `messageId`, never by "the last publish".
+   */
+  describe('unroutable messages (mandatory + basic.return)', () => {
+    const OTHER_OPERATION_ID = '22222222-2222-4222-8222-222222222222';
+    let warnSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      warnSpy = jest.spyOn(Logger.getInstance(), 'warn').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+    });
+
+    /** Makes the broker return `messageId` before it confirms - RabbitMQ's documented order. */
+    function returnBeforeConfirm(messageId: string | undefined): void {
+      mockChannel.waitForConfirms.mockImplementationOnce(async () => {
+        mockChannel.emit('return', {
+          properties: { messageId },
+          fields: {},
+          content: Buffer.from(''),
+        });
+      });
+    }
+
+    /** The adapter's private set, read only to prove it does not grow. */
+    function returnedIds(publisher: RabbitMqCommandPublisher): Set<string> {
+      return (publisher as unknown as { returnedMessageIds: Set<string> }).returnedMessageIds;
+    }
+
+    it('publishes every command with mandatory: true and messageId = operation_id', async () => {
+      const publisher = buildPublisher();
+      await publisher.publish(buildCommand());
+
+      const options = mockChannel.publish.mock.calls[0][3];
+      expect(options.mandatory).toBe(true);
+      expect(options.messageId).toBe(buildCommand().operation_id);
+    });
+
+    it('registers exactly one return listener per channel, however many publishes run', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+      await publisher.publish(buildCommand());
+      await publisher.publish(buildCommand());
+
+      expect(mockChannel.listenerCount('return')).toBe(1);
+    });
+
+    it('a return for THIS messageId rejects with the fixed unroutable message (503)', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+      returnBeforeConfirm(buildCommand().operation_id);
+
+      let caught: unknown;
+      try {
+        await publisher.publish(buildCommand());
+      } catch (error) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(ServiceUnavailableError);
+      expect((caught as ServiceUnavailableError).code).toBe('MESSAGE_BROKER_UNAVAILABLE');
+      expect((caught as Error).message).toBe(BROKER_UNROUTABLE_MESSAGE);
+      expect(returnedIds(publisher).size).toBe(0);
+    });
+
+    it('logs the unroutable warning with ids, type and key - redacted URL only', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+      returnBeforeConfirm(buildCommand().operation_id);
+
+      await expect(publisher.publish(buildCommand())).rejects.toThrow(BROKER_UNROUTABLE_MESSAGE);
+
+      expect(warnSpy).toHaveBeenCalledWith('Command was not routed to any queue', {
+        broker: URL_REDACTED,
+        operationId: buildCommand().operation_id,
+        commandType: 'create_rules',
+        routingKey: ROUTING_KEY,
+      });
+      const logged = JSON.stringify(warnSpy.mock.calls);
+      expect(logged).not.toContain(URL);
+      expect(logged).not.toContain('1.1.1.1');
+    });
+
+    it('a return for a DIFFERENT messageId does not fail this publish, and the set is empty afterwards', async () => {
+      // Two requests share the channel: X's return arrives while Y also waits for confirms.
+      const publisher = buildPublisher();
+      await publisher.connect();
+      const commandX: CreateRulesCommand = { ...buildCommand(), operation_id: OTHER_OPERATION_ID };
+      const commandY = buildCommand();
+      returnBeforeConfirm(OTHER_OPERATION_ID);
+
+      const [resultX, resultY] = await Promise.allSettled([
+        publisher.publish(commandX),
+        publisher.publish(commandY),
+      ]);
+
+      expect(resultY.status).toBe('fulfilled');
+      expect(resultX.status).toBe('rejected');
+      expect(returnedIds(publisher).size).toBe(0);
+    });
+
+    it("another publish's return, checked BEFORE its owner, fails neither the bystander nor is lost", async () => {
+      // X is still awaiting its confirm when Y's confirm arrives together with X's basic.return
+      // (waitForConfirms covers every outstanding confirm on the shared channel). Y is checked
+      // first: it must succeed, and X - checked later - must still see its own return.
+      const publisher = buildPublisher();
+      await publisher.connect();
+      let releaseX: () => void = () => undefined;
+      mockChannel.waitForConfirms
+        .mockImplementationOnce(() => new Promise<void>(resolve => (releaseX = resolve)))
+        .mockImplementationOnce(async () => {
+          mockChannel.emit('return', { properties: { messageId: OTHER_OPERATION_ID } });
+        });
+      const commandX: CreateRulesCommand = { ...buildCommand(), operation_id: OTHER_OPERATION_ID };
+
+      const pendingX = publisher.publish(commandX);
+      await new Promise(resolve => setImmediate(resolve));
+      await expect(publisher.publish(buildCommand())).resolves.toBeUndefined();
+      releaseX();
+
+      await expect(pendingX).rejects.toThrow(BROKER_UNROUTABLE_MESSAGE);
+      expect(returnedIds(publisher).size).toBe(0);
+    });
+
+    it('a returned id is cleared: the same operation_id published again is not failed by the old return', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+      returnBeforeConfirm(buildCommand().operation_id);
+      await expect(publisher.publish(buildCommand())).rejects.toThrow(ServiceUnavailableError);
+
+      await expect(publisher.publish(buildCommand())).resolves.toBeUndefined();
+    });
+
+    it('a negative confirm after a return clears the entry too, so the set cannot grow', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+      mockChannel.waitForConfirms.mockImplementationOnce(async () => {
+        mockChannel.emit('return', { properties: { messageId: buildCommand().operation_id } });
+        throw new Error(`nack ${URL}`);
+      });
+
+      await expect(publisher.publish(buildCommand())).rejects.toThrow(ServiceUnavailableError);
+      expect(returnedIds(publisher).size).toBe(0);
+    });
+
+    it('a return without a messageId is reported, not silently dropped, and fails nothing', async () => {
+      const publisher = buildPublisher();
+      await publisher.connect();
+      returnBeforeConfirm(undefined);
+
+      await expect(publisher.publish(buildCommand())).resolves.toBeUndefined();
+      expect(warnSpy).toHaveBeenCalledWith('Unroutable message returned without a messageId', {
+        broker: URL_REDACTED,
+      });
+    });
+  });
+
+  /** Plan ruling 7: one routing key per command family, picked from `command_type`. */
+  describe('routing key per command type', () => {
+    const deleteCommand: DeleteRulesCommand = {
+      operation_id: '33333333-3333-4333-8333-333333333333',
+      command_type: 'delete_rules',
+      payload: { ids: [5, 6], user_id: 1 },
+    };
+    const statusCommand: SetRuleStatusCommand = {
+      operation_id: '44444444-4444-4444-8444-444444444444',
+      command_type: 'set_rule_status',
+      payload: { ids: [5], active: true, user_id: 1 },
+    };
+
+    it.each([
+      ['create_rules', buildCommand(), 'noammazouz.rule.create'],
+      ['delete_rules', deleteCommand, 'noammazouz.rule.delete'],
+      ['set_rule_status', statusCommand, 'noammazouz.rule.status'],
+    ] as const)(
+      'publishes a %s command under its own routing key',
+      async (_type, command, expectedKey) => {
+        const publisher = buildPublisher();
+        await publisher.publish(command);
+
+        expect(mockChannel.publish).toHaveBeenCalledTimes(1);
+        expect(mockChannel.publish.mock.calls[0][0]).toBe(EXCHANGE);
+        expect(mockChannel.publish.mock.calls[0][1]).toBe(expectedKey);
+        expect(JSON.parse(mockChannel.publish.mock.calls[0][2].toString())).toStrictEqual(command);
+      }
+    );
   });
 });

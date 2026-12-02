@@ -4,6 +4,7 @@ import { RuleMode } from '../../../../domain/enums/RuleMode';
 import { addIpSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { extractUserId } from '../utils/requestHelpers';
+import { sendAcceptedResponse } from '../utils/responseHelpers';
 
 export class IpController {
   constructor(private readonly publishIpRules: PublishIpRulesPort) {}
@@ -24,10 +25,7 @@ export class IpController {
 
       const operationId = await this.publishIpRules.execute(values, mode as RuleMode, userId);
 
-      res.status(202).json({
-        status: 'accepted',
-        operation_id: operationId,
-      });
+      sendAcceptedResponse(res, operationId);
     } catch (error) {
       next(error);
     }

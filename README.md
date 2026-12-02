@@ -10,7 +10,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Blacklist/whitelist mode support
 - ✅ Activate/deactivate rules without deletion
 - ✅ Duplicate rule prevention (same type + mode + value)
-- ✅ Proper 404 responses for missing resources
+- ✅ Every write is a command on the queue: 202 + `operation_id`, Python applies it (Project 9)
 - ✅ PostgreSQL persistence via Drizzle ORM
 - ✅ Database connection retry (Stop and Wait / Exponential Backoff), gates server startup
 - ✅ Input validation (IPv4, domains, ports)
@@ -20,8 +20,8 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ CORS configuration (configurable allowed origins)
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
-- ✅ **Add IP is asynchronous (Project 7):** `POST /ips` validates, publishes a command to RabbitMQ (CloudAMQP) and returns **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (338 Node + 602 Python = 940 tests)
+- ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
+- ✅ Comprehensive test suite (444 Node + 604 Python = 1048 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -119,42 +119,43 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
-    tests/                     # unit/ (572, no db, no broker) + integration/ (30, real Postgres) + fixtures/
+    tests/                     # unit/ (574, no db, no broker) + integration/ (30, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
 `node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
 
-The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes **three command families** from its queue (`src/adapters/inbound/rabbitmq/`): `create_rules` (ip, domain or port), `delete_rules` and `set_rule_status`. Each message is validated with Pydantic, its routing key is checked against its `command_type` (a mismatch is rejected with fixed text; the received key is never logged), it is converted to trusted domain objects, and `dispatch.py` hands it to exactly one use case (`ApplyCreateRulesCommandUseCase`, `ApplyDeleteRulesCommandUseCase`, `ApplySetRuleStatusCommandUseCase`) - no rule behaviour lives in the adapter. The use case writes to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and the message is acknowledged only after the commit. **Ownership:** delete and status are one SQL statement each with `AND user_id = <the command's user>`, so a rule another user owns is indistinguishable from a missing one; when none of the ids are the user's the command fails with `RULES_NOT_FOUND` (fixed text, ids only in the log line, capped at 50), the failure is raised inside the transaction block and the ledger row rolls back with it, and the message is nacked without requeue. Ids repeated in one command count once (`[5, 5]` is one rule). **Size limit:** a command carries at most **100** `values` (a create) or `ids` (a delete / status change), counted as sent; 101 is rejected at the contract as `INVALID_MESSAGE` (field paths only) and never reaches SQL, so an oversized command cannot be requeued as a "temporary" database failure forever. Node's matching limit (HTTP 400) arrives with spec 22. A semantic failure never stops the consumer; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a malformed message (bad JSON, schema, IPv4, unknown user) is nacked and not requeued; a temporary database failure is nacked **with** requeue and the consumer pauses (cancels its consumer tag, probes `SELECT 1` every 5 s, then resumes); an unexpected error is requeued once and dropped if the redelivery fails too. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
+The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes **three command families** from its queue (`src/adapters/inbound/rabbitmq/`): `create_rules` (ip, domain or port), `delete_rules` and `set_rule_status`. Each message is validated with Pydantic, its routing key is checked against its `command_type` (a mismatch is rejected with fixed text; the received key is never logged), it is converted to trusted domain objects, and `dispatch.py` hands it to exactly one use case (`ApplyCreateRulesCommandUseCase`, `ApplyDeleteRulesCommandUseCase`, `ApplySetRuleStatusCommandUseCase`) - no rule behaviour lives in the adapter. The use case writes to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and the message is acknowledged only after the commit. **Ownership:** delete and status are one SQL statement each with `AND user_id = <the command's user>`, so a rule another user owns is indistinguishable from a missing one; when none of the ids are the user's the command fails with `RULES_NOT_FOUND` (fixed text, ids only in the log line, capped at 50), the failure is raised inside the transaction block and the ledger row rolls back with it, and the message is nacked without requeue. Ids repeated in one command count once (`[5, 5]` is one rule). **Size limit:** a command carries at most **100** `values` (a create) or `ids` (a delete / status change), counted as sent; 101 is rejected at the contract as `INVALID_MESSAGE` (field paths only) and never reaches SQL, so an oversized command cannot be requeued as a "temporary" database failure forever. Node enforces the same limit as an HTTP 400 before publishing (spec 22). A semantic failure never stops the consumer; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a malformed message (bad JSON, schema, IPv4, unknown user) is nacked and not requeued; a temporary database failure is nacked **with** requeue and the consumer pauses (cancels its consumer tag, probes `SELECT 1` every 5 s, then resumes); an unexpected error is requeued once and dropped if the redelivery fails too. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
 
 ### Request Flow
 
 ```
-HTTP Request 
+GET /rules
   → Middleware (logger)
   → Controller
-  → Use Case (business logic)
-  → Repository (data access)
+  → GetRulesUseCase
+  → PostgresRuleRepository (reads only - Node writes no rules)
   → Response
   → Middleware (error handler)
 ```
 
-That is the flow for domains, ports, GET, DELETE and PATCH, which still write to PostgreSQL
-synchronously. **Add IP is different** - it crosses a queue, and Python is its only writer:
+That is the one read route. **Every write route crosses a queue, and Python is the only writer**
+(Project 7 for IPs; Project 9 / spec 22 for domains, ports, delete and status):
 
 ```
-POST /api/firewall/ips                                     node-service (the public gateway)
-  → Zod (request shape) → IPv4Address (grammar)            400, and nothing is published, if invalid
-  → PublishIpRulesUseCase → CommandPublisherPort
-  → RabbitMqCommandPublisher → exchange firewall.commands  persistent message, broker confirm awaited
+POST /ips | /domains | /ports, DELETE /rules, PATCH /rules/status    node-service (the public gateway)
+  → Zod (request shape, ≤ 100 items, ids 1..2^31-1)        400, and nothing is published, if invalid
+  → Publish…UseCase: value objects (IPv4Address / Domain / Port) before an operation_id exists
+  → CommandPublisherPort → RabbitMqCommandPublisher → exchange firewall.commands
+       persistent, mandatory, messageId = operation_id; broker confirm awaited; a basic.return → 503
   → 202 Accepted { status, operation_id }                  "accepted for processing" - NOT "written"
                 │
-      routing key <prefix>.rule.create → queue <RABBITMQ_QUEUE>
+      routing key <prefix>.rule.create | .rule.delete | .rule.status → queue <RABBITMQ_QUEUE>
                 │
                 ▼                                          python-rule-service (the single writer)
   aio-pika consumer → Pydantic (strict, extra=forbid)      a bad message is nacked, never requeued (a DB outage is: then paused)
-  → parse_ip_values → ApplyCreateRulesCommandUseCase       ledger insert-first, then AddIpRulesUseCase
-  → ONE transaction { processed_operations INSERT ; rules INSERT } → commit → ack
+  → to_trusted_command → dispatch → Apply…CommandUseCase   ledger insert-first, then the rules change
+  → ONE transaction { processed_operations INSERT ; rules INSERT | DELETE | UPDATE } → commit → ack
                                                            a duplicate operation_id is acked, `rules` untouched
 ```
 
@@ -169,15 +170,16 @@ the other). Whole-message examples both services test against live in `contracts
 | `delete_rules` | `{ids, user_id}` | `<prefix>.rule.delete` |
 | `set_rule_status` | `{ids, active, user_id}` | `<prefix>.rule.status` |
 
-Since spec 21 the running consumer applies all three (the `create_rules` payload by its `type`). Node still writes
-directly until spec 22. The behaviour analysis of the five write paths is `docs/project9-migration-analysis.md`.
+Since spec 21 the running consumer applies all three (the `create_rules` payload by its `type`); since spec 22 Node
+publishes all three and writes no rules. Both services derive the keys from one suffix table, held equal by
+`contracts/routing-keys.json` (a test on each side). The behaviour analysis of the five write paths is `docs/project9-migration-analysis.md`.
 
 **Dev dependencies.** `python-rule-service/requirements-dev.txt` holds `debugpy` (attach a debugger) and
 `mypy` (strict type gate, `python -m mypy src`, run by `scripts/test-all.*`); both are installed only by the
 Dockerfile's `development` stage, never the production image.
 
-A failed publish returns **503** (`MESSAGE_BROKER_UNAVAILABLE`); the response never contains broker
-text. The `operation_id` in the 202 body is the same id logged by the consumer
+A failed, unconfirmed or unroutable publish returns **503** (`MESSAGE_BROKER_UNAVAILABLE`); the response never
+contains broker text. The `operation_id` in the 202 body is the same id logged by the consumer
 (`message.received` / `message.persisted`), which is how one request is followed across the queue.
 
 
@@ -238,7 +240,7 @@ Both services check these when they start and **refuse to run** if one is broken
 | `RABBITMQ_QUEUE` | Ends in `.prod` when `ENV=production`; must **not** when `ENV=dev` | Both environments share one CloudAMQP vhost and exchange |
 | `RABBITMQ_ROUTING_PREFIX` | Ends in `-prod` when `ENV=production`; must **not** when `ENV=dev` | With a direct exchange, two queues bound with the same key *both* get every message - a differing queue name alone is not enough |
 
-Current values: databases `firewall_dev` / `firewall_prod`; broker dev `noammazouz.rules` / `noammazouz`, production `noammazouz.rules.prod` / `noammazouz-prod`. The production queue and its binding (`noammazouz-prod.rule.create`) are created by hand in the CloudAMQP UI; nothing in the code creates them. Because `ENV` comes from the service's own `.env.*` and the broker names from the root one, the broker rule also catches a service started with the wrong (or a missing) `ENV`.
+Current values: databases `firewall_dev` / `firewall_prod`; broker dev `noammazouz.rules` / `noammazouz`, production `noammazouz.rules.prod` / `noammazouz-prod`. The production queue and its three bindings (`noammazouz-prod.rule.create` / `.rule.delete` / `.rule.status`) are created by hand in the CloudAMQP UI; nothing in the code creates them. Because `ENV` comes from the service's own `.env.*` and the broker names from the root one, the broker rule also catches a service started with the wrong (or a missing) `ENV`.
 
 If `ENV` is unset it defaults to `dev`, and the service logs a warning at startup - a dev default can never route traffic *to* production, but a production deploy that forgets `ENV` would otherwise write into the dev database silently.
 
@@ -302,7 +304,7 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 ⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them. An *unreachable* broker is different: Node logs `Message broker unavailable at startup - starting degraded`, starts anyway, answers `POST /api/firewall/ips` with **503** `MESSAGE_BROKER_UNAVAILABLE`, and reconnects on the next publish (one attempt per request, 5 s timeout, no backoff).
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 338 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 444 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
@@ -371,7 +373,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 602 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 604 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -477,13 +479,13 @@ Queue IPv4 addresses for the blacklist or whitelist. The request is validated, p
 }
 ```
 
-> ⚠️ **Breaking change from `[2.x]`:** this endpoint used to answer **201** with the created rules and their database ids. It cannot any more - Node is no longer the writer and does not know the ids. **202 means "validated and confirmed by the broker", not "committed".** Read the result back with `GET /rules?type=ip`; a duplicate of an existing rule is skipped by Python and is no longer reported back to the caller (the old 200 / 201 `partial_success` answers are gone for IPs).
+> ⚠️ **Breaking change from `[2.x]`:** this endpoint used to answer **201** with the created rules and their database ids. It cannot any more - Node is no longer the writer and does not know the ids. **202 means "validated, confirmed by the broker and routed to the queue", not "committed".** Read the result back with `GET /rules?type=ip`; a duplicate of an existing rule is skipped by Python and is no longer reported back to the caller (the old 200 / 201 `partial_success` answers are gone for IPs).
 
 | Status | Meaning |
 | ------ | ------- |
 | 202 | Validated and confirmed by the broker; body carries `operation_id` |
-| 400 | Bad request shape, bad `mode`, or a malformed IPv4 - **nothing is published** |
-| 503 | The broker is unreachable or did not confirm the publish (`MESSAGE_BROKER_UNAVAILABLE`) |
+| 400 | Bad request shape, bad `mode`, a malformed IPv4, or more than 100 `values` - **nothing is published** |
+| 503 | The broker is unreachable, did not confirm the publish, or returned it as unroutable (`MESSAGE_BROKER_UNAVAILABLE`) |
 
 
 
@@ -491,9 +493,9 @@ Queue IPv4 addresses for the blacklist or whitelist. The request is validated, p
 
 **POST** `/domains`
 
-Add domain names (no protocol/path/port).
+Queue domain names (no protocol/path/port) - validated, published as a `create_rules` command of type `domain`, and **accepted**. The command carries each domain **normalized** (trimmed, lower-cased), the form Python stores.
 
-**Request:**
+**Request:** (header `X-User-Id` is required)
 
 ```json
 {
@@ -502,15 +504,19 @@ Add domain names (no protocol/path/port).
 }
 ```
 
+**Response (202 Accepted):** the same body as `POST /ips` - `{"status": "accepted", "operation_id": "<uuid>"}`.
+
+> ⚠️ **Breaking change in `5.0.0` (Project 9):** this endpoint used to answer **201** (or **200** "all duplicates" / `partial_success`) with the created rules. Duplicates and an unknown user are now Python's asynchronous outcomes, logged with the `operation_id`.
+
 
 
 ### 3. Add Port Rules
 
 **POST** `/ports`
 
-Add ports (1-65535).
+Queue ports (integers 1-65535) - validated, published as a `create_rules` command of type `port`, and **accepted**.
 
-**Request:**
+**Request:** (header `X-User-Id` is required)
 
 ```json
 {
@@ -518,6 +524,10 @@ Add ports (1-65535).
   "mode": "blacklist"
 }
 ```
+
+**Response (202 Accepted):** the same body as `POST /ips` - `{"status": "accepted", "operation_id": "<uuid>"}`.
+
+> ⚠️ **Breaking change in `5.0.0`:** previously **201** / **200** with the created rules.
 
 
 
@@ -552,9 +562,9 @@ Get all rules, optionally filtered by type.
 
 **DELETE** `/rules`
 
-Remove rules by ID.
+Queue the removal of rules by ID - published as a `delete_rules` command and **accepted**.
 
-**Request:**
+**Request:** (header `X-User-Id` is required)
 
 ```json
 {
@@ -562,15 +572,19 @@ Remove rules by ID.
 }
 ```
 
+**Response (202 Accepted):** the same body as `POST /ips` - `{"status": "accepted", "operation_id": "<uuid>"}`.
+
+> ⚠️ **Breaking change in `5.0.0`:** previously **200** with the removed rules, **207** `partial_success` with `notFound`, or **404** `RULES_NOT_FOUND`. Node cannot know which ids exist any more: Python deletes the user's own rules among them, logs the ids it did not find, and rejects the command as `RULES_NOT_FOUND` (asynchronously, in its log) only when none matched. Read the result back with `GET /rules`.
+
 
 
 ### 6. Update Rule Status
 
 **PATCH** `/rules/status`
 
-Activate or deactivate rules.
+Queue an activate / deactivate of rules by ID - published as a `set_rule_status` command and **accepted**.
 
-**Request:**
+**Request:** (header `X-User-Id` is required)
 
 ```json
 {
@@ -578,6 +592,18 @@ Activate or deactivate rules.
   "active": false
 }
 ```
+
+**Response (202 Accepted):** the same body as `POST /ips` - `{"status": "accepted", "operation_id": "<uuid>"}`.
+
+> ⚠️ **Breaking change in `5.0.0`:** previously **200** / **207** / **404**, as for `DELETE /rules`.
+
+**Status codes of all five write routes** (`POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules`, `PATCH /rules/status`):
+
+| Status | Meaning |
+| ------ | ------- |
+| 202 | Validated, published, **confirmed and routed to the queue** by the broker; body carries `operation_id`. Not yet written. |
+| 400 | Malformed request - bad shape, bad `mode`, an invalid IPv4 / domain / port, an id outside 1..2 147 483 647, more than **100** `values` / `ids`, missing `X-User-Id` - **nothing is published** |
+| 503 | The broker is unreachable, did not confirm, or returned the message as unroutable (no queue bound for its routing key) - `MESSAGE_BROKER_UNAVAILABLE` |
 
 
 
@@ -588,13 +614,13 @@ Activate or deactivate rules.
 ### Validation Rules
 
 - **mode**: Must be `"blacklist"` or `"whitelist"`
-- **values**: Non-empty array
+- **values**: Non-empty array of at most **100** items, counted as sent (duplicates count)
 - **IPs**: Valid IPv4 format (e.g., `192.168.1.1`)
 - **Domains**: Must have extension, no protocol/path/port (e.g., `example.com`)
 - **Ports**: Integer between 1 and 65535
-- **ids**: Non-empty array of integers
+- **ids**: Non-empty array of at most **100** integers, each in 1..2 147 483 647 (`rules.id` is a Postgres `serial`)
 - **active**: Boolean (`true` or `false`)
-- **Duplicates**: Prevented (same type + mode + value)
+- **Duplicates**: Skipped by the Python service when it applies the command (same user + type + value), not reported back over HTTP
 
 
 
@@ -603,13 +629,12 @@ Activate or deactivate rules.
 
 | Code | Description                           |
 | ---- | ------------------------------------- |
-| 200  | Request processed successfully        |
-| 201  | Resources created (domains and ports - **not** IPs) |
-| 202  | Accepted for processing (Add IP only - published, not yet written) |
+| 200  | `GET /rules` and `/health`            |
+| 202  | Accepted for processing - every write route (published and routed, not yet written) |
 | 400  | Validation failure or malformed input |
-| 404  | Resource or rule ID not found         |
+| 429  | Rate limit exceeded                   |
 | 500  | Internal server error                 |
-| 503  | Message broker unavailable (Add IP only) |
+| 503  | Message broker unavailable, or the command could not be routed to the queue (write routes) |
 
 
 
@@ -628,15 +653,17 @@ Activate or deactivate rules.
 
 ## Testing
 
-✅ **338 Node tests** covering all layers (plus 602 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **444 Node tests** covering all layers (plus 604 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
-- **Application layer**: 59 tests (use cases including duplicates, and IP validation before publishing)
-- **Integration/E2E API tests**: 58 tests (full request/response cycle with 404 behavior, plus the `POST /ips` publishing contract against a recording `FakeCommandPublisher`)
+- **Application layer**: 43 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)
+- **Integration/E2E API tests**: 150 tests (full request/response cycle; every write route: 202 + `operation_id`, 400 + nothing published for each malformed case, the 100-item bound incl. the five `*_too_many*.json` contract files, 503 on a failed publish, and the routing key per command family through the real publisher)
 - **Persistence**: 11 tests (the `Database` singleton guard - using the handle before `init()` fails by name rather than as an undefined-property error - and non-empty connection-failure messages)
-- **Messaging adapter**: 27 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, a failed attempt closes the connection it opened, `error`/`close` events, connect timeout)
-- **Broker startup**: 5 tests (`connectOrStartDegraded`, missing settings still fail fast) plus 1 HTTP test (503 with the broker unavailable)
+- **Messaging adapter**: 39 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, a failed attempt closes the connection it opened, `error`/`close` events, connect timeout, `mandatory` + `messageId`, an unroutable `basic.return` -> 503 matched by `messageId`, one routing key per command type)
+- **Broker startup**: 6 tests (`connectOrStartDegraded`, missing settings still fail fast, every routing key resolved at build time) plus 1 HTTP test (503 with the broker unavailable)
 - **Configuration**: 41 tests (`ENV`-keyed database selection, broker settings, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
+- **Routing contract**: 6 tests (`ROUTING_SUFFIXES` equals `contracts/routing-keys.json`, which Python's `test_routing_key_contract.py` checks too)
+- **Architecture guard**: 11 tests (`noRuleWrites.test.ts` - no `rulesTable` insert/update/delete anywhere in `src/`, the one allowed write is the seed's `usersTable` insert, and `RuleRepositoryPort` has no write method at the type level)
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test                                            # Run all tests (one-off container)
@@ -646,8 +673,8 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml exec -w /app/node-s
 
 All tests pass and follow hexagonal architecture principles. Includes tests for:
 
-- ✅ Duplicate rule prevention
-- ✅ 404 responses for missing resources
+- ✅ Every write route publishes exactly one command, or nothing at all on a 400
+- ✅ Node never writes the `rules` table (architecture guard)
 - ✅ Domain validation requiring extensions
 - ✅ Comprehensive use-case coverage (IPs, domains, ports, get, update, delete)
 

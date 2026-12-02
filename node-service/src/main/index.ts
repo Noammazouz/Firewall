@@ -6,11 +6,11 @@ import { createFirewallRoutes } from '../adapters/in/http/routes/firewallRoutes'
 import { PostgresRuleRepository } from '../adapters/out/persistence/PostgresRuleRepository';
 import { createCommandPublisher, connectOrStartDegraded } from './brokerStartup';
 import { PublishIpRulesUseCase } from '../application/use-cases/PublishIpRulesUseCase';
-import { AddDomainRulesUseCase } from '../application/use-cases/AddDomainRulesUseCase';
-import { AddPortRulesUseCase } from '../application/use-cases/AddPortRulesUseCase';
-import { RemoveRulesUseCase } from '../application/use-cases/RemoveRulesUseCase';
+import { PublishDomainRulesUseCase } from '../application/use-cases/PublishDomainRulesUseCase';
+import { PublishPortRulesUseCase } from '../application/use-cases/PublishPortRulesUseCase';
+import { PublishDeleteRulesUseCase } from '../application/use-cases/PublishDeleteRulesUseCase';
 import { GetRulesUseCase } from '../application/use-cases/GetRulesUseCase';
-import { UpdateRuleStatusUseCase } from '../application/use-cases/UpdateRuleStatusUseCase';
+import { PublishSetRuleStatusUseCase } from '../application/use-cases/PublishSetRuleStatusUseCase';
 import { IpController } from '../adapters/in/http/controllers/IpController';
 import { DomainController } from '../adapters/in/http/controllers/DomainController';
 import { PortController } from '../adapters/in/http/controllers/PortController';
@@ -71,17 +71,19 @@ async function main(): Promise<void> {
   const commandPublisher = createCommandPublisher(config);
   await connectOrStartDegraded(commandPublisher, config.CLOUDAMQP_URL_REDACTED);
 
+  // Every write publishes a command (Project 9, plan ruling 12); the repository serves the
+  // one read route, GET /rules (ruling 18).
   const publishIpRules = new PublishIpRulesUseCase(commandPublisher);
-  const addDomainRules = new AddDomainRulesUseCase(repository);
-  const addPortRules = new AddPortRulesUseCase(repository);
-  const removeRules = new RemoveRulesUseCase(repository);
+  const publishDomainRules = new PublishDomainRulesUseCase(commandPublisher);
+  const publishPortRules = new PublishPortRulesUseCase(commandPublisher);
+  const publishDeleteRules = new PublishDeleteRulesUseCase(commandPublisher);
   const getRules = new GetRulesUseCase(repository);
-  const updateRuleStatus = new UpdateRuleStatusUseCase(repository);
+  const publishSetRuleStatus = new PublishSetRuleStatusUseCase(commandPublisher);
 
   const ipController = new IpController(publishIpRules);
-  const domainController = new DomainController(addDomainRules);
-  const portController = new PortController(addPortRules);
-  const rulesController = new RulesController(removeRules, getRules, updateRuleStatus);
+  const domainController = new DomainController(publishDomainRules);
+  const portController = new PortController(publishPortRules);
+  const rulesController = new RulesController(publishDeleteRules, getRules, publishSetRuleStatus);
 
   const firewallRoutes = createFirewallRoutes(
     ipController,

@@ -1,53 +1,24 @@
 import request from 'supertest';
 import { Express } from 'express';
-import { createServer } from '../../../../../src/adapters/in/http/server';
-import { createFirewallRoutes } from '../../../../../src/adapters/in/http/routes/firewallRoutes';
-import { InMemoryRuleRepository } from '../../../../../src/adapters/out/persistence/InMemoryRuleRepository';
-import { PublishIpRulesUseCase } from '../../../../../src/application/use-cases/PublishIpRulesUseCase';
-import { AddDomainRulesUseCase } from '../../../../../src/application/use-cases/AddDomainRulesUseCase';
-import { AddPortRulesUseCase } from '../../../../../src/application/use-cases/AddPortRulesUseCase';
-import { RemoveRulesUseCase } from '../../../../../src/application/use-cases/RemoveRulesUseCase';
-import { GetRulesUseCase } from '../../../../../src/application/use-cases/GetRulesUseCase';
-import { UpdateRuleStatusUseCase } from '../../../../../src/application/use-cases/UpdateRuleStatusUseCase';
-import { IpController } from '../../../../../src/adapters/in/http/controllers/IpController';
-import { DomainController } from '../../../../../src/adapters/in/http/controllers/DomainController';
-import { PortController } from '../../../../../src/adapters/in/http/controllers/PortController';
-import { RulesController } from '../../../../../src/adapters/in/http/controllers/RulesController';
 import { RuleType } from '../../../../../src/domain/enums/RuleType';
 import { RuleMode } from '../../../../../src/domain/enums/RuleMode';
 import { FakeCommandPublisher } from '../../../../fixtures/FakeCommandPublisher';
+import { SeedableRuleRepository } from '../../../../fixtures/SeedableRuleRepository';
+import { buildTestApp } from '../../../../fixtures/buildTestApp';
 
 const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 describe('Firewall API E2E Tests', () => {
   let app: Express;
-  let repository: InMemoryRuleRepository;
+  let repository: SeedableRuleRepository;
   let fakePublisher: FakeCommandPublisher;
 
   beforeEach(() => {
-    repository = new InMemoryRuleRepository();
+    repository = new SeedableRuleRepository();
     fakePublisher = new FakeCommandPublisher();
 
-    const publishIpRules = new PublishIpRulesUseCase(fakePublisher);
-    const addDomainRules = new AddDomainRulesUseCase(repository);
-    const addPortRules = new AddPortRulesUseCase(repository);
-    const removeRules = new RemoveRulesUseCase(repository);
-    const getRules = new GetRulesUseCase(repository);
-    const updateRuleStatus = new UpdateRuleStatusUseCase(repository);
-
-    const ipController = new IpController(publishIpRules);
-    const domainController = new DomainController(addDomainRules);
-    const portController = new PortController(addPortRules);
-    const rulesController = new RulesController(removeRules, getRules, updateRuleStatus);
-
-    const firewallRoutes = createFirewallRoutes(
-      ipController,
-      domainController,
-      portController,
-      rulesController
-    );
-
-    app = createServer(firewallRoutes);
+    // Wired as main/index.ts wires it (spec 22): every write publishes, GET /rules reads.
+    app = buildTestApp(fakePublisher, repository);
   });
 
   describe('POST /api/firewall/ips', () => {
@@ -122,16 +93,31 @@ describe('Firewall API E2E Tests', () => {
   });
 
   describe('POST /api/firewall/domains', () => {
-    it('should add domains to blacklist', async () => {
+    // Spec 22 (plan ruling 13) replaces 'should add domains to blacklist' (201 + created rules):
+    // the route now publishes a command and answers 202; Python creates the rules.
+    it('should accept domains for the blacklist, publish one command and return 202', async () => {
       const response = await request(app)
         .post('/api/firewall/domains')
         .set('X-User-Id', '1')
         .send({ values: ['malware.com', 'spam.net'], mode: 'blacklist' })
-        .expect(201);
+        .expect(202);
 
-      expect(response.body.status).toBe('success');
-      expect(response.body.type).toBe('domain');
-      expect(response.body.values).toHaveLength(2);
+      expect(response.body).toStrictEqual({
+        status: 'accepted',
+        operation_id: expect.stringMatching(UUID_V4_PATTERN),
+      });
+      expect(fakePublisher.calls).toStrictEqual([
+        {
+          operation_id: response.body.operation_id,
+          command_type: 'create_rules',
+          payload: {
+            type: 'domain',
+            mode: RuleMode.BLACKLIST,
+            values: ['malware.com', 'spam.net'],
+            user_id: 1,
+          },
+        },
+      ]);
     });
 
     it('should reject domain with protocol', async () => {
@@ -147,16 +133,25 @@ describe('Firewall API E2E Tests', () => {
   });
 
   describe('POST /api/firewall/ports', () => {
-    it('should add ports to blacklist', async () => {
+    // Spec 22 (plan ruling 13) replaces 'should add ports to blacklist' (201 + created rules).
+    it('should accept ports for the blacklist, publish one command and return 202', async () => {
       const response = await request(app)
         .post('/api/firewall/ports')
         .set('X-User-Id', '1')
         .send({ values: [22, 23, 3389], mode: 'blacklist' })
-        .expect(201);
+        .expect(202);
 
-      expect(response.body.status).toBe('success');
-      expect(response.body.type).toBe('port');
-      expect(response.body.values).toHaveLength(3);
+      expect(response.body).toStrictEqual({
+        status: 'accepted',
+        operation_id: expect.stringMatching(UUID_V4_PATTERN),
+      });
+      expect(fakePublisher.calls).toStrictEqual([
+        {
+          operation_id: response.body.operation_id,
+          command_type: 'create_rules',
+          payload: { type: 'port', mode: RuleMode.BLACKLIST, values: [22, 23, 3389], user_id: 1 },
+        },
+      ]);
     });
 
     it('should reject port out of range', async () => {
@@ -183,7 +178,7 @@ describe('Firewall API E2E Tests', () => {
 
   describe('GET /api/firewall/rules', () => {
     it('should return all rules', async () => {
-      await repository.saveMany([
+      repository.seed([
         {
           id: 0,
           type: RuleType.IP,
@@ -195,10 +190,19 @@ describe('Firewall API E2E Tests', () => {
         },
       ]);
 
-      await request(app)
-        .post('/api/firewall/domains')
-        .set('X-User-Id', '1')
-        .send({ values: ['malware.com'], mode: 'blacklist' });
+      // Spec 22: POST /domains no longer writes (it publishes), so the same domain rule it used
+      // to create is seeded directly - the read under test sees identical data.
+      repository.seed([
+        {
+          id: 0,
+          type: RuleType.DOMAIN,
+          mode: RuleMode.BLACKLIST,
+          value: 'malware.com',
+          active: true,
+          userId: 1,
+          expiresAt: null,
+        },
+      ]);
 
       const response = await request(app)
         .get('/api/firewall/rules')
@@ -213,7 +217,7 @@ describe('Firewall API E2E Tests', () => {
     });
 
     it('should filter by type', async () => {
-      await repository.saveMany([
+      repository.seed([
         {
           id: 0,
           type: RuleType.IP,
@@ -235,89 +239,82 @@ describe('Firewall API E2E Tests', () => {
     });
   });
 
+  // Spec 22 (plan rulings 2 and 13) replaces the four old-contract tests of these two routes -
+  // 'should delete rules by ID' (200), 'should return 404 when trying to delete non-existent
+  // IDs', 'should update rule status' (200), 'should return 404 when trying to update
+  // non-existent IDs'. Both routes now publish and answer 202; whether the ids exist is
+  // Python's asynchronous outcome (RULES_NOT_FOUND, logged with the operation_id).
   describe('DELETE /api/firewall/rules', () => {
-    it('should delete rules by ID', async () => {
-      const savedRules = await repository.saveMany([
-        {
-          id: 0,
-          type: RuleType.IP,
-          mode: RuleMode.BLACKLIST,
-          value: '1.1.1.1',
-          active: true,
-          userId: 1,
-          expiresAt: null,
-        },
-        {
-          id: 0,
-          type: RuleType.IP,
-          mode: RuleMode.BLACKLIST,
-          value: '8.8.8.8',
-          active: true,
-          userId: 1,
-          expiresAt: null,
-        },
-      ]);
-
-      const ids = savedRules.map(r => r.id);
-
+    it('should accept ids, publish one delete_rules command and return 202', async () => {
       const response = await request(app)
         .delete('/api/firewall/rules')
         .set('X-User-Id', '1')
-        .send({ ids: [ids[0]] })
-        .expect(200);
+        .send({ ids: [1] })
+        .expect(202);
 
-      expect(response.body.status).toBe('success');
-      expect(response.body.removed).toHaveLength(1);
-      expect(response.body.removed[0].id).toBe(ids[0]);
+      expect(response.body).toStrictEqual({
+        status: 'accepted',
+        operation_id: expect.stringMatching(UUID_V4_PATTERN),
+      });
+      expect(fakePublisher.calls).toStrictEqual([
+        {
+          operation_id: response.body.operation_id,
+          command_type: 'delete_rules',
+          payload: { ids: [1], user_id: 1 },
+        },
+      ]);
     });
 
-    it('should return 404 when trying to delete non-existent IDs', async () => {
+    it('should answer 202, not 404, for ids Node cannot see - not-found is decided by Python', async () => {
       const response = await request(app)
         .delete('/api/firewall/rules')
         .set('X-User-Id', '1')
         .send({ ids: [999, 1000] })
-        .expect(404);
+        .expect(202);
 
-      expect(response.body.code).toBe('RULES_NOT_FOUND');
-      expect(response.body.message).toContain('No rules found');
+      expect(response.body.status).toBe('accepted');
+      expect(response.body.code).toBeUndefined();
+      expect(fakePublisher.calls).toHaveLength(1);
+      expect(fakePublisher.calls[0].payload).toStrictEqual({ ids: [999, 1000], user_id: 1 });
     });
   });
 
   describe('PATCH /api/firewall/rules/status', () => {
-    it('should update rule status', async () => {
-      const savedRules = await repository.saveMany([
-        {
-          id: 0,
-          type: RuleType.IP,
-          mode: RuleMode.BLACKLIST,
-          value: '1.1.1.1',
-          active: true,
-          userId: 1,
-          expiresAt: null,
-        },
-      ]);
-
-      const id = savedRules[0].id;
-
+    it('should accept ids, publish one set_rule_status command and return 202', async () => {
       const response = await request(app)
         .patch('/api/firewall/rules/status')
         .set('X-User-Id', '1')
-        .send({ ids: [id], active: false })
-        .expect(200);
+        .send({ ids: [1], active: false })
+        .expect(202);
 
-      expect(response.body.status).toBe('success');
-      expect(response.body.updated[0].active).toBe(false);
+      expect(response.body).toStrictEqual({
+        status: 'accepted',
+        operation_id: expect.stringMatching(UUID_V4_PATTERN),
+      });
+      expect(fakePublisher.calls).toStrictEqual([
+        {
+          operation_id: response.body.operation_id,
+          command_type: 'set_rule_status',
+          payload: { ids: [1], active: false, user_id: 1 },
+        },
+      ]);
     });
 
-    it('should return 404 when trying to update non-existent IDs', async () => {
+    it('should answer 202, not 404, for ids Node cannot see - not-found is decided by Python', async () => {
       const response = await request(app)
         .patch('/api/firewall/rules/status')
         .set('X-User-Id', '1')
         .send({ ids: [999, 1000], active: false })
-        .expect(404);
+        .expect(202);
 
-      expect(response.body.code).toBe('RULES_NOT_FOUND');
-      expect(response.body.message).toContain('No rules found');
+      expect(response.body.status).toBe('accepted');
+      expect(response.body.code).toBeUndefined();
+      expect(fakePublisher.calls).toHaveLength(1);
+      expect(fakePublisher.calls[0].payload).toStrictEqual({
+        ids: [999, 1000],
+        active: false,
+        user_id: 1,
+      });
     });
   });
 

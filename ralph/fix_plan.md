@@ -287,7 +287,8 @@ Review spec NN per ralph/REVIEW.md.
 
 - **22** — Task 3: migrate the remaining Node.js write endpoints → `ralph/specs/22-task3-node-write-migration.md`
   Promise: `<promise>NODE-MIGRATION-COMPLETE</promise>` · max iterations 30
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - first pass 2026-12-02 (start `4265573`; run by Opus 5.5, the session's model), log entry "SPEC 22 - Task 3"
+    in `docs/AI convestion.txt`
   - [ ] Reviewed (Opus)
 
 - **23** — Task 4 (+ optional Task 7): full-system verification, with the user → `ralph/specs/23-task4-7-live-verification.md`
@@ -470,7 +471,34 @@ Continue with the rest of the spec rather than guessing.
   `INVALID_MESSAGE`); each test keeps its claim; the 120-id cap moved to the shared helper and is mutation-proven (R5). Review finding 1's
   "Done when" said "no existing row changed" and did not foresee these two tests - a reviewer omission, not weakening. The user may overrule.
 
+- **Spec 22 (2026-12-02) - Question 1 (🟢 Low, reviewer to confirm): one existing publisher assertion was strengthened, not on the
+  named-replacement list.** `RabbitMqCommandPublisher.test.ts` "publishes persistent, JSON-typed messages and awaits confirmation"
+  pinned the publish options exactly (`toHaveBeenCalledWith(..., { persistent: true, contentType: 'application/json' })`). Spec 22 §3
+  requires `mandatory: true` + `messageId`, so the exact-match literal now also lists those two fields; the original two are asserted
+  unchanged. Strictly stronger, no input changed - but PROMPT's spec-22 list names only the four routes' HTTP tests, the four use
+  cases and the repository writes. Alternative was `objectContaining` (weaker). The user may overrule.
+- **Spec 22 (2026-12-02) - Question 2 (🟠 by npm's rating "critical", dev-only in practice): cross-spawn advisory escalated.**
+  `npm audit` -> "27 vulnerabilities (26 moderate, 1 critical)"; the critical is cross-spawn 7.0.6 ("Command injection on Windows
+  when spawning batch files") via eslint and jest -> execa - the same package spec 21's Question rated High. `--omit=dev` 0;
+  `fixAvailable: true`. A lockfile bump is a dependency change outside the loop's authorization - user to decide (e.g.
+  `npm audit fix` without `--force`, then the full gates).
+
 ## Notes for the next iteration
+
+### From spec 22 (2026-12-02)
+
+- **Spec 23 needs the dev bindings for all three keys** (H4 dev ✅). A missing binding is now a 503 by design (ruling 8) - if a live
+  write answers 503 "Command could not be routed to the message queue", check the binding before anything else.
+- **`errorHandler.ts` keeps `NotFoundError` / `ConflictError` branches nothing raises any more** (repository writes gone). Harmless;
+  spec 25's architecture check may delete them (and the two error classes if unused).
+- **`PostgresRuleRepository` reads still have no automated Node test** - spec 22 proved `GET /rules` live on the real db (log).
+  Spec 24 (Task 5) could add one behind the db-up integration split, if wanted.
+- **One baseline Python run at `4265573` showed "1 failed, 601 passed"** and did not reproduce in the next two runs (602 passed);
+  the failing test was not captured. Likely the ReDoS timing test (it printed 52-57 ms). Watch for it.
+- **`docker-compose.dev.yml` python-test mounts only `./python-rule-service`** (carried from the amendment notes): the new
+  `test_routing_key_contract.py` resolves `contracts/` via `parents[3]` like `test_command_contract.py`, so in that container it
+  likely cannot find the file either. Host runs are green.
+- **Stale `.git/worktrees/base`** (empty metadata from a scratch worktree; prune hits "Permission denied", OneDrive lock). Safe to delete.
 
 ### From the spec 21 re-review (2026-12-01, pass)
 

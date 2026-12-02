@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { PublishIpRulesPort } from '../ports/in/PublishIpRulesPort';
-import { CommandPublisherPort, CreateRulesCommand } from '../ports/out/CommandPublisherPort';
+import { CommandPublisherPort } from '../ports/out/CommandPublisherPort';
+import { publishNewCommand, requireNonEmpty } from '../utils/commandHelpers';
+import { CommandType } from '../../domain/enums/CommandType';
 import { RuleMode } from '../../domain/enums/RuleMode';
 import { IPv4Address } from '../../domain/value-objects/IPv4Address';
-import { ValidationError } from '../../domain/errors/ValidationError';
 
 export class PublishIpRulesUseCase implements PublishIpRulesPort {
   constructor(private readonly publisher: CommandPublisherPort) {}
@@ -15,26 +15,17 @@ export class PublishIpRulesUseCase implements PublishIpRulesPort {
       new IPv4Address(value);
     }
 
-    const [firstValue, ...restValues] = values;
-    if (firstValue === undefined) {
-      throw new ValidationError('values must contain at least one IP address', 'VALIDATION_ERROR');
-    }
+    const nonEmptyValues = requireNonEmpty(values, 'values must contain at least one IP address');
 
-    const operationId = randomUUID();
-
-    const command: CreateRulesCommand = {
+    return publishNewCommand(this.publisher, operationId => ({
       operation_id: operationId,
-      command_type: 'create_rules',
+      command_type: CommandType.CREATE_RULES,
       payload: {
         type: 'ip',
         mode,
-        values: [firstValue, ...restValues],
+        values: nonEmptyValues,
         user_id: userId,
       },
-    };
-
-    await this.publisher.publish(command);
-
-    return operationId;
+    }));
   }
 }

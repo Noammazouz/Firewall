@@ -1,20 +1,8 @@
 import request from 'supertest';
 import { Express } from 'express';
-import { createServer } from '../../../../../src/adapters/in/http/server';
-import { createFirewallRoutes } from '../../../../../src/adapters/in/http/routes/firewallRoutes';
-import { InMemoryRuleRepository } from '../../../../../src/adapters/out/persistence/InMemoryRuleRepository';
-import { PublishIpRulesUseCase } from '../../../../../src/application/use-cases/PublishIpRulesUseCase';
-import { AddDomainRulesUseCase } from '../../../../../src/application/use-cases/AddDomainRulesUseCase';
-import { AddPortRulesUseCase } from '../../../../../src/application/use-cases/AddPortRulesUseCase';
-import { RemoveRulesUseCase } from '../../../../../src/application/use-cases/RemoveRulesUseCase';
-import { GetRulesUseCase } from '../../../../../src/application/use-cases/GetRulesUseCase';
-import { UpdateRuleStatusUseCase } from '../../../../../src/application/use-cases/UpdateRuleStatusUseCase';
-import { IpController } from '../../../../../src/adapters/in/http/controllers/IpController';
-import { DomainController } from '../../../../../src/adapters/in/http/controllers/DomainController';
-import { PortController } from '../../../../../src/adapters/in/http/controllers/PortController';
-import { RulesController } from '../../../../../src/adapters/in/http/controllers/RulesController';
 import { RuleMode } from '../../../../../src/domain/enums/RuleMode';
-import { FakeCommandPublisher } from '../../../../fixtures/FakeCommandPublisher';
+import { FakeCommandPublisher, createPayloadOf } from '../../../../fixtures/FakeCommandPublisher';
+import { buildTestApp } from '../../../../fixtures/buildTestApp';
 
 /**
  * Project 7, Task 5 - the Node half. These tests exercise `POST /api/firewall/ips` end to end
@@ -38,21 +26,8 @@ describe('POST /api/firewall/ips - publishing contract (brief Task 5, Node half)
   beforeEach(() => {
     publisher = new FakeCommandPublisher();
 
-    // The rest of the router is built from in-memory collaborators; none of it is exercised
-    // here, but createFirewallRoutes needs all four controllers.
-    const repository = new InMemoryRuleRepository();
-    const routes = createFirewallRoutes(
-      new IpController(new PublishIpRulesUseCase(publisher)),
-      new DomainController(new AddDomainRulesUseCase(repository)),
-      new PortController(new AddPortRulesUseCase(repository)),
-      new RulesController(
-        new RemoveRulesUseCase(repository),
-        new GetRulesUseCase(repository),
-        new UpdateRuleStatusUseCase(repository)
-      )
-    );
-
-    app = createServer(routes);
+    // The whole router, wired as main/index.ts wires it; only POST /ips is exercised here.
+    app = buildTestApp(publisher);
   });
 
   /**
@@ -126,8 +101,8 @@ describe('POST /api/firewall/ips - publishing contract (brief Task 5, Node half)
       await postIps({ values, mode: 'whitelist' }).expect(202);
 
       expect(publisher.calls).toHaveLength(1);
-      expect(publisher.calls[0].payload.values).toStrictEqual(values);
-      expect(publisher.calls[0].payload.mode).toBe(RuleMode.WHITELIST);
+      expect(createPayloadOf(publisher.calls[0]).values).toStrictEqual(values);
+      expect(createPayloadOf(publisher.calls[0]).mode).toBe(RuleMode.WHITELIST);
     });
 
     it('gives each accepted request its own operation_id', async () => {

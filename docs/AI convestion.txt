@@ -16877,3 +16877,207 @@ live in one cross-language file.
 
 2026-12-02 (follow-up 3) - user: "approved". Spec 22 amendment approved (H2 row updated); the "Spec 22 must not start" Blocked line
 removed from ralph/fix_plan.md. Spec 22 may now run. Committed spec + contracts + outcome-table rows + doc counts + this log together.
+
+================================================================================
+SPEC 22 - Task 3: migrate the remaining Node.js write endpoints (2026-12-02, implementer, Ralph iteration 1)
+================================================================================
+Start of spec = 4265573 (the amendment commit). Branch feature/complete-commands. Model: Opus 5.5 (user's /model).
+
+User request: "/ralph-loop ... Read ralph/PROMPT.md and follow it exactly" (promise NODE-MIGRATION-COMPLETE, max 30).
+
+WHAT (major change - explanation per FIREWALL_RULES):
+  - node-service/src/domain/enums/CommandType.ts (new): `as const` object + value union create_rules | delete_rules |
+    set_rule_status (spec 22 §1 allows enum or as-const; a TS string enum is nominal, so the JSON literal 'create_rules' the
+    contract files and the frozen tests use would not be assignable). ALL_COMMAND_TYPES for exhaustive tests.
+  - application/ports/out/CommandPublisherPort.ts: RuleCommand = CreateRulesCommand (payload ip|domain|port union) |
+    DeleteRulesCommand | SetRuleStatusCommand, all readonly, NonEmptyList; MAX_ITEMS_PER_COMMAND = 100 (mirrors messages.py).
+  - main/env.ts: RABBITMQ_ROUTING_KEY getter -> routingKeyFor(commandType); ONE table ROUTING_SUFFIXES (Record<CommandType,..>)
+    + buildRoutingKey. contracts/routing-keys.json (new) + Node test routingKeysContract.test.ts + Python
+    tests/unit/test_routing_key_contract.py assert each table equals the file.
+  - main/brokerStartup.ts: resolves all three keys at build time (fail fast preserved) and hands the publisher a resolver.
+  - adapters/out/messaging/RabbitMqCommandPublisher.ts: key chosen from command.command_type; publish with mandatory: true +
+    messageId = operation_id; one 'return' listener per channel (registered in registerListeners) records returned messageIds;
+    after waitForConfirms a return for THIS operation_id -> redacted warning ('Command was not routed to any queue': operationId,
+    commandType, routingKey, redacted broker URL) + ServiceUnavailableError(BROKER_UNROUTABLE_MESSAGE, fixed text, new constant in
+    brokerErrorMessages.ts). Set.delete() both checks and clears; the catch path clears too, so the set cannot grow. RabbitMQ doc
+    cited in the comment (https://www.rabbitmq.com/docs/confirms#when-publishes-are-confirmed: basic.return before basic.ack).
+    P8 behaviour kept (single-flight reconnect, degraded start, close/error listeners, no URL in errors).
+  - Use cases: PublishDomainRulesUseCase (Domain value object on every value before any id; publishes the normalized form),
+    PublishPortRulesUseCase (Port), PublishDeleteRulesUseCase, PublishSetRuleStatusUseCase + ports/in Publish…Port each.
+    PublishIpRulesUseCase refactored onto the shared helper, behaviour unchanged. application/utils/commandHelpers.ts:
+    requireNonEmpty + publishNewCommand (the id-generate-build-publish block was identical in 5 use cases -> extracted, G7).
+  - Controllers: Domain/Port/Rules(delete, status)/Ip -> one sendAcceptedResponse(res, operationId) (202 {status, operation_id});
+    sendAddRulesResponse / sendBatchOperationResponse deleted (grep: 0 users). No write route raises RULES_NOT_FOUND.
+  - schemas.ts: ids -> z.number().int().min(1).max(2_147_483_647) (ruling 6); .max(MAX_ITEMS_PER_COMMAND, fixed text) on the
+    ARRAY in all five schemas (counted as sent).
+  - Ruling 12: RuleRepositoryPort = findAll + findByType only (the reads GetRulesUseCase uses; findById had no user anywhere ->
+    removed too). save/saveMany/findDuplicate/deleteById/deleteMany/updateStatus/updateManyStatuses/getNextId removed from the port,
+    PostgresRuleRepository (and its now-dead translateError/PostgresError code) and InMemoryRuleRepository. AddDomainRules,
+    AddPortRules, RemoveRules, UpdateRuleStatus use cases + AddRulesPort/RemoveRulesPort/UpdateRuleStatusPort deleted;
+    main/index.ts rewired. Database.init and the read path stay (ruling 18).
+  - Guard tests/unit/architecture/noRuleWrites.test.ts: scans every src/**/*.ts for .insert|update|delete(<drizzle table>) -
+    must equal exactly ['adapters/database/seed.ts: insert(usersTable)'] (matched explicitly; positive control); no rulesTable
+    alias; no raw SQL write to rules; no removed write-method name; @ts-expect-error on port.saveMany (type level).
+  - Test fixtures: SeedableRuleRepository (tests/ only - seed() reproduces the removed save/saveMany id behaviour exactly),
+    buildTestApp (the app wired as index.ts wires it), createPayloadOf (narrows the widened union).
+WHY: brief Task 3 + plan rulings 6, 7, 8, 12, 13, 18 + spec 21 review ruling (100 per command).
+BEST PRACTICE: Yes - hexagonal (controllers parse + call a use case; amqplib only in adapters/out/messaging; application imports
+  only domain + its ports), validation at the boundary (Zod) and in value objects, fixed error text, routing from the enum never
+  from input, return correlation by messageId. Known gaps: PostgresRuleRepository reads have no automated test (verified live
+  below, as TESTING.md now says); errorHandler keeps its NotFoundError/ConflictError branches though nothing raises them now
+  (left - not in scope, harmless); stale .git/worktrees/base folder (see G10).
+
+--- Acceptance checklist (spec 22), each run this pass ---
+ 1. [x] Spec 21 Reviewed: fix_plan.md: "- [x] Reviewed (Opus) - re-review of the 4 findings, 2026-12-01: **pass** (reviewed at `2bfa425`)."
+ 2. [x] Union mirrors messages.py side by side:
+        Python CreateIpRulesPayload{type Literal["ip"], mode RuleMode, values conlist(str,1..100), user_id int>0}
+          <-> TS CreateIpRulesPayload{type 'ip', mode RuleMode, values NonEmptyList<string>, user_id number}
+        CreateDomainRulesPayload (str) <-> CreateDomainRulesPayload (string); CreatePortRulesPayload (int) <-> (number)
+        CreateRulesMessage{operation_id UUID, command_type "create_rules", payload union by type} <-> CreateRulesCommand
+        DeleteRulesMessage{.., payload{ids conlist(int), user_id}} <-> DeleteRulesCommand{ids NonEmptyList<number>, user_id}
+        SetRuleStatusMessage{.., payload{ids, active bool, user_id}} <-> SetRuleStatusCommand{ids, active boolean, user_id}
+        RuleCommandMessage (discriminator command_type) <-> RuleCommand. Length/range live in Zod (Node) / conlist (Python).
+        routing-keys contract: Node routingKeysContract.test.ts 6 passed; Python test_routing_key_contract.py "2 passed in 0.39s".
+ 3. [x] grep -rn "from 'amqplib'\|require('amqplib')" src -> only src/adapters/out/messaging/RabbitMqCommandPublisher.ts:1
+        (grep -rln "amqplib" also lists 4 files that mention it only in comments: brokerErrorMessages, commandHelpers, env, index).
+        grep -rln "CommandPublisherPort\|RabbitMq" src/adapters/in -> schemas.ts only (imports the MAX constant); controllers
+        reach the publisher only via Publish…Port use cases.
+ 4. [x] mandatory + messageId + return with the doc cited (above). Adapter tests (RabbitMqCommandPublisher.test.ts, 39 passed):
+        "a return for THIS messageId rejects with the fixed unroutable message (503)", "a return for a DIFFERENT messageId does not
+        fail this publish, and the set is empty afterwards", "another publish's return, checked BEFORE its owner, fails neither the
+        bystander nor is lost", "a negative confirm after a return clears the entry too", "publishes every command with mandatory:
+        true and messageId = operation_id", "registers exactly one return listener per channel".
+ 5. [x] writeRoutes.test.ts "Tests: 82 passed, 82 total": per route 202 + UUID + exactly one command; 37 malformed rows -> 400 +
+        publisher.calls.length 0 (ips 5, domains 8, ports 7, delete 9, status 8 - incl. ids [0], [2147483648], port 0/65536/"80",
+        invalid domain/IP, active "true"); no X-User-Id -> 400 per route; 503 per route.
+ 5b.[x] per route 100 -> 202 (1 publish), 101 -> 400 "values|ids must contain at most 100 items", [a,b]x50+[a] -> 400, 101 copies
+        -> 400; five *_too_many*.json read at test time -> 400 + 0 publishes; "every file carries exactly MAX_ITEMS_PER_COMMAND + 1
+        items" green. grep -rn MAX_ITEMS_PER_COMMAND node-service/src: 1 definition (CommandPublisherPort.ts:16) + 5 schema uses
+        (schemas.ts:27,35,43,51,58); the other hits are the import (:2), a comment (:10) and the two fixed-message templates (:17,:18).
+ 6. [x] Domain values normalized ("  Example.COM  " -> ["example.com"], HTTP and unit); PublishWriteUseCases.test.ts contract
+        block: all 7 valid/*.json rebuilt from their own values deep-equal the file (operation_id replaced) - 28 passed.
+ 7. [x] RuleRepositoryPort (whole file): findAll(userId): Promise<FirewallRule[]>; findByType(type, userId): Promise<FirewallRule[]>;
+        (+ doc comment). Replaced tests: deleted AddDomainRulesUseCase.test (17), AddPortRulesUseCase.test (16),
+        RemoveRulesUseCase.test (4), UpdateRuleStatusUseCase.test (7) = 44 -> intent now covered by PublishWriteUseCases.test (format
+        checks, publish) + Python test_command_use_cases.py / test_command_handlers_integration.py (duplicates, missing ids);
+        api.test.ts: 'should add domains to blacklist' (201) -> 'should accept domains for the blacklist, publish one command and
+        return 202'; 'should add ports to blacklist' -> '...ports... return 202'; 'should delete rules by ID' (200) -> 'should accept
+        ids, publish one delete_rules command and return 202'; 'should return 404 when trying to delete non-existent IDs' -> 'should
+        answer 202, not 404, for ids Node cannot see'; same two for PATCH. Format 400s kept.
+        Arithmetic (measured, jest --json): 338 - 50 (44 + 6) + 156 (6 replacements + 150 new) = 444.
+        New per file: writeRoutes 82, writeRoutesRouting 10, PublishWriteUseCases 28, noRuleWrites 11, routingKeysContract 6,
+        RabbitMqCommandPublisher +12 (27 -> 39), brokerStartup +1 (5 -> 6) = 150.
+ 8. [x] noRuleWrites 11 passed; mutation 8 (saveMany + insert(rulesTable) added to PostgresRuleRepository) -> RED, 2 failed
+        (allowed-writes list + removed-name scan); 8b (saveMany? added to the port) -> RED "error TS2578: Unused
+        '@ts-expect-error' directive"; both restored byte-identical.
+ 9. [x] Mutations (harness: one change, npx jest <files>, original bytes restored + sha256-compared, all "restored byte-identical: True"):
+        9a mandatory removed -> RED 7 failed | 9b return ignored -> RED 9 | 9b2 correlate by "any return" -> first SURVIVED (the
+        concurrency test checked the owner first) -> added the "checked BEFORE its owner" test -> RED 1 | 9b3 no cleanup on the
+        nack path -> RED 1 | 9b4 messageId not set -> RED 12 | 9c delete_rules -> 'rule.status' -> RED 4 incl. "ROUTING_SUFFIXES
+        equals contracts/routing-keys.json exactly" AND "delete /api/firewall/rules ... published under test.rule.delete" |
+        9c2 lazy key resolution -> first SURVIVED (equivalent with the real config: the RABBITMQ_EXCHANGE getter throws in the same
+        cases) -> added "resolves every routing key at build time" -> RED 1 | 9d ids -> z.number().int() -> RED 5 | 9e publish
+        before validating domains -> RED 9 | 9e2 raw not normalized -> RED 2 | 9f x5 .max removed, one schema at a time -> each RED
+        4: that route's "rejects 101", "101 with duplicates", "101 copies" AND "<its file>_too_many*.json sent to its route" (the
+        first 9f-status attempt was a syntax error from my mutation text - rerun with a valid edit, RED 4) | 9g constant 101 ->
+        RED 16 incl. "every file carries exactly MAX_ITEMS_PER_COMMAND + 1 items" | G1 requireNonEmpty guard removed -> RED 4.
+        After all: tsc 0, jest 444/444, git diff --stat of src identical to before the run.
+10. [x] Live, real dev Postgres (no automated Node test exists for it - TESTING.md says so): inserted ONE fixture row (asserted
+        absent first; id 29334, ip blacklist 203.0.113.62, user 1); Node started from src/main/index.ts with the real DB settings and
+        CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none (log: "starting degraded", "listening on port 3099" - no queue
+        touched); GET /rules?type=ip -> HTTP 200 containing {'id': 29334, 'userId': 1, 'type': 'ip', 'mode': 'blacklist',
+        'value': '203.0.113.62', 'active': True, 'expiresAt': None}; GET /rules -> 200 keys ['domains','ips','ports'];
+        DELETE {"ids":[29334]} -> 503 MESSAGE_BROKER_UNAVAILABLE and the row still there (count 1) - Node did not write;
+        DELETE {"ids":[0]} -> 400 "Too small: expected number to be >=1". Node stopped; my row deleted (DELETE 1; count now 0).
+        grep -c "placeholder\|password" node-live.log -> 0.
+10b.[x] (a) importers of changed types (grep -rln "CommandPublisherPort\|RuleRepositoryPort\|RabbitMqCommandPublisher" src):
+        schemas.ts, RabbitMqCommandPublisher, the 5 Publish… use cases, commandHelpers, CommandPublisherPort, brokerStartup ->
+        behaviour changes on purpose (rulings 6/7/8/12/13 + bound); PublishIpRulesUseCase -> frozen for <= 100 values (one deliberate
+        exception: > 100 -> 400, amendment 2026-12-02); RuleRepositoryPort, InMemory/PostgresRuleRepository, GetRulesUseCase ->
+        GET /rules frozen. (b) frozen tests pass, no input or assertion changed: ipPublishing.test.ts (32 passed) - wiring ->
+        buildTestApp, and two lines `publisher.calls[0].payload.values|mode` -> `createPayloadOf(publisher.calls[0]).values|mode`
+        (union narrowing, same asserted values); negativeConfirm / brokerUnavailable - wiring + the 4th constructor arg
+        'noammazouz.rule.create' -> () => 'noammazouz.rule.create'; GetRulesUseCase.test.ts (8 passed) - `git diff -w`: only
+        `await repository.save(x)` -> `repository.seed([x])` (x8 + 3 one-liners) and InMemory -> SeedableRuleRepository, no
+        value line changed; api.test.ts GET tests: saveMany -> seed, and the setup `POST /domains malware.com` (which no longer
+        writes) -> seed of the same domain rule - assertions untouched; env.test.ts: config.RABBITMQ_ROUTING_KEY ->
+        config.routingKeyFor('create_rules'), same expected strings (diff pasted in the session). (c) create_ip.json deep-equal green
+        (PublishWriteUseCases "create_ip.json"). (d) git diff 4265573 -- python-rule-service/tests/unit/test_handler_outcome_table.py
+        | wc -l -> 0.
+11. [x] npm run lint -> "✖ 4 problems (0 errors, 4 warnings)" - the same 4 pre-existing (seed.ts return type + 2 console,
+        PostgresRuleRepository toDomain `any`, moved 168:27 -> 29:27). Spec says 5; measured 4. tsc --noEmit exit 0. Every new
+        function has an explicit return type (lint rule explicit-function-return-type: 0 new warnings).
+12. [x] Docs grep (README | API_EXAMPLES | AGENT | TESTING), before -> after:
+        207: 0|0|0|0 -> 2|2|0|0 ; 201: 2|1|0|2 -> 3|3|0|1 ; RULES_NOT_FOUND: 1|0|0|4 -> 2|2|0|4 (all new hits are "Breaking change -
+        previously 201/207/404" notes or Python's async outcome) ; RemoveRulesUseCase 0|0|0|2 -> 0 ; AddDomainRulesUseCase 0|0|0|2 -> 0 ;
+        sendBatchOperationResponse 0 -> 0 ; RABBITMQ_ROUTING_KEY 0 -> 0. README endpoint sections + status table: all five writes
+        202; API_EXAMPLES: 202 + breaking-change note per route, too-many / id-range / unroutable examples (and the old "Invalid
+        Port -> INVALID_PORT" example corrected: Zod answers VALIDATION_ERROR first).
+13. [x] G6 Logging: errorHandler.ts unchanged (git diff --stat 4265573 -> empty); it still logs ValidationError.message (the carried
+        "Node logs the client's value" for INVALID_DOMAIN/INVALID_IPV4) - not made worse: the new Zod messages are fixed text (no
+        echo), the new publisher warnings carry operationId/commandType/routingKey/redacted URL only, the return listener reads only
+        properties.messageId and never logs the body.
+14. [x] G3 below.
+
+--- Gates G1-G10 ---
+G1 Read this iteration (Read tool): AGENT.md ("Python unit MUST pass with no database"), .cursor/rules/FIREWALL_RULES.md ("Validate at
+   boundaries"), .cursor/rules/preflight.mdc ("Never stub or mock past a real failure" - db was down, started it), CLAUDE.local.md
+   (Security Audit proactively, its own step), ralph/PROMPT.md, the spec, plan rulings 6/7/8/12/13/18, migration analysis §2/§4.
+G2 every criterion run this pass - above.
+G3 npx tsc --noEmit exit 0 | npm run lint 0 errors / 4 warnings (baseline 4) | npm test "Tests: 444 passed, 444 total", 22 suites |
+   python -m mypy src "Success: no issues found in 45 source files" | pytest tests/unit -q -rw "574 passed in 5.64s" (no warnings
+   summary) | pytest -q -rw (db up, env sourced) "604 passed in 11.58s" | alembic current "0002_processed_operations (head)".
+   Baseline at 4265573: Node 338/338, Python 602 (one earlier baseline run showed "1 failed, 601 passed" that did not reproduce in
+   the two following runs - not identified; noted under Notes).
+G4 nothing stubbed: db was down -> started it (docker compose ... up -d db); GET /rules proven on the real db; broker not needed
+   (spec 23's).
+G5 Removed/changed lines in existing tests (git diff 4265573 -- node-service/tests python-rule-service/tests):
+   - deleted 4 files (44 tests) + 6 api.test.ts tests -> named replacements (criterion 7).
+   - RabbitMqCommandPublisher.test.ts: 3 removed lines: CreateRulesCommand import (now with Delete/SetRuleStatus), buildPublisher
+     ROUTING_KEY -> resolver (call shape), and the options literal `{ persistent: true, contentType: 'application/json' }` ->
+     the same two fields PLUS mandatory: true, messageId (strictly stronger; spec 22 §3 requires the fields - not on PROMPT's
+     named-replacement list, so listed under Questions for the reviewer).
+   - ipPublishing / negativeConfirm / brokerUnavailable / GetRulesUseCase / api GET / env.test: call shape + setup only (10b).
+   - brokerStartup.test.ts: +16 lines, 0 removed. FakeCommandPublisher / env fixture: types only.
+   - outcome table diff: empty (0 lines).
+G6 SECURITY AUDIT (own step):
+   npm audit -> "27 vulnerabilities (26 moderate, 1 critical)"; npm audit --omit=dev -> "found 0 vulnerabilities";
+   pip-audit -r requirements.txt -> "No known vulnerabilities found".
+   Finding 🟠 (npm rates it critical; dev-only in practice): cross-spawn 7.0.6 "Command injection on Windows when spawning batch
+   files" via eslint and jest -> execa. Same package as spec 21's open Question (rated High then) - npm now rates it critical, a
+   higher advisory than the baseline. No dependency changed in this spec; prod tree 0. fixAvailable: true (lockfile bump of a
+   transitive dev dependency) - not an install I am authorized for -> Questions.
+   12 categories:
+   | Input Validation | ids now 1..2147483647 (were any int), all five arrays .max(100) counted as sent, Domain/Port/IPv4 value objects
+     before any id; 37 malformed cases -> 400 + 0 publishes (writeRoutes.test.ts) | improved |
+   | ReDoS | no new regex in src (git diff 4265573 -- node-service/src | grep -cE "^\+.*(/\^|new RegExp)" -> 0); test-only regexes are
+     simple alternations over fixed identifiers | none |
+   | Error Leakage | new messages fixed text (TOO_MANY_*, BROKER_UNROUTABLE_MESSAGE); 503 body = {status, code, message} only (tests);
+     amqplib error text never logged | none |
+   | Injection | routing key built from the CommandType table + config prefix, never request input; no SQL added (Node now has none
+     that writes) | none |
+   | Path Traversal | tests read fixed contracts/ paths; no request-derived path | none |
+   | XSS | JSON only; response no longer echoes rules | none |
+   | Sensitive Data | git diff 4265573 | grep -ciE "amqps://[^*<]*:[^*<@]+@[a-z]" -> 1 = the fake 'amqps://user:pass@host/vhost' in
+     the new brokerStartup test (same fake as the existing publisher test); password/secret literal pattern -> 0; live log 0 | none |
+   | Rate Limiting | unchanged (100/15 min) - carried decision (order vs body parser) untouched | carried |
+   | CORS | unchanged | none |
+   | Dependencies | above - cross-spawn critical (dev-only) Question; no package.json change | 🟠 Question |
+   | Authentication | X-User-Id unchanged (carried 🟠 High, out of scope by spec) | carried |
+   | Logging | criterion 13: errorHandler unchanged, carried decision not made worse; new warnings carry ids/type/key/redacted URL only;
+     return body never logged | none new |
+G7 Rules: hexagonal fences hold (grep: application/domain import nothing outer; amqplib 1 import in adapters/out/messaging; drizzle
+   only in adapters/database + PostgresRuleRepository, reads only); explicit return types (lint 0 new); no `any` added (the one is
+   pre-existing toDomain); no console.log; CommandType as-const union + RuleMode enum, no bare strings for fixed sets; names
+   Publish…UseCase / Publish…Port / sendAcceptedResponse; duplication: the id-generate-build-publish block (5 use cases) extracted to
+   application/utils/commandHelpers.ts; test wiring duplicated in 4 files extracted to tests/fixtures/buildTestApp.ts.
+G8 This entry; README / API_EXAMPLES / AGENT / TESTING / scripts updated; grep for old totals: grep -rnE "\b(338|602|572|940|442|1046)\b"
+   README.md AGENT.md docs/TESTING.md scripts/ -> only TESTING.md history lines. Subtotals re-added: TESTING Node 136 + 43 + 114 +
+   151 = 444; README 136 + 43 + 150 + 11 + 39 + 6 + 1 + 41 + 6 + 11 = 444; Python 574 + 30 = 604; repo 1048. Also fixed the stale
+   "Python: 596 (566 + 30)" comment in scripts/test-all.* (already stale since the amendment). CHANGELOG untouched (spec 25).
+G9 Questions written to fix_plan: (1) the strengthened publisher-options assertion (not a named replacement); (2) cross-spawn now
+   critical. Interpretations made: findById removed (no user, "reads only - whatever is still used"); InMemoryRuleRepository keeps
+   no seeding in src (fixture subclass in tests/); "5 pre-existing lint warnings" measured as 4.
+G10 Commit below on feature/complete-commands; git status --short clean after commit. Side note: a scratch `git worktree add` for
+   per-file baseline counts left an empty .git/worktrees/base folder that `git worktree prune` cannot delete ("Permission denied",
+   likely the OneDrive sync lock); `git worktree list` shows only the main tree. Harmless; the user can delete it.

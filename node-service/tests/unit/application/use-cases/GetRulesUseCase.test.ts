@@ -1,5 +1,5 @@
 import { GetRulesUseCase } from '../../../../src/application/use-cases/GetRulesUseCase';
-import { InMemoryRuleRepository } from '../../../../src/adapters/out/persistence/InMemoryRuleRepository';
+import { SeedableRuleRepository } from '../../../fixtures/SeedableRuleRepository';
 import { FirewallRule } from '../../../../src/domain/entities/FirewallRule';
 import { RuleMode } from '../../../../src/domain/enums/RuleMode';
 import { RuleType } from '../../../../src/domain/enums/RuleType';
@@ -8,10 +8,10 @@ const TEST_USER_ID = 1;
 
 describe('GetRulesUseCase', () => {
   let useCase: GetRulesUseCase;
-  let repository: InMemoryRuleRepository;
+  let repository: SeedableRuleRepository;
 
   beforeEach(() => {
-    repository = new InMemoryRuleRepository();
+    repository = new SeedableRuleRepository();
     useCase = new GetRulesUseCase(repository);
   });
 
@@ -46,8 +46,8 @@ describe('GetRulesUseCase', () => {
         expiresAt: null,
       };
 
-      await repository.save(ipBlacklist);
-      await repository.save(ipWhitelist);
+      repository.seed([ipBlacklist]);
+      repository.seed([ipWhitelist]);
 
       const result = await useCase.execute(TEST_USER_ID);
 
@@ -58,33 +58,39 @@ describe('GetRulesUseCase', () => {
     });
 
     it('should return all rule types when no filter applied', async () => {
-      await repository.save({
-        id: 1,
-        userId: TEST_USER_ID,
-        type: RuleType.IP,
-        mode: RuleMode.BLACKLIST,
-        value: '1.1.1.1',
-        active: true,
-        expiresAt: null,
-      });
-      await repository.save({
-        id: 2,
-        userId: TEST_USER_ID,
-        type: RuleType.DOMAIN,
-        mode: RuleMode.BLACKLIST,
-        value: 'malware.com',
-        active: true,
-        expiresAt: null,
-      });
-      await repository.save({
-        id: 3,
-        userId: TEST_USER_ID,
-        type: RuleType.PORT,
-        mode: RuleMode.BLACKLIST,
-        value: '8080',
-        active: true,
-        expiresAt: null,
-      });
+      repository.seed([
+        {
+          id: 1,
+          userId: TEST_USER_ID,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '1.1.1.1',
+          active: true,
+          expiresAt: null,
+        },
+      ]);
+      repository.seed([
+        {
+          id: 2,
+          userId: TEST_USER_ID,
+          type: RuleType.DOMAIN,
+          mode: RuleMode.BLACKLIST,
+          value: 'malware.com',
+          active: true,
+          expiresAt: null,
+        },
+      ]);
+      repository.seed([
+        {
+          id: 3,
+          userId: TEST_USER_ID,
+          type: RuleType.PORT,
+          mode: RuleMode.BLACKLIST,
+          value: '8080',
+          active: true,
+          expiresAt: null,
+        },
+      ]);
 
       const result = await useCase.execute(TEST_USER_ID);
 
@@ -96,33 +102,39 @@ describe('GetRulesUseCase', () => {
 
   describe('Get rules by type', () => {
     beforeEach(async () => {
-      await repository.save({
-        id: 1,
-        userId: TEST_USER_ID,
-        type: RuleType.IP,
-        mode: RuleMode.BLACKLIST,
-        value: '1.1.1.1',
-        active: true,
-        expiresAt: null,
-      });
-      await repository.save({
-        id: 2,
-        userId: TEST_USER_ID,
-        type: RuleType.DOMAIN,
-        mode: RuleMode.BLACKLIST,
-        value: 'malware.com',
-        active: true,
-        expiresAt: null,
-      });
-      await repository.save({
-        id: 3,
-        userId: TEST_USER_ID,
-        type: RuleType.PORT,
-        mode: RuleMode.BLACKLIST,
-        value: '8080',
-        active: true,
-        expiresAt: null,
-      });
+      repository.seed([
+        {
+          id: 1,
+          userId: TEST_USER_ID,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '1.1.1.1',
+          active: true,
+          expiresAt: null,
+        },
+      ]);
+      repository.seed([
+        {
+          id: 2,
+          userId: TEST_USER_ID,
+          type: RuleType.DOMAIN,
+          mode: RuleMode.BLACKLIST,
+          value: 'malware.com',
+          active: true,
+          expiresAt: null,
+        },
+      ]);
+      repository.seed([
+        {
+          id: 3,
+          userId: TEST_USER_ID,
+          type: RuleType.PORT,
+          mode: RuleMode.BLACKLIST,
+          value: '8080',
+          active: true,
+          expiresAt: null,
+        },
+      ]);
     });
 
     it('should return only IP rules when type is ip', async () => {
@@ -161,24 +173,28 @@ describe('GetRulesUseCase', () => {
 
   describe('Active/inactive rules', () => {
     it('should include inactive rules', async () => {
-      await repository.save({
-        id: 1,
-        userId: TEST_USER_ID,
-        type: RuleType.IP,
-        mode: RuleMode.BLACKLIST,
-        value: '1.1.1.1',
-        active: true,
-        expiresAt: null,
-      });
-      await repository.save({
-        id: 2,
-        userId: TEST_USER_ID,
-        type: RuleType.IP,
-        mode: RuleMode.BLACKLIST,
-        value: '2.2.2.2',
-        active: false,
-        expiresAt: null,
-      });
+      repository.seed([
+        {
+          id: 1,
+          userId: TEST_USER_ID,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '1.1.1.1',
+          active: true,
+          expiresAt: null,
+        },
+      ]);
+      repository.seed([
+        {
+          id: 2,
+          userId: TEST_USER_ID,
+          type: RuleType.IP,
+          mode: RuleMode.BLACKLIST,
+          value: '2.2.2.2',
+          active: false,
+          expiresAt: null,
+        },
+      ]);
 
       const result = await useCase.execute(TEST_USER_ID);
 
@@ -246,7 +262,7 @@ describe('GetRulesUseCase', () => {
       ];
 
       for (const rule of rules) {
-        await repository.save(rule);
+        repository.seed([rule]);
       }
 
       const result = await useCase.execute(TEST_USER_ID);

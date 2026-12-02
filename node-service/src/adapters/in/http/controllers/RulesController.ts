@@ -1,19 +1,18 @@
 import { Request, Response, NextFunction } from 'express';
-import { RemoveRulesPort } from '../../../../application/ports/in/RemoveRulesPort';
+import { PublishDeleteRulesPort } from '../../../../application/ports/in/PublishDeleteRulesPort';
 import { GetRulesPort } from '../../../../application/ports/in/GetRulesPort';
-import { UpdateRuleStatusPort } from '../../../../application/ports/in/UpdateRuleStatusPort';
+import { PublishSetRuleStatusPort } from '../../../../application/ports/in/PublishSetRuleStatusPort';
 import { RuleType } from '../../../../domain/enums/RuleType';
 import { deleteRulesSchema, updateStatusSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
-import { NotFoundError } from '../../../../domain/errors/NotFoundError';
-import { sendBatchOperationResponse } from '../utils/responseHelpers';
 import { extractUserId } from '../utils/requestHelpers';
+import { sendAcceptedResponse } from '../utils/responseHelpers';
 
 export class RulesController {
   constructor(
-    private readonly removeRules: RemoveRulesPort,
+    private readonly publishDeleteRules: PublishDeleteRulesPort,
     private readonly getRulesUseCase: GetRulesPort,
-    private readonly updateRuleStatus: UpdateRuleStatusPort
+    private readonly publishSetRuleStatus: PublishSetRuleStatusPort
   ) {}
 
   async deleteRules(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -29,16 +28,10 @@ export class RulesController {
 
       const { ids } = parsed.data;
       const userId = extractUserId(req);
-      const removed = await this.removeRules.execute(ids, userId);
 
-      if (removed.length === 0) {
-        throw new NotFoundError(
-          `No rules found with the provided IDs: ${ids.join(', ')}`,
-          'RULES_NOT_FOUND'
-        );
-      }
+      const operationId = await this.publishDeleteRules.execute(ids, userId);
 
-      sendBatchOperationResponse(res, removed, ids, 'removed');
+      sendAcceptedResponse(res, operationId);
     } catch (error) {
       next(error);
     }
@@ -80,16 +73,10 @@ export class RulesController {
 
       const { ids, active } = parsed.data;
       const userId = extractUserId(req);
-      const updated = await this.updateRuleStatus.execute(ids, active, userId);
 
-      if (updated.length === 0) {
-        throw new NotFoundError(
-          `No rules found with the provided IDs: ${ids.join(', ')}`,
-          'RULES_NOT_FOUND'
-        );
-      }
+      const operationId = await this.publishSetRuleStatus.execute(ids, active, userId);
 
-      sendBatchOperationResponse(res, updated, ids, 'updated');
+      sendAcceptedResponse(res, operationId);
     } catch (error) {
       next(error);
     }

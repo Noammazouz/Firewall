@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**940 tests across two services.** They are separate toolchains with different rules about
+**1048 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **338** across 21 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **572** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `node-service/` | **444** across 22 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `python-rule-service/` | **574** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **30** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 338 tests, 21 suites
+## Node service — 444 tests, 22 suites
 
 ### Test Structure
 
@@ -33,7 +33,9 @@ npm.
 node-service/tests/
 ├── fixtures/                        # Shared test helpers
 │   ├── env.ts                       # withEnv(): loads env.ts under a chosen environment
-│   └── FakeCommandPublisher.ts      # Recording CommandPublisherPort double; can be told to fail
+│   ├── FakeCommandPublisher.ts      # Recording CommandPublisherPort double (RuleCommand[]); can be told to fail
+│   ├── SeedableRuleRepository.ts    # Read-only InMemoryRuleRepository + seed() - the only way tests put rules in
+│   └── buildTestApp.ts              # The Express app wired as main/index.ts wires it
 │
 ├── unit/
 │   ├── domain/value-objects/        # Domain layer - pure validation logic
@@ -44,15 +46,15 @@ node-service/tests/
 │   │   └── Port.test.ts
 │   ├── application/use-cases/       # Business logic, against in-memory doubles
 │   │   ├── PublishIpRulesUseCase.test.ts  # Validates every IP before publishing
-│   │   ├── AddDomainRulesUseCase.test.ts
-│   │   ├── AddPortRulesUseCase.test.ts
+│   │   ├── PublishWriteUseCases.test.ts   # Domain / port / delete / status publish use cases + contracts/commands/valid deep-equal
 │   │   ├── GetRulesUseCase.test.ts
-│   │   ├── RemoveRulesUseCase.test.ts
-│   │   ├── UpdateRuleStatusUseCase.test.ts
 │   │   └── CheckHealthUseCase.test.ts
+│   ├── architecture/
+│   │   └── noRuleWrites.test.ts     # Node never writes the rules table (scan of src/ + type-level check)
 │   ├── main/
 │   │   ├── env.test.ts              # ENV-keyed database selection, broker names per ENV, credential handling
-│   │   └── brokerStartup.test.ts    # Degraded start when the broker is down; missing settings still fail fast
+│   │   ├── brokerStartup.test.ts    # Degraded start when the broker is down; missing settings still fail fast
+│   │   └── routingKeysContract.test.ts # ROUTING_SUFFIXES == contracts/routing-keys.json (shared with Python)
 │   └── adapters/
 │       ├── database/
 │       │   ├── Database.test.ts         # Singleton guard on the connection handle
@@ -63,17 +65,20 @@ node-service/tests/
 └── integration/adapters/in/http/
     ├── api.test.ts                  # Full request/response cycle via supertest
     ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
+    ├── writeRoutes.test.ts          # All five write routes: 202 / 400 + nothing published / 503, the 100-item bound
+    ├── writeRoutesRouting.test.ts   # Real adapter: one routing key per command family; unroutable return -> 503
     ├── brokerUnavailable.test.ts    # Real adapter, amqplib always rejecting: degraded start still answers 503
     └── negativeConfirm.test.ts      # Real adapter, publisher confirm rejected: 503, never 202
 ```
 
 ### What is NOT covered
 
-`PostgresRuleRepository` has **no tests**. Every suite, integration included, runs against
-`InMemoryRuleRepository`, so the Postgres-specific behaviour is unverified: the
-unique-violation → `ConflictError` and foreign-key-violation → `NotFoundError`
-translations, and `toDomain`'s port-value string-to-number conversion. Worth knowing
-before treating a green run as proof that a change to that class is safe.
+`PostgresRuleRepository` has **no automated tests**. Since spec 22 (Project 9) it is read-only -
+`findAll`, `findByType` and `toDomain`'s port-value string-to-number conversion; the write methods
+and their error translations are gone (Python is the only writer). Every suite runs against
+`InMemoryRuleRepository`, so the SQL of the read path is verified only by hand: spec 22's log entry
+shows `GET /rules` answered from the real dev database. Worth knowing before treating a green run as
+proof that a change to that class is safe.
 
 ### Tests need no database
 
@@ -103,7 +108,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 602 tests
+## Python service — 604 tests
 
 ```
 python-rule-service/tests/
@@ -111,7 +116,7 @@ python-rule-service/tests/
 │   ├── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
 │   ├── fake_processed_operation_repository.py # Records record_if_new calls; False for a seen id
 │   └── fake_session.py                  # Session stand-in recording commit/rollback
-├── unit/                                # 572 tests - no database, no broker
+├── unit/                                # 574 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -131,6 +136,7 @@ python-rule-service/tests/
 │   ├── test_error_code.py               # ErrorCode
 │   ├── test_option_dependency.py        # the option package on Python 3.14
 │   ├── test_routing.py                  # routing_key_for + check_routing_key
+│   ├── test_routing_key_contract.py     # ROUTING_SUFFIXES == contracts/routing-keys.json (shared with Node)
 │   ├── test_handler_outcome_table.py    # Every contracts/commands file through the handler = its outcome row (13 rows changed in spec 21, 19 still the pre-spec-19 outcome); no payload.values string in the logs
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, outcome classification, logs carry operation_id + redelivered
 │   └── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket; pause/probe/resume with a fake queue
@@ -152,8 +158,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 602; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 572; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 604; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 574; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -193,7 +199,10 @@ copied from an older version of this file. Re-measure rather than edit by hand w
 `pytest --collect-only`; the other Node sections are unchanged. Sums re-added: Node 116 + 59 + 84 + 59 = 318;
 Python unit rows = 432, plus 19 integration = 451. Spec 20 re-run for the independent review, 2026-11-23:
 Node 136 + 59 + 84 + 59 = 338; Python unit rows = 459, plus 19 integration = 478.
-Spec 21, 2026-12-01: Python unit rows = 533, plus 29 integration = 562; with Node 338 the repo total is 900. Spec 21 re-run for the review findings, 2026-12-01: Python unit rows = 566, plus 30 integration = 596; with Node 338 the repo total is 934. Spec 22 amendment, 2026-12-02: two contract files added (`values_too_many_ip/domain.json`) -> +4 in `test_command_contract.py`, +2 in `test_handler_outcome_table.py`: Python unit rows = 572, plus 30 integration = 602; with Node 338 the repo total is 940.)
+Spec 21, 2026-12-01: Python unit rows = 533, plus 29 integration = 562; with Node 338 the repo total is 900. Spec 21 re-run for the review findings, 2026-12-01: Python unit rows = 566, plus 30 integration = 596; with Node 338 the repo total is 934. Spec 22 amendment, 2026-12-02: two contract files added (`values_too_many_ip/domain.json`) -> +4 in `test_command_contract.py`, +2 in `test_handler_outcome_table.py`: Python unit rows = 572, plus 30 integration = 602; with Node 338 the repo total is 940.
+Spec 22, 2026-12-02 (measured with `jest --json` and `pytest --collect-only`): Node 136 + 43 + 114 + 151 = 444
+(338 - 44 deleted use-case tests - 6 replaced `api.test.ts` tests + 6 replacements + 150 new); Python unit rows = 574
+(+2 `test_routing_key_contract.py`), plus 30 integration = 604; the repo total is 1048.)
 
 ### 1. Domain layer - 136 tests (pure logic, no mocks)
 
@@ -205,36 +214,38 @@ Spec 21, 2026-12-01: Python unit rows = 533, plus 29 integration = 562; with Nod
 | `Port.test.ts` | 11 | 1-65535, 0 / negative / > 65535 / non-integer rejection |
 | `valueObjectContract.test.ts` | 82 | **Cross-language contract (Project 9, spec 20):** `IPv4Address` / `Domain` / `Port` against every case in `contracts/value-object-cases.json` (20 + 45 + 16, plus one "at least 15 per type" check) - the same file `test_value_object_contract.py` asserts for Python |
 
-### 2. Application layer - 59 tests (use cases against test doubles, no HTTP)
+### 2. Application layer - 43 tests (use cases against test doubles, no HTTP)
 
 | File | Tests | What it covers |
 |---|---|---|
 | `PublishIpRulesUseCase.test.ts` | 5 | UUID `operation_id`; the exact message contract (`user_id` inside `payload`); **an invalid IP - even a malformed third element - publishes nothing**; a publisher failure propagates |
-| `AddDomainRulesUseCase.test.ts` | 17 | Valid and invalid domains; persistence; unique ids; duplicates (case-insensitive, within one request, same value in the other mode) |
-| `AddPortRulesUseCase.test.ts` | 16 | Port bounds (1, 65535, 0, negative, far above range); persistence; unique ids; duplicates |
-| `GetRulesUseCase.test.ts` | 8 | Empty structure; organised by mode; filtering by type; inactive rules included |
-| `UpdateRuleStatusUseCase.test.ts` | 7 | Activate / deactivate; several at once; non-existent ids; other properties untouched |
-| `RemoveRulesUseCase.test.ts` | 4 | Remove one / many / missing ids |
+| `PublishWriteUseCases.test.ts` | 28 | The four Project 9 publish use cases (spec 22): one command each with the right `command_type` and payload; domains published **normalized**; an invalid domain / port anywhere in the batch publishes nothing; empty lists rejected; a publisher failure propagates; and every `contracts/commands/valid/*.json` (7) rebuilt from its own values by the owning use case deep-equals the file |
+| `GetRulesUseCase.test.ts` | 8 | Empty structure; organised by mode; filtering by type; inactive rules included (seeded through `SeedableRuleRepository`) |
 | `CheckHealthUseCase.test.ts` | 2 | Health check |
 
-There is no `AddIpRulesUseCase` test in Node any more: Add IP no longer writes to the database
-from Node, so that use case was deleted with its tests (Python's `AddIpRulesUseCase` has its own).
+There are no `AddDomainRules` / `AddPortRules` / `RemoveRules` / `UpdateRuleStatus` use-case tests any more
+(44 tests, deleted with the use cases in spec 22): Node no longer writes rules, so their behaviour - duplicates,
+missing ids - is Python's and tested there (`test_command_use_cases.py`, `test_command_handlers_integration.py`).
 
-### 3. Adapters and configuration - 84 tests
+### 3. Adapters, configuration and architecture - 114 tests
 
 | File | Tests | What it covers |
 |---|---|---|
-| `RabbitMqCommandPublisher.test.ts` | 27 | `amqplib` replaced by `jest.mock` (mock connection and channel are `EventEmitter`s) - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice; lazy single-flight reconnect (3 concurrent publishes = 1 connect); a failed attempt closes the connection it opened, and a connection that arrives after `close()` is closed instead of used; connect timeout option; no reconnect after our own `close()`; `error`/`close` events drop the handles and never log the error message |
-| `brokerStartup.test.ts` | 5 | `connectOrStartDegraded` returns `degraded` and logs one redacted warning when connect fails; missing `RABBITMQ_QUEUE` throws before any connect; a degraded publisher closes cleanly |
+| `RabbitMqCommandPublisher.test.ts` | 39 | `amqplib` replaced by `jest.mock` (mock connection and channel are `EventEmitter`s) - **no broker connection**. One connection and channel reused across publishes; persistent, confirmed publishes; a failed connect / publish / close becomes `ServiceUnavailableError` **without the broker's text or the URL**; `close()` is safe twice; lazy single-flight reconnect (3 concurrent publishes = 1 connect); a failed attempt closes the connection it opened, and a connection that arrives after `close()` is closed instead of used; connect timeout option; no reconnect after our own `close()`; `error`/`close` events drop the handles and never log the error message; **spec 22:** `mandatory: true` + `messageId = operation_id`, one `return` listener per channel, a `basic.return` for this `messageId` -> 503 with the fixed unroutable message (warning carries ids, type, key and only the redacted URL), a return for another publish's id does not fail this one (also when that bystander is checked before the owner), the returned-id set is empty afterwards (also after a negative confirm), a return without `messageId` is reported; one routing key per command type |
+| `brokerStartup.test.ts` | 6 | `connectOrStartDegraded` returns `degraded` and logs one redacted warning when connect fails; missing `RABBITMQ_QUEUE` throws before any connect; every routing key is resolved when the publisher is built (spec 22); a degraded publisher closes cleanly |
 | `connectWithRetry.test.ts` | 7 | Connection-failure message formatting: never empty (postgres.js leaves it blank), `AggregateError` causes, de-duplication |
 | `Database.test.ts` | 4 | Using the handle before `init()` fails by name; the constructor is private |
+| `routingKeysContract.test.ts` | 6 | `ROUTING_SUFFIXES` equals `contracts/routing-keys.json`; the file names every command type; `config.routingKeyFor(type)` is `<prefix>.<suffix>` for all three, three distinct keys |
+| `noRuleWrites.test.ts` | 11 | Spec 22 architecture guard: no `.insert/.update/.delete(rulesTable)` anywhere in `src/` (the seed's `insert(usersTable)` is the one allowed write and must be found - positive control); no `rulesTable` alias; no raw SQL write to `rules`; none of the removed write-method names; `RuleRepositoryPort` has no `saveMany` (`@ts-expect-error`) |
 | `env.test.ts` | 41 | `ENV`-keyed database selection, identical or wrong-environment database names refused, broker settings, broker names refused for the wrong `ENV` (ruling 13), `CLOUDAMQP_URL_REDACTED` (malformed shapes included), missing-variable errors |
 
-### 4. HTTP / E2E - 59 tests (real Express app, supertest, in-memory repository)
+### 4. HTTP / E2E - 151 tests (real Express app, supertest, in-memory repository)
 
 | File | Tests | What it covers |
 |---|---|---|
-| `api.test.ts` | 25 | Domains, ports, GET / DELETE / PATCH, health, error handling, CORS, rate limiting; and `POST /ips` shape (5). The GET / DELETE / PATCH tests **seed through the repository**, not through `POST /ips`, because that endpoint no longer persists |
+| `api.test.ts` | 25 | Every write route's 202 (spec 22 replaced the six 200/201/404 tests of domains, ports, DELETE and PATCH with 202 equivalents), the domain / port format 400s, GET, health, error handling, CORS, rate limiting. The GET tests **seed through `SeedableRuleRepository`** - no route writes any more |
+| `writeRoutes.test.ts` | 82 | Spec 22, per write route (5): 202 with only `status` + UUID `operation_id` and exactly one command (the positive control), 503 when the publisher fails, 400 without `X-User-Id`; 37 malformed bodies -> 400 + nothing published (`ids: [0]`, `[2147483648]`, port `0` / `65536` / `"80"`, invalid domain / IP, `active: "true"`, ...); the 100-item bound per route (100 -> 202, 101 -> 400, 101 with duplicates -> 400, 101 copies -> 400); the five `*_too_many*.json` contract files read at test time -> 400 + nothing published, and each holds exactly `MAX_ITEMS_PER_COMMAND + 1` items |
+| `writeRoutesRouting.test.ts` | 10 | The real publisher built by `createCommandPublisher(config)` over a mocked `amqplib`: each route publishes under `test.rule.create` / `.delete` / `.status` with `mandatory` + `messageId`; a `basic.return` -> 503 with the fixed message, per route |
 | `brokerUnavailable.test.ts` | 1 | The real `RabbitMqCommandPublisher` over an `amqplib` whose `connect` always rejects, started via `connectOrStartDegraded`: `POST /ips` answers **503** `MESSAGE_BROKER_UNAVAILABLE`, body has no URL, `amqp`, host or password |
 | `negativeConfirm.test.ts` | 1 | The real adapter whose `waitForConfirms` rejects (negative publisher confirm): `POST /ips` answers **503**, never 202, no `operation_id`, no URL, `amqp`, host, password or broker text; the positive control is that `channel.publish` was called once |
 | `ipPublishing.test.ts` | 32 | The Add IP contract against a recording `FakeCommandPublisher`: **202** with a UUID `operation_id` (6); **400 and nothing published** for a malformed IP (8), an unsupported mode (5) and a malformed request shape (9); **503** when publishing fails, with no broker text in the body (4) |
@@ -243,7 +254,7 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 602 tests
+### 5. Python service - 604 tests
 
 | Group | Tests | Needs |
 |---|---|---|
@@ -261,6 +272,7 @@ every negative test.
 | `test_option_dependency.py` | 6 | nothing - the `option` API this phase uses, on Python 3.14, with `file:line` citations |
 | `test_non_empty_list.py` / `test_commands.py` / `test_error_code.py` | 7 / 6 / 2 | nothing - `NonEmptyList`, the frozen trusted commands (all three classes), `ErrorCode` |
 | `test_routing.py` | 13 | nothing - `routing_key_for` over every `CommandType`, `check_routing_key` 3x3 table |
+| `test_routing_key_contract.py` | 2 | nothing - `ROUTING_SUFFIXES` equals `contracts/routing-keys.json` (spec 22; Node asserts the same file) |
 | `test_add_ip_rules_use_case.py` | 5 | nothing - fake repository |
 | `test_command_use_cases.py` | 23 | nothing - `ApplyDeleteRulesCommandUseCase` / `ApplySetRuleStatusCommandUseCase` (applied, duplicate with the rules repository not called, `RULES_NOT_FOUND`, partial, `[5, 5]`, ledger first), `AddRulesUseCase` for ip / domain / port, `find_duplicate` as an `Option`, `dispatch` to exactly one use case |
 | `test_apply_create_rules_command_use_case.py` | 4 | nothing - fake ledger and fake repository: insert-first, duplicate not re-applied |
@@ -347,13 +359,13 @@ it('rejects an invalid IP without publishing anything', async () => {
 - Rule removal
 
 ### ✅ HTTP Layer
-- Status codes (200, 201, 202, 400, 404, 503)
+- Status codes (200, 202, 400, 503)
 - Request payload validation
 - Response format consistency
 - Error message structure
 
 ### ✅ Error Handling
-- Domain errors (ValidationError, NotFoundError)
+- Domain errors (ValidationError, ServiceUnavailableError)
 - HTTP error responses
 - Zod schema validation
 - Error code consistency
@@ -379,19 +391,20 @@ describe('MyValueObject', () => {
 
 ### 2. Use Case Tests
 ```typescript
-// FireWall/__tests__/application/use-cases/MyUseCase.test.ts
+// node-service/tests/unit/application/use-cases/MyUseCase.test.ts
 describe('MyUseCase', () => {
-  let repository: InMemoryRuleRepository;
+  let publisher: FakeCommandPublisher;
   let useCase: MyUseCase;
 
   beforeEach(() => {
-    repository = new InMemoryRuleRepository();
-    useCase = new MyUseCase(repository);
+    publisher = new FakeCommandPublisher();
+    useCase = new MyUseCase(publisher);
   });
 
-  it('should execute successfully', async () => {
-    const result = await useCase.execute(input);
-    expect(result).toBeDefined();
+  it('publishes exactly one command', async () => {
+    const operationId = await useCase.execute(input);
+    expect(publisher.calls).toHaveLength(1);
+    expect(publisher.calls[0].operation_id).toBe(operationId);
   });
 });
 ```
@@ -404,9 +417,9 @@ describe('POST /api/firewall/my-endpoint', () => {
     const response = await request(app)
       .post('/api/firewall/my-endpoint')
       .send({ data: 'test' })
-      .expect(201);
+      .expect(202);
 
-    expect(response.body.status).toBe('success');
+    expect(response.body.status).toBe('accepted');
   });
 });
 ```

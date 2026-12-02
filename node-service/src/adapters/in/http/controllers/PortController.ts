@@ -1,13 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
-import { AddRulesPort } from '../../../../application/ports/in/AddRulesPort';
+import { PublishPortRulesPort } from '../../../../application/ports/in/PublishPortRulesPort';
 import { RuleMode } from '../../../../domain/enums/RuleMode';
 import { addPortSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
-import { sendAddRulesResponse } from '../utils/responseHelpers';
 import { extractUserId } from '../utils/requestHelpers';
+import { sendAcceptedResponse } from '../utils/responseHelpers';
 
 export class PortController {
-  constructor(private readonly addPortRules: AddRulesPort) {}
+  constructor(private readonly publishPortRules: PublishPortRulesPort) {}
 
   async addPorts(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -22,9 +22,10 @@ export class PortController {
 
       const { values, mode } = parsed.data;
       const userId = extractUserId(req);
-      const rules = await this.addPortRules.execute(values, mode as RuleMode, userId);
 
-      sendAddRulesResponse(res, 'port', mode, rules, values.length);
+      const operationId = await this.publishPortRules.execute(values, mode as RuleMode, userId);
+
+      sendAcceptedResponse(res, operationId);
     } catch (error) {
       next(error);
     }

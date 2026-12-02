@@ -43,7 +43,7 @@ export interface EnvModule {
     RABBITMQ_EXCHANGE: string;
     RABBITMQ_QUEUE: string;
     RABBITMQ_ROUTING_PREFIX: string;
-    RABBITMQ_ROUTING_KEY: string;
+    routingKeyFor(commandType: 'create_rules' | 'delete_rules' | 'set_rule_status'): string;
     CLOUDAMQP_URL: string;
     CLOUDAMQP_URL_REDACTED: string;
   };

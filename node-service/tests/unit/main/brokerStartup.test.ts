@@ -63,6 +63,22 @@ describe('broker startup', () => {
       expect(mockedConnect).not.toHaveBeenCalled();
     });
 
+    it('resolves every routing key at build time: a key that cannot be built fails here, not on first publish', () => {
+      // Spec 22: the publisher takes a resolver, but createCommandPublisher must still fail fast -
+      // a misconfiguration is a start-up error, never a 503 on the first request.
+      const brokenRouting = {
+        CLOUDAMQP_URL: 'amqps://user:pass@host/vhost',
+        CLOUDAMQP_URL_REDACTED: 'amqps://user:****@host/vhost',
+        RABBITMQ_EXCHANGE: 'firewall.commands',
+        routingKeyFor: (): string => {
+          throw new Error('Broker settings do not match ENV=production');
+        },
+      };
+
+      expect(() => createCommandPublisher(brokenRouting)).toThrow(/do not match ENV/);
+      expect(mockedConnect).not.toHaveBeenCalled();
+    });
+
     it('builds the publisher without connecting when the settings are complete', () => {
       const { config } = withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...VALID_BROKER_ENV });
 

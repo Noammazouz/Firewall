@@ -6,20 +6,8 @@ import { EventEmitter } from 'events';
 import request from 'supertest';
 import { Express } from 'express';
 import { connect, ChannelModel } from 'amqplib';
-import { createServer } from '../../../../../src/adapters/in/http/server';
-import { createFirewallRoutes } from '../../../../../src/adapters/in/http/routes/firewallRoutes';
-import { InMemoryRuleRepository } from '../../../../../src/adapters/out/persistence/InMemoryRuleRepository';
 import { RabbitMqCommandPublisher } from '../../../../../src/adapters/out/messaging/RabbitMqCommandPublisher';
-import { PublishIpRulesUseCase } from '../../../../../src/application/use-cases/PublishIpRulesUseCase';
-import { AddDomainRulesUseCase } from '../../../../../src/application/use-cases/AddDomainRulesUseCase';
-import { AddPortRulesUseCase } from '../../../../../src/application/use-cases/AddPortRulesUseCase';
-import { RemoveRulesUseCase } from '../../../../../src/application/use-cases/RemoveRulesUseCase';
-import { GetRulesUseCase } from '../../../../../src/application/use-cases/GetRulesUseCase';
-import { UpdateRuleStatusUseCase } from '../../../../../src/application/use-cases/UpdateRuleStatusUseCase';
-import { IpController } from '../../../../../src/adapters/in/http/controllers/IpController';
-import { DomainController } from '../../../../../src/adapters/in/http/controllers/DomainController';
-import { PortController } from '../../../../../src/adapters/in/http/controllers/PortController';
-import { RulesController } from '../../../../../src/adapters/in/http/controllers/RulesController';
+import { buildTestApp } from '../../../../fixtures/buildTestApp';
 
 const mockedConnect = connect as jest.MockedFunction<typeof connect>;
 
@@ -54,23 +42,12 @@ describe('POST /api/firewall/ips - negative publisher confirm', () => {
       URL,
       URL_REDACTED,
       'firewall.commands',
-      'noammazouz.rule.create'
+      // Spec 22: the publisher takes a routing-key resolver; POST /ips resolves to the same key.
+      () => 'noammazouz.rule.create'
     );
     await publisher.connect();
 
-    const repository = new InMemoryRuleRepository();
-    app = createServer(
-      createFirewallRoutes(
-        new IpController(new PublishIpRulesUseCase(publisher)),
-        new DomainController(new AddDomainRulesUseCase(repository)),
-        new PortController(new AddPortRulesUseCase(repository)),
-        new RulesController(
-          new RemoveRulesUseCase(repository),
-          new GetRulesUseCase(repository),
-          new UpdateRuleStatusUseCase(repository)
-        )
-      )
-    );
+    app = buildTestApp(publisher);
   });
 
   it('answers 503 MESSAGE_BROKER_UNAVAILABLE, never 202, and leaks nothing', async () => {

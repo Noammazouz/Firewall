@@ -1,14 +1,21 @@
-import { connect, ChannelModel, ConfirmChannel } from 'amqplib';
+import { connect, ChannelModel, ConfirmChannel, Message } from 'amqplib';
 import {
   CommandPublisherPort,
-  CreateRulesCommand,
+  RuleCommand,
 } from '../../../application/ports/out/CommandPublisherPort';
+import { CommandType } from '../../../domain/enums/CommandType';
 import { ServiceUnavailableError } from '../../../domain/errors/ServiceUnavailableError';
 import { Logger } from '../../../main/Logger';
 import { CONSTANTS } from '../../../main/env';
-import { BROKER_PUBLISH_FAILED_MESSAGE } from './brokerErrorMessages';
+import { BROKER_PUBLISH_FAILED_MESSAGE, BROKER_UNROUTABLE_MESSAGE } from './brokerErrorMessages';
 
 const logger = Logger.getInstance();
+
+/**
+ * Maps a command type to the routing key it is published under (plan ruling 7). Supplied by
+ * the composition root from configuration; the key is never built from request input.
+ */
+export type RoutingKeyResolver = (commandType: CommandType) => string;
 
 /**
  * The only file in this service permitted to import `amqplib`. One connection and one
@@ -29,12 +36,16 @@ export class RabbitMqCommandPublisher implements CommandPublisherPort {
   // connection, and publish() no longer reconnects - a service that is shutting down must
   // not open a fresh connection it would then leak. An explicit connect() clears it.
   private closed = false;
+  // `messageId`s (= operation_ids) the broker handed back with `basic.return`. Written by the
+  // channel's `return` listener, read and cleared by the publish() that owns the id - so an
+  // entry lives only while its own publish is awaiting confirmation, and the set cannot grow.
+  private readonly returnedMessageIds = new Set<string>();
 
   constructor(
     private readonly url: string,
     private readonly urlRedacted: string,
     private readonly exchange: string,
-    private readonly routingKey: string
+    private readonly routingKeyFor: RoutingKeyResolver
   ) {}
 
   async connect(): Promise<void> {
@@ -42,27 +53,57 @@ export class RabbitMqCommandPublisher implements CommandPublisherPort {
     await this.ensureChannel();
   }
 
-  async publish(command: CreateRulesCommand): Promise<void> {
+  async publish(command: RuleCommand): Promise<void> {
     // One attempt per request: if there is no open channel this tries to connect once and a
     // failure is a 503. No loop, no timer, no delay.
     const channel = await this.ensureChannel();
+    const routingKey = this.routingKeyFor(command.command_type);
+    const operationId = command.operation_id;
 
     try {
       const content = Buffer.from(JSON.stringify(command));
-      channel.publish(this.exchange, this.routingKey, content, {
+      channel.publish(this.exchange, routingKey, content, {
         persistent: true,
         contentType: 'application/json',
+        // Plan ruling 8: ask the broker to hand the message back (basic.return) instead of
+        // silently dropping it when no queue is bound for this routing key - e.g. a missing
+        // binding or one removed by CloudAMQP's idle expiry. `messageId` is how the return is
+        // matched to THIS publish (see the `return` listener in registerListeners).
+        mandatory: true,
+        messageId: operationId,
       });
       // channel.publish's boolean return is local flow control, not delivery -
       // waitForConfirms is what "wait for broker confirmation" means (Task 2), and it
       // rejects on a negative confirm.
       await channel.waitForConfirms();
     } catch {
+      this.returnedMessageIds.delete(operationId);
       logger.error('Failed to publish command to the message broker', {
         broker: this.urlRedacted,
-        operationId: command.operation_id,
+        operationId,
       });
       throw new ServiceUnavailableError(BROKER_PUBLISH_FAILED_MESSAGE);
+    }
+
+    // An unroutable mandatory message is still CONFIRMED (basic.ack) - the broker has dealt
+    // with it - but RabbitMQ sends its basic.return BEFORE that basic.ack: "For unroutable
+    // messages, the broker will issue a confirm once the exchange verifies a message won't
+    // route to any queue (returns an empty list of queues). If the message is also published
+    // as mandatory, the basic.return is sent to the client before basic.ack."
+    // (https://www.rabbitmq.com/docs/confirms#when-publishes-are-confirmed). So once
+    // waitForConfirms() has resolved, a return for this publish has already been recorded.
+    //
+    // Correlated by messageId, never by "the last publish": waitForConfirms() waits for EVERY
+    // outstanding confirm on the shared channel, so another request's return may arrive while
+    // this one waits. delete() both checks and clears this publish's entry.
+    if (this.returnedMessageIds.delete(operationId)) {
+      logger.warn('Command was not routed to any queue', {
+        broker: this.urlRedacted,
+        operationId,
+        commandType: command.command_type,
+        routingKey,
+      });
+      throw new ServiceUnavailableError(BROKER_UNROUTABLE_MESSAGE);
     }
   }
 
@@ -164,6 +205,24 @@ export class RabbitMqCommandPublisher implements CommandPublisherPort {
     connection.on('close', onConnectionLost('close'));
     channel.on('error', onChannelLost('error'));
     channel.on('close', onChannelLost('close'));
+    // Once per channel, here where the channel is created - not per publish, which would add
+    // a listener per request. Records the returned message's id for publish() to find.
+    channel.on('return', (message: Message) => this.recordReturned(message));
+  }
+
+  /**
+   * Remembers an unroutable message's `messageId`. Only the id is read: the message body
+   * carries client values and is never logged here. A return without a `messageId` cannot be
+   * matched to a request - every message this class publishes carries one - so it is reported
+   * rather than silently dropped.
+   */
+  private recordReturned(message: Message): void {
+    const messageId: unknown = message.properties.messageId;
+    if (typeof messageId === 'string' && messageId.length > 0) {
+      this.returnedMessageIds.add(messageId);
+      return;
+    }
+    logger.warn('Unroutable message returned without a messageId', { broker: this.urlRedacted });
   }
 
   /**

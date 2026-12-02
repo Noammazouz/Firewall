@@ -1,6 +1,7 @@
 import {
   CommandPublisherPort,
-  CreateRulesCommand,
+  CreateRulesPayload,
+  RuleCommand,
 } from '../../src/application/ports/out/CommandPublisherPort';
 import { ServiceUnavailableError } from '../../src/domain/errors/ServiceUnavailableError';
 import { BROKER_PUBLISH_FAILED_MESSAGE } from '../../src/adapters/out/messaging/brokerErrorMessages';
@@ -26,16 +27,29 @@ export class FakeCommandPublisher implements CommandPublisherPort {
    * ATTEMPTS: a command is recorded even when `shouldFail` then rejects it, so a length of
    * zero means validation stopped the request before the publisher was ever called.
    */
-  public readonly calls: CreateRulesCommand[] = [];
+  public readonly calls: RuleCommand[] = [];
 
   /** When true, `publish` rejects the way the real adapter does when the broker is down. */
   public shouldFail = false;
 
-  async publish(command: CreateRulesCommand): Promise<void> {
+  async publish(command: RuleCommand): Promise<void> {
     this.calls.push(command);
 
     if (this.shouldFail) {
       throw new ServiceUnavailableError(BROKER_PUBLISH_FAILED_MESSAGE);
     }
   }
+}
+
+/**
+ * Narrows a recorded command to a create's payload, failing the test loudly if it is not one.
+ * Spec 22 widened `calls` from `CreateRulesCommand[]` to the `RuleCommand` union, so reading
+ * `payload.values` / `payload.mode` needs this narrowing first - a call-shape change only; the
+ * value asserted afterwards is unchanged.
+ */
+export function createPayloadOf(command: RuleCommand | undefined): CreateRulesPayload {
+  if (command?.command_type !== 'create_rules') {
+    throw new Error(`expected a create_rules command, got ${command?.command_type ?? 'none'}`);
+  }
+  return command.payload;
 }

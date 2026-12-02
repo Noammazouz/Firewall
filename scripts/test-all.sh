@@ -29,7 +29,7 @@ python_status=0
 
 banner() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
 
-# ---- Node: 338 tests, needs no database ----------------------------------------------
+# ---- Node: 444 tests, needs no database ----------------------------------------------
 banner "node-service (Jest)"
 ( cd node-service && npm test ) || node_status=$?
 
@@ -57,7 +57,7 @@ if ! "${COMPOSE[@]}" exec -T db pg_isready -q 2>/dev/null; then
   exit 1
 fi
 
-# ---- Python: 596 tests (566 unit + 30 integration) --------------------------------------
+# ---- Python: 604 tests (574 unit + 30 integration) --------------------------------------
 # Settings reads os.environ and its model_config points at a literal .env that does not
 # exist here, so both env files must be in the process before pytest starts. Without
 # this the integration tests fail on config validation, which looks nothing like the

@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { CommandType } from '../domain/enums/CommandType';
 
 /*
  * Loading the env files is done here, not at each entry point, because this module
@@ -372,6 +373,25 @@ function requireBrokerSettings(parsed: ParsedEnv): BrokerSettings {
 }
 
 /**
+ * One routing-key suffix per command type (plan ruling 7) - the single table every key is
+ * derived from. Byte-identical to ROUTING_SUFFIXES in python-rule-service/src/main/settings.py;
+ * contracts/routing-keys.json holds the same mapping and a test in each service asserts its own
+ * table equals the file, so the two cannot drift apart silently.
+ *
+ * A `Record` over `CommandType`, so a new command type without a suffix is a compile error.
+ */
+export const ROUTING_SUFFIXES: Readonly<Record<CommandType, string>> = {
+  [CommandType.CREATE_RULES]: 'rule.create',
+  [CommandType.DELETE_RULES]: 'rule.delete',
+  [CommandType.SET_RULE_STATUS]: 'rule.status',
+};
+
+/** `<prefix>.<suffix>` for one command type. Built only from configuration and the type table. */
+export function buildRoutingKey(routingPrefix: string, commandType: CommandType): string {
+  return `${routingPrefix}.${ROUTING_SUFFIXES[commandType]}`;
+}
+
+/**
  * Stand-in for a CLOUDAMQP_URL that could not be parsed into a host.
  *
  * Deliberately carries nothing from the input. See buildRedactedAmqpUrl for why an
@@ -479,10 +499,14 @@ export interface AppConfig {
   readonly RABBITMQ_EXCHANGE: string;
   /** The queue the Python consumer reads from. */
   readonly RABBITMQ_QUEUE: string;
-  /** The prefix RABBITMQ_ROUTING_KEY is derived from. */
+  /** The prefix every routing key is derived from (see routingKeyFor). */
   readonly RABBITMQ_ROUTING_PREFIX: string;
-  /** Derived, not a fifth env var: `<RABBITMQ_ROUTING_PREFIX>.rule.create`. */
-  readonly RABBITMQ_ROUTING_KEY: string;
+  /**
+   * The routing key a command of this type is published under - derived, not an env var:
+   * `<RABBITMQ_ROUTING_PREFIX>.<ROUTING_SUFFIXES[commandType]>` (plan ruling 7). Throws, like
+   * the other broker getters, when the broker settings are missing or name the wrong ENV.
+   */
+  routingKeyFor(commandType: CommandType): string;
   /** The CloudAMQP connection string, credentials included. Never log this. */
   readonly CLOUDAMQP_URL: string;
   /** Same string with the password masked. Safe to log. */
@@ -514,8 +538,8 @@ export const config: AppConfig = {
   get RABBITMQ_ROUTING_PREFIX(): string {
     return requireBrokerSettings(parsedEnv).routingPrefix;
   },
-  get RABBITMQ_ROUTING_KEY(): string {
-    return `${requireBrokerSettings(parsedEnv).routingPrefix}.rule.create`;
+  routingKeyFor(commandType: CommandType): string {
+    return buildRoutingKey(requireBrokerSettings(parsedEnv).routingPrefix, commandType);
   },
   get CLOUDAMQP_URL(): string {
     return requireCloudAmqpUrl(parsedEnv);

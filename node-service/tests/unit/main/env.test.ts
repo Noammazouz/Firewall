@@ -191,7 +191,7 @@ describe('env', () => {
       expect(config.RABBITMQ_EXCHANGE).toBe('firewall.commands');
       expect(config.RABBITMQ_QUEUE).toBe('test.queue');
       expect(config.RABBITMQ_ROUTING_PREFIX).toBe('test');
-      expect(config.RABBITMQ_ROUTING_KEY).toBe('test.rule.create');
+      expect(config.routingKeyFor('create_rules')).toBe('test.rule.create');
     });
 
     it('parses with no CLOUDAMQP_URL set at all, same as the database parts', () => {
@@ -316,31 +316,35 @@ describe('env', () => {
     it('accepts production names when ENV=production', () => {
       const { config } = withEnv({ ENV: 'production', ...VALID_DB_ENV, ...PROD_BROKER_ENV });
       expect(config.RABBITMQ_QUEUE).toBe('noammazouz.rules.prod');
-      expect(config.RABBITMQ_ROUTING_KEY).toBe('noammazouz-prod.rule.create');
+      expect(config.routingKeyFor('create_rules')).toBe('noammazouz-prod.rule.create');
     });
 
     it('accepts dev names when ENV=dev', () => {
       const { config } = withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...DEV_BROKER_ENV });
       expect(config.RABBITMQ_QUEUE).toBe('noammazouz.rules');
-      expect(config.RABBITMQ_ROUTING_KEY).toBe('noammazouz.rule.create');
+      expect(config.routingKeyFor('create_rules')).toBe('noammazouz.rule.create');
     });
 
     it('resolves dev and production to different queues and routing keys', () => {
       const dev = withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...DEV_BROKER_ENV }).config;
       const prod = withEnv({ ENV: 'production', ...VALID_DB_ENV, ...PROD_BROKER_ENV }).config;
       expect(dev.RABBITMQ_QUEUE).not.toBe(prod.RABBITMQ_QUEUE);
-      expect(dev.RABBITMQ_ROUTING_KEY).not.toBe(prod.RABBITMQ_ROUTING_KEY);
+      expect(dev.routingKeyFor('create_rules')).not.toBe(prod.routingKeyFor('create_rules'));
     });
 
     it('refuses dev names when ENV=production - the copied-.env.dev accident', () => {
       const { config } = withEnv({ ENV: 'production', ...VALID_DB_ENV, ...DEV_BROKER_ENV });
       // The routing key is what main/index.ts hands the publisher, so it must throw too.
-      expect(() => config.RABBITMQ_ROUTING_KEY).toThrow(/RABBITMQ_QUEUE.*RABBITMQ_ROUTING_PREFIX/);
+      expect(() => config.routingKeyFor('create_rules')).toThrow(
+        /RABBITMQ_QUEUE.*RABBITMQ_ROUTING_PREFIX/
+      );
     });
 
     it('refuses production names when ENV=dev', () => {
       const { config } = withEnv({ ENV: 'dev', ...VALID_DB_ENV, ...PROD_BROKER_ENV });
-      expect(() => config.RABBITMQ_ROUTING_KEY).toThrow(/RABBITMQ_QUEUE.*RABBITMQ_ROUTING_PREFIX/);
+      expect(() => config.routingKeyFor('create_rules')).toThrow(
+        /RABBITMQ_QUEUE.*RABBITMQ_ROUTING_PREFIX/
+      );
     });
 
     /**

@@ -1,13 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
-import { AddRulesPort } from '../../../../application/ports/in/AddRulesPort';
+import { PublishDomainRulesPort } from '../../../../application/ports/in/PublishDomainRulesPort';
 import { RuleMode } from '../../../../domain/enums/RuleMode';
 import { addDomainSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
-import { sendAddRulesResponse } from '../utils/responseHelpers';
 import { extractUserId } from '../utils/requestHelpers';
+import { sendAcceptedResponse } from '../utils/responseHelpers';
 
 export class DomainController {
-  constructor(private readonly addDomainRules: AddRulesPort) {}
+  constructor(private readonly publishDomainRules: PublishDomainRulesPort) {}
 
   async addDomains(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
@@ -23,9 +23,9 @@ export class DomainController {
       const { values, mode } = parsed.data;
       const userId = extractUserId(req);
 
-      const rules = await this.addDomainRules.execute(values, mode as RuleMode, userId);
+      const operationId = await this.publishDomainRules.execute(values, mode as RuleMode, userId);
 
-      sendAddRulesResponse(res, 'domain', mode, rules, values.length);
+      sendAcceptedResponse(res, operationId);
     } catch (error) {
       next(error);
     }

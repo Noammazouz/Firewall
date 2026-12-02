@@ -1,4 +1,5 @@
 import { RabbitMqCommandPublisher } from '../adapters/out/messaging/RabbitMqCommandPublisher';
+import { CommandType } from '../domain/enums/CommandType';
 import { Logger } from './Logger';
 
 const logger = Logger.getInstance();
@@ -8,7 +9,7 @@ export interface BrokerConfig {
   readonly CLOUDAMQP_URL: string;
   readonly CLOUDAMQP_URL_REDACTED: string;
   readonly RABBITMQ_EXCHANGE: string;
-  readonly RABBITMQ_ROUTING_KEY: string;
+  routingKeyFor(commandType: CommandType): string;
 }
 
 export type BrokerStartupOutcome = 'connected' | 'degraded';
@@ -20,11 +21,19 @@ export type BrokerStartupOutcome = 'connected' | 'degraded';
  * fails fast instead of being mistaken for "the broker is down".
  */
 export function createCommandPublisher(brokerConfig: BrokerConfig): RabbitMqCommandPublisher {
+  // Every key is resolved NOW, not on first publish: routingKeyFor throws on missing or
+  // wrong-ENV settings, and that must happen at start-up (fail fast), never as a 503 later.
+  // A Record over CommandType, so a type without a key is a compile error.
+  const routingKeys: Readonly<Record<CommandType, string>> = {
+    [CommandType.CREATE_RULES]: brokerConfig.routingKeyFor(CommandType.CREATE_RULES),
+    [CommandType.DELETE_RULES]: brokerConfig.routingKeyFor(CommandType.DELETE_RULES),
+    [CommandType.SET_RULE_STATUS]: brokerConfig.routingKeyFor(CommandType.SET_RULE_STATUS),
+  };
   return new RabbitMqCommandPublisher(
     brokerConfig.CLOUDAMQP_URL,
     brokerConfig.CLOUDAMQP_URL_REDACTED,
     brokerConfig.RABBITMQ_EXCHANGE,
-    brokerConfig.RABBITMQ_ROUTING_KEY
+    (commandType: CommandType): string => routingKeys[commandType]
   );
 }
 
