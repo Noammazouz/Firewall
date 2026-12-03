@@ -62,7 +62,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(none)
+Awaiting review of spec 01 (spec 02 is also not yet written/approved)
 
 ## Questions
 
