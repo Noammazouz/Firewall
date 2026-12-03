@@ -731,5 +731,91 @@ and tested by the user in the VM before the next was made. The user wrote the
 original stage 10 and stage 11 implementations in sessions 1 and 2.
 
 ================================================================================
+SESSION - 2026-12-03 - SPEC 01 IMPLEMENTATION (pass 1)
+================================================================================
+
+WHAT I DID AND WHY
+- The spec's <start> commit did not exist (plan files were untracked), so I
+  first committed AGENT.md, Docs/plans, ralph/ and .gitignore as 2741825
+  "docs(ralph): stage 12 plan, loop files and spec 01"; <start> = 2741825.
+- kernel/firewall_protocol.h: the Netlink contract exactly as spec section 1
+  (ruling 7). Only <linux/types.h>, UAPI types only, byte order documented.
+- kernel/firewall_module.c: additions only - two includes and one
+  BUILD_BUG_ON(sizeof(FIREWALL_GENL_FAMILY_NAME) > GENL_NAMSIZ) with a comment.
+  Hook, lists, log text, MODULE_VERSION("0.3") and indentation untouched.
+- firewall-agent/: Makefile (pkg-config for 4 libs, all linked now), main.c
+  (--version only, else usage + exit 2), agent_version.h, assert harness and
+  7 protocol tests that pin the wire numbers.
+- .gitignore: firewall-agent/build/ added.
+- Written, not run (ruling 2). Nothing was compiled, built or executed.
+- Prose requirement without a numbered box: none found.
+
+STATIC CHECKLIST (outputs from this pass)
+1  files exist ........ all 7 listed by ls, no error.
+2  one include ........ 23:#include <linux/types.h>
+3  UAPI types only .... no output (rc=1).
+4  commands ........... FIREWALL_CMD_MAX / _REPLACE_RULES / _UNSPEC.
+5  forbidden names .... no output (rc=1).
+6  constants present .. every count >= 1 (FIREWALL_GENL_FAMILY_NAME 1,
+   FIREWALL_PORT_MAX 1, FIREWALL_ATTR_RULES 1, ... all 18 printed >= 1).
+7  module diff ........ removed lines: 0; added lines: the two includes, the
+   comment and the BUILD_BUG_ON line (6 insertions, 0 deletions).
+8  kernel lib-free .... grep -rnE 'curl|cJSON|<netlink/' kernel/ -> no output.
+9  Makefile pkg-config  line 6 PKGS, line 11 --cflags, line 12 --libs.
+10 Makefile flags ..... every count 1.
+11 no deployment value  no output (rc=1).
+12 version constants .. grep '"0.1.0"' src/*.c -> none;
+   main.c:18 uses FIREWALL_AGENT_VERSION, FIREWALL_GENL_VERSION.
+13 tests .............. 7 static void test_ functions; diff vs RUN_TEST -> empty.
+14 build ignored ...... .gitignore:19:firewall-agent/build/
+15 scope .............. git diff --stat 2741825..HEAD (before this log):
+   .gitignore, firewall-agent/{Makefile,src/agent_version.h,src/main.c,
+   tests/test_harness.h,tests/test_main.c,tests/test_protocol.c},
+   kernel/firewall_module.c (+6), kernel/firewall_protocol.h (+81);
+   297 insertions, 0 deletions. Plus fix_plan.md and this log below.
+16 gates ............... table below.
+
+GATES
+G1 Preflight: AGENT.md (header only includes linux/types.h; cite v7.0 APIs);
+   stage12-ralph-plan.md (ruling 7 contract, ruling 2 write-only);
+   fix_plan.md (spec 01 first unchecked, no review gate);
+   spec 01 (module diff additions only); PROMPT.md (gates G1-G8).
+G2 Every criterion 1-15 run this pass; outputs above.
+G3 API citations:
+   GENL_NAMSIZ  | include/uapi/linux/genetlink.h:8 in v7.0 (git.kernel.org
+     tag v7.0), reached via net/genetlink.h:8 -> uapi/linux/genetlink.h; tests
+     use <linux/genetlink.h> | #define GENL_NAMSIZ 16
+   BUILD_BUG_ON | include/linux/build_bug.h:50 in v7.0 |
+     BUILD_BUG_ON(condition)
+   net/genetlink.h | include/net/genetlink.h v7.0 (includes uapi genetlink.h)
+   __u8 __u16 __u32 __be32 | <linux/types.h> (UAPI) | integer typedefs
+   pkg-config names (Ubuntu noble, packages.ubuntu.com file lists):
+     libcurl4-openssl-dev -> /usr/lib/x86_64-linux-gnu/pkgconfig/libcurl.pc
+     libcjson-dev         -> libcjson.pc (and utils.pc)
+     libnl-3-dev          -> libnl-3.0.pc
+     libnl-genl-3-dev     -> libnl-genl-3.0.pc
+   libc: printf, fprintf, strcmp (C11/POSIX, <stdio.h>/<string.h>).
+   Note: the VM is "7.0.0-30-generic" Ubuntu; I checked noble file lists, the
+   VM's release was not verified from here (reviewer V1 records versions).
+G4 Error paths: main() has no allocation and no failure return other than the
+   usage exit 2; nothing to free. Tests allocate nothing. No kernel code
+   executed in atomic context was added (BUILD_BUG_ON is compile time).
+G5 Tests written (not run): test_family_name_fits, test_genl_version,
+   test_command_values, test_top_level_attr_values, test_rule_attr_values,
+   test_rule_type_values, test_bounds - each pins the wire value/bound named.
+G6 Security self-audit (REVIEW.md section 4 rows this spec touches):
+   - Kernel free of user-space libs: grep criterion 8 empty. No finding.
+   - No deployment values / secrets in agent: criterion 11 empty. No finding.
+   - No Netlink code yet, no attack surface added. Dependencies row: versions
+     are recorded by reviewer in V1. Severity of anything found: none.
+G7 Scope: stat above. Interpretations: (a) <start> commit created by me, as
+   above (see Questions); (b) git reports LF->CRLF working-copy warnings
+   (core.autocrlf); files were written with LF, not changed by me.
+G8 Commits on feature/Netfilter: 2741825, cca3b51 (feat(kernel)),
+   d0ab9d4 (feat(agent)), plus docs commits below; git status clean at end.
+
+Security audit: see G6 (own section requested by ruling 11): no findings.
+
+================================================================================
 END OF LOG
 ================================================================================

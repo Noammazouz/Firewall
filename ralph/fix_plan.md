@@ -27,7 +27,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **01** — Task 0 + Task 2: scaffold the agent, define the Generic Netlink contract → `ralph/specs/01-task0-2-scaffold-protocol.md`
   Promise: `<promise>SPEC01-SCAFFOLD-COMPLETE</promise>` · max iterations 10
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
 - **02** — Task 1 + Task 9 (unit): parse, validate, convert the API response → *not yet written*
@@ -66,7 +66,8 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Questions
 
-(none)
+- Spec 01: the `<start>` commit (`docs(ralph): stage 12 plan...`) did not exist; plan files were untracked. I committed them as 2741825 and used it as `<start>`. Please confirm that is acceptable.
+- Spec 01: git reports LF->CRLF working-copy warnings (core.autocrlf on Windows). If the VM shared folder needs LF for the Makefile, check line endings at review.
 
 ## Notes for the next iteration
 
