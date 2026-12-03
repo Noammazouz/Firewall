@@ -12,6 +12,8 @@
 #include <linux/skbuff.h>
 #include <linux/ip.h>
 #include <linux/inet.h>
+#include <net/genetlink.h>
+#include "firewall_protocol.h"
 
 #define MAX_BLOCKED_IPS 16
 
@@ -96,6 +98,10 @@ static int __init firewall_module_init(void)
      */
     BUILD_BUG_ON(ARRAY_SIZE(blocked_source_strs) > MAX_BLOCKED_IPS);
     BUILD_BUG_ON(ARRAY_SIZE(blocked_dest_strs) > MAX_BLOCKED_IPS);
+    /* The shared protocol header must compile kernel-side, and the family
+     * name must fit a Generic Netlink name.
+     */
+    BUILD_BUG_ON(sizeof(FIREWALL_GENL_FAMILY_NAME) > GENL_NAMSIZ);
 
     num_blocked_sources = ARRAY_SIZE(blocked_source_strs);
     for (index = 0; index < num_blocked_sources; index++) {
