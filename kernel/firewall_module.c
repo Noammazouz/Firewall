@@ -1,3 +1,16 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * firewall_module.c - Netfilter IPv4 packet filter driven by a runtime
+ * ruleset.
+ *
+ * The module enforces one "active ruleset" (a sorted list of blocked IPv4
+ * addresses and a sorted list of blocked destination ports). It starts with an
+ * empty set, which accepts everything. The set is replaced as a whole: a new
+ * one is built and validated first, then swapped in under RCU, so the packet
+ * path never sees a half-built set. Nothing here does HTTP, JSON, file or
+ * database work; that belongs to the user-space agent.
+ */
+
 /* Prefix every message in this file with the module name, so the whole
  * firewall's output is greppable as `dmesg | grep firewall_module`.
  * Must be defined before any header that pulls in printk.
@@ -7,74 +20,236 @@
 #include <linux/module.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
+#include <linux/types.h>
 #include <linux/netfilter.h>
 #include <linux/netfilter_ipv4.h>
 #include <linux/skbuff.h>
 #include <linux/ip.h>
-#include <linux/inet.h>
+#include <linux/in.h>
+#include <linux/slab.h>
+#include <linux/mutex.h>
+#include <linux/rcupdate.h>
+#include <linux/sort.h>
+#include <linux/bsearch.h>
+#include <net/ip.h>
 #include <net/genetlink.h>
 #include "firewall_protocol.h"
 
-#define MAX_BLOCKED_IPS 16
-
-/* Human-readable rules, parsed into __be32 once at load time so the hot path
- * only ever compares integers. Each list is capped at MAX_BLOCKED_IPS, which
- * firewall_module_init() enforces at build time.
+/*
+ * One immutable snapshot of the rules. Once published it is never modified;
+ * a change means building a new one and swapping the pointer.
  */
-static const char * const blocked_source_strs[] = { "8.8.8.8" };
-static __be32 blocked_sources[MAX_BLOCKED_IPS];
-static int num_blocked_sources;
+struct firewall_ruleset {
+	u32 generation;		/* 0 = the empty set installed at load */
+	u32 n_ips;
+	u32 n_ports;
+	__be32 *ips;		/* sorted (raw u32 compare), NULL if n_ips == 0 */
+	u16 *ports;		/* sorted, host order, NULL if n_ports == 0 */
+};
 
-static const char * const blocked_dest_strs[] = { "192.168.56.101" };
-static __be32 blocked_destinations[MAX_BLOCKED_IPS];
-static int num_blocked_destinations;
+/* The first four bytes of both a TCP and a UDP header. */
+struct firewall_l4_ports {
+	__be16 source;
+	__be16 dest;
+};
 
-/* Both addresses are compared in network byte order, so no conversion is
- * needed here. An empty list (count of zero) never enters the loop and so
- * matches nothing, which is what makes a blocklist of zero addresses accept
- * everything rather than reject it.
- */
-static bool ip_in_list(__be32 addr, const __be32 *list, int count)
+static struct firewall_ruleset __rcu *active_ruleset;
+static DEFINE_MUTEX(ruleset_lock);	/* serialises writers; readers never take it */
+static u32 ruleset_generation;		/* protected by ruleset_lock */
+
+/* Comparators shared by sort() and bsearch() so the two can never disagree. */
+static int firewall_cmp_ip(const void *a, const void *b)
 {
-    int index;
+	u32 x = (__force u32)*(const __be32 *)a;
+	u32 y = (__force u32)*(const __be32 *)b;
 
-    for (index = 0; index < count; index++) {
-        if (list[index] == addr) {
-            return true;
-        }
-    }
-
-    return false;
+	return cmp_int(x, y);
 }
 
-static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
+static int firewall_cmp_port(const void *a, const void *b)
 {
-    struct iphdr *iph;
+	u16 x = *(const u16 *)a;
+	u16 y = *(const u16 *)b;
 
-    /* Make sure a full IPv4 header is readable at skb->data before touching
-     * any of its fields. A truncated or non-linear packet may report a large
-     * skb->len while holding fewer bytes in its linear area, so length alone
-     * is not enough. If the header cannot be read safely, accept and move on.
-     */
-    if (!pskb_may_pull(skb, sizeof(struct iphdr))) {
-        return NF_ACCEPT;
-    }
+	return cmp_int(x, y);
+}
 
-    iph = ip_hdr(skb);
+/* Process context only: allocates with GFP_KERNEL. */
+static void firewall_ruleset_free(struct firewall_ruleset *rs)
+{
+	if (!rs)
+		return;
+	kvfree(rs->ips);
+	kvfree(rs->ports);
+	kfree(rs);
+}
 
-    if (ip_in_list(iph->saddr, blocked_sources, num_blocked_sources)) {
-        pr_info_ratelimited("dropped packet from %pI4\n", &iph->saddr);
-        return NF_DROP;
-    }
+/*
+ * Returns a zeroed ruleset with room for n_ips / n_ports entries, or NULL
+ * (over the cap or out of memory; nothing is leaked). The caller fills the
+ * arrays and then calls firewall_ruleset_finalize().
+ */
+static struct firewall_ruleset *firewall_ruleset_alloc(u32 n_ips, u32 n_ports)
+{
+	const u32 max_rules = FIREWALL_MAX_RULES;
+	struct firewall_ruleset *rs;
 
-    if (ip_in_list(iph->daddr, blocked_destinations, num_blocked_destinations)) {
-        pr_info_ratelimited("dropped packet to %pI4\n", &iph->daddr);
-        return NF_DROP;
-    }
+	/* Each term is checked first so the sum below cannot wrap a u32. */
+	if (n_ips > max_rules || n_ports > max_rules ||
+	    n_ips + n_ports > max_rules)
+		return NULL;
 
-    pr_info_ratelimited("src=%pI4 dst=%pI4\n", &iph->saddr, &iph->daddr);
+	rs = kzalloc(sizeof(*rs), GFP_KERNEL);
+	if (!rs)
+		return NULL;
 
-    return NF_ACCEPT;
+	if (n_ips) {
+		rs->ips = kvmalloc_array(n_ips, sizeof(*rs->ips), GFP_KERNEL);
+		if (!rs->ips)
+			goto fail;
+	}
+	if (n_ports) {
+		rs->ports = kvmalloc_array(n_ports, sizeof(*rs->ports),
+					   GFP_KERNEL);
+		if (!rs->ports)
+			goto fail;
+	}
+	rs->n_ips = n_ips;
+	rs->n_ports = n_ports;
+	return rs;
+
+fail:
+	firewall_ruleset_free(rs);	/* kvfree(NULL) is fine */
+	return NULL;
+}
+
+/*
+ * Sort both arrays so lookups can bsearch(). Called once, before the set is
+ * published; the set is still private to the caller, so no locking.
+ * Used by the Netlink handler (spec 04) and the self-test.
+ */
+static __maybe_unused void firewall_ruleset_finalize(struct firewall_ruleset *rs)
+{
+	if (rs->n_ips)
+		sort(rs->ips, rs->n_ips, sizeof(*rs->ips), firewall_cmp_ip,
+		     NULL);
+	if (rs->n_ports)
+		sort(rs->ports, rs->n_ports, sizeof(*rs->ports),
+		     firewall_cmp_port, NULL);
+}
+
+/*
+ * Make new_rs the active set and free the old one. Cannot fail.
+ *
+ * We wait with synchronize_rcu() rather than call_rcu()/kfree_rcu(): the set
+ * is three separate allocations, the writer runs in process context, and
+ * replacements are rare (one per poll). Waiting in the writer is the simplest
+ * correct way to know no packet still reads the old set.
+ *
+ * Process context only: takes a mutex and sleeps in synchronize_rcu().
+ */
+static __maybe_unused void firewall_ruleset_install(struct firewall_ruleset *new_rs)
+{
+	struct firewall_ruleset *old;
+	u32 generation, n_ips, n_ports;
+
+	mutex_lock(&ruleset_lock);
+	new_rs->generation = ++ruleset_generation;
+	/* Copy for the log line: once published, another writer may replace
+	 * and free new_rs, so it must not be touched after the unlock.
+	 */
+	generation = new_rs->generation;
+	n_ips = new_rs->n_ips;
+	n_ports = new_rs->n_ports;
+	old = rcu_replace_pointer(active_ruleset, new_rs,
+				  lockdep_is_held(&ruleset_lock));
+	mutex_unlock(&ruleset_lock);
+
+	synchronize_rcu();
+	firewall_ruleset_free(old);
+
+	pr_info("ruleset installed: generation %u, %u ip, %u port\n",
+		generation, n_ips, n_ports);
+}
+
+/* Atomic context (RCU read side): no sleeping, no allocation. */
+static bool firewall_match_ip(const struct firewall_ruleset *rs, __be32 addr)
+{
+	if (!rs->n_ips)
+		return false;
+	return bsearch(&addr, rs->ips, rs->n_ips, sizeof(*rs->ips),
+		       firewall_cmp_ip) != NULL;
+}
+
+/* Atomic context (RCU read side). @port is in host byte order. */
+static bool firewall_match_port(const struct firewall_ruleset *rs, u16 port)
+{
+	if (!rs->n_ports)
+		return false;
+	return bsearch(&port, rs->ports, rs->n_ports, sizeof(*rs->ports),
+		       firewall_cmp_port) != NULL;
+}
+
+static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb,
+				       const struct nf_hook_state *state)
+{
+	unsigned int verdict = NF_ACCEPT;
+	const struct firewall_ruleset *rs;
+	const struct firewall_l4_ports *l4;
+	struct firewall_l4_ports l4_copy;
+	const struct iphdr *iph;
+
+	/* Make sure a full IPv4 header is readable at skb->data before touching
+	 * any of its fields. A truncated or non-linear packet may report a large
+	 * skb->len while holding fewer bytes in its linear area, so length alone
+	 * is not enough. If the header cannot be read safely, accept and move on
+	 * (fail-open, unchanged from stage 11).
+	 */
+	if (!pskb_may_pull(skb, sizeof(struct iphdr)))
+		return NF_ACCEPT;
+
+	iph = ip_hdr(skb);
+
+	/* A header shorter than 20 bytes is malformed; the IP stack drops it. */
+	if (iph->ihl < 5)
+		return NF_ACCEPT;
+
+	rcu_read_lock();
+	rs = rcu_dereference(active_ruleset);
+	if (!rs)
+		goto out;
+
+	/* IP rule: drop if the source OR the destination address matches. */
+	if (firewall_match_ip(rs, iph->saddr) ||
+	    firewall_match_ip(rs, iph->daddr)) {
+		pr_info_ratelimited("dropped %pI4 -> %pI4 (ip rule)\n",
+				    &iph->saddr, &iph->daddr);
+		verdict = NF_DROP;
+		goto out;
+	}
+
+	/* Port rule: only TCP/UDP, and never a non-first fragment (it carries
+	 * no transport header). skb_header_pointer() copes with a header that
+	 * is not in the linear area and returns NULL when the packet is too
+	 * short, in which case there is no match.
+	 */
+	if ((iph->protocol == IPPROTO_TCP || iph->protocol == IPPROTO_UDP) &&
+	    !(iph->frag_off & htons(IP_OFFSET))) {
+		l4 = skb_header_pointer(skb,
+					skb_network_offset(skb) +
+					(int)iph->ihl * 4,
+					sizeof(l4_copy), &l4_copy);
+		if (l4 && firewall_match_port(rs, ntohs(l4->dest))) {
+			pr_info_ratelimited("dropped %pI4 -> %pI4 dport %u (port rule)\n",
+					    &iph->saddr, &iph->daddr,
+					    (unsigned int)ntohs(l4->dest));
+			verdict = NF_DROP;
+		}
+	}
+
+out:
+	rcu_read_unlock();
+	return verdict;
 }
 
 /* NF_IP_PRI_FIRST places this hook ahead of connection tracking and the nat
@@ -82,57 +257,185 @@ static unsigned int firewall_hook_func(void *priv, struct sk_buff *skb, const st
  * another subsystem has rewritten their addresses.
  */
 static struct nf_hook_ops firewall_hook = {
-    .hook     = firewall_hook_func,
-    .pf       = NFPROTO_IPV4,
-    .hooknum  = NF_INET_PRE_ROUTING,
-    .priority = NF_IP_PRI_FIRST,
+	.hook     = firewall_hook_func,
+	.pf       = NFPROTO_IPV4,
+	.hooknum  = NF_INET_PRE_ROUTING,
+	.priority = NF_IP_PRI_FIRST,
 };
+
+#ifdef FIREWALL_SELFTEST
+/*
+ * Build-time self-test (make SELFTEST=1): exercises alloc / finalize / match
+ * on private rulesets, never touching the active one.
+ */
+static int selftest_cases;
+
+#define ST_CHECK(cond, name)						\
+	do {								\
+		if (!(cond)) {						\
+			pr_err("selftest failed: %s\n", name);		\
+			ret = -EINVAL;					\
+			goto out;					\
+		}							\
+		selftest_cases++;					\
+	} while (0)
+
+#define ST_IP(a, b, c, d) \
+	cpu_to_be32(((u32)(a) << 24) | ((u32)(b) << 16) | ((u32)(c) << 8) | (u32)(d))
+
+static struct firewall_ruleset *selftest_build(const __be32 *ips, u32 n_ips,
+					       const u16 *ports, u32 n_ports)
+{
+	struct firewall_ruleset *rs = firewall_ruleset_alloc(n_ips, n_ports);
+
+	if (!rs)
+		return NULL;
+	if (n_ips)
+		memcpy(rs->ips, ips, n_ips * sizeof(*ips));
+	if (n_ports)
+		memcpy(rs->ports, ports, n_ports * sizeof(*ports));
+	firewall_ruleset_finalize(rs);
+	return rs;
+}
+
+static int __init firewall_selftest(void)
+{
+	const __be32 unsorted[] = {
+		ST_IP(8, 8, 8, 8), ST_IP(1, 1, 1, 1), ST_IP(255, 255, 255, 255),
+		ST_IP(0, 0, 0, 0), ST_IP(192, 168, 56, 1),
+	};
+	const __be32 dups[] = { ST_IP(8, 8, 8, 8), ST_IP(8, 8, 8, 8) };
+	const u16 ports[] = { 65535, 1, 5555, 22 };
+	struct firewall_ruleset *rs = NULL;
+	__be32 *many = NULL;
+	u32 i;
+	int ret = 0;
+
+	/* empty set matches nothing */
+	rs = selftest_build(NULL, 0, NULL, 0);
+	ST_CHECK(rs, "empty alloc");
+	ST_CHECK(!firewall_match_ip(rs, ST_IP(0, 0, 0, 0)), "empty ip 0.0.0.0");
+	ST_CHECK(!firewall_match_ip(rs, ST_IP(255, 255, 255, 255)),
+		 "empty ip 255.255.255.255");
+	ST_CHECK(!firewall_match_port(rs, 1), "empty port 1");
+	ST_CHECK(!firewall_match_port(rs, 65535), "empty port 65535");
+	firewall_ruleset_free(rs);
+	rs = NULL;
+
+	/* unsorted IPs all match after finalize */
+	rs = selftest_build(unsorted, ARRAY_SIZE(unsorted), NULL, 0);
+	ST_CHECK(rs, "unsorted alloc");
+	for (i = 0; i < ARRAY_SIZE(unsorted); i++)
+		ST_CHECK(firewall_match_ip(rs, unsorted[i]), "unsorted ip match");
+	ST_CHECK(!firewall_match_ip(rs, ST_IP(8, 8, 4, 4)), "unsorted 8.8.4.4");
+	ST_CHECK(!firewall_match_ip(rs, ST_IP(1, 1, 1, 2)), "unsorted 1.1.1.2");
+	firewall_ruleset_free(rs);
+	rs = NULL;
+
+	/* duplicates still match; a neighbour does not */
+	rs = selftest_build(dups, ARRAY_SIZE(dups), NULL, 0);
+	ST_CHECK(rs, "dups alloc");
+	ST_CHECK(firewall_match_ip(rs, ST_IP(8, 8, 8, 8)), "dups match");
+	ST_CHECK(!firewall_match_ip(rs, ST_IP(8, 8, 8, 9)), "dups neighbour");
+	firewall_ruleset_free(rs);
+	rs = NULL;
+
+	/* unsorted ports */
+	rs = selftest_build(NULL, 0, ports, ARRAY_SIZE(ports));
+	ST_CHECK(rs, "ports alloc");
+	for (i = 0; i < ARRAY_SIZE(ports); i++)
+		ST_CHECK(firewall_match_port(rs, ports[i]), "ports match");
+	ST_CHECK(!firewall_match_port(rs, 5556), "port 5556");
+	ST_CHECK(!firewall_match_port(rs, 2), "port 2");
+	firewall_ruleset_free(rs);
+	rs = NULL;
+
+	/* the maximum number of IPs: 10.0.x.y */
+	many = kvmalloc_array(FIREWALL_MAX_RULES, sizeof(*many), GFP_KERNEL);
+	if (!many) {
+		pr_err("selftest failed: out of memory\n");
+		return -ENOMEM;
+	}
+	for (i = 0; i < FIREWALL_MAX_RULES; i++)
+		many[i] = ST_IP(10, 0, i >> 8, i & 0xff);
+	rs = selftest_build(many, FIREWALL_MAX_RULES, NULL, 0);
+	ST_CHECK(rs, "1024 alloc");
+	ST_CHECK(firewall_match_ip(rs, ST_IP(10, 0, 0, 0)), "1024 first");
+	ST_CHECK(firewall_match_ip(rs, ST_IP(10, 0, 1, 128)), "1024 middle");
+	ST_CHECK(firewall_match_ip(rs, ST_IP(10, 0, 3, 255)), "1024 last");
+	ST_CHECK(!firewall_match_ip(rs, ST_IP(10, 0, 4, 0)), "1024 past end");
+	firewall_ruleset_free(rs);
+	rs = NULL;
+	rs = NULL;
+
+	/* the cap */
+	rs = firewall_ruleset_alloc(FIREWALL_MAX_RULES, 1);
+	ST_CHECK(!rs, "over the cap is rejected");
+	rs = firewall_ruleset_alloc(0, 0);
+	ST_CHECK(rs, "(0,0) is accepted");
+
+out:
+	firewall_ruleset_free(rs);
+	rs = NULL;
+	kvfree(many);
+	if (!ret)
+		pr_info("selftest passed: %d cases\n", selftest_cases);
+	return ret;
+}
+#endif /* FIREWALL_SELFTEST */
 
 static int __init firewall_module_init(void)
 {
-    int ret;
-    int index;
+	struct firewall_ruleset *empty;
+	int ret;
 
-    /* Fail the build, not a packet, if either hardcoded list outgrows the
-     * fixed arrays it is parsed into.
-     */
-    BUILD_BUG_ON(ARRAY_SIZE(blocked_source_strs) > MAX_BLOCKED_IPS);
-    BUILD_BUG_ON(ARRAY_SIZE(blocked_dest_strs) > MAX_BLOCKED_IPS);
-    /* The shared protocol header must compile kernel-side, and the family
-     * name must fit a Generic Netlink name.
-     */
-    BUILD_BUG_ON(sizeof(FIREWALL_GENL_FAMILY_NAME) > GENL_NAMSIZ);
+	/* The shared protocol header must compile kernel-side, and the family
+	 * name must fit a Generic Netlink name.
+	 */
+	BUILD_BUG_ON(sizeof(FIREWALL_GENL_FAMILY_NAME) > GENL_NAMSIZ);
 
-    num_blocked_sources = ARRAY_SIZE(blocked_source_strs);
-    for (index = 0; index < num_blocked_sources; index++) {
-        blocked_sources[index] = in_aton(blocked_source_strs[index]);
-    }
+#ifdef FIREWALL_SELFTEST
+	ret = firewall_selftest();
+	if (ret)
+		return ret;
+#endif
 
-    num_blocked_destinations = ARRAY_SIZE(blocked_dest_strs);
-    for (index = 0; index < num_blocked_destinations; index++) {
-        blocked_destinations[index] = in_aton(blocked_dest_strs[index]);
-    }
+	/* Start with an empty set: accept everything until the first sync. */
+	empty = firewall_ruleset_alloc(0, 0);
+	if (!empty)
+		return -ENOMEM;
+	rcu_assign_pointer(active_ruleset, empty);
 
-    ret = nf_register_net_hook(&init_net, &firewall_hook);
-    if (ret) {
-        pr_err("failed to register netfilter hook: %d\n", ret);
-        return ret;
-    }
+	ret = nf_register_net_hook(&init_net, &firewall_hook);
+	if (ret) {
+		pr_err("failed to register netfilter hook: %d\n", ret);
+		RCU_INIT_POINTER(active_ruleset, NULL);
+		firewall_ruleset_free(empty);
+		return ret;
+	}
 
-    pr_info("hello world\n");
-    pr_info("loaded\n");
-    return 0;
+	pr_info("loaded\n");
+	return 0;
 }
 
 static void __exit firewall_module_exit(void)
 {
-    nf_unregister_net_hook(&init_net, &firewall_hook);
-    pr_info("unloaded\n");
+	struct firewall_ruleset *rs;
+
+	/* Stop new packets reaching the set, then wait out readers already
+	 * inside it, then free. Spec 04 inserts the Netlink family before
+	 * the RCU step.
+	 */
+	nf_unregister_net_hook(&init_net, &firewall_hook);
+	rs = rcu_replace_pointer(active_ruleset, NULL, true);
+	synchronize_rcu();
+	firewall_ruleset_free(rs);
+	pr_info("unloaded\n");
 }
 
 module_init(firewall_module_init);
 module_exit(firewall_module_exit);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Noam Mazouz");
-MODULE_DESCRIPTION("A simple firewall module");
-MODULE_VERSION("0.3");
+MODULE_DESCRIPTION("IPv4 firewall enforcing a runtime ruleset (blocked IPs and destination ports)");
+MODULE_VERSION("0.4");
