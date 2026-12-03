@@ -19,7 +19,7 @@ SAN_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
 
 # Agent sources that have no main(); later specs add them here so the test
 # build links them without src/main.c.
-LIB_SRCS :=
+LIB_SRCS := src/rules.c
 
 AGENT_SRCS := src/main.c $(LIB_SRCS)
 TEST_SRCS := $(wildcard tests/*.c) $(LIB_SRCS)
