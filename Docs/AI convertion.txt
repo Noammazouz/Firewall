@@ -1651,6 +1651,208 @@ S8 VERDICT: PASS. Carried forward (Low, with reasons):
 Environment notes (not findings): `make clean` cannot rmdir on the vboxsf
 share - use `make -B`; Node backend image needed `--build -V`.
 
+SESSION - 2026-12-03 - SPEC 03 IMPLEMENTATION (pass 1)
+================================================================================
+<start> = 4f8d97b (docs(ralph): review spec 02 - pass). Code commit: 44b45db.
+All of this is WRITTEN, NOT RUN (ruling 2): nothing was compiled or loaded.
+
+WHAT / WHY
+- kernel/firewall_module.c rewritten in kernel style (tabs, block comments,
+  SPDX header). Hardcoded lists, in_aton loop, ip_in_list, <linux/inet.h>, the
+  per-packet accept log and "hello world" removed.
+- struct firewall_ruleset {generation,n_ips,n_ports,ips,ports}: immutable once
+  published. active_ruleset is __rcu; writers serialised by ruleset_lock.
+- firewall_ruleset_alloc/free/finalize/install and firewall_match_ip/port
+  as in spec 3. Comparators shared by sort() and bsearch().
+- Hook: pskb_may_pull -> ihl<5 guard -> rcu_read_lock -> IP rule (src OR dst)
+  -> TCP/UDP dst-port rule (non-first fragments skipped, skb_header_pointer)
+  -> single exit label with rcu_read_unlock.
+- Init: selftest (ifdef) -> empty set -> hook register (frees empty on failure).
+  Exit: unregister hook -> replace pointer with NULL -> synchronize_rcu -> free.
+- Makefile: `make SELFTEST=1` adds -DFIREWALL_SELFTEST. MODULE_VERSION 0.4.
+- Judgement calls (no numbered box): finalize/install are `__maybe_unused`
+  because spec 04 is their only non-selftest caller and W=1 would otherwise warn
+  "defined but not used"; install copies generation/counts into locals before
+  unlocking, because after the swap another writer may free new_rs.
+
+STATIC CHECKLIST (commands as run; output abbreviated only where stated)
+1. Hardcoded rules gone:
+   grep -nE 'blocked_|MAX_BLOCKED_IPS|in_aton|ip_in_list|hello world|8\.8\.8\.8|192\.168\.' kernel/firewall_module.c
+   -> no output (rc=1). Not even the self-test matches (it builds addresses with
+   ST_IP(8, 8, 8, 8), never a dotted literal). Self-test bracket for reference:
+   `grep -n FIREWALL_SELFTEST` -> 266 #ifdef, 385 #endif, 397 #ifdef (init call).
+2. RCU discipline (grep, lines):
+   56 `static struct firewall_ruleset __rcu *active_ruleset;`
+   164 rcu_replace_pointer (install, lockdep_is_held(&ruleset_lock))
+   168 synchronize_rcu (install)    217 rcu_read_lock (hook, the only one)
+   218 rcu_dereference             251 rcu_read_unlock
+   407 rcu_assign_pointer (init)    430 rcu_replace_pointer(...,NULL,true) (exit)
+   431 synchronize_rcu (exit)
+   Hook returns (lines 193-252), annotated:
+     :209 return NF_ACCEPT  - before rcu_read_lock (pskb_may_pull failed)
+     :215 return NF_ACCEPT  - before rcu_read_lock (ihl < 5)
+     every later path (NULL rs, ip drop, port drop, accept) `goto out;` or
+     falls through to `out: rcu_read_unlock(); return verdict;` (:250-252).
+3. No sleeping in the hook (lines 193-252):
+   sed -n 195,254p ... | grep -nE 'GFP_KERNEL|mutex_|synchronize_rcu|kvmalloc|kzalloc|msleep'
+   -> no output (rc=1).
+4. grep -rnE 'curl|cJSON|filp_open|kernel_read|sock_create' kernel/ matches only
+   build artifacts (kernel/.firewall_module.o.cmd line 1536: the kernel header
+   path ".../kernel_read_file.h", and the binary .o/.ko). Both are gitignored
+   (git check-ignore: .gitignore:4 *.ko, :10 .*.cmd). Restricted to sources
+   (--include='*.c' --include='*.h' --include=Makefile) -> no output (rc=1).
+5. FIREWALL_SELFTEST: c:266 #ifdef, c:385 #endif, c:397 #ifdef (call site),
+   Makefile:6 `ccflags-y += -DFIREWALL_SELFTEST` (inside `ifdef SELFTEST`).
+6. grep -nE '^static .*firewall_(ruleset_alloc|ruleset_free|ruleset_finalize|ruleset_install|match_ip|match_port)\(' -> 6 lines
+   (78 free, 92 alloc, 131 finalize, 151 install, 176 match_ip, 185 match_port).
+7. grep -n 'skb_header_pointer\|IP_OFFSET\|ihl':
+   214 `if (iph->ihl < 5)`; 237 `!(iph->frag_off & htons(IP_OFFSET))`;
+   238 skb_header_pointer(...); 240 `(int)iph->ihl * 4`.
+8. grep -cP '^ {4}' kernel/firewall_module.c -> 0
+9. git diff --stat 4f8d97b..HEAD (before this log + tick commit):
+     kernel/Makefile          |   8 +-
+     kernel/firewall_module.c | 475 ++++++++-----
+   Final `git diff --stat` including log and fix_plan is in G7 below.
+10. Gates: below.
+
+Review findings: none (first pass).
+
+GATES
+G1 Files read this iteration:
+   AGENT.md (kernel hook: no alloc/sleep/locks except RCU; cite every API),
+   Docs/plans/stage12-ralph-plan.md (ruling 8: build-then-swap under RCU),
+   ralph/PROMPT.md (never build/run; evidence not claims),
+   ralph/REVIEW.md (reviewer re-runs every command and every G3 row),
+   ralph/fix_plan.md (spec 02 Reviewed; spec 03 first unchecked),
+   ralph/specs/03-task3-kernel-ruleset-rcu.md (the contract),
+   kernel/firewall_module.c, kernel/firewall_protocol.h, kernel/Makefile.
+
+G2 Every static criterion checked this pass: yes, outputs above.
+
+G3 API-citation table. Source: raw.githubusercontent.com/torvalds/linux/v7.0/
+   fetched this iteration, line numbers from `grep -n` on the downloaded file.
+   Ubuntu 26.04 kernel 7.0.0-30 headers are the v7.0 API. Pasted signatures are
+   verbatim from that source.
+| symbol | declared | signature relied on | legal because |
+| rcu_replace_pointer | include/linux/rcupdate.h:592 | #define rcu_replace_pointer(rcu_ptr, ptr, c) -> returns old | writer, mutex held (c = lockdep_is_held) ; exit: c = true, no writers remain once the hook is unregistered |
+| rcu_dereference | rcupdate.h:752 | #define rcu_dereference(p) rcu_dereference_check(p, 0) | inside rcu_read_lock() in the hook |
+| rcu_assign_pointer | rcupdate.h:570 | #define rcu_assign_pointer(p, v) | init, before the hook is registered |
+| RCU_INIT_POINTER | rcupdate.h:1041 | #define RCU_INIT_POINTER(p, v) | init failure path: NULL store, no reader exists yet |
+| synchronize_rcu | rcupdate.h:53 | void synchronize_rcu(void); | process context only (install/exit); never in the hook |
+| lockdep_is_held | include/linux/lockdep.h:252 | #define lockdep_is_held(lock) lock_is_held(&(lock)->dep_map) | arg of rcu_replace_pointer; compiles to a no-op without CONFIG_LOCKDEP |
+| DEFINE_MUTEX | include/linux/mutex.h:86 | #define DEFINE_MUTEX(mutexname) struct mutex mutexname = __MUTEX_INITIALIZER(mutexname) | static file-scope |
+| kzalloc | include/linux/slab.h:1190 | #define kzalloc(...) alloc_hooks(kzalloc_noprof(__VA_ARGS__)) ; kzalloc_noprof(size_t, gfp_t) :1186 | GFP_KERNEL in process context (alloc) |
+| kvmalloc_array | slab.h:1223 | #define kvmalloc_array(...) -> kvmalloc_array_node_noprof(size_t n, size_t size, gfp_t flags, int node) :1209 ; NULL on check_mul_overflow | process context |
+| kvfree | slab.h:1234 | extern void kvfree(const void *addr); NULL-safe | free of kvmalloc'd arrays; also used for a NULL pointer |
+| kfree | slab.h:513 | void kfree(const void *objp); | frees the kzalloc'd struct |
+| sort | include/linux/sort.h:22 ; lib/sort.c:333 (EXPORT_SYMBOL :344) | void sort(void *base, size_t num, size_t size, cmp_func_t cmp_func, swap_func_t swap_func); doc for the family: swap "or NULL" | process context; <=1024 elements, so the non-"_nonatomic" variant is fine |
+| cmp_func_t | include/linux/types.h:261 | typedef int (*cmp_func_t)(const void *a, const void *b); | my comparators match it |
+| cmp_int | sort.h:14 | #define cmp_int(l, r) (((l) > (r)) - ((l) < (r))) | returns -1/0/1, no overflow |
+| bsearch | include/linux/bsearch.h:30 | extern void *bsearch(const void *key, const void *base, size_t num, size_t size, cmp_func_t cmp); | pure, no allocation: safe under RCU read side |
+| skb_header_pointer | include/linux/skbuff.h:4299 | static inline void * __must_check skb_header_pointer(const struct sk_buff *skb, int offset, int len, void *buffer) ; returns NULL on short packet | RCU/softirq context; copies via skb_copy_bits into the stack buffer |
+| skb_network_offset | skbuff.h:3237 | static inline int skb_network_offset(const struct sk_buff *skb) | pure read |
+| pskb_may_pull | skbuff.h:2865 | static inline bool pskb_may_pull(struct sk_buff *skb, unsigned int len) | unchanged from stage 11 |
+| IP_OFFSET | include/net/ip.h:145 | #define IP_OFFSET 0x1FFF | constant |
+| pr_info_ratelimited | include/linux/printk.h:724 | #define pr_info_ratelimited(fmt, ...) printk_ratelimited(KERN_INFO pr_fmt(fmt), ...) | safe in atomic context |
+| nf_hookfn | include/linux/netfilter.h:88 | typedef unsigned int nf_hookfn(void *priv, struct sk_buff *skb, const struct nf_hook_state *state); | hook signature unchanged |
+| nf_register_net_hook / nf_unregister_net_hook | netfilter.h:199/200 | int nf_register_net_hook(struct net *, const struct nf_hook_ops *); void nf_unregister_net_hook(...) | unchanged from stage 11 |
+| ip_hdr | include/linux/ip.h:19 | static inline struct iphdr *ip_hdr(const struct sk_buff *skb) | unchanged from stage 11 |
+| IPPROTO_TCP / IPPROTO_UDP | include/uapi/linux/in.h:38 / :44 | enum constants 6 / 17, via <linux/in.h> | constants |
+| __maybe_unused | include/linux/compiler_attributes.h:343 | #define __maybe_unused __attribute__((__unused__)) | marks install/finalize |
+| __force, __rcu, cpu_to_be32, htons/ntohs, ARRAY_SIZE | standard sparse/byteorder/kernel.h helpers | | long-standing, not fetched individually |
+   (ip_hdr, IPPROTO_*, __maybe_unused were fetched in a second pass this iteration.)
+
+G4 Error-path self-review
+ - firewall_ruleset_free: NULL-safe; kvfree(NULL) allowed; no failure return.
+ - firewall_ruleset_alloc: cap check -> NULL, nothing allocated; kzalloc fail ->
+   NULL, nothing allocated; ips alloc fail -> `fail:` frees rs (ports still NULL);
+   ports alloc fail -> `fail:` frees rs and the ips array. Counts are set only on
+   success, so a freed-on-error struct never claims arrays it lacks. Sum cannot
+   wrap: each term checked <= max before the addition.
+ - firewall_ruleset_finalize: no failure return; sort() is in-place.
+ - firewall_ruleset_install: cannot fail. Lock order trivially fine (one mutex).
+   new_rs is not touched after unlock (values copied to locals first).
+   synchronize_rcu() is outside the mutex, so a second writer is not blocked
+   for a grace period. Old set freed only after the grace period.
+ - firewall_match_*: pure; n==0 returns false without touching a NULL array.
+ - Hook: atomic context (softirq/RCU read side). Calls only pskb_may_pull,
+   rcu_*, bsearch, skb_header_pointer, ratelimited printk: none sleep or
+   allocate. Early returns precede rcu_read_lock; everything after it exits via
+   `out:` so lock/unlock are balanced. NULL rs treated as empty.
+ - Init: selftest failure returns before anything is allocated/registered; empty
+   alloc failure -> -ENOMEM, nothing to undo; hook register failure -> pointer
+   reset with RCU_INIT_POINTER, empty set freed (safe: hook never registered).
+ - Exit: unregister hook, then unpublish, synchronize_rcu, free. A packet already
+   inside the hook finishes against the old pointer before the free.
+ - Selftest: every ST_CHECK failure jumps to `out:` which frees rs and many.
+   `rs` is set NULL after each free so a later failed alloc cannot double free
+   (this was caught in self-review and fixed before the commit). The one early
+   `return -ENOMEM` (many == NULL) happens when rs is NULL: no leak.
+
+G5 Tests written (written, not run - ruling 2). In-kernel self-test
+   (`make SELFTEST=1`), cases: empty alloc + 4 empty-set non-matches; unsorted
+   5 IPs all match after finalize (+2 non-matches) - pins finalize/sort;
+   duplicates match and neighbour does not; unsorted ports all match + 2
+   non-matches; 1024 IPs first/middle/last match and one-past does not (pins the
+   array bounds); alloc(1024,1)==NULL and alloc(0,0)!=NULL (pins the cap). The
+   first failure prints `selftest failed: <case>` and fails the load.
+   The reviewer's V5 mutation (comment out the IP sort() in finalize) targets
+   line 134 `sort(rs->ips, ...)`; the unsorted-IP case must go red.
+
+G6 Security self-audit (REVIEW.md section 4, rows this spec touches)
+ | Input validation | n/a here: no Netlink input yet (spec 04). The only
+   input is packet data: ihl guard `kernel/firewall_module.c:214`, may_pull :208,
+   skb_header_pointer returns NULL on short packet :238. Severity: none. |
+ | Bounds & integer overflow | cap enforced in alloc, evidence:
+   `grep -n 'max_rules' kernel/firewall_module.c` -> 94 const, 98-99 each term and
+   the sum checked before use; kvmalloc_array does its own check_mul_overflow
+   (slab.h:1213). iph->ihl*4 cast to int: max 15*4=60, no overflow. Severity: none. |
+ | Memory safety | see G4: every alloc checked and paired, free exactly once
+   per path; no use-after-free across RCU (synchronize_rcu before free in both
+   install and exit; install does not dereference new_rs after unlock).
+   Evidence: `grep -n 'kvfree\|kfree\|synchronize_rcu' kernel/firewall_module.c`.
+   Severity: none found. |
+ | Concurrency | readers only rcu_read_lock/rcu_dereference (217-218);
+   publish via rcu_replace_pointer under ruleset_lock (164); old freed after
+   synchronize_rcu (168-169); ruleset_generation only touched under the lock
+   (`grep -n ruleset_generation` -> 58,157). Severity: none. |
+ | Privilege | n/a: no user entry point yet; GENL_ADMIN_PERM is spec 04. |
+ | Fail-safe behaviour | header unreadable -> NF_ACCEPT, unchanged and
+   documented in the hook comment (:201-206). No path clears the set except
+   unload. |
+ | Error leakage | no user-space errors yet; logs print only addresses and
+   ports, no %p: `grep -n '%p[^I]' kernel/firewall_module.c` -> no output (%pI4 is the IPv4 formatter, not a raw pointer). |
+ | Log injection & flooding | no strings from outside; packet-path logs are
+   pr_info_ratelimited (the stage-11 per-packet accept log is removed). The
+   non-ratelimited pr_info/pr_err run only at load / install / selftest. |
+ | Secrets & config | `grep -nE '8\.8\.8\.8|192\.168\.' kernel/firewall_module.c`
+   -> no output: no address hardcoded. |
+ | Network exposure | n/a. |
+ | Dependencies | kernel headers only: `grep -n '^#include' kernel/firewall_module.c`;
+   no new library. |
+ | Kernel boundary | `grep -rnE 'curl|cJSON|filp_open|kernel_read|sock_create'`
+   on kernel sources -> no output. Only firewall_protocol.h is shared. |
+ Carried-forward behaviour: IP rule drops when source OR destination matches
+ (ruling 4), so blocking an address also blocks replies to it.
+
+G7 Scope + questions: nothing outside the spec changed. git diff --stat
+   4f8d97b..HEAD at the end of this iteration:
+     kernel/Makefile          |   8 +-
+     kernel/firewall_module.c | 475 ++++++++++++++++++++++++++++++++++++++---------
+   plus, in the follow-up docs commits, `Docs/AI convertion.txt` and
+   `ralph/fix_plan.md` (the Implemented tick) - the four files the spec allows.
+   Questions (written to fix_plan.md): see "Questions" there (spec 03 items).
+
+G8 Committed: 44b45db `feat(kernel): ...` on feature/NetFilter (the branch name
+   in the repo is `feature/NetFilter`; PROMPT.md writes `feature/Netfilter`).
+   The log + tick commits follow; `git status --short` is checked after them.
+
+Honest limit: nothing has been compiled or loaded (ruling 2). The
+completion promise is emitted because every static criterion and
+gate line has evidence, and runtime proof is the reviewer's VM phase.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
