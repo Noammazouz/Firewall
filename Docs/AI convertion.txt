@@ -1263,5 +1263,181 @@ S8 VERDICT: PASS. Findings 1 and 2 from pass 1 fixed; two Low notes carried
 forward with reasons (S3). Reviewed box ticked in ralph/fix_plan.md.
 
 ================================================================================
+SESSION - 2026-12-03 - SPEC 02 IMPLEMENTATION (pass 1)
+================================================================================
+Implementer: Sonnet. Written, not run (ruling 2): nothing below was compiled
+or executed; every "test" is a test I wrote for the reviewer/user to run.
+<start> = 849840b (last commit touching the spec file).
+
+WHAT / WHY
+- firewall-agent/src/rules.h, rules.c: pure fw_parse_rules() + fw_parse_result_str()
+  exactly as spec section 1. Flow: BOM/len checks -> cJSON_ParseWithLengthOpts
+  (length-bounded, require_null_terminated=0) -> manual whitespace-only tail
+  check -> shape (3 groups x blacklist/whitelist, each key exactly once via
+  get_unique) -> count unsupported lists -> validate+collect ips.blacklist then
+  ports.blacklist into a heap scratch ruleset -> copy to *out/*stats ONLY on OK
+  -> free scratch and cJSON tree on every path.
+- Makefile: LIB_SRCS := src/rules.c (only change).
+- tests/test_rules.c (18 tests T1-T18), tests/fixture.c/.h, fixtures
+  api_rules_grouped.json (Node shape, read from GetRulesUseCase.ts and
+  PostgresRuleRepository.toDomain) and value-object-cases.json (ipv4 + port
+  arrays and _comment copied verbatim from firewall-Noammazouz at 910ea32 via
+  python json round trip; "_source" added). test_main.c/test_harness.h wired.
+- .gitattributes added per section 4. kernel/*.c and kernel/Makefile were
+  CRLF in the working tree (index already LF): stripped \r, `git add
+  --renormalize .` produced no index change, `git ls-files --eol` now i/lf w/lf.
+- Prose requirements with no numbered box, done anyway: (a) UTF-8 BOM at the
+  start is rejected as ERR_JSON (cJSON would silently skip it); (b) OOM on the
+  scratch calloc returns ERR_JSON without touching outputs (no enum value for
+  OOM in the spec -> see Questions); (c) a rule entry that is not an object is
+  ERR_RULE (enum comment: "a supported-group entry is invalid"), not ERR_SHAPE.
+
+STATIC CHECKLIST (commands run this pass, repo root, Git Bash)
+1. ls of the 8 files -> all 8 listed (.gitattributes, rules.c, rules.h,
+   fixture.c, fixture.h, api_rules_grouped.json, value-object-cases.json,
+   test_rules.c).                                                       PASS
+2. grep -nE 'printf|fopen|getenv|curl|nl_|exit\(|static [a-z_ ]+ [a-z_]+ *(=|;)' firewall-agent/src/rules.c
+   -> (no output, rc=1).                                                PASS
+3. grep -n 'fw_parse_rules\|fw_parse_result_str' firewall-agent/src/rules.h ->
+   48:enum fw_parse_result fw_parse_rules(const char *json, size_t len,
+   54:const char *fw_parse_result_str(enum fw_parse_result result);      PASS
+4. grep -n 'cJSON_Parse' firewall-agent/src/rules.c ->
+   260:	root = cJSON_ParseWithLengthOpts(json, len, &end, 0);            PASS
+5. python value-object-cases comparison; echo $? -> 0                    PASS
+6. grep -c '^static void test_' test_rules.c -> 18 (>= 18);
+   RUN_TEST set-equality diff -> no output (rc 0);
+   grep -n run_rules_tests test_main.c test_harness.h ->
+   test_main.c:10:	run_rules_tests();   test_harness.h:40:void run_rules_tests(void); PASS
+7. grep -n '^LIB_SRCS' firewall-agent/Makefile -> 22:LIB_SRCS := src/rules.c PASS
+8. git ls-files --eol | grep -vE 'i/lf +w/lf|i/-text|\.pdf|\.txt' -> no output
+   (also: git ls-files --eol shows kernel/Makefile, kernel/firewall_module.c,
+   kernel/firewall_protocol.h as i/lf w/lf attr/text eol=lf).           PASS
+9. git diff --stat 849840b..HEAD (taken after the three code commits, before
+   this log and the fix_plan tick):
+    .gitattributes | 8; firewall-agent/Makefile | 2; src/rules.c | 321;
+    src/rules.h | 56; tests/fixture.c | 53; tests/fixture.h | 16;
+    tests/fixtures/api_rules_grouped.json | 92;
+    tests/fixtures/value-object-cases.json | 226; tests/test_harness.h | 1;
+    tests/test_main.c | 1; tests/test_rules.c | 915  (11 files)
+   Only spec files; kernel/ untouched in the index. `git -C
+   ../firewall-Noammazouz status --short` -> empty.                     PASS
+10. Gates below.
+
+GATES
+G1 Files read this iteration:
+  AGENT.md - rules.c must be pure (no I/O, no globals), -Wconversion -Werror.
+  Docs/plans/stage12-ralph-plan.md - ruling 5: invalid supported rule rejects
+    the whole poll; ruling 4: domain/whitelist counted, never inspected.
+  ralph/PROMPT.md - write only, never build/run; G3 needs real-source citations.
+  ralph/fix_plan.md - spec 01 Reviewed, spec 02 first unchecked, no findings.
+  ralph/specs/02-task1-9-parse-convert.md - the contract and criteria above.
+  ralph/REVIEW.md - the reviewer's protocol (audit rows, hostile-input list).
+  Also read: kernel/firewall_protocol.h, firewall-agent/Makefile + tests/
+  harness, node-service GetRulesUseCase.ts + PostgresRuleRepository.ts,
+  contracts/value-object-cases.json, python ip_address.py.
+G2 Every static criterion checked this pass: see STATIC CHECKLIST (commands
+  and output pasted). No review findings exist for this spec.
+G3 API-citation table (cJSON 1.7.19 = Ubuntu 26.04 libcjson-dev per spec 01
+  review; header fetched this pass from
+  https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.19/cJSON.h and
+  cJSON.c at the same tag):
+  cJSON_ParseWithLengthOpts - cJSON.h:159 - cJSON *(const char *value, size_t
+    buffer_length, const char **return_parse_end, cJSON_bool
+    require_null_terminated). cJSON.c:1174-1185: with require_null_terminated=1
+    it demands a '\0' INSIDE the buffer (would fail on our non-terminated
+    input), so I pass 0 and check the tail myself; *return_parse_end is set
+    to the byte after the value.
+  cJSON_ParseWithLength - cJSON.h:155 - cJSON *(const char *, size_t) (tests).
+  cJSON_Delete - cJSON.h:171 - void(cJSON *).
+  cJSON_IsObject/IsArray/IsString/IsNumber/IsBool/IsTrue - cJSON.h:191-197 -
+    cJSON_bool(const cJSON * const item); IsBool true for true OR false only.
+  cJSON_ArrayForEach - cJSON.h:296 - macro iterating ->child/->next (used on
+    objects too; duplicates are separate children, which get_unique relies on).
+  cJSON_GetObjectItemCaseSensitive - cJSON.h:179 (tests only).
+  cJSON_PrintUnformatted - cJSON.h:164 - char *(const cJSON *) (tests only).
+  cJSON_free - cJSON.h:300 - void(void *) (tests only; frees PrintUnformatted).
+  struct cJSON fields valuestring/valuedouble/string - cJSON.h:115,119,122.
+  CJSON_NESTING_LIMIT 1000 - cJSON.h:137 (why 2000 '[' -> ERR_JSON).
+  libc beyond C11: none in rules.c. Tests/fixture.c use only C11 stdio/stdlib/
+  string (fopen, fseek, ftell, fread, snprintf, getenv, malloc, memset).
+  Not on this list: INT32_MAX/uint*_t (C11 <stdint.h>), bool (<stdbool.h>).
+G4 Error-path self-review:
+  get_unique/array_len/get_uint_in_range/str_equals/parse_ipv4: no
+    allocation, pure; every failure returns false with nothing to free.
+  parse_entry: memset(rule) first; all failures return false, no allocation.
+  process_list: ERR_RULE sets *bad_index only; ERR_TOO_MANY returns before
+    writing past rules[FIREWALL_MAX_RULES-1] (count >= MAX checked before the
+    write). Frees nothing (owns nothing).
+  get_group: pure.
+  fw_parse_rules: ERR_JSON on NULL/len 0/BOM: nothing allocated. After
+    cJSON parse: tail garbage or bad `end` -> cJSON_Delete(root) then return.
+    Shape failure -> cJSON_Delete(root). calloc failure -> cJSON_Delete(root).
+    After calloc, the single exit path frees scratch AND deletes root, and
+    writes *out/*stats only when res == OK. One calloc <-> one free, one parse
+    <-> one cJSON_Delete.
+  Kernel code: none in this spec; no atomic-context question.
+G5 Tests written (written, not run - ruling 2):
+  test_grouped_fixture (T1: ids, byte order, port, stats 1/2/2);
+  test_empty_ruleset_is_valid (T2); test_only_skipped_rules_is_valid_empty
+  (T3, garbage inside unsupported lists ignored); test_ipv4_value_object_cases
+  (T4 every shared ipv4 case, valid->OK+bytes, invalid->ERR_RULE);
+  test_port_value_object_cases (T5 every shared port case, JSON type kept);
+  test_id_validation (T6 + accepted 1 and 2147483647); test_active_validation
+  (T7); test_type_and_mode_mismatch (T8); test_inactive_rule_still_validated
+  (T9); test_shape_errors (T10 + wrong-case key + extra keys ignored);
+  test_json_errors (T11 + BOM, whitespace-only, NULL); test_len_is_respected
+  (T12, exact-size heap buffer so ASan catches over-read); test_max_rules_
+  boundary (T13); test_huge_strings_do_not_crash (T14); test_outputs_untouched
+  _on_error (T15, 0xA5 pre-fill, memcmp, all four error kinds, incl. valid
+  rule followed by invalid); test_bad_index_reported (T16); test_result_strings
+  (T17); test_real_response (T18, SKIP unless FW_REAL_RESPONSE set).
+  Mutations the reviewer can use: 255->256 in parse_ipv4 (T4 red); move
+  `*out = *scratch;` above the error check (T15 red); drop the
+  `scratch->count >= FIREWALL_MAX_RULES` check (T13 red / ASan).
+G6 SECURITY SELF-AUDIT (REVIEW.md section 4 rows this spec touches):
+  Input validation - every field type/range-checked before use:
+    grep -nE 'get_unique\(el|cJSON_Is|get_uint_in_range|parse_ipv4|str_equals' rules.c
+    (rules.c:56-175); non-object rule rejected (parse_entry first check).
+    Nothing found.
+  Bounds & integer overflow - FIREWALL_MAX_RULES enforced on append
+    (rules.c process_list: `scratch->count >= FIREWALL_MAX_RULES` before
+    write); octet accumulator stops at >3 digits (no unsigned overflow);
+    id/port range-checked as double before the uint cast; strlen <= 15.
+    Kernel side n/a (spec 04). Nothing found.
+  Memory safety - one calloc/one free, one parse/one Delete on every path
+    (G4); non-NUL-terminated input handled via length-bounded API (T12).
+    No finding. Residual: cJSON number parsing and trees are heap-bounded by
+    caller's response cap (http.c, spec 05) - note for later.
+  Concurrency - n/a, no globals/threads: `grep -nE '^static [a-z_ ]+ [a-z_]+ *(=|;)'`
+    -> none (criterion 2).
+  Privilege - n/a (no privileged call).
+  Fail-safe behaviour - *out/*stats untouched on any error, structural
+    (rules.c: assignment only inside `if (res == FW_PARSE_OK)`), pinned by T15.
+    No CLEAR/empty-on-error path exists in this spec.
+  Error leakage / Log injection - rules.c has no logging at all (criterion 2
+    grep for printf empty); reason strings are fixed literals.
+  Secrets & config - none hardcoded: `grep -nE 'http|192\.|8\.8' src/rules.c`
+    -> no matches expected (rules.c contains no URL/IP literal; the IPs
+    appear only in tests/fixtures).
+  Dependencies - only cJSON + libc: `grep -n '#include' firewall-agent/src/rules.c`
+    -> stdbool, stddef, stdint, stdlib, string, cjson/cJSON.h, rules.h.
+    Parsing leniency of cJSON itself (accepts e.g. leading-zero numbers like
+    010 as 10) is Low: only affects `id`/port numbers, which are range-checked
+    anyway; IPs are strings and use the strict hand-written check.
+  Kernel boundary - kernel/ unchanged in the index (git diff --stat shows no
+    kernel path); agent includes only firewall_protocol.h from kernel/.
+  Network exposure - n/a.
+  Findings: none above Low.
+G7 Scope: git diff --stat pasted in criterion 9; nothing outside the spec.
+  Interpretations written under "Questions" in ralph/fix_plan.md (rule-as-string
+  -> ERR_RULE; OOM -> ERR_JSON).
+G8 Committed: chore: add .gitattributes...; feat(agent): pure parse/validate/
+  convert...; test(agent): unit tests and fixtures...; plus the docs commit for
+  this log and the fix_plan tick. Branch feature/NetFilter. git status --short
+  checked after the final commit (clean).
+
+NOT CLAIMED: compiled, linted, run, or tested. Review/VM per spec V1-V4.
+
+================================================================================
 END OF LOG
 ================================================================================
