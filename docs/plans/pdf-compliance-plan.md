@@ -191,7 +191,7 @@ Brief: `instraction/Cyber Security Project 9 - 2026 (2).pdf`. Measured 2026-12-0
 | 0 Define the supported commands (`create_rules`, `delete_rules`, `set_rule_status`; `<id>.rule.create/.delete/.status`; `operation_id` on every command) | ✅ | spec 19 (`CommandType`, strict discriminated contract, `routing_key_for`, `contracts/commands/`); `contracts/routing-keys.json` checked by both suites |
 | 1 Trusted command/domain models; ≥1 value / ≥1 int id; port range; IP and domain same rules as before; no duplicates stored; semantic failures structured, logged with `operation_id`, consumer survives | ✅ | spec 20 (`Result`, `Option`, `NonEmptyList`, `Domain`/`Port`/`RuleId`, shared `value-object-cases.json`), spec 21 (wiring, `ON CONFLICT`), spec 23 L6 (consumer survives `RULES_NOT_FOUND` live) |
 | 2 One use case per family; DB details in the repository; one transaction; `operation_id` in the same transaction; ack after commit; duplicate = no-op | ✅ | spec 21 (`dispatch.py`, three `Apply…CommandUseCase`s, `handler.py` `session.begin()`, ledger first); spec 24 visible-replay test |
-| 3 Node write endpoints publish via `CommandPublisher` (no amqplib in routes); auth → format → `operation_id` → confirmed publish → 202; format failures sync, semantic async; AI-assisted migration workflow | ✅ | spec 19 (`docs/project9-migration-analysis.md`, rows marked by implementing spec in spec 25), spec 22 (five `Publish…UseCase`s, `mandatory` + return → 503, `noRuleWrites.test.ts`) |
+| 3 Node write endpoints publish via `CommandPublisher` (no amqplib in routes); format (Zod) → auth header (`X-User-Id`) → `operation_id` → confirmed publish → 202 (the code's order, user ruling A 2026-12-03; the brief's Task 3 list is read as steps, not a sequence; **identity-before-format is a production blocker**, see the post-P9 list); format failures sync, semantic async; AI-assisted migration workflow | ✅ | spec 19 (`docs/project9-migration-analysis.md`, rows marked by implementing spec in spec 25), spec 22 (five `Publish…UseCase`s, `mandatory` + return → 503, `noRuleWrites.test.ts`) |
 | 4 Full-system verification: IP, domain/port, deactivate, delete, repeated `operation_id`; one command traced in CloudAMQP + pgAdmin | ✅ | spec 23 L1–L9 (live), Part B observed by the user 2026-12-03 |
 | 5 Tests: the six bullets | ✅ | spec 24, traceability table in `docs/TESTING.md` "Task 5" (each bullet mutation-proven) |
 | 6 Architecture check: flow, owners, one writer, why 202 ≠ committed | ✅ (review pending) | spec 25, `docs/ARCHITECTURE.md` (every `file:line` re-checked with `sed -n`) |
@@ -204,7 +204,7 @@ whitespace rejected (`Domain.parse_trimmed`, ruling A 2026-11-23); 100 items per
 (2026-12-01); Node keeps its reads (ruling 18).
 
 **Carried to after Project 9:** the ordered list in `project9-ralph-plan.md`, "After Project 9" (auth and
-ownership first). One Question is still open for the user: `yarl` (pin or document).
+ownership first). No Question is open: `yarl` was pinned (user ruling A, 2026-12-03), and identity-before-format is a production blocker (row 1a).
 
 ---
 

@@ -394,6 +394,11 @@ Every debugger port is published as `127.0.0.1:<port>:<port>`, not `<port>:<port
 
 ### Production
 
+> **🚫 Do not deploy to production yet.** Identity must be checked before format on every write route
+> (user ruling A, 2026-12-03): today the five write handlers run the Zod check first and read `X-User-Id`
+> second, and `X-User-Id` is itself an unauthenticated header. Both are listed as production blockers in
+> "After Project 9" (`docs/plans/project9-ralph-plan.md`, rows 1 and 1a).
+
 ```bash
 docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build   # backend + db on http://localhost:3000
 docker compose --env-file .env.prod -f docker-compose.prod.yml down            # stop and remove, including the db_data volume

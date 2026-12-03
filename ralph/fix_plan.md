@@ -531,17 +531,8 @@ production): full `npm audit` **19 moderate**, dev-only (`glob` / `minimatch` vi
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-**Spec 25 (2026-12-03): completion promise withheld - one Question waits on the user.** Spec 25's header: "If anything is still open
-(... a Question waiting on the user), state it as outstanding - do not paper over it, and do not emit the promise." Open: **`yarl`**
-(Questions, "Spec 19 re-review ... user to decide") - (A) pin `yarl==1.25.1` in `python-rule-service/requirements.txt` with a
-why-comment (`consumer.py` imports `from yarl import URL`), or (B) leave it transitive and document it. A dependency line is a Question
-under PROMPT.md, so the loop does not choose. Everything else in spec 25 is done and committed. When the user rules, a re-run applies it
-(A: one line + `pip-audit` + full gates) and the review follows. Further iterations of this loop have nothing to do until then.
-**Update (spec 25 review, 2026-12-03): sent back with 3 🟢 Low findings.** The re-run waits on **two** user rulings: `yarl` (above) and
-"is the brief's Task 3 list an order?" (Questions, spec 25 review) - finding 1's "Done when" depends on it.
-**Update (2026-12-03): `yarl` RULED A by the user** (now review finding 4). **Still open: the Task 3 order Question** - the re-run waits on it.
-**Update (2026-12-03): Task 3 order RULED A by the user** (document now; the reorder is a must before production). **No Question is open -
-the spec 25 re-run may start** (review findings 1-4).
+(Spec 25, 2026-12-03: the promise was withheld while the `yarl` and Task 3 order Questions waited on the user. Both were ruled A the same day
+and applied in the spec 25 re-run (review findings 1 and 4); no Question is open. Entry resolved.)
 
 (Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 

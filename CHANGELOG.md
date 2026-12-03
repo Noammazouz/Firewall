@@ -36,6 +36,9 @@ writer of `rules`**; Node is the HTTP / authentication / format boundary and kee
   `<prefix>.rule.delete`, `<prefix>.rule.status` (`docs/BROKER_SETUP.md`).
 
 ### Added
+- **`yarl==1.25.1` pinned in `python-rule-service/requirements.txt`** (user ruling A, 2026-12-03): it is
+  imported directly by `adapters/inbound/rabbitmq/consumer.py` (`from yarl import URL`) and was only a
+  transitive dependency of `aio-pika`; the pin documents it. Same version as already installed.
 - **Three command families on one queue:** `create_rules` (ip / domain / port), `delete_rules`,
   `set_rule_status`, each with an `operation_id`, published under its own routing key; Python checks
   that the routing key agrees with the validated `command_type` (`INVALID_MESSAGE` otherwise) and
@@ -81,6 +84,11 @@ writer of `rules`**; Node is the HTTP / authentication / format boundary and kee
 - Oversized commands can no longer loop forever (more than 65 535 bind parameters was classified as a
   temporary error): bounded at 100 items on both sides.
 - Logs carry ids as ints and codes only - never a rule value, never raw `command_type` text.
+- **PRODUCTION BLOCKER (user ruling A, 2026-12-03):** identity must be checked before format on every
+  write route. Today all five write handlers run the Zod check first and read `X-User-Id` second
+  (`IpController.ts:14` -> `:24`, etc.), so a caller with a bad body and no header gets schema feedback
+  instead of "User ID is required". Both are HTTP 400 and nothing is published, but this **must be fixed
+  before production** (post-P9 list, row 1a).
 - **Known, carried (fixed after Project 9, in the order agreed with the user):** `X-User-Id` is still an
   unauthenticated header (🟠 High); `express.json()` runs before the rate limiter, so a malformed body is
   a 500 that skips it (🟡 Medium); Node logs client values inside `INVALID_IPV4` / `INVALID_DOMAIN` /
