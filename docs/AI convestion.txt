@@ -17902,3 +17902,92 @@ G10 Committed on feature/complete-commands with Conventional Commits; `git statu
 NOTES FOR THE NEXT ITERATION
   - M1's first attempt shows ts-jest treats a TS error as "0 tests" - a mutation must compile or it proves nothing.
   - The spec 23 R3 note is closed by M5b.
+
+
+================================================================================
+SESSION - 2026-12-03 - SPEC 24 REVIEW: sent back (4 findings, all Low) (Opus 5.5, fresh VS Code session)
+================================================================================
+User request: "Review spec 24 per ralph/REVIEW.md." Start of spec d90923a; reviewed at eef7f99 (one implementer commit).
+
+§0 PREFLIGHT (all read with the Read tool this session)
+  AGENT.md - gate 6: a spec is done only when Reviewed is ticked.
+  .cursor/rules/FIREWALL_RULES.md - Security Audit: npm audit + pip-audit + all 12 categories before marking complete.
+  .cursor/rules/preflight.mdc - "Counts in docs are measured, never copied; after changing a test count grep every doc for the old one."
+  CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode suspended for the P9 loop (ruling 1); the reviewer writes only the review, fix_plan, commit.
+  ralph/PROMPT.md - G5: "a changed input outside a named replacement is a failure"; G6: "the exact command as run and its count".
+  ralph/REVIEW.md - §4a: a G6 row whose command does not reproduce as written is automatically a finding.
+  docs/plans/project9-ralph-plan.md - ruling 9: duplicate operation_id -> ack, no effect, all three families (bullet 5).
+  docs/project9-migration-analysis.md - not touched by this spec (src diff 0); no row to check.
+  ralph/specs/24-task5-tests.md - criterion 2 "no empty cell; counts per bullet"; §1 five columns incl. "What it would catch".
+  Brief: read with pdftotext (/mingw64/bin - available; the spec 21 note "PDF cannot be read" is obsolete). Task 5's six bullets, verbatim = spec 24's list.
+
+§1 ORIENT
+  git log d90923a..HEAD: eef7f99 "test: spec 24 ..." (10 files, +375 -33). Full diff read. Implementer entry "SPEC 24 - Task 5" read. First review.
+
+§2 RE-RUN (all this session)
+  npx tsc --noEmit -> exit 0 | npm run lint -> "4 problems (0 errors, 4 warnings)" | npm test -> "Tests: 454 passed, 454 total", 22 suites
+  npm audit -> "19 moderate severity vulnerabilities" (baseline) | npm audit --omit=dev -> "found 0 vulnerabilities"
+  mypy src -> "Success: no issues found in 45 source files" | pytest tests/unit -q -rw -> "575 passed" | pytest -q -rw -> "610 passed" (no warnings)
+  pip-audit -r requirements.txt -> "No known vulnerabilities found" | alembic current -> "0002_processed_operations (head)"
+  Criteria: 1 spec 23 Reviewed line present (fix_plan "[x] Reviewed (Opus) - 2026-12-03: **pass** ... Part B observed by the user").
+  2 table present - see finding 2. 3 gap tests exist: collect (integration file + consumer test) 17 = 16 + 1; writeRoutes 92; jest tests/integration 161.
+  4 implementer mutations: src untouched, reviewer mutations below instead. 5 `git diff d90923a..HEAD -- '*test*' | grep -c '^-.*\(assert\|expect\)'` -> 0;
+  `grep -cE '^-[^-]'` -> 4 = the scripts/test-all.* count comments; skip/xfail/.only -> 0. As logged (`git diff HEAD`) -> 0, vacuous after commit (finding 4).
+  6 counts re-measured - finding 3. 7 gates above.
+  New tests twice: `-k same_bytes` -> 5 passed, 5 passed; consumer test -> 1 passed. DB after: rules 2 / processed_operations 24 (as spec 23 left them).
+
+§3 HUNT
+  Weakened tests: none. Differential run: not needed - `git diff d90923a..HEAD -- node-service/src python-rule-service/src contracts
+    '*requirements*' '*package*.json' | wc -l` -> 0. Spec defects: none found.
+  Reviewer mutations (scratchpad harness: one replacement, run, raw bytes restored; git status clean after each):
+    R1 status use case: set_status_owned BEFORE record_if_new (effect first, then "duplicate"; the handler commits a DUPLICATE)
+       -> full pytest "2 failed, 608 passed" - unit only (test_a_duplicate_set_status_operation_is_a_no_op_and_never_reaches_the_rules_repository,
+          test_set_status_records_the_operation_before_it_touches_the_rules)
+       -> integration -k "same_bytes or redelivered" -> "7 passed"  SURVIVED on real Postgres -> finding 1
+    R2 consumer `if outcome is MessageOutcome.REQUEUED_TEMPORARY` -> `is not MessageOutcome.APPLIED` -> "2 failed, 573 passed" incl. the new consumer test. RED
+    R3 Node publishNewCommand -> constant v4 UUID -> "7 failed, 447 passed": the 5 new tests + 2 PRE-EXISTING (ipPublishing "gives each accepted
+       request its own operation_id"; Publish…UseCases "each use case gives every command its own operation_id") -> finding 2(d)
+    R4 handler log binding command_type=None -> "2 failed, 573 passed" incl. the new consumer test. RED
+  Hostile inputs: no new boundary (src diff 0). Two implementations: 3 reviewer cases added temporarily to contracts/value-object-cases.json
+    (ipv4 "1.1.1.01" invalid; domain "\tSub.Example.ORG\t" -> "sub.example.org"; port 65535) -> jest "85 passed", pytest "85 passed"; file restored.
+  Routing / ownership / failure paths / scope creep: no production change, nothing new. Stale docs: finding 3. Requirements in prose: finding 2(a)(b).
+  Subtotals: TESTING Python table 48+73+18+17+21+82+38+24+57+82+20+6+15+13+2+5+23+4+23+3+7+16+4+1+8 = 610 OK; TESTING Node 136+43+114+161 = 454 OK;
+    README Node bullets 136+43+155+11+39+6+1+41+6+11 = 449 against 454 -> finding 3.
+
+§4 SECURITY AUDIT (own step)
+  4a implementer's G6: present with 12 rows, but three rows do not reproduce as written and two controls use another pattern -> finding 4.
+  4b reviewer (S=d90923a; the two passwords held in $PG / $BR, never printed):
+  | Category | Command as run -> count | Finding | Sev |
+  | Input Validation | git diff $S..HEAD -- node-service/src python-rule-service/src contracts | wc -l -> 0 | no validator changed | - |
+  | ReDoS | git diff $S..HEAD -- '*.py' '*.ts' | grep -cE '^\+.*(re\.compile|new RegExp|re\.(match|fullmatch|search)\(|/\^)' -> 0; control git grep -cE 're\.compile|new RegExp' -- python-rule-service/src node-service/src | wc -l -> 3 | none | - |
+  | Error Leakage | git diff $S..HEAD -- node-service/src/adapters/in/http/middleware | wc -l -> 0 (the real errorHandler.ts path) | none | - |
+  | Injection | git diff $S..HEAD -- '*.py' '*.ts' | grep -E '^\+' | grep -cE 'subprocess|os\.system|eval\(|exec\(|text\(|execute\(' -> 1 = "nullcontext(" (false positive); same pattern on python-rule-service -> 29 | none | - |
+  | Path Traversal | git diff $S..HEAD -- '*.py' '*.ts' | grep -E '^\+' | grep -cE 'readFileSync|open\(|Path\(|read_text|read_bytes' -> 0; same pattern on the test trees -> 10 | none | - |
+  | XSS | git diff $S..HEAD -- node-service/src/adapters/in/http/utils | wc -l -> 0 (JSON API) | none | - |
+  | Sensitive Data | git grep -c -F -e "$PG" -- . | wc -l -> 0; git log --all --oneline -S"$PG" | wc -l -> 0; git diff $S..HEAD | grep -c -F -e "$PG" -> 0; same three for $BR -> 0/0/0; controls grep -c -F -e "$PG" .env.dev -> 1, "$BR" -> 1; git ls-files .env.dev | wc -l -> 0. amqp://u:p@127.0.0.1:1/v in the new test = the existing dead-address placeholder (6 uses) | none | - |
+  | Rate Limiting | git diff $S..HEAD -- node-service/src/adapters/in/http/server.ts | wc -l -> 0 | unchanged; P8 order item carried | - |
+  | CORS | same server.ts diff -> 0 | unchanged | - |
+  | Dependencies | npm audit 19 moderate dev-only (= baseline), --omit=dev 0, pip-audit clean; deps diff 0 | at baseline | - |
+  | Authentication | src diff 0; X-User-Id still unauthenticated | nothing worse | 🟠 carried |
+  | Logging | git diff $S..HEAD -- '*.py' '*.ts' | grep -cE '^\+.*(log\.|logger\.|console\.)' -> 1 = "from structlog.testing import capture_logs" (test import); same pattern on python-rule-service/src -> 6 | no new log line in src | - |
+  No Critical / High / Medium.
+
+§5 RULES COMPLIANCE
+  Hexagonal: only tests + docs changed (src diff 0). Coding: the new Python test is fully annotated, `cast(Any, ...)` as the existing consumer tests;
+  no print / bare except; the Node test has no `any`. Type precision / naming / errors / duplication / dependencies: unchanged. PDF ambiguity: none
+  decided silently. Docs part of done: log entry present; finding 3. Git: one Conventional commit on feature/complete-commands, nothing pushed.
+  Implementer's G1-G10 table present; G5/G6 evidence -> finding 4.
+
+§6 CRITERIA vs the brief (Task 5)
+  | Bullet | Status | Evidence |
+  | 1 malformed input rejected before publication | ✅ | writeRoutes 37-row table + bound + contract files, positive control per route; implementer M1 |
+  | 2 202 + operation_id | ✅ | writeRoutes success x5 + fresh-id x5; R3 red |
+  | 3 routed to the expected Python use case | ✅ | dispatch test, outcome table, routing contracts in both services; implementer M3a / M3b |
+  | 4 semantic failures structured, consumer survives | ✅ | test_consumer_semantic_failures.py; R2, R4 red |
+  | 5 idempotent per family | ⚠️ | APPLIED -> DUPLICATE + one ledger row for all five on the real DB; "no second effect" not provable on the real DB -> finding 1 |
+  | 6 Node no longer writes rules | ✅ | noRuleWrites.test.ts; implementer M6 |
+  | Spec criterion 2 (table complete, counts per bullet) | ⚠️ | finding 2 |
+  | Spec criterion 6 (doc counts) | ⚠️ | finding 3 |
+
+§8 VERDICT: SENT BACK - 4 findings, all 🟢 Low (each an unmet criterion, a forwarded note not met, or REVIEW §4a evidence). Details and
+  "Done when" in ralph/fix_plan.md under spec 24. Implemented unticked; Reviewed unticked.

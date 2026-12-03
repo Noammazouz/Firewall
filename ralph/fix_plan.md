@@ -363,8 +363,65 @@ Review spec NN per ralph/REVIEW.md.
 
 - **24** — Task 5: tests → `ralph/specs/24-task5-tests.md`
   Promise: `<promise>TASK5-TESTS-COMPLETE</promise>` · max iterations 20
-  - [x] Implemented (Sonnet) - 2026-12-03 (start `d90923a`), log entry "SPEC 24 - Task 5". Traceability table in `docs/TESTING.md`; +11 tests (Node 454, Python 575 unit / 610 full); mutations M1-M6 (+M5b) red then reverted. No production code change.
+  - [ ] Implemented (Sonnet) - 2026-12-03 (start `d90923a`), log entry "SPEC 24 - Task 5". Traceability table in `docs/TESTING.md`; +11 tests (Node 454, Python 575 unit / 610 full); mutations M1-M6 (+M5b) red then reverted. No production code change. **Unticked by the review below.**
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-12-03, Opus 5.5 — sent back, 4 findings, all 🟢 Low).** Start of spec = `d90923a`; reviewed at `eef7f99`. Re-run
+    only these four; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 454/454, 22 suites;
+    mypy Success / 45; pytest 575 unit + 610 full, `-rw` no warnings; pip-audit clean; npm audit 19 moderate dev-only, `--omit=dev` 0;
+    alembic head); `git diff d90923a..HEAD -- '*test*' | grep -c '^-.*\(assert\|expect\)'` → 0 (the 4 removed lines are `scripts/test-all.*`
+    count comments); src / contracts / deps diff 0 lines, so no differential run is needed; the new tests pass twice in a row and leave no rows
+    (rules 2 / ledger 24, as spec 23 left them); 3 reviewer value-object cases pass in both languages (85/85); reviewer mutations R2 (consumer
+    pauses on every non-APPLIED outcome) and R4 (`command_type` dropped from the log binding) turn the new consumer test red, R3 (constant
+    `operation_id`) turns the five new Node tests red; secrets 0 in tree / history / diff for both passwords (control 1 each in `.env.dev`).
+    1. **🟢 Low — the bullet-5 real-DB test's "the redelivery changed nothing" assertion cannot fail for any of the five families.**
+       In each row the state after the first delivery is already what a second application would leave (create → `ON CONFLICT DO NOTHING`,
+       delete → row gone, status → already inactive). Only the `DUPLICATE` outcome / ledger count discriminate. Spec 23 review R3 (Notes)
+       asked spec 24 for a replay whose second effect would be *visible*; the log says "closed by M5b", but M5b removes the ledger entirely.
+       Reviewer mutation R1, `apply_set_rule_status_command_use_case.py`: run `set_status_owned` **before** `record_if_new` (effect first,
+       then return duplicate - the handler commits a DUPLICATE):
+       ```
+       pytest -q tests/integration/test_command_handlers_integration.py -k "same_bytes or redelivered"  -> 7 passed   SURVIVED
+       pytest -q (full)  -> 2 failed (unit, fakes only: test_a_duplicate_set_status_operation_is_a_no_op_..., test_set_status_records_the_operation_before_...)
+       ```
+       Against real Postgres nothing proves a replay is a no-op where re-applying would show.
+       **Done when:** one new real-DB test (additions only) replays a status command whose second application would be visible: deactivate
+       (op A) → activate under a new id (op B) → redeliver op A's **same bytes** → `DUPLICATE`, acked, the rule stays **active**, ledger has A
+       and B once each; R1 above → that test red (paste), reverted, `git diff --stat` clean; the bullet-5 row in `docs/TESTING.md` cites it.
+    2. **🟢 Low — the traceability table misses criterion 2 and §1 as written, and two of its claims are wrong.** (a) §1 asks for
+       `Bullet | Service | Test | What it would catch | Mutation`; the table has no "What it would catch" column. (b) Criterion 2: "counts per
+       bullet" - none given. (c) Bullet 1 says "35 rows"; the `it.each` in `writeRoutes.test.ts:195-297` has **37** (5 + 8 + 7 + 9 + 8; the
+       file table above it says 37). (d) "bullet 2 had no test that a request gets a fresh id (a constant would have passed)" is false:
+       reviewer mutation R3 (`publishNewCommand` returns a constant v4 UUID) → `7 failed`, two of them pre-existing:
+       `ipPublishing.test.ts` "gives each accepted request its own operation_id" and the `Publish…UseCases` "each use case gives every command
+       its own operation_id"; the bullet-2 row cites neither. (e) Bullet 5 omits the unit tests that pin ledger-first (the only tests R1 turns red).
+       (f) Bullet 3 Node: spec §2 asks for the `contracts/commands/valid/` tests "in both suites"; the Node row cites only routing tests (the
+       application tests deep-equal each command to its `valid/` file - cite them).
+       **Done when:** the table has the five columns, a per-bullet test count that re-adds, 37, the corrected bullet-2 gap sentence with the
+       two pre-existing tests in its row, and the rows for (e) and (f) filled.
+    3. **🟢 Low — stale README counts the G8 grep missed (the spec 20 review's carried note: re-add the README "Testing" bullets).**
+       `README.md` "Testing" Node bullets: 136 + 43 + **155** + 11 + 39 + 6 + 1 + 41 + 6 + 11 = **449** against the stated total 454 -
+       "Integration/E2E API tests: 155" should be 160 (`npx jest tests/integration` → 161 = 160 + the 1 broker-unavailable HTTP test).
+       `README.md:307` "(measured when it was 155 tests; it is 449 now)" - present tense, stale (the log called it history).
+       **Done when:** the bullets re-add to the total (paste the sum) and line 307 says 454; `grep -nE "\b(449|574|604|1053)\b" README.md AGENT.md
+       docs/TESTING.md scripts/test-all.*` → only the dated TESTING.md history lines (paste).
+    4. **🟢 Low — G5 / G6 evidence that does not reproduce as written (REVIEW §4a: automatically a finding).** Run exactly as logged:
+       ```
+       G5 / criterion 5  git diff HEAD -- '*test*' | grep -c ...                       -> 0, vacuous once committed (spec: <start>..HEAD)
+       Error Leakage     git diff d90923a -- node-service/src/adapters/in/http/errorHandler.ts | wc -l -> 0, but the file does not exist
+                         (it is adapters/in/http/middleware/errorHandler.ts)
+       Logging           git diff d90923a -- '*.py' '*.ts' | grep -cE '^\+.*(log\.|logger\.)'  -> 1, log says 0
+                         (hit: `from structlog.testing import capture_logs` - benign, but the count is wrong)
+       Injection         git diff d90923a | grep -E '^\+' | grep -cE 'subprocess|...|open\('    -> 1 now (unscoped: matches the AI log's own text)
+       ```
+       The Injection and Logging controls run a **different** pattern from the row (spec 23 review R2, in Notes: "controls must run the same
+       pattern"). Criterion 4's green lines are missing for M4 and for M5's unit run; M5's green "16 passed" is a different selection from its
+       red "-k" run (7). The claims are true (reviewer: middleware diff 0; no new log call in `src`; no new injection sink) - the evidence is not.
+       **Done when:** the re-run's G5 uses `git diff d90923a..HEAD`; G6 pastes all 12 rows with commands scoped to code (`-- '*.py' '*.ts'`),
+       existing paths, counts that reproduce, a same-pattern control per grep; and each mutation's red and green line is pasted from the same
+       selection.
+    **Not findings (recorded):** the bullet-4 consumer test is sound (R2, R4 red; checks no pause / no cancel / not stopping); the five new
+    Node tests are the only ones that see a per-route constant id at the HTTP layer; `amqp://u:p@127.0.0.1:1/v` in the new consumer test is
+    the same dead-address placeholder six existing tests use, not a secret.
 
 - **25** — Task 6: architecture check and close-out → `ralph/specs/25-task6-closeout.md`
   Promise: `<promise>PROJECT9-COMPLETE</promise>` · max iterations 25
