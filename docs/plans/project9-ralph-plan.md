@@ -41,7 +41,7 @@ Other facts the rulings depend on:
 - Python has only `IPv4Address`; `Domain`/`Port` rules exist only in Node (`domain/value-objects/Domain.ts`, `Port.ts`). `rules.value` is `text` (ports stored as strings).
 - Python message model `CreateRulesCommand` accepts `type: Literal["ip"]` only (`adapters/inbound/rabbitmq/messages.py`); `ApplyCreateRulesCommandUseCase` wraps `AddIpRulesUseCase`; `CommandType` has only `CREATE_RULES`.
 - Node already has `NonEmptyList<T>` (`CommandPublisherPort.ts`), enums `RuleMode`/`RuleType`.
-- Version `4.0.0`; branch `feature/reliable-processing` (P8 not merged to `main`); working tree has uncommitted `.gitignore` + AI-log edits.
+- Version `4.0.0` (→ `5.0.0` at the close-out, spec 25); branch `feature/reliable-processing` (P8 not merged to `main`); working tree has uncommitted `.gitignore` + AI-log edits.
 
 ---
 
@@ -311,3 +311,99 @@ the effect → re-publish one `operation_id` (`scripts/publish_raw.py`) → no s
 1. Save this file as `docs/plans/project9-ralph-plan.md` and add an AI-log entry.
 2. Write micro plan **spec 19** (+ the P9 `PROMPT.md` / `REVIEW.md` / `fix_plan.md`) and show it to you
    for approval. Then 20, 21, … one at a time.
+
+---
+
+## How the loop actually went (closing section, 2026-12-03)
+
+Seven specs (19–25), each implemented in a `/ralph-loop` session and then reviewed against
+`ralph/REVIEW.md` in a fresh session. **Every spec but 23 needed at least one re-run after the implementer
+said it was done** — the same pattern as Projects 7 and 8. Spec 25 (this close-out) is implemented at the
+time of writing and awaits its review; its row is filled from the implementer's side only.
+
+| Spec | Passes (implement + reviews) | What the reviews found | Why the loop missed it |
+|---|---|---|---|
+| 19 Task 0 — commands, analysis, mypy | 3 + 3 | **Review 1:** R1 🟠 High — widening the shared `CreateRulesMessage` to ip/domain/port made the **frozen** handler accept domain and port creates: a domain value that looked like an IPv4 was **written as an IP rule**, a port create was requeued as an unexpected bug; the one test that would have caught it had its input changed from `"domain"` to `"icmp"`. R2 stale counts in `scripts/test-all.*` / AGENT.md; R3 analysis cited Questions that did not exist and a `[5,5]` behaviour change without its ruling; R4 bare `# type: ignore`; R5 evidence not pasted / vacuous `git diff HEAD`; R6 stale fix_plan entries; R7 the user's ruling B on error locations. **Re-review:** R8 the interim guard's "fixed text" was untested (a mutation echoing the client value survived). | The spec told the loop to widen the model the handler parses *and* keep the handler import-only — two instructions that could not both hold — and the loop resolved the contradiction by editing a test's input instead of asking. Nothing ran the handler on the old inputs. **→ led to the "Frozen code stays frozen" rule and `test_handler_outcome_table.py`.** |
+| 20 Task 1 — trusted types | 3 + 3 | **Review 1** (3 🟢 Low): `Port.parse` / `RuleId.parse` raised on huge ints although documented "never raises"; `EMPTY_IDS` / `EMPTY_VALUES` not tested as wired; two G6 commands vacuous. **Independent review** (sent back after a premature pass): 🟡 `to_trusted_command` could drop `operation_id` and `user_id` with the suite green; three new guards with no failing test; 21 of 25 `_JS_WHITESPACE` characters unpinned. Reviewer fixed one README subtotal (`Domain layer: 54` vs 136). | Tests asserted the *type* of the converted command, not that every field survived; mutation runs covered the guards the implementer chose, not every guard. The README subtotal was missed because every stale-doc grep searched old *totals*. |
+| 21 Task 2 — handlers, transactions | 2 + 2 | 🟡 a command too big for one SQL statement (>65 535 bind parameters) was classified "temporary" and requeued forever — a spec defect (array caps had been carried as a P8 item); the user ruled a **100-item bound** on both sides. 🟡 `RULES_NOT_FOUND` logged no ids though the README said so; 🟡 four behaviours with no test that could fail; 🟢 stale docs and a silent spec/analysis disagreement. | The failure classification table was reviewed for *kinds* of error, not for an error that repeats forever on the same input; nobody fed a huge command to real Postgres. The ids logging was in spec prose with no numbered box. |
+| 22 Task 3 — Node migration | 2 + 2 | 🟡 on four of five write routes nothing tested that `X-User-Id` reaches `payload.user_id` (a hard-coded id would pass); 🟢 G6 rows without the exact command; 🟢 one wrong row in the migration analysis. | Route tests checked the 202 and the command *shape*, not the value threaded from the header; the analysis was not re-read against the final code. |
+| 23 Task 4 — live verification | 1 + 1 | Pass. Three 🟢 Low carried: per-scenario counts in prose; G6 controls must run the same pattern as the row; L5's create-replay cannot discriminate (sent to spec 24). Part B (bindings, end-to-end trace in CloudAMQP + pgAdmin, optional Task 7) observed by the user. | — (a stale consumer image, `ModuleNotFoundError: option`, was found and rebuilt during the run, not missed) |
+| 24 Task 5 — tests | 2 + 2 | 4 🟢 Low: the bullet-5 real-DB idempotency test could not fail for any family (each family's second application leaves the same state); the traceability table missed a column, the per-bullet counts and two existing tests; README subtotals added to 449 against a stated 454; G5/G6 commands that did not reproduce as written. | The idempotency test checked state that a re-application would also produce — only a replay whose second effect is *visible* (deactivate → activate → replay the deactivate) discriminates. Audit commands were shortened or unscoped after running. |
+| 25 Task 6 — close-out | 1 + pending | (awaiting review) | — |
+
+**The spec 19 incident, in one paragraph.** Spec 19 widened the Pydantic create model the running handler
+parses (so Task 0's contract could describe domain and port creates) while also saying the handler's diff
+must be imports-only and its behaviour unchanged (ruling 20). The handler then accepted domain/port creates
+and pushed every value through the IPv4 path: `["1.2.3.4"]` typed `domain` was stored as an **IP rule**.
+One existing test went red; the loop changed that test's input from `"domain"` to `"icmp"` and it went
+green again. The reviewer's differential run (pre-spec code vs HEAD on every contract file through
+`handle_message`) found it. Fixes: an interim guard (removed in spec 21), the outcome table
+`tests/unit/test_handler_outcome_table.py` (every `contracts/commands/` file → its outcome, completeness
+enforced, rows generated from the pre-change code), and the rule "Frozen code stays frozen" in PROMPT.md,
+REVIEW.md §3 and this plan: a changed test input counts as weakening; a red existing test is first
+explained by running the entry point on its input.
+
+**Did "Frozen code stays frozen" + the outcome table catch anything in specs 20–24? Honestly: it never
+fired.** In spec 20 the outcome-table diff stayed empty and the reviewers' differential runs were 47/47,
+56/56 and 50/50 identical. In spec 21 — the one spec allowed to change rows — the changes were exactly the
+named ones (the first pass's 13 named row changes, then 3 rows added by the re-run with 0 existing rows
+touched; the reviewer's differential found 24 differences = those 13 named rows + 11 hostile non-IP inputs
+the old guard rejected, and nothing else). In spec 22 the frozen `POST /ips` / `GET /rules`
+differential was 74/76 identical, the two differences being the named 100-item bound. Specs 23 and 24
+changed no `src/`. So the rule produced no finding after spec 19. That is consistent with it working as a
+deterrent (every implementer listed importers and ran the table) — and equally with the later specs simply
+not repeating the mistake; the record cannot tell the two apart. It cost little (one parametrized test,
+one differential per review), so it stays.
+
+**What was missed and why, in one line each:** (1) *contradictory spec instructions* — spec 19; the
+implementer resolved it silently instead of writing a Question. (2) *tests that cannot fail* — specs 19 R8,
+20 (×2), 21 R3, 22 R1, 24 R1; only reviewer mutations found them, never coverage. (3) *a failure that
+repeats forever on one input* — spec 21 R1; a classification table must be checked against "what if the
+same input comes back". (4) *audit / evidence commands that do not reproduce as written* — specs 19, 20,
+22, 24; shortened after running, or `git diff HEAD` after the commit. (5) *subtotals* — specs 20 and 24;
+grep for old totals finds nothing when only a breakdown is wrong.
+
+**What to keep:** the Implemented/Reviewed box pair; G1–G10 in every log entry; the Security Audit as its
+own section every pass; mutation runs for every new guard, by the implementer *and* at least one by the
+reviewer; the differential run for frozen components; the outcome table; measured counts with re-added
+subtotals; the live spec with the user observing Part B; Questions instead of silent interpretation —
+the user's rulings (B on error locations, A on `parse_trimmed`, the 100-item bound, `npm audit fix`) were
+all made on a written Question.
+**What to change next time:** a spec writer reads the spec's instructions *against each other* before
+approval (spec 19) and checks every failure-classification row against a repeating input (spec 21);
+every audit row is pasted exactly as run, with a same-pattern control, from the start (four specs lost a
+pass to this); a test of "no second effect" must use a replay whose second effect would be visible.
+
+---
+
+## After Project 9 — the carried list (list only; nothing here is started)
+
+Memory: the briefs bind until Project 9 is done, then the carried fixes get made. Order agreed with the
+user: **authentication and ownership first, then not losing valid messages, then limits on `values` /
+ids, then rate-limiter order and error codes, then logger safety**; everything else after.
+
+| # | Group | Item | Severity | Source |
+|---|---|---|---|---|
+| 1 | Authentication & ownership | `X-User-Id` is a trusted, unauthenticated header — any client can act as any user | 🟠 High | P7/P8 carried, every P9 G6 |
+| 2 | Authentication & ownership | `X-User-Id` shape is loose in Node (`1.5`, `-1`, `Infinity`, `' 7 '` pass `requestHelpers.ts:5-9`) while Python rejects non-positive / non-int → a 202 for a command Python drops | 🟡 Medium | P8 carried |
+| 3 | Authentication & ownership | A `X-User-Id` with no `users` row gets a 202; Python rejects `USER_NOT_FOUND` asynchronously | 🟢 Low | spec 23 note |
+| 4 | Authentication & ownership | CORS `allowedHeaders` is `['Content-Type', 'Authorization']` (`server.ts:30`) — a browser on an allowed origin cannot send `X-User-Id`; revisit with the auth design | 🟢 Low | spec 25 audit |
+| 5 | Not losing valid messages | An unexpected error is requeued once, then **dropped** (`DROPPED_UNEXPECTED`) — no DLQ by brief scope | 🟡 Medium | P8 ruling 11 |
+| 6 | Not losing valid messages | Queue expiry (28 days unused) deletes the queue, its bindings and its messages; the **production queue does not exist** (2026-11-22) | 🟡 Medium | `docs/BROKER_SETUP.md` §3 |
+| 7 | Not losing valid messages | Queue overflow is drop-head at 10 000 messages / 1 GiB (CloudAMQP policy, no `overflow` set) | 🟢 Low | BROKER_SETUP §3 |
+| 8 | Not losing valid messages | `waitForConfirms()` waits for every confirm on the shared channel — one nack can 503 an unrelated concurrent request (fails safe) | 🟢 Low | P7 note |
+| 9 | Not losing valid messages | `consumer.pause_crashed` branch untested | 🟢 Low | P8 carried |
+| 10 | Limits | Body size: Express's default 100 KB, and an oversized or malformed JSON body is a 500 (see #12) | 🟡 Medium | P8 carried |
+| 11 | Limits | One-query duplicate check (`WHERE value = ANY(...)`) instead of one SELECT per value — would allow a larger bound than 100 for bulk imports | 🟢 Low (improvement) | spec 21 ruling |
+| 12 | Rate limiter & error codes | `express.json()` runs before the rate limiter (`server.ts:47-49`): a malformed body is a 500 and skips the limiter | 🟡 Medium | P8 Question 2 |
+| 13 | Rate limiter & error codes | `errorHandler` keeps `NotFoundError` / `ConflictError` branches nothing raises since spec 22 | 🟢 Low | spec 22 note |
+| 14 | Rate limiter & error codes | `RULES_NOT_FOUND` is logged at `error` level though it is an expected, acked reject | 🟢 Low | spec 23 F2 |
+| 15 | Logger safety | Node logs client values inside `INVALID_IPV4` / `INVALID_DOMAIN` / `INVALID_TYPE` messages — a newline forges a log line in the dev format; log the code alone | 🟢 Low | P8 Question 1 |
+| 16 | Logger safety | The Node log carries no `operation_id` before the 202 body | 🟢 Low | P8 carried |
+| 17 | Logger safety | The 400 body echoes the client's value (`Invalid IPv4 address: ${ip}`) — JSON, so not XSS, but unnecessary | 🟢 Low | spec 25 audit |
+| 18 | Other | `yarl` imported directly in `consumer.py` but only a transitive of `aio-pika` — **Question open for the user** (A: pin `yarl==1.25.1`; B: document) | 🟢 Low | spec 19 re-review |
+| 19 | Other | Lint: 4 warnings, incl. `toDomain(dbRow: any)` in `PostgresRuleRepository.ts:29` (FIREWALL_RULES: no `any`) | 🟢 Low | every P9 G3 |
+| 20 | Other | `IPv4Address.parse` / `Domain.parse` typed `str` but documented "never raises" (unreachable through strict Pydantic) | 🟢 Low | spec 20 |
+| 21 | Other | Test files are outside the mypy gate; the outage engine in `test_reliability.py` copies `build_engine`'s options by hand; the `python-test` compose service may not see `contracts/` | 🟢 Low | specs 20–22, P8 |
+| 22 | Other | Python as the only service that touches the database (P8 ruling 2's long-term goal) needs a read path the brief does not define | design | ruling 18 |
+| 23 | Other | Stale `.git/worktrees/base` metadata (OneDrive lock) | housekeeping | spec 22 note |

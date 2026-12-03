@@ -29,14 +29,16 @@ If you change a name in an env file, change it here and on the broker too.
 **State on 2026-11-22:** the dev queue exists with all three bindings (verified in the UI: Bindings (4) =
 the default binding + the three above). **The production queue does not exist** — the README said it
 was created by hand, so it most likely expired (section 3). Nothing in production uses it yet.
+**Re-checked 2026-12-03** (Project 9 H5, by the user in the UI): dev Bindings (4), Ready 0. Sections 2 and 4
+re-checked against the code the same day (spec 25) — the line numbers below are from that check.
 
 ## 2. Who creates what
 
 | Object | Created by | What the code does |
 |---|---|---|
-| Exchange | **Node, automatically** | `RabbitMqCommandPublisher` runs `assertExchange(…, 'direct', { durable: true })` on every connect (`node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts`) — if it is missing, Node recreates it |
-| Queue | **You, by hand** | Python only *checks* it exists (passive declare in `consumer.py`); it never creates it |
-| Bindings | **You, by hand** | Nothing in the code creates or checks them |
+| Exchange | **Node, automatically** | `RabbitMqCommandPublisher` runs `await channel.assertExchange(this.exchange, 'direct', { durable: true });` each time it opens a connection (`node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts:147`) — if it is missing, Node recreates it on its next connect |
+| Queue | **You, by hand** | Python only *checks* it exists — `await channel.get_queue(self._queue_name, ensure=True)`, a passive declare (`python-rule-service/src/adapters/inbound/rabbitmq/consumer.py:125`); it never creates it |
+| Bindings | **You, by hand** | Nothing in the code creates or checks them up front. Node only *notices* a missing one when a publish is returned unroutable (section 4) |
 
 This is deliberate: the services must not silently create broker topology with the wrong name (a typo
 in an env file would otherwise create a new, empty queue that nobody reads).
@@ -68,9 +70,9 @@ publishing.
 
 | Where | Symptom |
 |---|---|
-| Python service | refuses to start: `Unable to connect to the message broker or open the queue.` (passive queue check fails) |
-| Node (after Project 9 spec 22) | write endpoints return **503** — the broker returns the unroutable command (`mandatory` publish) instead of Node answering 202 for a lost command |
-| Node (before spec 22) | 202, but the message is **dropped** by the broker — nothing arrives in Python |
+| Python service | refuses to start: `Unable to connect to the message broker or open the queue.` (`consumer.py:136`, BROKER_UNAVAILABLE; the passive queue check fails) |
+| Node (5.0.0, Project 9 spec 22 on) | write endpoints return **503** `{"status":"error","code":"MESSAGE_BROKER_UNAVAILABLE","message":"Command could not be routed to the message queue"}` — the publish is `mandatory: true` (`RabbitMqCommandPublisher.ts:72`), the broker hands it back with `basic.return`, and Node checks for it after `waitForConfirms()` (`:99-106`) instead of answering 202 for a lost command. Log: `Command was not routed to any queue` |
+| Node (4.x, history) | 202, but the message was **dropped** by the broker — nothing arrived in Python |
 | Management UI | *Queues and Streams* does not list the queue |
 
 ## 5. Recreate it — step by step (management UI)

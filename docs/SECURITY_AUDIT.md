@@ -12,6 +12,12 @@
 > The **Project 7 audit** (RabbitMQ producer and consumer, 2026-10-14) is recorded in
 > `docs/AI convestion.txt`, "RALPH SPEC 11" - this file is not rewritten for it.
 
+> The **Project 8 and Project 9 audits** are recorded the same way, one per spec, in `docs/AI convestion.txt`
+> (gate G6 of every Ralph entry). The Project 9 close-out audit (2026-12-03, spec 25: whole project, all 12
+> categories, `npm audit` / `pip-audit`, whole-tree and history secret count) is the entry "SPEC 25 - Task 6";
+> its summary and the carried findings are in `CHANGELOG.md` `[5.0.0]`, "Security". Figures in the body below
+> (e.g. "575 total dependencies", the 207 status code) describe v2.0.1 and are history, not current state.
+
 **Date:** 2026-08-07  
 **Auditor:** AI Assistant  
 **Project:** firewall-Noammazouz v2.0.1  

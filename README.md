@@ -129,6 +129,10 @@ The Python container publishes no ports and serves no HTTP traffic: it validates
 
 ### Request Flow
 
+The full command flow - Client → Node → exchange → three bindings → one queue → Python → PostgreSQL - with
+a Mermaid diagram and the owner of each responsibility is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+(Project 9, Task 6). The read path:
+
 ```
 GET /rules
   → Middleware (logger)
@@ -240,7 +244,7 @@ Both services check these when they start and **refuse to run** if one is broken
 | `RABBITMQ_QUEUE` | Ends in `.prod` when `ENV=production`; must **not** when `ENV=dev` | Both environments share one CloudAMQP vhost and exchange |
 | `RABBITMQ_ROUTING_PREFIX` | Ends in `-prod` when `ENV=production`; must **not** when `ENV=dev` | With a direct exchange, two queues bound with the same key *both* get every message - a differing queue name alone is not enough |
 
-Current values: databases `firewall_dev` / `firewall_prod`; broker dev `noammazouz.rules` / `noammazouz`, production `noammazouz.rules.prod` / `noammazouz-prod`. The production queue and its three bindings (`noammazouz-prod.rule.create` / `.rule.delete` / `.rule.status`) are created by hand in the CloudAMQP UI; nothing in the code creates them. Because `ENV` comes from the service's own `.env.*` and the broker names from the root one, the broker rule also catches a service started with the wrong (or a missing) `ENV`.
+Current values: databases `firewall_dev` / `firewall_prod`; broker dev `noammazouz.rules` / `noammazouz`, production `noammazouz.rules.prod` / `noammazouz-prod`. The production queue and its three bindings (`noammazouz-prod.rule.create` / `.rule.delete` / `.rule.status`) must be created by hand in the CloudAMQP UI; nothing in the code creates them. **On 2026-11-22 the production queue did not exist** (it was created by hand earlier and most likely expired after 28 days unused - CloudAMQP's `expires` policy); recreate it and its bindings before a production deployment, step by step in [`docs/BROKER_SETUP.md`](docs/BROKER_SETUP.md). Because `ENV` comes from the service's own `.env.*` and the broker names from the root one, the broker rule also catches a service started with the wrong (or a missing) `ENV`.
 
 If `ENV` is unset it defaults to `dev`, and the service logs a warning at startup - a dev default can never route traffic *to* production, but a production deploy that forgets `ENV` would otherwise write into the dev database silently.
 
@@ -275,7 +279,7 @@ empty string, and the Postgres image then names the database after `POSTGRES_USE
 get a running container with the wrong database. Setting these as Compose defaults in a
 root `.env` does not work either - `COMPOSE_ENV_FILES` *replaces* `.env` rather than
 redirecting it, so `COMPOSE_FILE` stops being read the moment you set it.
-`docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/jest config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, etc.) to avoid colliding with a locally-installed Postgres.
+`docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/jest config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, pgAdmin, etc.) to avoid colliding with a locally-installed Postgres. **In pgAdmin, register the server as host `localhost`, port `5433`** - not the default 5432: a native Postgres on 5432 can hold an old `firewall_dev` (drizzle-built, without `processed_operations`), and you would be looking at the wrong database (found during the Project 9 end-to-end trace).
 
 Since `node-service/` is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`. The mount is `./node-service:/app`, so `/app` *is* the service directory and the container's `WORKDIR` already points at the `package.json` - no `-w` needed:
 
@@ -739,6 +743,8 @@ curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 
 | File                                                               | Description                          |
 | ------------------------------------------------------------------ | ------------------------------------ |
+| `[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)`                     | Final command flow (Mermaid), who owns what, why one writer, why 202 is not committed |
+| `[docs/BROKER_SETUP.md](docs/BROKER_SETUP.md)`                     | CloudAMQP exchange / queue / bindings: who creates what, the 28-day expiry, how to rebuild |
 | `[docs/QUICK_START.md](docs/QUICK_START.md)`                       | Fast setup and first requests        |
 | `[docs/TESTING.md](docs/TESTING.md)`                               | Testing guide                        |
 | `[docs/API_EXAMPLES.md](docs/API_EXAMPLES.md)`                     | Curl examples for all endpoints      |
@@ -752,6 +758,6 @@ curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 
 ## Notes
 
-- Rules are persisted in PostgreSQL via Drizzle ORM (survive `docker compose down`, not `down -v`)
+- Rules are persisted in PostgreSQL (survive `docker compose down`, not `down -v`). Since 5.0.0 the Python service is the only writer (SQLAlchemy, schema owned by alembic); Node reads them through Drizzle ORM for `GET /rules`
 - Request logging uses Winston, always to stdout (`docker compose logs`) - colorized in dev, structured JSON in prod
 

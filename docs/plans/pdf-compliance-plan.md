@@ -5,7 +5,11 @@ Tracks this repo against the four course briefs in [`instraction/`](../../instra
 `Code` = the change is written. `Verified` = it was exercised and observed, not assumed.
 An item is Done only when both are ✅. Commands to re-check everything are at the bottom.
 
-**Last updated: 2026-11-04.**
+**Last updated: 2026-12-03.**
+
+> **Project 9 Tasks 0–7 are complete (2026-12-03, spec 25 awaiting review)** — see the Project 9 section below.
+> Four write endpoints now answer `202` and Python is the only writer (`CHANGELOG.md` `[5.0.0]`, breaking for
+> clients). Executed via [`project9-ralph-plan.md`](./project9-ralph-plan.md).
 
 > **Project 8 Tasks 0–6 are complete (2026-11-04)** — see the Project 8 section below. No HTTP contract
 > change; alembic now owns the schema (`CHANGELOG.md` `[4.0.0]`, breaking for operators). Executed via
@@ -172,6 +176,35 @@ against the real CloudAMQP broker (spec 17, observed with the user), not only ag
 dropped message's only trace is its error log; `X-User-Id` unauthenticated (High); no cap on message or
 `values` size; deterministic `OperationalError`s are classified temporary; a client's HTTP retry is a
 new `operation_id`; the pause can deliver once more after `consumer.paused`.
+
+---
+
+### Project 9 — Complete rule command processing — Tasks 0–7 ✅ (spec 25 awaiting its review)
+
+Brief: `instraction/Cyber Security Project 9 - 2026 (2).pdf`. Measured 2026-12-03 (spec 25): Node **454**
+(22 suites), Python **611** (575 unit + 36 integration), **1065** in all; `test-all.sh` exits 0. Executed via
+[`project9-ralph-plan.md`](./project9-ralph-plan.md); final flow and owners in
+[`docs/ARCHITECTURE.md`](../ARCHITECTURE.md). Version **5.0.0** (`CHANGELOG.md`, breaking HTTP contract).
+
+| Brief task | Status | Evidence (AI log entry / spec) |
+|---|---|---|
+| 0 Define the supported commands (`create_rules`, `delete_rules`, `set_rule_status`; `<id>.rule.create/.delete/.status`; `operation_id` on every command) | ✅ | spec 19 (`CommandType`, strict discriminated contract, `routing_key_for`, `contracts/commands/`); `contracts/routing-keys.json` checked by both suites |
+| 1 Trusted command/domain models; ≥1 value / ≥1 int id; port range; IP and domain same rules as before; no duplicates stored; semantic failures structured, logged with `operation_id`, consumer survives | ✅ | spec 20 (`Result`, `Option`, `NonEmptyList`, `Domain`/`Port`/`RuleId`, shared `value-object-cases.json`), spec 21 (wiring, `ON CONFLICT`), spec 23 L6 (consumer survives `RULES_NOT_FOUND` live) |
+| 2 One use case per family; DB details in the repository; one transaction; `operation_id` in the same transaction; ack after commit; duplicate = no-op | ✅ | spec 21 (`dispatch.py`, three `Apply…CommandUseCase`s, `handler.py` `session.begin()`, ledger first); spec 24 visible-replay test |
+| 3 Node write endpoints publish via `CommandPublisher` (no amqplib in routes); auth → format → `operation_id` → confirmed publish → 202; format failures sync, semantic async; AI-assisted migration workflow | ✅ | spec 19 (`docs/project9-migration-analysis.md`, rows marked by implementing spec in spec 25), spec 22 (five `Publish…UseCase`s, `mandatory` + return → 503, `noRuleWrites.test.ts`) |
+| 4 Full-system verification: IP, domain/port, deactivate, delete, repeated `operation_id`; one command traced in CloudAMQP + pgAdmin | ✅ | spec 23 L1–L9 (live), Part B observed by the user 2026-12-03 |
+| 5 Tests: the six bullets | ✅ | spec 24, traceability table in `docs/TESTING.md` "Task 5" (each bullet mutation-proven) |
+| 6 Architecture check: flow, owners, one writer, why 202 ≠ committed | ✅ (review pending) | spec 25, `docs/ARCHITECTURE.md` (every `file:line` re-checked with `sed -n`) |
+| 7 [Optional] CloudAMQP inspection: bindings, manual publish, compare, clean up | ✅ done by the user | spec 23 Part B (manual `create_rules` applied, compared field by field, test data removed) |
+
+**Interpretations recorded (decisions the brief left open, each a user ruling on a written Question):**
+"202 only when publication is confirmed" read as *confirmed and routed* (ruling 8, `mandatory`); missing /
+foreign ids → partial apply, none-match = `RULES_NOT_FOUND` (ruling 2); queue messages with surrounding
+whitespace rejected (`Domain.parse_trimmed`, ruling A 2026-11-23); 100 items per request on both sides
+(2026-12-01); Node keeps its reads (ruling 18).
+
+**Carried to after Project 9:** the ordered list in `project9-ralph-plan.md`, "After Project 9" (auth and
+ownership first). One Question is still open for the user: `yarl` (pin or document).
 
 ---
 

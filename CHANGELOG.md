@@ -2,6 +2,91 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.0.0] - 2026-12-03
+
+**Project 9 - complete rule command processing.** Every firewall-configuration write now goes
+HTTP -> Node (auth header + request format) -> RabbitMQ -> Python -> PostgreSQL. **Python is the only
+writer of `rules`**; Node is the HTTP / authentication / format boundary and keeps its reads
+(`GET /api/firewall/rules`). Architecture, owner table and the "why 202 is not committed" walk-through:
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+### BREAKING - four write endpoints now answer `202 Accepted`, and their results are asynchronous
+
+| Endpoint | Before (`4.x`) | Now (`5.0.0`) |
+|---|---|---|
+| `POST /api/firewall/domains` | `200` / `201` with the created rules | **`202 {"status":"accepted","operation_id":"<uuid>"}`** |
+| `POST /api/firewall/ports` | `200` / `201` with the created rules | **`202 {"status":"accepted","operation_id":"<uuid>"}`** |
+| `DELETE /api/firewall/rules` | `200` / `207` partial / `404 RULES_NOT_FOUND` | **`202 {"status":"accepted","operation_id":"<uuid>"}`** |
+| `PATCH /api/firewall/rules/status` | `200` / `207` partial / `404 RULES_NOT_FOUND` | **`202 {"status":"accepted","operation_id":"<uuid>"}`** |
+| `POST /api/firewall/ips` | `202` (since 3.0.0) | unchanged |
+
+- **`404 RULES_NOT_FOUND` and `207` partial results are gone from HTTP.** They are now asynchronous
+  processing outcomes, visible only in the Python service log, found by the `operation_id` from the 202:
+  `message.rejected code=RULES_NOT_FOUND` (no id matched - nothing changed) or `message.persisted` with
+  `not_found_count` / `not_found_ids` (a partial match). There is **no operation-status API** (brief
+  scope); a client that needs certainty reads `GET /api/firewall/rules`.
+- **Rule ids must be integers in `1..2147483647`** (`DELETE /rules`, `PATCH /rules/status`): `0`, negative
+  and larger ids were accepted before and reached the database as "not found"; now they are `400`.
+- **At most 100 items per request** in `values` (all three create routes, `POST /ips` included) and `ids`
+  (delete, status), counted as sent - `101` items is a `400` (user ruling 2026-12-01; the same bound in
+  Python's contract).
+- **A command the broker cannot route is a `503`**, not a lost `202`: Node publishes with `mandatory: true`
+  and a `basic.return` for that publish answers `503 Command could not be routed to the message queue`.
+  Operators: the queue must be bound to all three routing keys - `<prefix>.rule.create`,
+  `<prefix>.rule.delete`, `<prefix>.rule.status` (`docs/BROKER_SETUP.md`).
+
+### Added
+- **Three command families on one queue:** `create_rules` (ip / domain / port), `delete_rules`,
+  `set_rule_status`, each with an `operation_id`, published under its own routing key; Python checks
+  that the routing key agrees with the validated `command_type` (`INVALID_MESSAGE` otherwise) and
+  dispatches to one use case per family (`ApplyCreateRulesCommandUseCase`, new
+  `ApplyDeleteRulesCommandUseCase`, `ApplySetRuleStatusCommandUseCase`).
+- **One transaction per command for every family:** ledger row (`processed_operations`) first, then the
+  user-scoped change, committed together; ack after commit; a duplicate `operation_id` is a no-op for
+  create, delete and status alike.
+- **Precise types in Python** (brief "Precise Domain Types"): strict Pydantic contract discriminated on
+  `command_type` (and on `type` for creates); trusted frozen commands; `Domain`, `Port`, `RuleId` value
+  objects and `IPv4Address.parse` returning `Result`; `NonEmptyList`; `ErrorCode` / `CommandType` /
+  `RuleType` / `RuleMode` enums; `find_duplicate` returns `Option`. Python `Domain` / `Port` are ported
+  from Node and proven equal on a shared table (`contracts/value-object-cases.json`).
+- **`contracts/commands/`** - shared valid / invalid message examples, run by both test suites.
+- **`option==2.1.0`** (runtime, Python) - the brief's Rust-style `Option` / `Result`; the one third-party
+  import allowed in Python `domain/` (plan ruling 4). **`mypy==2.4.1`** (dev only, `requirements-dev.txt`)
+  as a strict type gate on `src/`.
+- **Docs:** `docs/ARCHITECTURE.md` (Task 6), `docs/project9-migration-analysis.md` (Task 3's AI-assisted
+  migration analysis), `docs/BROKER_SETUP.md` (CloudAMQP runbook), the Task 5 traceability table in
+  `docs/TESTING.md`.
+- **Tests: Node 256 -> 454 (22 suites), Python 192 -> 611 (575 unit + 36 integration); 1065 in all.**
+
+### Changed
+- Node's `RuleRepositoryPort` / `PostgresRuleRepository` are **read-only**; a guard test
+  (`tests/unit/architecture/noRuleWrites.test.ts`) fails if a write against `rules` reappears in `src/`.
+- The five write controllers share one `sendAcceptedResponse(res, operationId)` helper.
+- Domains are published **normalised** (trimmed, lower-case) - the stored value is what Node validated.
+- Python log lines carry `command_type` (only a known enum value, never raw text) beside
+  `operation_id` and `redelivered`.
+
+### Removed
+- `AddDomainRulesUseCase`, `AddPortRulesUseCase`, `RemoveRulesUseCase`, `UpdateRuleStatusUseCase` and the
+  Node repository write methods (`saveMany`, `deleteMany`, `updateStatus`, `updateManyStatuses`,
+  `findDuplicate`).
+
+### Security (audit of 2026-12-03, spec 25)
+- `npm audit --omit=dev` **0**; full `npm audit` **19 moderate, dev-only** (`glob` / `minimatch` via
+  nodemon / test-exclude; the only fix is a breaking `--force`); `pip-audit` clean for `requirements.txt`
+  and `requirements-dev.txt`. `cross-spawn` 7.0.6 -> 7.1.2 (critical, dev-only) fixed by a user-approved
+  `npm audit fix` on 2026-12-02 (lockfile only).
+- Ownership is enforced in SQL: every DELETE / UPDATE has `user_id` in its WHERE; another user's id behaves
+  exactly like a missing one.
+- Oversized commands can no longer loop forever (more than 65 535 bind parameters was classified as a
+  temporary error): bounded at 100 items on both sides.
+- Logs carry ids as ints and codes only - never a rule value, never raw `command_type` text.
+- **Known, carried (fixed after Project 9, in the order agreed with the user):** `X-User-Id` is still an
+  unauthenticated header (🟠 High); `express.json()` runs before the rate limiter, so a malformed body is
+  a 500 that skips it (🟡 Medium); Node logs client values inside `INVALID_IPV4` / `INVALID_DOMAIN` /
+  `INVALID_TYPE` messages (🟢 Low, log forging in the dev format). Full list: `docs/plans/project9-ralph-plan.md`,
+  "After Project 9".
+
 ## [4.0.0] - 2026-11-04
 
 **Project 8 - reliable message processing.** The same single path as 3.0.0

@@ -4,6 +4,11 @@ Written by spec 19 (Task 0, with Task 3's analysis step — plan ruling 11) **be
 code as it stood at commit `6381553`. Specs 20–22 implement against this file; the reviewer checks them
 against it. `file:line` references are to that commit and were re-checked with `sed -n`.
 
+**Close-out (spec 25, 2026-12-03):** every row of the change and equivalence tables below now carries an
+**Implemented by** column naming the spec that made it true (and the live scenario of spec 23 that observed
+it, where there is one). "Unchanged" rows are behaviour that was already right before Project 9. The final
+architecture is in [`docs/ARCHITECTURE.md`](ARCHITECTURE.md).
+
 Boundary in one line (plan rulings 2, 6, 7, 9, 12, 18): **Node** keeps the `X-User-Id` header read, the
 Zod shape check, the format check, the `operation_id`, the publish (confirmed, and — from spec 22 —
 `mandatory`) and the `202`. **Python** takes everything semantic: duplicates, ownership, the mutation, the
@@ -37,21 +42,21 @@ Unchanged in Node except the command type moves into the shared union (spec 22).
 current behaviour; its message class is renamed `CreateRulesMessage` and the `type` is discriminated.
 
 ### 1.3 Behaviour that changes on purpose
-| Change | Authority |
-|---|---|
-| Unroutable publish → `503` instead of a lost `202` | ruling 8 |
-| `user_id` range stays `> 0` | spec 19 §3 (unchanged) |
-| More than 100 `values` / `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
+| Change | Authority | Implemented by |
+|---|---|---|
+| Unroutable publish → `503` instead of a lost `202` | ruling 8 | spec 22 (`mandatory` + return, Node) |
+| `user_id` range stays `> 0` | spec 19 §3 (unchanged) | spec 19 (contract `user_id > 0`), unchanged |
+| More than 100 `values` / `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever | spec 21 (Python contract) + spec 22 (Node Zod) |
 
 ### 1.4 Equivalence checklist
-| Input | Old HTTP | New HTTP | New Python outcome |
-|---|---|---|---|
-| valid `["203.0.113.61"]` | 202 | 202 | APPLIED, 1 rule |
-| empty `[]` | 400 | 400 | never reaches Python |
-| one invalid among valid | 400 `INVALID_IPV4`, nothing published | same | — |
-| in-batch duplicate | 202 | 202 | one row (`ON CONFLICT DO NOTHING`) |
-| already stored | 202 | 202 | APPLIED, 0 saved |
-| user does not exist | 202 | 202 | `USER_NOT_FOUND`, rejected, logged |
+| Input | Old HTTP | New HTTP | New Python outcome | Implemented by |
+|---|---|---|---|---|
+| valid `["203.0.113.61"]` | 202 | 202 | APPLIED, 1 rule | P8 path, re-wired through dispatch in spec 21; live spec 23 L1 |
+| empty `[]` | 400 | 400 | never reaches Python | unchanged (Node Zod) |
+| one invalid among valid | 400 `INVALID_IPV4`, nothing published | same | — | unchanged (Node `IPv4Address`) |
+| in-batch duplicate | 202 | 202 | one row (`ON CONFLICT DO NOTHING`) | spec 21 (`ON CONFLICT`, from P8) |
+| already stored | 202 | 202 | APPLIED, 0 saved | spec 21 |
+| user does not exist | 202 | 202 | `USER_NOT_FOUND`, rejected, logged | spec 21 |
 
 ### 1.5 Command
 ```json
@@ -83,26 +88,26 @@ queue is rejected, then `Domain.parse`'s Node rule — user ruling A 2026-11-23)
 stored duplicates, insert `ON CONFLICT DO NOTHING`, user FK, ledger, transaction.
 
 ### 2.3 Behaviour that changes on purpose
-| Change | Authority |
-|---|---|
-| `200`/`201`/`partial_success` bodies → `202` | rulings 2, 13 |
-| `404 USER_NOT_FOUND` → async `USER_NOT_FOUND` rejection logged | ruling 2 |
-| `409` race → no conflict possible (`ON CONFLICT DO NOTHING`) | ruling 9 |
-| Invalid domain mid-batch: Node still rejects the whole request before publishing | unchanged in effect |
-| More than 100 `values` / `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
+| Change | Authority | Implemented by |
+|---|---|---|
+| `200`/`201`/`partial_success` bodies → `202` | rulings 2, 13 | spec 22 |
+| `404 USER_NOT_FOUND` → async `USER_NOT_FOUND` rejection logged | ruling 2 | spec 21 (Python) + spec 22 (Node 202) |
+| `409` race → no conflict possible (`ON CONFLICT DO NOTHING`) | ruling 9 | spec 21 (`ON CONFLICT DO NOTHING`) |
+| Invalid domain mid-batch: Node still rejects the whole request before publishing | unchanged in effect | spec 22 (Node checks before publishing) |
+| More than 100 `values` / `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever | spec 21 (Python contract) + spec 22 (Node Zod) |
 
 **Python side implemented in spec 21 (2026-12-01):** `ApplyCreateRulesCommandUseCase` → `AddRulesUseCase` stores a `domain` command's values as `domain` rules (lower-cased, one `find_duplicate` per value under its own type, `save_many`), with `to_trusted_command`'s `Domain.parse_trimmed`. Node half implemented in spec 22 (2026-12-02).
 
 ### 2.4 Equivalence checklist
-| Input | Old HTTP | New HTTP | New Python outcome |
-|---|---|---|---|
-| valid `["a.example.test"]` | 201 success | 202 | APPLIED, 1 rule |
-| empty `[]` | 400 | 400 | — |
-| one invalid among valid | 400 `INVALID_DOMAIN`, **nothing written** | 400, nothing published | — (if it arrived anyway: `INVALID_DOMAIN`, nothing written) |
-| in-batch duplicate (`A.com`, `a.com`) | 201 partial_success | 202 | one row; counts logged |
-| already stored | 200 "All values were duplicates" | 202 | APPLIED, 0 saved |
-| foreign/missing user | 404 | 202 | `USER_NOT_FOUND` logged |
-| trailing `\n` (`"a.com\n"`) | JS `trim()` strips it → valid | valid (Node trims and publishes `a.com`) | if it arrived **on the queue** with the whitespace: `INVALID_DOMAIN` (`Domain.parse_trimmed`, user ruling A 2026-11-23); `Domain.parse` itself trims exactly as JS `trim()` (proven by `contracts/value-object-cases.json`) |
+| Input | Old HTTP | New HTTP | New Python outcome | Implemented by |
+|---|---|---|---|---|
+| valid `["a.example.test"]` | 201 success | 202 | APPLIED, 1 rule | spec 20 (`Domain`) + spec 21 + spec 22; live spec 23 L2 |
+| empty `[]` | 400 | 400 | — | unchanged (Node Zod) |
+| one invalid among valid | 400 `INVALID_DOMAIN`, **nothing written** | 400, nothing published | — (if it arrived anyway: `INVALID_DOMAIN`, nothing written) | spec 22 (Node) / spec 20 (Python `Domain`) |
+| in-batch duplicate (`A.com`, `a.com`) | 201 partial_success | 202 | one row; counts logged | spec 21 |
+| already stored | 200 "All values were duplicates" | 202 | APPLIED, 0 saved | spec 21 |
+| foreign/missing user | 404 | 202 | `USER_NOT_FOUND` logged | spec 21 + spec 22 |
+| trailing `\n` (`"a.com\n"`) | JS `trim()` strips it → valid | valid (Node trims and publishes `a.com`) | if it arrived **on the queue** with the whitespace: `INVALID_DOMAIN` (`Domain.parse_trimmed`, user ruling A 2026-11-23); `Domain.parse` itself trims exactly as JS `trim()` (proven by `contracts/value-object-cases.json`) | spec 20 (`parse_trimmed`, user ruling A) + spec 22 (published normalised); live spec 23 L2 |
 
 ### 2.5 Command
 ```json
@@ -131,20 +136,20 @@ message (`true`/`"80"`/`80.0` rejected by Python's strict `int`; Node never publ
 insert, ledger.
 
 ### 3.3 Behaviour that changes on purpose
-Same table as §2.3.
+Same table as §2.3, implemented by the same specs (21 for Python, 22 for Node).
 
 **Python side implemented in spec 21 (2026-12-01):** a `port` command's values are stored as `port` rules (decimal text, `Port` value objects, duplicate lookup under type `port`). Node half implemented in spec 22 (2026-12-02).
 
 ### 3.4 Equivalence checklist
-| Input | Old HTTP | New HTTP | New Python outcome |
-|---|---|---|---|
-| valid `[59001]` | 201 | 202 | APPLIED, 1 rule |
-| empty | 400 | 400 | — |
-| one invalid among valid (`[59001, 0]`) | 400, nothing written | 400, nothing published | `INVALID_PORT` if it arrived |
-| in-batch duplicate `[59001, 59001]` | 201 partial_success | 202 | one row |
-| already stored | 200 | 202 | APPLIED, 0 saved |
-| `true`, `"80"` | 400 | 400 | contract rejection `INVALID_MESSAGE` |
-| `80.0` (raw JSON body) | 202 | 202, published as `80` | APPLIED - `JSON.parse` reads `80.0` as the number 80, so Zod `.int()` accepts it and Node publishes the integer `80` (measured 2026-12-02 at spec 22 re-run; spec 20 Question 2 recorded the same fact) |
+| Input | Old HTTP | New HTTP | New Python outcome | Implemented by |
+|---|---|---|---|---|
+| valid `[59001]` | 201 | 202 | APPLIED, 1 rule | spec 20 (`Port`) + spec 21 + spec 22; live spec 23 L2 |
+| empty | 400 | 400 | — | unchanged (Node Zod) |
+| one invalid among valid (`[59001, 0]`) | 400, nothing written | 400, nothing published | `INVALID_PORT` if it arrived | spec 22 (Node Zod) / spec 20 (Python `Port`) |
+| in-batch duplicate `[59001, 59001]` | 201 partial_success | 202 | one row | spec 21 |
+| already stored | 200 | 202 | APPLIED, 0 saved | spec 21 |
+| `true`, `"80"` | 400 | 400 | contract rejection `INVALID_MESSAGE` | spec 19 (strict contract) + spec 20 (`Port` rejects `bool`) |
+| `80.0` (raw JSON body) | 202 | 202, published as `80` | APPLIED - `JSON.parse` reads `80.0` as the number 80, so Zod `.int()` accepts it and Node publishes the integer `80` (measured 2026-12-02 at spec 22 re-run; spec 20 Question 2 recorded the same fact) | spec 22 (measured) |
 
 ### 3.5 Command
 ```json
@@ -174,28 +179,28 @@ Node: Zod with the new range `1 ≤ id ≤ 2_147_483_647` (ruling 6) → `400` f
 ints in the structured result log.
 
 ### 4.3 Behaviour that changes on purpose
-| Change | Authority |
-|---|---|
-| `404 RULES_NOT_FOUND` → async `RULES_NOT_FOUND` (rolled back, nacked, logged with `operation_id`) | ruling 2 |
-| `207 partial_success` → logged partial apply (counts + ID lists) | ruling 2 |
-| IDs `≤ 0` or `> 2_147_483_647`: accepted by Zod today → `400` | ruling 6 |
-| `200` body listing removed rules → `202` | ruling 13 |
-| Duplicate ids in one request (`[5, 5]`): `207` with empty `notFound` today → de-duplicated (order kept) before the statement, one row deleted, no error | spec 21 §1 "Duplicate ids in one command" (user-approved 2026-11-22) |
-| More than 100 `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever |
+| Change | Authority | Implemented by |
+|---|---|---|
+| `404 RULES_NOT_FOUND` → async `RULES_NOT_FOUND` (rolled back, nacked, logged with `operation_id`) | ruling 2 | spec 21 (Python) + spec 22 (Node 202) |
+| `207 partial_success` → logged partial apply (counts + ID lists) | ruling 2 | spec 21 |
+| IDs `≤ 0` or `> 2_147_483_647`: accepted by Zod today → `400` | ruling 6 | spec 22 (Node Zod) + spec 20 (`RuleId`) |
+| `200` body listing removed rules → `202` | ruling 13 | spec 22 |
+| Duplicate ids in one request (`[5, 5]`): `207` with empty `notFound` today → de-duplicated (order kept) before the statement, one row deleted, no error | spec 21 §1 "Duplicate ids in one command" (user-approved 2026-11-22) | spec 21 |
+| More than 100 `ids` in one request: accepted today (up to Express's body limit) → `400` in Node (spec 22) and `INVALID_MESSAGE` in Python (counted as sent, before de-duplication) | user ruling 2026-12-01 (spec 21 review finding 1): a statement over 65 535 bind parameters would be requeued as "temporary" forever | spec 21 (Python contract) + spec 22 (Node Zod) |
 
 **Python side implemented in spec 21 (2026-12-01):** every "New Python outcome" in §4.4 is now what `ApplyDeleteRulesCommandUseCase` does (ledger row first; one `DELETE … AND user_id`; `Err(RULES_NOT_FOUND)` raised inside the transaction when nothing matched; partial apply logs `not_found_ids`, at most 50). Node half implemented in spec 22 (2026-12-02): the 202 and the 400s.
 
 ### 4.4 Equivalence checklist
-| Input | Old HTTP | New HTTP | New Python outcome |
-|---|---|---|---|
-| valid, owned `[5]` | 200 | 202 | APPLIED, 1 deleted |
-| empty `[]` | 400 | 400 | — |
-| one invalid among valid (`[5, 0]`) | 200/207 (`0` is simply "not found") | **400** | — (`INVALID_RULE_ID` if it arrived) |
-| in-batch duplicate `[5, 5]` | **207** with `notFound: []` (one row deleted, 1 < 2) | 202 | one row deleted; set semantics, no error |
-| already-stored duplicate | n/a | n/a | n/a |
-| foreign or missing `[999]` | 404 | 202 | `RULES_NOT_FOUND`, rolled back, nack, logged |
-| mixed owned + missing `[5, 999]` | 207 | 202 | APPLIED, 1 deleted, `not_found_ids=[999]` logged |
-| same `operation_id` again | n/a | n/a | DUPLICATE → ack, no effect |
+| Input | Old HTTP | New HTTP | New Python outcome | Implemented by |
+|---|---|---|---|---|
+| valid, owned `[5]` | 200 | 202 | APPLIED, 1 deleted | spec 21 + spec 22; live spec 23 L4 |
+| empty `[]` | 400 | 400 | — | unchanged (Node Zod) |
+| one invalid among valid (`[5, 0]`) | 200/207 (`0` is simply "not found") | **400** | — (`INVALID_RULE_ID` if it arrived) | spec 22 (Node Zod) + spec 20 (`RuleId`) |
+| in-batch duplicate `[5, 5]` | **207** with `notFound: []` (one row deleted, 1 < 2) | 202 | one row deleted; set semantics, no error | spec 21 |
+| already-stored duplicate | n/a | n/a | n/a | — |
+| foreign or missing `[999]` | 404 | 202 | `RULES_NOT_FOUND`, rolled back, nack, logged | spec 21; live spec 23 L6, L9 |
+| mixed owned + missing `[5, 999]` | 207 | 202 | APPLIED, 1 deleted, `not_found_ids=[999]` logged | spec 21 |
+| same `operation_id` again | n/a | n/a | DUPLICATE → ack, no effect | spec 21; live spec 23 L5; spec 24 test |
 
 ### 4.5 Command
 ```json
@@ -226,16 +231,16 @@ statement; authority: spec 21 §1 "Duplicate ids in one command", user-approved 
 **Python side implemented in spec 21 (2026-12-01):** `ApplySetRuleStatusCommandUseCase` and `PostgresRuleRepository.set_status_owned` - every "New Python outcome" in §5.4. Node half implemented in spec 22 (2026-12-02).
 
 ### 5.4 Equivalence checklist
-| Input | Old HTTP | New HTTP | New Python outcome |
-|---|---|---|---|
-| valid owned `[5]`, `active:false` | 200 | 202 | APPLIED, 1 updated |
-| empty `[]` | 400 | 400 | — |
-| one invalid among valid | 200/207 | **400** | `INVALID_RULE_ID` if it arrived |
-| `[5, 5]` | 207, `notFound: []` | 202 | one row updated |
-| foreign/missing | 404 | 202 | `RULES_NOT_FOUND`, rolled back, nack, logged |
-| mixed owned + missing | 207 | 202 | APPLIED, `not_found_ids` logged |
-| already in that state | 200 | 202 | APPLIED (counted as matched) |
-| `active:"true"`, `active:1` | 400 | 400 | contract rejection |
+| Input | Old HTTP | New HTTP | New Python outcome | Implemented by |
+|---|---|---|---|---|
+| valid owned `[5]`, `active:false` | 200 | 202 | APPLIED, 1 updated | spec 21 + spec 22; live spec 23 L3 |
+| empty `[]` | 400 | 400 | — | unchanged (Node Zod) |
+| one invalid among valid | 200/207 | **400** | `INVALID_RULE_ID` if it arrived | spec 22 (Node Zod) + spec 20 (`RuleId`) |
+| `[5, 5]` | 207, `notFound: []` | 202 | one row updated | spec 21 |
+| foreign/missing | 404 | 202 | `RULES_NOT_FOUND`, rolled back, nack, logged | spec 21 |
+| mixed owned + missing | 207 | 202 | APPLIED, `not_found_ids` logged | spec 21 |
+| already in that state | 200 | 202 | APPLIED (counted as matched) | spec 21 |
+| `active:"true"`, `active:1` | 400 | 400 | contract rejection | spec 19 (strict contract) + unchanged Node Zod |
 
 ### 5.5 Command
 ```json
@@ -248,9 +253,11 @@ Routing key `<prefix>.rule.status`.
 ## Open points found while writing this (also in `ralph/fix_plan.md` → Questions)
 
 1. **`[5, 5]` today answers `207` with an empty `notFound`** — an artefact of comparing `results.length`
-   with `requestedIds.length`. Not reproduced: the new path treats IDs as a set.
+   with `requestedIds.length`. Not reproduced: the new path treats IDs as a set. **Resolved in spec 21** (`deduplicated()`).
 2. **Zod `deleteRulesSchema`/`updateStatusSchema` accept any integer today**, so `0`, `-1` and `2147483648`
    currently reach the database as "not found" (`200/207/404`). Ruling 6 makes them `400` — a deliberate
-   tightening, listed in §4.3.
+   tightening, listed in §4.3. **Resolved in spec 22** (Zod `ruleIdSchema`) and spec 20 (`RuleId`).
 3. **Python `str.strip()` vs JavaScript `trim()` strip different characters** (e.g. `\x1c`–`\x1f`, `\x85`,
-   U+FEFF). Spec 20 must diff them on hostile input before declaring equivalence for domains.
+   U+FEFF). Spec 20 must diff them on hostile input before declaring equivalence for domains. **Resolved in spec 20**
+(`Domain.parse` trims exactly as JS `trim()`, proven by `contracts/value-object-cases.json`; queue values go through
+`Domain.parse_trimmed`, user ruling A 2026-11-23).

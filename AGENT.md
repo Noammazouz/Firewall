@@ -104,7 +104,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-tes
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue
 named by `RABBITMQ_QUEUE` - **it needs real broker credentials and will consume and write rows**;
 a malformed message is nacked and dropped (`requeue=False`); a temporary database failure is requeued and the consumer pauses until `SELECT 1` succeeds; an unexpected error is requeued once, then dropped.
-`docker compose ... stop python-rule-service` exits 0 in ~2 s. `src/` is bind-mounted in dev, so edits take effect on restart without a rebuild.
+`docker compose ... stop python-rule-service` exits 0 in ~2 s. `src/` is bind-mounted in dev, so edits take effect on restart without a rebuild. **That holds for `src/` only:** a change to `requirements.txt` needs `up -d --build python-rule-service` - spec 23's stale image crash-looped on `ModuleNotFoundError: option` until it was rebuilt.
 
 Python 3.14.2 in `python-rule-service/venv/`. Effective floor is 3.11 (`StrEnum`, `X | None`).
 
