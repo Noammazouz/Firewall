@@ -364,7 +364,12 @@ Review spec NN per ralph/REVIEW.md.
 - **24** — Task 5: tests → `ralph/specs/24-task5-tests.md`
   Promise: `<promise>TASK5-TESTS-COMPLETE</promise>` · max iterations 20
   - [x] Implemented (Sonnet) - first pass 2026-12-03 (start `d90923a`), log entry "SPEC 24 - Task 5"; **re-run for the 4 review findings 2026-12-03** (code commit `64a5dc1`), log entry "SPEC 24 re-run for the 4 review findings". Traceability table in `docs/TESTING.md`; +11 tests (Node 454, Python 575 unit / 610 full); mutations M1-M6 (+M5b) red then reverted. No production code change. Unticked by the review below; re-run added the visible-replay test (Python 611 full, repo 1065).
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) - re-review of the 4 findings, 2026-12-03: **pass** (reviewed at `0a68b2e`). All gates reproduced (tsc 0; lint 0 / 4
+    warnings; jest 454/454, 22 suites; mypy Success / 45; pytest 575 unit + 611 full, `-rw` clean; pip-audit clean; npm audit 19 moderate dev-only,
+    `--omit=dev` 0; alembic head). Finding 1: R1 → the new visible-replay test red (full suite 4 failed), reviewer mutation N1 (`record_if_new` always
+    True at the Postgres adapter) → 11 red; the test leaves rules 2 / ledger 24. Finding 2: every per-bullet count re-measured (98 / 12 / 43 + 24 / 25 /
+    12 / 11; 37 = 5 + 8 + 7 + 9 + 8). Finding 3: README re-adds to 454, stale grep → only dated history. Finding 4: every G5/G6 command reproduces as
+    logged; M1-M6 re-run by the reviewer, red then green on the same selection, tree clean. Two 🟢 Low carried (Notes). Log entry "SPEC 24 RE-REVIEW: pass".
   - **Review findings (2026-12-03, Opus 5.5 — sent back, 4 findings, all 🟢 Low).** Start of spec = `d90923a`; reviewed at `eef7f99`. Re-run
     only these four; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 454/454, 22 suites;
     mypy Success / 45; pytest 575 unit + 610 full, `-rw` no warnings; pip-audit clean; npm audit 19 moderate dev-only, `--omit=dev` 0;
@@ -618,6 +623,14 @@ Continue with the rest of the spec rather than guessing.
   (tsc 0; lint 0 errors / the same 4 warnings; jest 449/449; mypy Success / 45; pytest 574 + 604; pip-audit clean; alembic head).
 
 ## Notes for the next iteration
+
+### From the spec 24 re-review (2026-12-03, pass)
+
+- **G6 controls must be written out in full (🟢 Low, carried).** Spec 24's re-run abbreviated the control column (`<same pattern>`, `<same file>`,
+  `...`); PROMPT G6 forbids `...`. Every one expanded and reproduced, so not a send-back - spec 25 pastes each control command verbatim.
+- **`docs/TESTING.md` Task 5 bullet-5 row** says "Python (real DB)" but also cites 4 unit tests with fakes - spec 25: "Python (real DB + unit)".
+- **Mutation harness trap (Node):** `if (false && !parsed.success)` breaks Zod's type narrowing and gives a compile error ("0 total"), not a red.
+  Use a runtime-false guard that keeps narrowing, e.g. `if (!parsed.success && Date.now() < 0)`.
 
 ### From the spec 23 review (2026-12-03, pass)
 

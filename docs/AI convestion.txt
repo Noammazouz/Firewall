@@ -18090,3 +18090,119 @@ GATES G1-G10
   G9 Ambiguity: none decided silently. One applied default, disclosed: the traceability "Count" column counts the tests the row cites (including the 22 pre-existing
      `POST /ips` 400 tests in ipPublishing.test.ts under bullet 1), not a count of new tests.
   G10 Code commit 64a5dc1 (Conventional, feature/complete-commands); this entry + the fix_plan tick are committed after it; nothing pushed.
+
+
+================================================================================
+SESSION - 2026-12-03 - SPEC 24 RE-REVIEW: pass (Opus 5.5, fresh VS Code session; start of spec d90923a, re-run start bd2c898, reviewed at 0a68b2e)
+================================================================================
+User request: "Review spec 24 per ralph/REVIEW.md." Re-review of the 4 findings of bd2c898. Re-run commits: 64a5dc1 (test + docs), 0a68b2e (log).
+
+§0 PREFLIGHT (all read with the Read tool this session)
+  AGENT.md - gate 6: a spec is done only when Reviewed is ticked in ralph/fix_plan.md.
+  .cursor/rules/FIREWALL_RULES.md - Security Audit: npm audit + pip-audit + all 12 categories before marking complete.
+  .cursor/rules/preflight.mdc - "Counts in docs are measured, never copied; after changing a test count grep every doc for the old one."
+  CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode suspended for the P9 loop (ruling 1); the reviewer writes only the review entry, fix_plan, commit.
+  ralph/PROMPT.md - G6: "the exact command as run and its count ... never a shortened command, never `...`".
+  ralph/REVIEW.md - §2: on a re-review run every review finding's command exactly as the log wrote it.
+  docs/plans/project9-ralph-plan.md - ruling 9: duplicate operation_id -> ack, no effect, for all three families (bullet 5).
+  docs/project9-migration-analysis.md - `git diff d90923a..HEAD -- docs/project9-migration-analysis.md` -> 0 lines; no row touched.
+  ralph/specs/24-task5-tests.md - §3: "one mutation in production code ... red, revert, green, git diff --stat clean".
+  Brief PDF (read this session, 4 pages) - Task 5's six bullets, verbatim as in the spec.
+
+§1 ORIENT
+  git log bd2c898..HEAD: 64a5dc1 test: ..., 0a68b2e docs(ralph): ... (both Conventional, Co-Authored-By Sonnet 5.5, feature/complete-commands).
+  git diff --stat bd2c898..HEAD: AGENT.md, README.md, docs/AI convestion.txt, docs/TESTING.md, test_command_handlers_integration.py (+35),
+  ralph/fix_plan.md, scripts/test-all.ps1/.sh. src / contracts / deps since d90923a -> 0 lines. Implementer entry "SPEC 24 re-run for the 4 review findings" read.
+
+§2 RE-RUN (this session)
+  node-service: npx tsc --noEmit -> exit 0 | npm run lint -> 0 errors, 4 warnings (baseline) | npx jest -> 22 suites, 454 passed, 454 total |
+    npm audit -> 19 moderate severity vulnerabilities (baseline, dev-only) | npm audit --omit=dev -> found 0 vulnerabilities
+  python-rule-service (env sourced): mypy src -> Success: no issues found in 45 source files | pytest tests/unit -q -rw -> 575 passed |
+    pytest -q -rw (db up) -> 611 passed, no warnings | pip_audit -r requirements.txt -> No known vulnerabilities found |
+    alembic current -> 0002_processed_operations (head) | pytest --collect-only -q -> 611 tests collected
+  Finding 1 (visible replay): `pytest -q tests/integration/test_command_handlers_integration.py -k "same_bytes or redelivered or replayed"` -> 8 passed.
+    R1 (status use case calls set_status_owned BEFORE record_if_new): that selection -> 1 failed (test_a_replayed_deactivate_does_not_undo_a_later_activate),
+    7 passed | full suite -> 4 failed, 607 passed (the new test + 3 unit pins) | reverted -> 8 passed / 611 passed, git diff --stat empty.
+    The new test run twice in a row: 1 passed, 1 passed; db `select count(*) from rules / processed_operations` 2|24 before and after (as spec 23 left it).
+    Fixture IP 203.0.113.74: `git grep -c` in tests -> 4 lines, all in the new test (reserved .61-.89 range, no collision).
+  Finding 2 (traceability table): five required columns present (+ Count). Measured with `jest --json` and `pytest --collect-only`:
+    malformed-bodies describe 39 = 5 ips + 8 domains + 7 ports + 9 delete + 8 status (= 37 it.each rows) + 2 inclusive-range controls; MAX_ITEMS 4 x 5 = 20;
+    too_many contract files 7; no-header 5; 202 body 5; fresh id 5; ipPublishing 400 groups 8 + 5 + 9 = 22; ipPublishing "own operation_id" 1;
+    PublishWriteUseCases "own operation_id" 1 and "deep-equal contracts/commands/valid" 8; writeRoutesRouting 10; routingKeysContract 6; noRuleWrites 11;
+    outcome table 38; dispatch 3; routing_key_contract 2; consumer_semantic 1; bounds_and_log_pins 24; same_bytes 5; redelivered 2; replayed 1;
+    the 4 unit ledger-first pins 1 each. B1 98, B2 12, B3 43 + 24, B4 25, B5 12, B6 11 - every count reproduces. Bullet-2 gap sentence corrected; (e), (f) cited.
+  Finding 3 (stale counts): README Testing bullets 136 + 43 + 160 + 11 + 39 + 6 + 1 + 41 + 6 + 11 = 454 (stated 454); `npx jest tests/integration` -> 161 = 160 + 1.
+    `grep -nE "\b(449|574|604|1053)\b" README.md AGENT.md docs/TESTING.md scripts/test-all.*` -> only docs/TESTING.md:205-207 (dated spec 22 history).
+    `grep -nE "\b(610|1064)\b|\b35 integration|\(35," <same files>` -> 0. Integration per file (collect): 17 + 7 + 4 + 8 = 36; 575 + 36 = 611; 454 + 611 = 1065.
+  Finding 4 (evidence reproduces), every command run as logged, S=d90923a:
+    G5 `git diff $S..HEAD -- '*test*' | grep -c '^-.*\(assert\|expect\)'` -> 0; removed lines -> 4 (the scripts/test-all.* count comments, pasted);
+    outcome-table diff -> 0 lines. G6 rows 1-12 and their controls -> 0/6, 0/3, 0/3, 0/3, 0/16, 0/5, secrets 0/0/0 x2 with controls 1/1, 0/4, 0/4, [] , 0/1, 0/13
+    - all equal to the log.
+  Criterion 4, mutations re-run by the reviewer (one-line edit, run, restore raw bytes, same selection, git diff --stat):
+    M1 DomainController skips the Zod throw (`!parsed.success && Date.now() < 0`) and publishes req.body -> writeRoutes: 8 failed, 84 passed, 92 | green 92 passed
+       (my first attempt `false && ...` broke TS narrowing -> 0 total, not accepted as red - the same trap the implementer logged)
+    M2 HTTP_ACCEPTED 202 -> 200 -> jest "writeRoutes ipPublishing": 34 failed, 100 passed, 134 | green 134 (pattern also matched writeRoutesRouting: 29 + 5 / 124 + 10)
+    M3a dispatch delete <-> status -> 5 failed, 56 passed | green 61 passed
+    M3b ROUTING_SUFFIXES delete <-> status -> 5 failed, 11 passed, 16 | green 16 passed
+    M4 handler `except ApplicationError: raise` -> test_consumer_semantic_failures: 1 failed | green 1 passed
+    M5 status use case `if not record_if_new(...)` -> `if False:` -> integration -k selection: 3 failed, 5 passed | green 8 passed
+    M6 `update(rulesTable)` method on PostgresRuleRepository -> noRuleWrites: 1 failed, 10 passed, 11 | green 11 passed
+    git status --short after all of them -> empty.
+
+§3 HUNT
+  Weakened tests: re-run diff bd2c898..HEAD in tests -> 0 removed lines; the new test is additions only.
+  Differential run: not needed - src / contracts / deps diff d90923a..HEAD 0 lines (the first review's checks stand).
+  Spec defects: none found.
+  Tests that cannot fail: reviewer mutation N1 (not done by the implementer) - postgres_processed_operation_repository.record_if_new always returns True
+    (insert still ON CONFLICT DO NOTHING, so the ledger stays at 1 row): -k selection 8 failed | full 11 failed, 600 passed (incl. the new visible-replay test
+    and both P8 reliability duplicate tests) | green 8 / 611. The idempotency guarantee is now pinned at the real adapter, not only with fakes.
+  Hostile inputs / two implementations / routing / ownership / failure paths: no src or contract change (diff 0) - nothing new to probe; the
+    value-object contract suites passed in both G3 runs.
+  Scope creep: none (one test + docs).
+  Stale docs: §2 finding 3; the TESTING.md tree and table say 17 for test_command_handlers_integration.py (collect: 17).
+  Requirements in prose: spec §3 "paste each red line and each green line" - done in the log for M1-M6, M5 (int), R1.
+  Unrecorded notes -> fix_plan Notes (two 🟢 Low, below).
+
+§4 SECURITY AUDIT
+  4a. Implementer's G6: own section, npm audit (full + --omit=dev) + pip-audit + 12 rows, each with a command and a control; every count reproduced (§2).
+      🟢 Low (carried, reason below): the CONTROL column abbreviates its command with `<same pattern>` / `<same file>` / `...` (rows 1, 4, 5, 6, 8, 9, 11, 12);
+      the row commands themselves are exact. Expanded mechanically they reproduce (§2).
+  4b. Reviewer audit, scoped to the re-run's diff (tests + docs only):
+  | Category | Finding (command -> count) | Severity |
+  | Input Validation | `git diff d90923a..HEAD --stat -- node-service/src python-rule-service/src contracts | wc -l` -> 0 | none |
+  | ReDoS | `git diff d90923a..HEAD -- '*.py' '*.ts' | grep -E '^\+' | grep -cE 'new RegExp|re\.compile|RegExp\('` -> 0; control same pattern on src -> 3 files | none |
+  | Error Leakage | `git diff d90923a..HEAD -- node-service/src/adapters/in/http/middleware/errorHandler.ts | wc -l` -> 0 (file exists: 3 commits) | none |
+  | Injection | `... | grep -cE 'subprocess|os\.system|eval\(|exec\(|open\('` on '*.py' '*.ts' additions -> 0; the new test builds no SQL text (ORM helpers) | none |
+  | Path Traversal | same diff, `readFile|createReadStream|os\.path|pathlib|path\.join|open\(` -> 0; control on tracked .py/.ts -> 16 files | none |
+  | XSS | `git diff d90923a..HEAD -- node-service/src | grep -E '^\+' | grep -cE 'res\.(send|json|write)|\.json\(|innerHTML'` -> 0 | none |
+  | Sensitive Data | $PG / $BR (32 chars each, never printed): tree 0 / 0, history 0 / 0, diff d90923a..HEAD 0 / 0, AI log 0 / 0, fix_plan 0 / 0; control .env.dev 1 / 1 | none |
+  | Rate Limiting | server.ts diff 0 lines; control `git grep -cE 'rateLimit|cors'` -> 4 | none (carried P8 order note unchanged) |
+  | CORS | same server.ts diff 0 | none |
+  | Dependencies | npm audit 19 moderate dev-only = baseline; --omit=dev 0; pip-audit clean; package*.json / requirements.txt diff empty | 🟡 carried (dev-only, breaking --force) |
+  | Authentication | requestHelpers.ts diff 0; X-User-Id unauthenticated | 🟠 High carried from P8 (unchanged, out of scope) |
+  | Logging | additions in '*.py' '*.ts' matching `\b(log|logger)\.(info|warning|error|debug|exception)\(|console\.` -> 0; control on src -> 13 files | none |
+
+§5 RULES COMPLIANCE
+  Hexagonal / import fences: src diff 0 - unchanged. Coding standards: the new test is typed (`-> None`, typed fixtures), no print, no bare except.
+  Type precision: asserts MessageOutcome members, not strings. Naming: test name states the behaviour. Duplication: reuses _deliver / _status_body /
+  _insert_rule / _rows / _ledger_count. Dependencies: none. PDF ambiguity: none decided (G9's applied default - Count column counts cited tests -
+  disclosed). Docs: implementer AI log entry present; CHANGELOG untouched (spec 25). Git: Conventional, feature/complete-commands, nothing pushed.
+  Implementer G1-G10: all ten present with evidence.
+
+§6 CRITERIA (brief Task 5 + spec 24)
+  | Criteria | Status | Evidence |
+  | B1 write endpoints reject malformed input before publication | ✅ | 98 cited tests; M1 red 8 |
+  | B2 every publication returns 202 + operation_id | ✅ | 12 cited; M2 red; R3 (first review) red 7 |
+  | B3 commands routed to the expected Python use case | ✅ | Python 43 + Node 24 cited; M3a red 5, M3b red 5 |
+  | B4 semantic failures structured, consumer keeps running | ✅ | 25 cited; M4 red; R2 / R4 (first review) red |
+  | B5 repeated delivery idempotent, every family | ✅ | 12 cited incl. the visible replay; M5 red 3, R1 red, N1 red 11 |
+  | B6 Node no longer writes rules | ✅ | noRuleWrites 11; M6 red 1 |
+  | Spec c1-c7 | ✅ | c1 spec 23 Reviewed line; c2 table; c3 gap tests; c4 mutations; c5 0; c6 counts; c7 gates |
+  Migration analysis rows: none touched (diff 0).
+
+Carried 🟢 Low (written to fix_plan Notes, not send-backs):
+  L1 G6 control column uses placeholders (`<same pattern>`, `<same file>`, `...`) - PROMPT forbids `...`; every control expanded and reproduced, and the row
+     commands are exact, so the evidence is verifiable. Spec 25: write each control out in full.
+  L2 docs/TESTING.md Task 5 bullet-5 row says "Python (real DB)" but also cites 4 unit tests (fakes). Spec 25: say "Python (real DB + unit)".
+
+§8 VERDICT: PASS. Findings 1-4 closed; no Critical/High/Medium; two 🟢 Low carried with reasons. Reviewed ticked in ralph/fix_plan.md.
