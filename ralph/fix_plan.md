@@ -62,7 +62,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **03** — Task 3: kernel ruleset, RCU, IP/port matching → `ralph/specs/03-task3-kernel-ruleset-rcu.md`
   Promise: `<promise>SPEC03-RULESET-COMPLETE</promise>` · max iterations 12
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1
   - [ ] Reviewed (Opus)
 
 - **04** — Task 3: Generic Netlink `REPLACE_RULES` + agent client + probe → `ralph/specs/04-task3-genl-replace.md`
@@ -116,6 +116,9 @@ Review spec NN per ralph/REVIEW.md.
   log reason codes. (c) BOM rejection is fine — Node never emits one.
 - Review of spec 02 (for spec 08's audit): JSON `\u0000` decodes to an embedded NUL in cJSON 1.7.19
   (`utf16_literal_to_utf8`), so string comparisons see only the prefix. Decide whether to reject `\u0000` in the raw body.
+
+- Spec 03: `firewall_ruleset_finalize` and `firewall_ruleset_install` are marked `__maybe_unused` (spec 04 is their only non-selftest caller; otherwise `make W=1` warns "defined but not used"). Spec 04 should drop the attribute when it adds the call. Also: `sort()` (not `sort_nonatomic`) is used; the arrays are at most 1024 entries and the writer is in process context.
+- Spec 03: the spec's static criterion 4 (`grep -rnE ... kernel/`) also matches gitignored build artifacts (`.firewall_module.o.cmd`, `.o`, `.ko`) in a tree that has been built; I ran it on sources only and said so. Spec author: consider adding `--include='*.[ch]'`.
 
 ## Notes for the next iteration
 
