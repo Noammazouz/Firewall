@@ -924,7 +924,7 @@ PREFLIGHT (G1, read with the Read tool this iteration)
 
 WHAT I DID AND WHY
 - Finding 1 (High): firewall-agent/Makefile now lists ../kernel/firewall_protocol.h
-  (via a PROTO_HDR variable) and $(wildcard src/*.h) as prerequisites of both
+  and $(wildcard src/*.h) as prerequisites of both
   build/firewall-agent and build/test_runner. Without them, editing the shared
   header left the runner "up to date", so the V5 mutation could never go red.
   Nothing else in the Makefile changed (git diff below). Commits 7b8d4e8 + follow-up inlining the path.
