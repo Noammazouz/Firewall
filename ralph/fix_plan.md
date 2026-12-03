@@ -462,9 +462,15 @@ Review spec NN per ralph/REVIEW.md.
        `operation_id`" ✅) describe an order the code does not have; README's own flow (Zod first) contradicts `ARCHITECTURE.md`. The brief's
        Task 3 numbers "1. Authenticate/authorize … 2. Validate the complete HTTP request format" - whether that list is an *order* is a brief
        ambiguity the loop drew silently (REVIEW §5 "PDF ambiguity") → **Question for the user below.**
-       **Done when (after the ruling):** A → `ARCHITECTURE.md` §1 diagram and §2 / §5 show the code's order with the line pairs above and
-       one sentence on the brief's numbering; Part D row 3 says the same; the post-P9 list's auth item (#1) gains "put identity before
-       format with the auth rewrite"; re-check every quoted line again. B → a spec 25 amendment approved by the user first (code + tests).
+       **→ RULED A by the user 2026-12-03 (see Questions); the reorder is a MUST before production.**
+       **Done when:** `ARCHITECTURE.md` §1 diagram and §2 / §5 show the code's order (Zod → `X-User-Id`) with the line pairs above, one
+       sentence on the brief's numbering, and a visible note "**Production blocker:** identity must be checked before format on every write
+       route - see the After Project 9 list"; Part D row 3 in `docs/plans/pdf-compliance-plan.md` states the same; the post-P9 list in
+       `docs/plans/project9-ralph-plan.md` gets its **own row** (Authentication & ownership group) "identity before format on all five
+       write routes (`extractUserId` before `safeParse`; new HTTP test per route: no header + bad body → `User ID is required`;
+       mutation-proven)" marked **🚫 must be fixed before production**, and the list's intro states which rows block production; `CHANGELOG.md`
+       `[5.0.0]` "Known, carried" names it as a production blocker; README's production section (near "Current values … production") says
+       production must not be deployed before it; every quoted line re-checked. No code change in spec 25.
     2. **🟢 Low — G6 rows that do not reproduce as written (REVIEW §4a: automatically a finding), and controls not pasted (spec 24
        re-review note: "spec 25 pastes each control command verbatim").** Run exactly as logged:
        ```
@@ -534,6 +540,8 @@ under PROMPT.md, so the loop does not choose. Everything else in spec 25 is done
 **Update (spec 25 review, 2026-12-03): sent back with 3 🟢 Low findings.** The re-run waits on **two** user rulings: `yarl` (above) and
 "is the brief's Task 3 list an order?" (Questions, spec 25 review) - finding 1's "Done when" depends on it.
 **Update (2026-12-03): `yarl` RULED A by the user** (now review finding 4). **Still open: the Task 3 order Question** - the re-run waits on it.
+**Update (2026-12-03): Task 3 order RULED A by the user** (document now; the reorder is a must before production). **No Question is open -
+the spec 25 re-run may start** (review findings 1-4).
 
 (Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 
@@ -711,6 +719,8 @@ Continue with the rest of the spec rather than guessing.
   should get 401, not schema feedback); (B) **reorder now** - `extractUserId(req)` before `safeParse` in the five handlers, new HTTP tests
   pinning precedence per route, a spec 25 amendment for a code change in the close-out. **Reviewer's recommendation: A** - the header is not
   authentication yet ("existing API rules"), the observable difference is one error message, and the real fix belongs with the auth design.
+  **→ RULED A by the user 2026-12-03, with a condition: the reorder (identity before format on every write route) is a MUST before
+  production** - a release blocker, not an optional post-P9 improvement. Applied in the spec 25 re-run (review finding 1, A branch).
 
 ## Notes for the next iteration
 

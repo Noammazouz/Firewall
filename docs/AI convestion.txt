@@ -18612,3 +18612,15 @@ User ruling: "for Q2 do A" -> pin yarl==1.25.1 in python-rule-service/requiremen
 Recorded in ralph/fix_plan.md: the yarl Question marked RULED A; spec 25 review finding 4 (apply it in the re-run, with its "Done when");
 the Blocked entry updated. Still open for the user: the Task 3 order Question (review finding 1). No code or dependency changed in this
 session - the implementer applies the pin in the spec 25 re-run.
+
+================================================================================
+SESSION - 2026-12-03 - SPEC 25: USER RULING on the Task 3 order Question (A, fix is a MUST before production)
+================================================================================
+User asked "why not in order?" - answered: format-first dates back to the first IpController (before 67b976f, 2026-08-17) and spec 22
+copied it; no test pins precedence; option B would be five one-line moves + five tests and would break no existing test (the only
+no-header tests, ipPublishing.test.ts:189 and writeRoutes.test.ts:153, send a valid body).
+User ruling: "let do A and later we will fix it, but make sure that the fix is a must before moving into prod".
+Recorded in ralph/fix_plan.md: Question marked RULED A with the production condition; review finding 1's "Done when" now requires the
+docs to show the real order AND to mark the reorder as a production blocker (own row in the After Project 9 list, ARCHITECTURE.md
+note, Part D row 3, CHANGELOG 5.0.0 "Known, carried", README production section). Blocked updated: no Question open, the spec 25
+re-run may start (findings 1-4). Saved as a project memory (identity-before-format production blocker). No code changed.
