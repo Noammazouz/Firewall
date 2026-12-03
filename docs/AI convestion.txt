@@ -18624,3 +18624,127 @@ Recorded in ralph/fix_plan.md: Question marked RULED A with the production condi
 docs to show the real order AND to mark the reorder as a production blocker (own row in the After Project 9 list, ARCHITECTURE.md
 note, Part D row 3, CHANGELOG 5.0.0 "Known, carried", README production section). Blocked updated: no Question open, the spec 25
 re-run may start (findings 1-4). Saved as a project memory (identity-before-format production blocker). No code changed.
+
+SESSION - 2026-12-03 - SPEC 25 RE-RUN for the 4 review findings (implementer, ralph-loop iteration 1 of the re-run; start d9d8fd8,
+code/docs commit faa1f6f; Sonnet 5.5; tutor mode suspended for this loop - plan ruling 1)
+
+Preflight (G1): read this iteration with the Read tool - ralph/PROMPT.md (a re-run gets the same G1-G10; G6 pastes exact commands),
+AGENT.md (requirements.txt change needs a rebuild: bind mount covers src/ only), .cursor/rules/FIREWALL_RULES.md (Security Audit, 12
+categories, every pass), .cursor/rules/preflight.mdc (verify by execution), CLAUDE.local.md (Security Audit is its own step), then
+ralph/fix_plan.md, ralph/specs/25-task6-closeout.md.
+
+WHAT / WHY / BEST PRACTICE
+What: (1) docs/ARCHITECTURE.md now shows the code's order, Zod then X-User-Id (diagram edge MW --> Zod --> Auth --> UC, a five-row
+line-pair table, one sentence on the brief's numbering, a "Production blocker" note, section 2 and 5 rows reordered); the same in
+docs/plans/pdf-compliance-plan.md Part D row 3, a new post-P9 row 1a marked "must be fixed before production" plus an intro naming the
+blocking rows (1 and 1a), CHANGELOG 5.0.0 "Known, carried", README production section. (2) G6 re-done below with commands that
+reproduce, outside tables, full paths, a control per grep. (3) post-P9 list gained rows 24 (load-sensitive ReDoS timing test) and 25
+(PostgresRuleRepository reads untested); spec 20 reads "3 + 4"; the spec 25 row records this review. (4) yarl==1.25.1 pinned in
+python-rule-service/requirements.txt with a why-comment; CHANGELOG 5.0.0 "Added"; post-P9 row 18 marked done; Blocked entry removed.
+Why: the four findings of the spec 25 review and the user's rulings A (2026-12-03). Best practice: Yes for the docs (they describe the
+code, and the blocker is visible in five places); partial for the product - the reorder itself is deliberately not done here (no code
+change in spec 25) and stays a production blocker.
+
+SPEC 25 FINDINGS (this pass)
+F1 order: ARCHITECTURE.md lines checked by running grep -n "safeParse\|extractUserId(req)" on the four controllers:
+  IpController.ts:14 -> :24; DomainController.ts:14 -> :24; PortController.ts:14 -> :24; RulesController.ts:20 -> :30 and :65 -> :75
+  (RulesController.ts:55 is getRules, not a write). grep -c "MW --> Zod --> Auth" docs/ARCHITECTURE.md -> 1.
+  Mermaid: mermaid@11.4.1 + jsdom@25.0.1 in the scratchpad, mermaid.parse on the fenced block -> {"diagramType":"flowchart-v2"};
+  control, one edge broken ("MW --> --> Zod") -> "Parse error on line 13".
+F2 G6: below. Every grep has a control that runs the SAME pattern on a sample that must match (a planted line via printf, or a file known
+  to match); zero-count rows are therefore not vacuous.
+F3 plan: grep -ciE "fast_on_hostile|load-sensitive" docs/plans/project9-ralph-plan.md -> 1 (one line holds both); grep -c "| 3 + 4 |"
+  -> row for spec 20 reads "3 + 4"; the spec 25 row lists the three findings and why the loop missed them.
+F4 yarl: grep -n "^yarl==" python-rule-service/requirements.txt -> 11:yarl==1.25.1 (line 10 is the why-comment).
+  venv/Scripts/python.exe -m pip install -r requirements.txt -> all "Requirement already satisfied", exit 0; pip check -> "No broken
+  requirements found."; pip-audit -r requirements.txt -> "No known vulnerabilities found".
+  Dev image: docker compose --env-file .env.dev -f docker-compose.dev.yml build python-rule-service -> "Image ... Built" (built only; NOT
+  started, so no real queue messages were consumed).
+
+CRITERIA (spec 25, re-checked)
+1 Specs 19-24 Reviewed: grep -n "\[x\] Reviewed" ralph/fix_plan.md -> lines 35, 122, 215, 292, 352, 367 (specs 19-24, all ticked; line 437 spec 25 is the open one) - outstanding: spec 25 itself.
+2 ARCHITECTURE.md items 1-6: present; quoted lines unchanged by this pass (no src change; git diff d9d8fd8..HEAD -- node-service/src
+  python-rule-service/src | wc -l -> 0); Mermaid parses (above).
+3 Part B: audit below.      4 CHANGELOG 5.0.0 BREAKING first; grep -c "4\.0\.0" node-service/package.json -> 0.
+5 Docs grep: stale-order grep  grep -rnE "Auth --> Zod" docs README.md CHANGELOG.md  -> 0; the only "auth header -> Zod" hit left is
+  the plan's own row describing the finding (dated history). Counts untouched this pass (454 / 575 / 611 / 1065).
+6 Closing section and post-P9 list: updated.   7 Part D: unchanged, no new warnings/missing.   8 Gates: below.
+
+G3 GATES (run this pass, from node-service/ and python-rule-service/, db up)
+  npx tsc --noEmit -> exit 0
+  npm run lint -> "4 problems (0 errors, 4 warnings)" (the same 4)
+  npm test -> "Test Suites: 22 passed, 22 total / Tests: 454 passed, 454 total"
+  python -m mypy src -> "Success: no issues found in 45 source files"
+  pytest tests/unit -q -rw -> "575 passed in 6.50s"          pytest -q -rw (db up) -> "611 passed in 13.64s"
+  python -m alembic current -> 0002_processed_operations (head)
+  Sum: 454 + 611 = 1065 (README / AGENT.md unchanged and still correct).
+
+G4 nothing stubbed or mocked: none. G5: git diff d9d8fd8..HEAD -- '*test*' | wc -l -> 0; the outcome table diff
+  (git diff d9d8fd8..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l) -> 0; no test line removed or changed.
+G7: no src change, so boundaries/fences, return types, no any/bare except/print additions: git diff d9d8fd8..HEAD -- node-service/src
+  python-rule-service/src | wc -l -> 0. Naming/duplication: n/a. G9: no new ambiguity; the two Questions were ruled A by the user.
+G8: AI log entry; stale-doc greps above; CHANGELOG already 5.0.0 (spec 25); counts re-added: unchanged. Note (not edited): ralph/PROMPT.md:68
+  still draws "auth header -> Zod format check" - the driver prompt describes the brief's picture; recorded in Notes for the next iteration.
+
+G6 SECURITY AUDIT (its own section; whole project; baseline 2026-12-02: npm full 19 moderate dev-only, --omit=dev 0, pip-audit clean)
+Automated (run in node-service/ and python-rule-service/):
+  npm audit                    -> "19 moderate severity vulnerabilities" (dev-only, same as baseline; fix is breaking --force)
+  npm audit --omit=dev         -> "found 0 vulnerabilities"
+  venv/Scripts/pip-audit.exe -r requirements.txt      -> "No known vulnerabilities found" (now includes the yarl pin)
+  venv/Scripts/pip-audit.exe -r requirements-dev.txt  -> "No known vulnerabilities found"
+Categories - each command is run from the repo root, S=d9d8fd8; counts as run:
+ 1 Input Validation
+   grep -c "safeParse" node-service/src/adapters/in/http/controllers/IpController.ts DomainController.ts PortController.ts RulesController.ts
+     (each with the path node-service/src/adapters/in/http/controllers/) -> 1, 1, 1, 2 (the matches are the control)
+   grep -c "max_length=MAX_ITEMS_PER_COMMAND" python-rule-service/src/adapters/inbound/rabbitmq/messages.py -> 5
+   grep -c "MAX_ITEMS_PER_COMMAND" node-service/src/adapters/in/http/validation/schemas.ts -> 9.   Finding: none. No validation code changed.
+ 2 ReDoS
+   git diff d9d8fd8..HEAD -- '*.py' '*.ts' | grep -cE '^\+.*(re\.compile|new RegExp)' -> 0
+     control: printf '+x = re.compile("a")\n' | grep -cE '^\+.*(re\.compile|new RegExp)' -> 1
+   grep -rnE "re\.compile|new RegExp" node-service/src python-rule-service/src --include=*.ts --include=*.py | wc -l -> 3 (existing, spec 20 timing-tested)
+ 3 Error Leakage
+   git diff d9d8fd8..HEAD -- node-service/src/adapters/in/http/middleware/errorHandler.ts | wc -l -> 0
+   wc -l < node-service/src/adapters/in/http/middleware/errorHandler.ts -> 57 (the file exists: control)
+   grep -c "stack" node-service/src/adapters/in/http/middleware/errorHandler.ts -> 1 (the handler names stack only to not return it)
+ 4 Injection
+   grep -rnE "child_process|exec\(|spawn\(|subprocess|os\.system|text\(f|execute\(f" node-service/src python-rule-service/src --include=*.ts --include=*.py | wc -l -> 0
+     control: printf 'subprocess.run(x)\n' | grep -cE "child_process|exec\(|spawn\(|subprocess|os\.system|text\(f|execute\(f" -> 1
+   git diff d9d8fd8..HEAD -- '*.py' '*.ts' | grep -E '^\+' | grep -cE "child_process|exec\(|spawn\(|subprocess|os\.system|text\(f|execute\(f" -> 0
+ 5 Path Traversal
+   grep -rnE "readFile|createReadStream|sendFile|path\.join|os\.path|open\(" node-service/src python-rule-service/src --include=*.ts --include=*.py | wc -l -> 1
+     the one hit: node-service/src/main/env.ts:468 err.path.join('.') - joins a Zod issue path for a startup message, not a file path
+     control: printf 'fs.readFile(x)\n' | grep -cE "readFile|createReadStream|sendFile|path\.join|os\.path|open\(" -> 1
+ 6 XSS
+   grep -rnE "res\.send\(|res\.render|innerHTML|text/html" node-service/src --include=*.ts | wc -l -> 0
+     control: printf 'res.send(x)\n' | grep -cE "res\.send\(|res\.render|innerHTML|text/html" -> 1
+ 7 Sensitive Data (values never printed; PG and BR are read from .env.dev into shell variables, lengths 32 and 32)
+   git grep -c -F -e "$PG" -- . | wc -l -> 0          git log --all --oneline -S"$PG" | wc -l -> 0
+   git diff 47414a9..HEAD | grep -c -F -e "$PG" -> 0
+   git grep -c -F -e "$BR" -- . | wc -l -> 0          git log --all --oneline -S"$BR" | wc -l -> 0
+   git diff 47414a9..HEAD | grep -c -F -e "$BR" -> 0
+   controls: grep -c -F -e "$PG" .env.dev -> 1 ; grep -c -F -e "$BR" .env.dev -> 1 (.env.dev is untracked, so the tree counts exclude it)
+   grep -c -F -e "$PG" "docs/AI convestion.txt" -> 0 ; grep -c -F -e "$BR" "docs/AI convestion.txt" -> 0
+ 8 Rate Limiting
+   grep -c "rateLimit(" node-service/src/adapters/in/http/server.ts -> 1 ; grep -c "app.use(limiter)" node-service/src/adapters/in/http/server.ts -> 1
+   Finding (carried, 🟡 Medium, post-P9 row 12): express.json() runs before the limiter. No change this pass.
+ 9 CORS
+   grep -c "cors(" node-service/src/adapters/in/http/server.ts -> 1 ; allowedHeaders at server.ts:30 omits X-User-Id (🟢 Low, post-P9 row 4).
+10 Dependencies: the four audit commands above. yarl==1.25.1 is the same version already installed (pip install: nothing changed).
+11 Authentication
+   grep -rc "extractUserId(req)" node-service/src/adapters/in/http/controllers/ -> Domain 1, Ip 1, Port 1, Rules 3 (5 writes + GET)
+   git diff d9d8fd8..HEAD -- node-service/src python-rule-service/src | wc -l -> 0 (no auth change)
+   Findings: X-User-Id unauthenticated (🟠 High, carried, row 1) and identity checked AFTER format (🟠 High as a rule, row 1a) - both
+   now marked "must be fixed before production" in five places; the reorder is the user's ruled MUST, not done in this spec.
+12 Logging
+   git diff d9d8fd8..HEAD -- '*.py' '*.ts' | grep -cE '^\+.*(log\.|logger\.)' -> 0
+     control: printf '+  log.info(x)\n' | grep -cE '^\+.*(log\.|logger\.)' -> 1
+   grep -rnE "print\(|console\.log" python-rule-service/src node-service/src --include=*.py --include=*.ts | wc -l -> 10 (all existing: Logger.ts
+   console override, seed.ts, env.ts/settings.py startup messages that print names and messages, never values); none added this pass.
+Severity: no new finding; the two carried 🟠 rows are now explicit production blockers; Medium/Low carried with reasons in the plan.
+
+G10: Conventional Commit faa1f6f "docs: spec 25 re-run - ..." on feature/complete-commands; the log + fix_plan tick are committed after this
+entry; git status --short is clean after that commit.
+
+Retrospective is the user's (tutor rule): not asked in implement-loop work.
+
+Promise: see fix_plan - the spec 25 review has not yet passed, but the implementer's gates G1-G10 and all four findings verifiably pass.

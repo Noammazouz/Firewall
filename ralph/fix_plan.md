@@ -430,7 +430,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **25** — Task 6: architecture check and close-out → `ralph/specs/25-task6-closeout.md`
   Promise: `<promise>PROJECT9-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet) - first pass 2026-12-03 (start `47414a9`, docs commit `412945c`; run by Opus 5.5, the session's model), log entry
+  - [x] Implemented (Sonnet) - **re-run for the 4 review findings 2026-12-03 (start `d9d8fd8`, commit `faa1f6f`), log entry "SPEC 25 RE-RUN for the 4 review findings"**; first pass 2026-12-03 (start `47414a9`, docs commit `412945c`; run by Opus 5.5, the session's model), log entry
     "SPEC 25 - Task 6". `docs/ARCHITECTURE.md` (59/59 quoted lines re-checked), CHANGELOG 5.0.0, version 5.0.0, docs, analysis rows marked,
     plan closing section + post-P9 list, full audit. No src / test / contract / dependency change. **Promise withheld:** the `yarl` Question
     (spec 19 re-review) still waits on the user - see Blocked. Unticked by the review below.
@@ -714,6 +714,15 @@ Continue with the rest of the spec rather than guessing.
   production** - a release blocker, not an optional post-P9 improvement. Applied in the spec 25 re-run (review finding 1, A branch).
 
 ## Notes for the next iteration
+
+### From the spec 25 re-run (2026-12-03)
+
+- **`ralph/PROMPT.md:68` still draws "Node: auth header → Zod format check → operation_id"** (the brief's picture). The code runs Zod first
+  (user ruling A, 2026-12-03). Not edited - the driver prompt is the user's file; reconcile it when the identity-before-format reorder lands.
+- **G6 in a plain-text log:** commands outside tables, each grep with a same-pattern control on a planted `printf` sample - this made every
+  zero-count row non-vacuous and is cheap. The `\|` escape belongs only inside a Markdown table cell, never in a command.
+- **Mermaid check recipe needs `pathToFileURL`** on Windows: `import(pathToFileURL(require.resolve('mermaid')).href)`.
+- **Dev image** was rebuilt with `docker compose ... build python-rule-service` (build only, not started) so the consumer is not run against the live queue.
 
 ### From the spec 25 review (2026-12-03, sent back)
 
