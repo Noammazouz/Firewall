@@ -52,7 +52,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **02** — Task 1 + Task 9 (unit): parse, validate, convert the API response → `ralph/specs/02-task1-9-parse-convert.md`
   Promise: `<promise>SPEC02-PARSE-COMPLETE</promise>` · max iterations 12
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1
   - [ ] Reviewed (Opus)
 
 - **03** — Task 3: kernel ruleset, RCU, IP/port matching → `ralph/specs/03-task3-kernel-ruleset-rcu.md`
@@ -101,6 +101,10 @@ Review spec NN per ralph/REVIEW.md.
   restore mutations from a `/tmp` copy (or `sudo apt install git`) and fetch with `wget`. The CRLF `kernel/Makefile`
   built fine in V6, so (b) above is hygiene only.
 - Review of spec 01 (spec observation for spec 04): every rule is a `FIREWALL_RULES_ATTR_RULE` (type 1) repeated inside `FIREWALL_ATTR_RULES`; spec 04 must validate this with `NLA_POLICY_NESTED_ARRAY` semantics and count entries itself.
+
+- Spec 02: a rule entry that is not a JSON object (e.g. `"x"`) returns `FW_PARSE_ERR_RULE` (enum comment: a supported-group entry is invalid), although T10 lists "a rule is a string" among the shape cases. Spec author: confirm ERR_RULE (tests assert it) or ask for ERR_SHAPE.
+- Spec 02: `fw_parse_rules` has no out-of-memory result code; a failed scratch `calloc` returns `FW_PARSE_ERR_JSON` (outputs untouched, whole poll rejected). Say if you want a dedicated enum value later.
+- Spec 02: a leading UTF-8 BOM is rejected as ERR_JSON (cJSON would skip it silently); not in the spec's numbered rules.
 
 ## Notes for the next iteration
 
