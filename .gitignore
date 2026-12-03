@@ -14,3 +14,6 @@ Module.markers
 
 # Claude Code local state (Ralph loop state file)
 .claude/*.local.md
+
+# Stage 12 agent build output
+firewall-agent/build/

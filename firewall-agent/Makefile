@@ -1,0 +1,44 @@
+# firewall-agent build. Run from firewall-agent/ in the Ubuntu VM.
+#   make        build build/firewall-agent
+#   make test   build and run build/test_runner under ASan + UBSan
+#   make clean
+
+PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0
+
+CC ?= cc
+BUILD := build
+
+CPPFLAGS := $(shell pkg-config --cflags $(PKGS)) -I../kernel -Isrc
+LDLIBS := $(shell pkg-config --libs $(PKGS))
+
+CFLAGS := -std=c11 -O2 -g -Wall -Wextra -Werror -Wformat=2 -Wconversion \
+	-Wshadow -Wstrict-prototypes -Wmissing-prototypes \
+	-D_POSIX_C_SOURCE=200809L
+
+SAN_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
+
+# Agent sources that have no main(); later specs add them here so the test
+# build links them without src/main.c.
+LIB_SRCS :=
+
+AGENT_SRCS := src/main.c $(LIB_SRCS)
+TEST_SRCS := $(wildcard tests/*.c) $(LIB_SRCS)
+
+.PHONY: all test clean
+
+all: $(BUILD)/firewall-agent
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/firewall-agent: $(AGENT_SRCS) | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(AGENT_SRCS) -o $@ $(LDLIBS)
+
+$(BUILD)/test_runner: $(TEST_SRCS) $(wildcard tests/*.h) | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $(TEST_SRCS) -o $@ $(LDLIBS)
+
+test: $(BUILD)/test_runner
+	./$(BUILD)/test_runner
+
+clean:
+	rm -rf $(BUILD)
