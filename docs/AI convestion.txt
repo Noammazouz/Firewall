@@ -18206,3 +18206,240 @@ Carried 🟢 Low (written to fix_plan Notes, not send-backs):
   L2 docs/TESTING.md Task 5 bullet-5 row says "Python (real DB)" but also cites 4 unit tests (fakes). Spec 25: say "Python (real DB + unit)".
 
 §8 VERDICT: PASS. Findings 1-4 closed; no Critical/High/Medium; two 🟢 Low carried with reasons. Reviewed ticked in ralph/fix_plan.md.
+
+================================================================================
+SESSION - 2026-12-03 - SPEC 25 - Task 6: architecture check, security audit and close-out (implementer, ralph-loop iteration 1;
+run by Opus 5.5, the session's model; start of spec 47414a9; docs commit 412945c)
+================================================================================
+
+PREFLIGHT (G1) - read with the Read tool this iteration:
+  AGENT.md                          - "One command for all 1065 (454 Node + 611 Python)"; run test-all.sh with Git Bash, not the WSL stub.
+  .cursor/rules/FIREWALL_RULES.md   - Security Audit (MANDATORY): npm audit / pip-audit + all 12 categories before release / version bump.
+  .cursor/rules/preflight.mdc       - counts in docs are measured, never copied; grep every doc for the old one.
+  CLAUDE.local.md                   - tutor mode applies unless ralph/ work is underway (suspended, plan ruling 1); audit as its own step.
+  ralph/PROMPT.md                   - G1-G10 on every pass; "Never print a secret"; any new dependency is a Question.
+  ralph/REVIEW.md                   - §4a: an audit row whose command does not reproduce as written is automatically a finding.
+  ralph/specs/25-task6-closeout.md  - "If anything is still open (... a Question waiting on the user), state it as outstanding - do not
+                                      paper over it, and do not emit the promise."
+  docs/plans/project9-ralph-plan.md - ruling 13: 5.0.0, CHANGELOG only in spec 25; "Security surface this phase opens" table.
+  Brief: pdftotext -layout "instraction/Cyber Security Project 9 - 2026 (2).pdf" (scratchpad) - Task 6 text quoted in ARCHITECTURE.md.
+
+WHAT / WHY / BEST PRACTICE
+  What: docs/ARCHITECTURE.md (new: Mermaid flow, owner table, one writer, 202 != committed, sync/async failure table, idempotency
+        boundary); CHANGELOG [5.0.0]; node-service version 5.0.0 (package.json + lockfile root, 3 lines); README (ARCHITECTURE /
+        BROKER_SETUP links, production-queue correction, pgAdmin on 5433, writer note); AGENT.md (requirements.txt needs --build);
+        TESTING.md bullet-5 "Python (real DB + unit)"; BROKER_SETUP §2/§4 re-checked with line anchors; SECURITY_AUDIT.md pointer to
+        the P8/P9 audits; migration analysis "Implemented by" column (8 tables, 50 rows) + open points resolved; plan closing
+        section + post-P9 list; pdf-compliance-plan Project 9 section. No src/, test, contract or dependency change.
+  Why:  spec 25 Parts A-D (brief Task 6 + close-out); notes carried from the spec 23/24 reviews.
+  Best practice: Yes - every quoted line machine-checked, docs consistent with code, breaking change stated first in the CHANGELOG.
+        Gap: the Mermaid block was not rendered by a tool (no Mermaid CLI installed; see criterion 2).
+
+ACCEPTANCE CRITERIA (spec 25), filled in this pass
+1. Specs 19-24 all Reviewed:
+   $ grep -n "\[x\] Reviewed" ralph/fix_plan.md | cut -c1-120
+     35:  - [x] Reviewed (Opus) - re-review 2, 2026-11-22: **pass**. Finding 8 closed (M1 red on the 4 domain rows as
+     122:  - [x] Reviewed (Opus) - re-review of the independent review's findings, 2026-11-23: **pass** (reviewed at `53e5b9b
+     215:  - [x] Reviewed (Opus) - re-review of the 4 findings, 2026-12-01: **pass** (reviewed at `2bfa425`). Findings 1-4 cl
+     292:  - [x] Reviewed (Opus) - re-review of the 3 findings, 2026-12-02: **pass** (reviewed at `9c8bd15`). Findings 1-3 cl
+     352:  - [x] Reviewed (Opus) - 2026-12-03: **pass** (reviewed at `8c0e38f`). All gates reproduced (tsc 0; lint 0 / 4 warn
+     367:  - [x] Reviewed (Opus) - re-review of the 4 findings, 2026-12-03: **pass** (reviewed at `0a68b2e`). All gates repro
+   Spec 23 Part B recorded (line 352+: bindings, trace, optional Task 7 observed by the user).
+   OUTSTANDING: ONE Question still waits on the user - "Spec 19 re-review - `yarl` is imported directly but not declared (🟢 Low,
+   carried, user to decide)": (A) pin yarl==1.25.1 in requirements.txt with a why-comment, (B) document it as transitive. A dependency
+   line is a Question under PROMPT.md, so the loop does not decide it. Per spec 25's header the completion promise is NOT emitted
+   while it is open (recorded under Blocked). Everything else under Questions is resolved or deferred-by-the-user (P8 carried items,
+   now in the post-P9 list).
+2. docs/ARCHITECTURE.md items 1-6 present (§1 diagram, §2 owner table, §3 one writer + interleaving, §4 202 walk-through + no status
+   API, §5 sync/async table, §6 idempotency for all three families + ambiguous commit). Every quoted file:line re-checked - harness
+   reads each line with sed -n and compares the quoted text:
+   $ while IFS='|' read -r f n q; do line=$(sed -n "${n}p" "$f" | tr -d '\r'); [[ "$line" == *"$q"* ]] && ok=$((ok+1)) || bad=$((bad+1)); done < "$SP/linecheck.txt"
+     -> ok=59 bad=0   (the list covers every ref from: grep -oE "[A-Za-z_./-]+\.(ts|py):[0-9]+(-[0-9]+)?" docs/ARCHITECTURE.md | sort -u)
+   The 59 sed -n commands and their lines:
+  sed -n '47p' node-service/src/adapters/in/http/server.ts -> app.use(express.json());
+  sed -n '49p' node-service/src/adapters/in/http/server.ts -> app.use(limiter);
+  sed -n '35p' node-service/src/adapters/in/http/server.ts -> const limiter = rateLimit({
+  sed -n '5p' node-service/src/adapters/in/http/utils/requestHelpers.ts -> const userId = Number(req.headers['x-user-id']);
+  sed -n '7p' node-service/src/adapters/in/http/utils/requestHelpers.ts -> throw new ValidationError('User ID is required', 'VALIDATION_ERROR');
+  sed -n '15p' node-service/src/adapters/in/http/routes/firewallRoutes.ts -> router.post('/ips', (req, res, next) => ipController.addIps(req, res, next));
+  sed -n '21p' node-service/src/adapters/in/http/routes/firewallRoutes.ts -> router.patch('/rules/status', (req, res, next) => rulesController.updateStatus(req, res, next));
+  sed -n '21p' node-service/src/adapters/in/http/validation/schemas.ts -> const ruleIdSchema = z.number().int().min(1).max(MAX_RULE_ID);
+  sed -n '23p' node-service/src/adapters/in/http/validation/schemas.ts -> export const addIpSchema = z.object({
+  sed -n '60p' node-service/src/adapters/in/http/validation/schemas.ts -> });
+  sed -n '14p' node-service/src/adapters/in/http/controllers/IpController.ts -> const parsed = addIpSchema.safeParse(req.body);
+  sed -n '60p' node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts -> const routingKey = this.routingKeyFor(command.command_type);
+  sed -n '72p' node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts -> mandatory: true,
+  sed -n '78p' node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts -> await channel.waitForConfirms();
+  sed -n '85p' node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts -> throw new ServiceUnavailableError(BROKER_PUBLISH_FAILED_MESSAGE);
+  sed -n '99p' node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts -> if (this.returnedMessageIds.delete(operationId)) {
+  sed -n '106p' node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts -> throw new ServiceUnavailableError(BROKER_UNROUTABLE_MESSAGE);
+  sed -n '147p' node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts -> await channel.assertExchange(this.exchange, 'direct', { durable: true });
+  sed -n '13p' node-service/src/adapters/in/http/utils/responseHelpers.ts -> res.status(HTTP_ACCEPTED).json({
+  sed -n '383p' node-service/src/main/env.ts -> export const ROUTING_SUFFIXES: Readonly<Record<CommandType, string>> = {
+  sed -n '386p' node-service/src/main/env.ts -> [CommandType.SET_RULE_STATUS]: 'rule.status',
+  sed -n '13p' node-service/src/adapters/out/persistence/PostgresRuleRepository.ts -> async findAll(userId: number): Promise<FirewallRule[]> {
+  sed -n '25p' node-service/src/adapters/out/persistence/PostgresRuleRepository.ts -> .where(and(eq(rulesTable.type, type), eq(rulesTable.userId, userId)));
+  sed -n '12p' node-service/src/application/ports/out/RuleRepositoryPort.ts -> export interface RuleRepositoryPort {
+  sed -n '11p' node-service/src/adapters/database/seed.ts -> .insert(usersTable)
+  sed -n '26p' python-rule-service/src/adapters/inbound/rabbitmq/consumer.py -> _PREFETCH_COUNT = 10
+  sed -n '121p' python-rule-service/src/adapters/inbound/rabbitmq/consumer.py -> await channel.set_qos(prefetch_count=self._prefetch_count)
+  sed -n '125p' python-rule-service/src/adapters/inbound/rabbitmq/consumer.py -> self._queue = await channel.get_queue(self._queue_name, ensure=True)
+  sed -n '194p' python-rule-service/src/adapters/inbound/rabbitmq/consumer.py -> outcome = await handle_message(
+  sed -n '198p' python-rule-service/src/adapters/inbound/rabbitmq/consumer.py -> self._start_pause()
+  sed -n '86p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> except ValidationError as error:
+  sed -n '104p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> if routing_key is None or not check_routing_key(message, routing_key, expected_routing_key):
+  sed -n '106p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> converted = to_trusted_command(message)
+  sed -n '165p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> with session_factory() as session, session.begin():
+  sed -n '168p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> raise outcome.unwrap_err()
+  sed -n '209p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> command = to_command(message.body, message.routing_key, expected_routing_key)
+  sed -n '212p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> result = await asyncio.to_thread(persist_command, command, session_factory, use_cases)
+  sed -n '226p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> await message.nack(requeue=False)
+  sed -n '235p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> await message.nack(requeue=True)
+  sed -n '257p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> await message.nack(requeue=True)
+  sed -n '264p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> await message.nack(requeue=False)
+  sed -n '288p' python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> await message.ack()
+  sed -n '44p' python-rule-service/src/adapters/inbound/rabbitmq/dispatch.py -> match command:
+  sed -n '45p' python-rule-service/src/adapters/inbound/rabbitmq/outcomes.py -> if isinstance(error, (OperationalError, InterfaceError, PoolTimeoutError)):
+  sed -n '51p' python-rule-service/src/adapters/outbound/persistence/postgres_rule_repository.py -> .on_conflict_do_nothing(index_elements=["user_id", "type", "value"])
+  sed -n '66p' python-rule-service/src/adapters/outbound/persistence/postgres_rule_repository.py -> .where(RuleRow.id.in_([rule_id.value for rule_id in ids]), RuleRow.user_id == user_id)
+  sed -n '75p' python-rule-service/src/adapters/outbound/persistence/postgres_rule_repository.py -> .where(RuleRow.id.in_([rule_id.value for rule_id in ids]), RuleRow.user_id == user_id)
+  sed -n '83p' python-rule-service/src/adapters/outbound/persistence/postgres_rule_repository.py -> if isinstance(cause, psycopg.errors.ForeignKeyViolation):
+  sed -n '21p' python-rule-service/src/adapters/outbound/persistence/postgres_processed_operation_repository.py -> .on_conflict_do_nothing(index_elements=["operation_id"])
+  sed -n '41p' python-rule-service/src/application/use_cases/apply_create_rules_command_use_case.py -> if not self._processed_operations.record_if_new(command.operation_id, command.command_type):
+  sed -n '26p' python-rule-service/src/application/use_cases/apply_delete_rules_command_use_case.py -> if not self._processed_operations.record_if_new(command.operation_id, command.command_type):
+  sed -n '31p' python-rule-service/src/application/use_cases/apply_delete_rules_command_use_case.py -> deleted = set(self._repository.delete_owned(ids, command.user_id))
+  sed -n '33p' python-rule-service/src/application/use_cases/apply_delete_rules_command_use_case.py -> return Err(ApplicationError(code=ErrorCode.RULES_NOT_FOUND, message="No matching rules were found."))
+  sed -n '26p' python-rule-service/src/application/use_cases/apply_set_rule_status_command_use_case.py -> if not self._processed_operations.record_if_new(command.operation_id, command.command_type):
+  sed -n '32p' python-rule-service/src/application/use_cases/apply_set_rule_status_command_use_case.py -> return Err(ApplicationError(code=ErrorCode.RULES_NOT_FOUND, message="No matching rules were found."))
+  sed -n '93p' python-rule-service/src/main/__main__.py -> def check_schema_is_current(session_factory: sessionmaker[Session], expected_head: str | None = None) -> None:
+  sed -n '37p' python-rule-service/migrations/versions/0001_baseline.py -> op.execute("""CREATE UNIQUE INDEX "unique_user_id_type_value" ON "rules" USING btree ("user_id","type","value"
+  sed -n '16p' python-rule-service/migrations/versions/0002_processed_operations.py -> operation_id uuid PRIMARY KEY,
+  sed -n '530p' python-rule-service/tests/integration/test_command_handlers_integration.py -> def test_a_replayed_deactivate_does_not_undo_a_later_activate(
+   Mermaid: fenced block header at docs/ARCHITECTURE.md:16 -> ```mermaid  (flowchart LR). Not rendered by a tool: `which mmdc` -> no
+   mmdc; installing @mermaid-js/mermaid-cli would be a new dependency (a Question), so it was not installed. Checked by hand: every
+   node label quoted, shapes used are standard (([..]) {{..}} [(..)] [..]), edges `-- "label" -->` / `-.->|"label"|`, `A & B --> C`.
+   The reviewer / GitHub preview should confirm it renders.
+3. Part B - see SECURITY AUDIT below (three audit outputs + 12 rows + P9 surface + history secret count).
+4. CHANGELOG [5.0.0] - 2026-12-03, first section "BREAKING - four write endpoints now answer 202 Accepted ..." (POST /domains,
+   POST /ports, DELETE /rules, PATCH /rules/status; 404 RULES_NOT_FOUND / 207 now async in the Python log; ids 1..2147483647; 100-item
+   bound; 503 unroutable), then Added / Changed / Removed / Security.
+   $ git diff 47414a9..HEAD -- node-service/package.json node-service/package-lock.json
+     -  "version": "4.0.0",  +  "version": "5.0.0",   (package.json:3; package-lock.json:3 and :9 likewise)
+   $ git grep -nE "4\.0\.0" -- ':!CHANGELOG.md' ':!docs/AI convestion.txt' ':!ralph/archive' ':!ralph/specs/18-task6-closeout.md' ':!ralph/specs/25-task6-closeout.md' ':!docs/plans/project8-ralph-plan.md' ':!node-service/package-lock.json'
+     -> docs/plans/pdf-compliance-plan.md: the P8 summary "(`CHANGELOG.md` `[4.0.0]` ...)" and
+        docs/plans/project9-ralph-plan.md:44 "Version `4.0.0` (→ `5.0.0` at the close-out, spec 25)" - both dated history of an earlier
+        version, not a claim about the current one. The excluded paths are history (AI log, P8 archive/spec/plan, spec 18, this spec's
+        own text) and the lockfile, whose remaining 4.0.0s are third-party packages (has-flag, js-tokens, make-dir, ...).
+     This project's version string "4.0.0" outside CHANGELOG history: 0.
+5. Docs grep table (count per file, before = at 47414a9 / after = HEAD):
+   name / number        README      AGENT   TESTING  API_EX  SEC_AUDIT  QUICK  IMPL_SUMMARY
+   RemoveRulesUseCase   0/0         0/0     0/0      0/0     0/0        0/0    1/1  (2026-08-05 snapshot, marked as a record)
+   \b207\b              2/2         0/0     0/0      2/2     2/3        0/0    0/0  (README/API: "previously 207" breaking notes; SEC: +1 in the new pointer "the 207 status code ... history")
+   RULES_NOT_FOUND      2/2         0/0     5/5      2/2     0/0        0/0    0/0  (all describe it as async / previously 404)
+   \b404\b              2/2         0/0     1/1      2/2     0/0        0/0    2/2  (breaking notes; IMPL snapshot)
+   ARCHITECTURE.md      0/2         0/0     0/0      0/0     0/0        0/0    0/0  (links added)
+   BROKER_SETUP         0/2         0/0     0/0      0/0     0/0        0/0    0/0  (links added)
+   4\.0\.0              0/0         0/0     0/0      0/0     0/0        0/0    0/0
+   5\.0\.0              4/5         0/0     0/0      4/4     0/1        0/0    0/0  (README +1 Notes; SEC +1 pointer)
+   \b1065\b             1/1         1/1     2/2      -       -          -      -    (counts unchanged since spec 24, re-measured below)
+   \b454\b              3/3         3/3     3/3      -       -          -      -
+   \b611\b              3/3         3/3     4/4      -       -          -      -
+   \b575\b              1/1         2/2     4/4      -       1/2        -      -    (SEC: "575 total dependencies" = v2.0.1 history, now named in the pointer)
+   5433                 2/2         1/1     0/0      -       -          1/1    -
+   pgAdmin              0/1         0/0     0/0      -       -          -      -    (spec 23 review note)
+   "by hand"            4/4         0/0     2/2      -       -          -      -    (README:243 now "must be created by hand ... did not exist")
+   Commands: for p in ...; do for f in README.md AGENT.md docs/TESTING.md docs/API_EXAMPLES.md docs/SECURITY_AUDIT.md docs/QUICK_START.md
+   docs/IMPLEMENTATION_SUMMARY.md; do grep -cE "$p" $f; done; done  (run before the edits and after).
+   README "Testing" bullets re-added: 136 + 43 + 160 + 11 + 39 + 6 + 1 + 41 + 6 + 11 = 454 = "454 Node tests".
+   $ grep -nE "\b(449|574|604|1053)\b" README.md AGENT.md docs/TESTING.md scripts/test-all.*
+     -> docs/TESTING.md:205-207 only (dated "Spec 22 ..." history lines).
+   $ grep -nE "\b(1065|454|611|575)\b" AGENT.md scripts/test-all.sh scripts/test-all.ps1  -> AGENT 19/44/57/58/87/88/101, test-all.sh 32/60,
+     test-all.ps1 107/147: all 1065 / 454 / 611 / 575 (+ "575 unit + 36 integration"; 575 + 36 = 611; 454 + 611 = 1065).
+   Measured: npm test "Tests: 454 passed, 454 total" (22 suites); pytest --collect-only -q -> "611 tests collected";
+   pytest tests/unit --collect-only -q -> "575 tests collected".
+6. Plan closing section "How the loop actually went (closing section, 2026-12-03)" - per-spec table (passes, findings, why missed),
+   the spec 19 incident paragraph, "Did Frozen code stays frozen catch anything in 20-24? Honestly: it never fired" with the
+   differential numbers, what was missed / keep / change. Post-P9 list "After Project 9 - the carried list": 23 items, severity, in the
+   user's order (auth & ownership, not losing valid messages, limits, rate limiter & error codes, logger safety, other).
+7. Part D table - in docs/plans/pdf-compliance-plan.md "Project 9" and below. No ⚠️/❌.
+8. G3 green, test-all.sh green - see G3 below. (test-all.sh run 1 had one timing failure - see G3 / Notes.)
+
+SECURITY AUDIT (Part B / G6) - whole project, own step
+  Automated:
+   $ cd node-service && npm audit            -> "19 moderate severity vulnerabilities" (baseline 2026-12-02: 19 moderate, dev-only glob/minimatch)
+   $ cd node-service && npm audit --omit=dev -> "found 0 vulnerabilities"   (baseline 0)
+   $ venv/Scripts/pip-audit.exe -r requirements.txt      -> "No known vulnerabilities found"  (baseline clean)
+   $ venv/Scripts/pip-audit.exe -r requirements-dev.txt  -> "No known vulnerabilities found"  (mypy==2.4.1)
+   No new or higher advisory.
+  Controls for zero-count greps use the SAME pattern on a sample file:
+   SP=C:/Users/mazou/AppData/Local/Temp/claude/abc39af067add2ae/6d917a0f-2e60-4754-94c1-77a7e910b3f9/scratchpad
+   printf 'x = text(f"SELECT 1 {y}")\nchild_process.exec(a)\nres.send(x)\nlog.info("m", values=v)\nreadFile(p)\n' > "$SP/control_sample.txt"
+
+  | # | Category | Command as run -> count | Finding | Severity |
+  | 1 | Input Validation | grep -c "safeParse(req.body)" node-service/src/adapters/in/http/controllers/IpController.ts .../DomainController.ts .../PortController.ts .../RulesController.ts -> 1,1,1,2 (all five write routes; RulesController = delete + status). grep -c "max(MAX_ITEMS_PER_COMMAND" node-service/src/adapters/in/http/validation/schemas.ts -> 5; grep -c "max_length=MAX_ITEMS_PER_COMMAND" python-rule-service/src/adapters/inbound/rabbitmq/messages.py -> 5 (unbounded ids/values closed both sides); grep -c "strict=True" .../messages.py -> 2; grep -rn "isinstance(raw, bool)" python-rule-service/src/domain/value_objects/ \| wc -l -> 2 (Port, RuleId: bool-as-int rejected). Routing-key mismatch: grep -n "Routing key does not match command_type" .../handler.py -> 105. | Format validated in Node before publish and again in Python. Carried: X-User-Id shape loose (requestHelpers.ts:5-9 accepts 1.5, -1, Infinity) | 🟡 Medium carried (post-P9 #2) |
+  | 2 | ReDoS | grep -rnE "new RegExp\|= /\^" node-service/src --include=*.ts \| wc -l -> 2 (Domain.ts:28, env.ts:54) + IPv4Address.ts:14 multi-line literal; grep -rnE "re\.compile\(" python-rule-service/src \| wc -l -> 3 (domain.py:16, ip_address.py:14, settings.py:31). Timed: python -I "$SP/redos.py" python-rule-service/src -> worst Domain.parse 14.41 ms (a.*50000+-), IPv4 0.15 ms; node "$SP/redos.js" (the Domain.ts:28 literal) -> worst 0.58 ms, on 100 000-char hostile inputs. The repeated group starts with a literal "." - no ambiguity, linear. | none | - |
+  | 3 | Error Leakage | grep -n "stack" node-service/src/adapters/in/http/middleware/errorHandler.ts -> 51 (logged, not returned); grep -c "An unexpected error occurred" (same file) -> 1 (the 500 body). Python serves no HTTP; ApplicationError text logged only for INVALID_MESSAGE (handler.py:217). | none | - |
+  | 4 | Injection | grep -rnE "text\(f\|execute\(f\|f\"(SELECT\|INSERT\|UPDATE\|DELETE)" python-rule-service/src \| wc -l -> 0 (control "$SP/control_sample.txt" -> 1); grep -rnF "sql.raw" node-service/src \| wc -l -> 0, grep -rn "import { sql\|, sql }" node-service/src --include=*.ts \| wc -l -> 0; grep -rnIE "child_process\|exec\(\|spawn\(\|subprocess\|os\.system" node-service/src python-rule-service/src python-rule-service/scripts \| wc -l -> 0 (control -> 1). [Without -I the same grep printed 9 "Binary file .mypy_cache/... matches" - mypy's cache, not code.] Routing key from the CommandType enum (env.ts:383-386), never from input. | none | - |
+  | 5 | Path Traversal | grep -rnE "readFile\|createReadStream\|open\(\|Path\(" node-service/src python-rule-service/src --include=*.ts --include=*.py \| wc -l -> 1 (__main__.py:79 Path(__file__), not input; control -> 1); grep -rnE "open\(\|Path\(" python-rule-service/scripts \| wc -l -> 4 (all Path(__file__) sys.path lines; publish_raw.py's file argument is an operator CLI, not HTTP input). | none | - |
+  | 6 | XSS | grep -rnE "res\.send\(\|res\.write\(\|text/html" node-service/src --include=*.ts \| wc -l -> 0 (control -> 1); grep -rn "res.status(.*).json" node-service/src --include=*.ts \| wc -l -> 8 (JSON only). grep -rn "Invalid IPv4 address: \${ip}" node-service/src --include=*.ts \| wc -l -> 1: a 400 JSON body echoes the client value - not XSS (application/json), but unnecessary | 🟢 Low carried (post-P9 #17) |
+  | 7 | Sensitive Data | PG=<POSTGRES_PASSWORD from .env.dev>, BR=<password part of CLOUDAMQP_URL> (read into variables, never printed; lengths 32/32): git grep -c -F -e "$PG" -- . \| wc -l -> 0; git log --all --oneline -S"$PG" \| wc -l -> 0; git diff 47414a9..HEAD \| grep -c -F -e "$PG" -> 0; grep -rlI -F -e "$PG" docs ralph README.md AGENT.md CHANGELOG.md node-service/src python-rule-service/src \| wc -l -> 0; control grep -c -F -e "$PG" .env.dev -> 1. Same five for $BR -> 0, 0, 0, 0, control 1. | none | - |
+  | 8 | Rate Limiting | grep -n "app.use(express.json());\|app.use(limiter);" node-service/src/adapters/in/http/server.ts -> 47, 49 (json before limiter); grep -n "WINDOW_MS\|MAX_REQUESTS" node-service/src/main/env.ts -> 560 (15 min), 561 (100). Per request at most 100 items (row 1). | json-before-limiter: malformed body = 500, skips the limiter | 🟡 Medium carried (post-P9 #12) |
+  | 9 | CORS | git diff 4ad9a78..HEAD -- node-service/src/adapters/in/http/server.ts \| wc -l -> 0 (unchanged through P9); grep -n "allowedHeaders" (same file) -> 30: ['Content-Type', 'Authorization'] - X-User-Id is not an allowed header, so a browser client on an allowed origin cannot send it (curl / server clients unaffected) | 🟢 Low, new observation, carried (post-P9 #4) |
+  | 10 | Dependencies | the three audits above; grep -n "^option==\|^aio-pika==\|^pydantic==" python-rule-service/requirements.txt -> 3:pydantic==2.13.4, 6:aio-pika==10.1.1, 9:option==2.1.0 (pinned; unmaintained since 2022, 🟢 Low per ruling 3); grep -n "^mypy==" python-rule-service/requirements-dev.txt -> 14:mypy==2.4.1 (dev only). yarl imported directly, transitive only - Question open | 🟢 Low (yarl, user to decide) |
+  | 11 | Authentication | grep -rn "x-user-id" node-service/src --include=*.ts \| wc -l -> 1 (requestHelpers.ts:5, unauthenticated); grep -c "RuleRow.user_id == user_id" python-rule-service/src/adapters/outbound/persistence/postgres_rule_repository.py -> 3 (find_duplicate, delete_owned :66, set_status_owned :75): ownership in SQL, cross-user delete/status = not found (live spec 23 L9) | X-User-Id unauthenticated | 🟠 High CARRIED by user decision (fixed after P9, post-P9 #1) - not new |
+  | 12 | Logging | python -I "$SP/logkw.py" python-rule-service/src (AST: every log call's keyword names) -> 29 calls; keys: attempt, broker(5), code(4), command_type(1), database, detail(1), env, error_type(7), max_attempts, message(3: __main__.py:164/184/190, fixed start-up texts), operation_id, outcome(7), prefetch, queue(6), reason, redelivered, rules_affected, rules_saved, stage(2), status(2), uri(1: db.py:21 DATABASE_URI_REDACTED), values_received, **(2: _not_found_log_fields, ints). No value / raw key. grep -rnE "log\.(info\|warning\|error)\(.*\b(values\|value\|raw)=" python-rule-service/src \| wc -l -> 0 (control -> 1). command_type: grep -n "command_type=extract_command_type\|return CommandType(raw).value" .../handler.py -> 145, 202 (enum-filtered). Node: grep -n "message: err.message" .../errorHandler.ts \| wc -l -> 8 (4 log + 4 response) - client values inside INVALID_IPV4/DOMAIN/TYPE messages reach the Node log | 🟢 Low carried (post-P9 #15) |
+  Project 9 surface (plan "Security surface"): unroutable publish -> RabbitMqCommandPublisher.ts:72-73 (mandatory + messageId) and :99-106 (503), live L8; cross-user -> row 11; routing-key mismatch -> row 1 (handler.py:105); domain ReDoS in Python -> row 2; bool as int -> row 1; option -> row 10; unbounded ids/values -> row 1 (100 both sides); log injection through ids/values -> row 12 (ints / codes only); command_type in logs -> row 12 (enum only).
+  Severity summary: 0 Critical; 1 High (carried by user decision, not new); 2 Medium carried; Lows carried. No Critical/High fixed or Blocked needed.
+
+PART D - Criteria self-check (brief)
+  | Brief task | Status | Evidence |
+  | 0 Define the commands, keys, operation_id | ✅ Met | spec 19 (Reviewed); contracts/commands, routing-keys.json in both suites |
+  | 1 Trusted types, invariants, structured semantic failures, consumer survives | ✅ Met | spec 20 + 21 (Reviewed); spec 23 L6 |
+  | 2 One use case per family, one transaction, ledger in it, ack after commit, duplicate no-op | ✅ Met | spec 21 (Reviewed); spec 24 visible replay |
+  | 3 Node publishes for every write; auth -> format -> id -> confirmed publish -> 202; AI-assisted migration workflow | ✅ Met | spec 19 analysis + spec 22 (Reviewed); analysis rows marked here |
+  | 4 Live: IP, domain/port, deactivate, delete, repeated id; trace in CloudAMQP + pgAdmin | ✅ Met | spec 23 L1-L9 + Part B by the user (Reviewed) |
+  | 5 Tests, six bullets | ✅ Met | spec 24 (Reviewed), TESTING.md Task 5 table |
+  | 6 Architecture check | ✅ Met (review pending) | docs/ARCHITECTURE.md, 59/59 quotes checked |
+  | 7 [Optional] CloudAMQP inspection | ✅ done by the user | spec 23 Part B |
+
+GATES
+G1  Preflight block above (9 files, one rule each).
+G2  Criteria 1-8 run this pass, output under each above.
+G3  $ npx tsc --noEmit -> exit 0 | $ npm run lint -> "✖ 4 problems (0 errors, 4 warnings)" (baseline 4: seed.ts:5 missing return type,
+    seed.ts:6 and :26 console, PostgresRuleRepository.ts:29 any) | $ npm test -> "Test Suites: 22 passed, 22 total" "Tests: 454 passed, 454 total"
+    | $ python -m mypy src -> "Success: no issues found in 45 source files" | $ pytest tests/unit -q -rw -> "575 passed" (no warnings section)
+    | $ pytest -q -rw (db up) -> "611 passed" | $ python -m alembic current -> "0002_processed_operations (head)".
+    $ "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh: run 1 exit=1 - "1 failed, 610 passed in 31.70s",
+      FAILED tests/unit/test_value_objects.py::test_the_domain_pattern_is_fast_on_hostile_input "assert 0.0717 < 0.05" (71.71 ms);
+      the Python half took 31.7 s vs ~13 s normally (machine under load right after jest). Not code: git diff --stat 47414a9 -- src tests
+      contracts -> empty. Isolated, 5 runs: 30.10 / 25.47 / 26.94 / 34.54 / 32.79 ms, 1 passed each. test-all.sh run 2 exit=0 and
+      run 3 exit=0: "Tests: 454 passed, 454 total", "611 passed", "All suites passed." The test was NOT touched (no authority);
+      recorded as a Note (a 50 ms bound over a ~30 ms typical value is <2x headroom) - this is spec 22's unexplained "1 failed, 601 passed".
+G4  Nothing stubbed or mocked; the db was up (docker compose ps: db Up 22 hours, 5433). Blocked: only the promise (yarl Question).
+G5  $ git diff 47414a9..HEAD -- '*test*' | wc -l -> 0. No test removed, changed or re-aimed; outcome table diff empty (no test file in the diff).
+    $ git diff 47414a9..HEAD -- node-service/src python-rule-service/src contracts python-rule-service/requirements.txt python-rule-service/requirements-dev.txt | wc -l -> 0.
+G6  SECURITY AUDIT section above (3 audits + requirements-dev + 12 rows + P9 surface + secret counts).
+G7  No code changed in this spec (G5's src diff 0), so no new import, type, any, except, print. Architecture check of the code as it
+    stands (Part A): fences hold -
+    $ grep -rnE "from 'amqplib'|require\('amqplib'\)" node-service/src -> 1 line, RabbitMqCommandPublisher.ts:1 (grep -rln "amqplib" also lists
+      commandHelpers.ts:9, env.ts:569, index.ts:127, brokerErrorMessages.ts:3 - all comments);
+    $ grep -rlnE "^\s*(import aio_pika|from aio_pika)" python-rule-service/src python-rule-service/scripts --include=*.py -> consumer.py +
+      3 scripts (demo_crash_before_ack, publish_raw, queue_status);
+    $ grep -rlnE "^\s*(import|from) (sqlalchemy|psycopg)" python-rule-service/src/domain python-rule-service/src/application --include=*.py | wc -l -> 0;
+    no rules write in Node (noRuleWrites.test.ts green, 11), dispatch has no rule behaviour (dispatch.py:44-52 match only).
+    Found and carried (not fixed - spec 25 names no code change): PostgresRuleRepository.ts:29 `dbRow: any` (lint warning, FIREWALL_RULES
+    "no any") and the dead NotFound/Conflict branches in errorHandler.ts - post-P9 #19, #13.
+G8  This entry; CHANGELOG [5.0.0] (spec 25 is the one spec allowed to); stale-doc grep table (criterion 5) with subtotals re-added.
+G9  Questions: none new decided silently. The open yarl Question is reported as outstanding, not decided. One interpretation stated in
+    ARCHITECTURE.md §3: the brief does not require per-rule ordering; the doc says prefetch 10 means in-flight commands are not strictly
+    ordered even with one writer (honest limit, no code change).
+G10 Branch feature/complete-commands; commit 412945c "docs: spec 25 - Task 6 architecture check, CHANGELOG 5.0.0, close-out docs"
+    (Conventional); this log + fix_plan in a second docs(ralph) commit; nothing pushed; `git status --short` checked after it (reported
+    in the fix_plan Implemented line).
+
+NOTES FOR THE NEXT ITERATION / REVIEWER
+  - test_the_domain_pattern_is_fast_on_hostile_input is load-sensitive (71.7 ms once under load vs 25-35 ms alone; bound 50 ms).
+    Not changed (would be a test edit with no named replacement). Post-P9: measure relative to a baseline or raise headroom.
+  - Mermaid not tool-rendered; please confirm in a GitHub / VS Code preview.
+  - The completion promise is withheld only for the yarl Question. When the user rules (A or B), a re-run applies it (A = one
+    requirements line + pip-audit + full gates) and can then emit PROJECT9-COMPLETE if the review passes nothing else.

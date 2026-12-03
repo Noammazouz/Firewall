@@ -430,7 +430,10 @@ Review spec NN per ralph/REVIEW.md.
 
 - **25** — Task 6: architecture check and close-out → `ralph/specs/25-task6-closeout.md`
   Promise: `<promise>PROJECT9-COMPLETE</promise>` · max iterations 25
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - first pass 2026-12-03 (start `47414a9`, docs commit `412945c`; run by Opus 5.5, the session's model), log entry
+    "SPEC 25 - Task 6". `docs/ARCHITECTURE.md` (59/59 quoted lines re-checked), CHANGELOG 5.0.0, version 5.0.0, docs, analysis rows marked,
+    plan closing section + post-P9 list, full audit. No src / test / contract / dependency change. **Promise withheld:** the `yarl` Question
+    (spec 19 re-review) still waits on the user - see Blocked.
   - [ ] Reviewed (Opus)
 
 ---
@@ -457,6 +460,13 @@ production): full `npm audit` **19 moderate**, dev-only (`glob` / `minimatch` vi
 
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
+
+**Spec 25 (2026-12-03): completion promise withheld - one Question waits on the user.** Spec 25's header: "If anything is still open
+(... a Question waiting on the user), state it as outstanding - do not paper over it, and do not emit the promise." Open: **`yarl`**
+(Questions, "Spec 19 re-review ... user to decide") - (A) pin `yarl==1.25.1` in `python-rule-service/requirements.txt` with a
+why-comment (`consumer.py` imports `from yarl import URL`), or (B) leave it transitive and document it. A dependency line is a Question
+under PROMPT.md, so the loop does not choose. Everything else in spec 25 is done and committed. When the user rules, a re-run applies it
+(A: one line + `pip-audit` + full gates) and the review follows. Further iterations of this loop have nothing to do until then.
 
 (Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 
@@ -623,6 +633,15 @@ Continue with the rest of the spec rather than guessing.
   (tsc 0; lint 0 errors / the same 4 warnings; jest 449/449; mypy Success / 45; pytest 574 + 604; pip-audit clean; alembic head).
 
 ## Notes for the next iteration
+
+### From spec 25 (2026-12-03)
+
+- **`test_value_objects.py::test_the_domain_pattern_is_fast_on_hostile_input` is load-sensitive** (🟢 Low): one `test-all.sh` run failed it at
+  71.7 ms (bound 50 ms) while the machine was loaded (Python half 31.7 s vs ~13 s); alone it measures 25-35 ms (5 runs), and the next two
+  `test-all.sh` runs passed. This is most likely spec 22's unexplained "1 failed, 601 passed". Not changed (no named replacement). Post-P9:
+  more headroom or a relative bound.
+- **Mermaid in `docs/ARCHITECTURE.md` not tool-rendered** (no `mmdc`; installing it would be a new dependency) - reviewer: confirm in a preview.
+- **New 🟢 Low from the audit:** CORS `allowedHeaders` omits `X-User-Id` (`server.ts:30`) - post-P9 list #4.
 
 ### From the spec 24 re-review (2026-12-03, pass)
 
