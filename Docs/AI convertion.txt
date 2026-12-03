@@ -1439,5 +1439,218 @@ G8 Committed: chore: add .gitattributes...; feat(agent): pure parse/validate/
 NOT CLAIMED: compiled, linted, run, or tested. Review/VM per spec V1-V4.
 
 ================================================================================
+SESSION - 2026-12-03 - SPEC 02 REVIEW: pass
+================================================================================
+Reviewer: Opus, first review of spec 02. Static phase, then VM phase with the
+user. Verdict: PASS; four Low findings carried forward with reasons (S8).
+
+S0 PREFLIGHT (read with the Read tool this session)
+- AGENT.md: rules.c is pure (no I/O, no globals); agent -Werror -Wconversion.
+- ralph/PROMPT.md: G3 - every external call cited against real source.
+- ralph/REVIEW.md: VM phase only when S2-S5 have no Critical/High; mutations
+  restored from /tmp (VM has no git).
+- Docs/plans/stage12-ralph-plan.md: ruling 5 (one invalid supported rule
+  rejects the whole poll), ruling 4 (domain/whitelist counted, not inspected).
+- ralph/specs/02-task1-9-parse-convert.md: rule 9 (*out/*stats written only
+  on OK) - the V4 mutation target.
+- ralph/fix_plan.md: spec 02 Implemented pass 1, 3 implementer Questions.
+- Brief PDF (pdftotext -layout): Task 1 (zero active rules is a real ruleset;
+  failed HTTP is not empty; unsupported never reinterpreted), Task 9 (unit
+  tests independent of the kernel).
+
+S1 ORIENT
+- <start> = 849840b (git log -1 -- spec file). Commits: cba3cd6 chore
+  (.gitattributes + Makefile + harness wiring), 94bc262 feat(agent) rules.c/h,
+  69dbbd6 test(agent) tests + fixtures, 7efbf52 docs (log), 72b6333 docs
+  (tick + Questions). Full diff read (13 files, +1871 -2).
+- Implementer entry "SPEC 02 IMPLEMENTATION (pass 1)" read; no prior review.
+
+S2 STATIC RE-CHECK (criteria re-run exactly as written, Git Bash)
+- C1: all 8 files listed.
+- C2: grep purity pattern on rules.c -> no output (rc=1). The in-function
+  `static const unsigned char bom[BOM_LEN]` does not match the pattern.
+- C3: rules.h 48: fw_parse_rules(...), 54: fw_parse_result_str(...).
+- C4: rules.c 260: cJSON_ParseWithLengthOpts(json, len, &end, 0) - only.
+- C5: python ipv4/port equality -> 0; _comment also equal. App repo HEAD 910ea32.
+- C6: 18 `static void test_`; RUN_TEST set diff empty; test_main.c:10 call,
+  test_harness.h:40 prototype.
+- C7: 22:LIB_SRCS := src/rules.c.
+- C8: `git ls-files --eol | grep -vE ...` -> no output; all kernel/ and
+  firewall-agent/ files i/lf w/lf attr/text eol=lf.
+- C9: 13 files, all spec-allowed; kernel/ diff empty; firewall-Noammazouz
+  status --short empty.
+- Fixture api_rules_grouped.json matches the spec list exactly (2 active +1
+  inactive IP BL, 1 IP WL, 2 domain, 1 port BL, 1 port WL, userId/expiresAt on
+  all, one ISO expiresAt) and the Node source (GetRulesUseCase.formatAllRules,
+  PostgresRuleRepository.toDomain: port -> Number()).
+API VERIFICATION (cJSON.h + cJSON.c fetched at tag v1.7.19; VM reports
+pkg-config --modversion libcjson = 1.7.19)
+  cJSON_ParseWithLengthOpts  h:159  OK; c:1142-1185: require_null_terminated=0
+                                    sets *return_parse_end to the byte after
+                                    the value -> own tail check is correct.
+  cJSON_ParseWithLength      h:155  OK (tests)
+  cJSON_Delete               h:171  OK
+  cJSON_IsTrue/IsBool/IsNumber/IsString/IsArray/IsObject  h:191-197  OK,
+                                    (const cJSON * const)
+  cJSON_ArrayForEach         h:296  OK, NULL-safe; object children incl. dups
+  cJSON_GetObjectItemCaseSensitive h:179 OK (tests)
+  cJSON_PrintUnformatted     h:164  OK (tests); cJSON_free h:300 OK
+  struct fields valuestring/valuedouble/string h:115/119/122 OK
+  CJSON_NESTING_LIMIT 1000   h:137  OK
+  parse_number (c) mallocs the whole digit run in 1.7.19 -> 100000 '9's give
+    inf, rejected by the range check (T14), no fixed-buffer issue.
+  utf16_literal_to_utf8 (c:698) emits a 0x00 byte for \u0000 -> Low finding 1.
+  No missing G3 row. libc in tests is C11 only (fopen/ftell/getenv/snprintf).
+COMPILER READ: includes complete, file-local functions static, no
+  -Wconversion/-Wshadow/-Wformat=2 issue found; confirmed by V1 (0 warnings).
+
+S3 HUNT
+- Weakened tests: test_protocol.c untouched; only additions.
+- Tests that cannot fail: V3 (octet bound 255->256 -> T4 red) and V4 (copy
+  guard -> if (1) -> T15 red) both executed in the VM, both red then green.
+- Error paths: every return after cJSON parse deletes root; after calloc the
+  single exit frees scratch + deletes root; *out/*stats assigned only inside
+  `if (res == FW_PARSE_OK)`. OOM -> ERR_JSON (implementer Question).
+- Concurrency: none (no globals, no threads).
+- Hostile inputs: empty, len 0, NULL, BOM, whitespace-only, trailing bytes,
+  NUL after value (rejected: is_json_space('\0') false), 2000 '[', truncated,
+  1024/1025, 100000-char string, 100000-digit number, inf, -0, fractions,
+  bool/string/null/array as number, duplicate keys at every level, wrong-case
+  key, unicode digits, NBSP/BOM/U+2028 inside the IP - all covered by tests
+  or by the code path. Gap: \u0000 inside a string (Low 1).
+- Fail-safe: structural, pinned by T15 and proven by V4.
+- Scope creep: none (no HTTP/Netlink/config/main.c change, kernel untouched).
+- Spec defects: T10 lists "a rule is a string" among shape cases, while rule
+  5 says each supported element must be an object, failure -> ERR_RULE. The
+  implementer chose ERR_RULE (consistent with rule 5 and the enum comment);
+  reviewer endorses it - recorded under Questions for the spec author.
+- Requirements in prose: all done (len honoured, hand-written IPv4 check,
+  <=15 chars, _source key, fixture helper without trailing NUL).
+- False claims: none; the log says "written, not run" throughout.
+
+S4 SECURITY AUDIT
+4a. Implementer G6 present, per-row evidence; the "Secrets & config" row
+    gave an expectation ("no matches expected") instead of output -> Low 3.
+4b. Reproduced, scoped to this diff:
+| Category              | Finding / evidence                                   | Sev |
+| Input validation      | every field via get_unique + cJSON_Is* + range/     | Low 1 |
+|                       | parse_ipv4; \u0000 truncates strings (cJSON)         |     |
+| Bounds & overflow     | count>=FIREWALL_MAX_RULES checked before append;     | -   |
+|                       | octet loop stops at 4 digits; range before cast; T13 |     |
+| Memory safety         | 1 calloc/1 free, 1 parse/1 Delete; ASan clean (V1)   | -   |
+| Concurrency           | n/a: C2 grep shows no file-scope mutable state       | -   |
+| Privilege             | n/a: no privileged call in the diff                  | -   |
+| Fail-safe behaviour   | outputs untouched on error; V4 proves the guard      | -   |
+| Error leakage         | n/a: no logging in rules.c (C2: no printf)           | -   |
+| Log injection/flood   | n/a: reason strings are fixed literals               | -   |
+| Secrets & config      | grep -nE 'http|192\.|8\.8' src/rules.c -> rc=1       | -   |
+| Network exposure      | n/a: no network code in the diff                     | -   |
+| Dependencies          | rules.c includes libc + cjson/cJSON.h only; 1.7.19   | -   |
+| Kernel boundary       | git diff 849840b..HEAD --stat -- kernel/ -> empty    | -   |
+
+S5 RULES COMPLIANCE (AGENT.md)
+- Kernel rules: n/a, kernel/ unchanged (C9).
+- Agent C11 + -Werror set: V1 build line shows -std=c11 ... -Wconversion, 0
+  warnings.
+- libcurl/cJSON/libnl, no hand-rolled protocol: JSON via cJSON only (C4).
+- Nothing deployment-specific hardcoded: secrets grep rc=1.
+- rules.c pure: C2 no output.
+- Failure never clears: no send path exists; outputs untouched (T15/V4).
+- Logs: none in rules.c.
+- Return values / malloc-free: G4 + read; ASan clean.
+- Protocol header single source, no magic numbers: FIREWALL_MAX_RULES,
+  FIREWALL_PORT_MIN/MAX, FIREWALL_RULE_TYPE_* used; local #defines named.
+- Git: Conventional Commits on feature/NetFilter, nothing pushed, not main.
+  Commit hygiene -> Low 4.
+- G1-G8 table present with evidence on every line (Secrets row: Low 3).
+
+S6 VM PHASE (user ran each block; outputs verbatim, trimmed only of repeats)
+V1a  make clean && make && make test
+  1.7.19
+  rm -rf build
+  rm: cannot remove 'build': Operation not permitted
+  make: *** [Makefile:46: clean] Error 1
+  ... cc ... -fsanitize=address,undefined ... -o build/test_runner ...
+  RUN test_family_name_fits ... RUN test_real_response (25 RUN lines)
+    SKIP (FW_REAL_RESPONSE not set)
+  0 failure(s)
+  make: warning:  Clock skew detected.  Your build may be incomplete.
+  make test exit=0
+  -> tests green; the agent build was skipped by the failed clean
+     (vboxsf/OneDrive refuses rmdir) - environment, not code. Re-run forced:
+V1b  make -B; make -B test | grep warning|error|FAIL|...
+  cc ... -std=c11 -O2 -g -Wall -Wextra -Werror -Wformat=2 -Wconversion
+     -Wshadow -Wstrict-prototypes -Wmissing-prototypes -D_POSIX_C_SOURCE=200809L
+     src/main.c src/rules.c -o build/firewall-agent ...
+  make exit=0
+  cc ... -fsanitize=address,undefined ... -o build/test_runner ...
+  RUN  test_shape_errors / RUN  test_json_errors /
+  RUN  test_outputs_untouched_on_error   (grep hit on "error" in names)
+  0 failure(s)
+  make: warning:  Clock skew detected.  (host/VM clock; -B makes it moot)
+  -> PASS: 0 warnings, 0 failures, no ASan/UBSan output.
+V2   real response (after the user rebuilt the Node backend: its image
+     lacked amqplib; `docker compose up -d --build -V backend`)
+  First attempt, API down: wget exit=4; empty /tmp/real.json ->
+    "real response: invalid-json count=0 ..." FAIL res == FW_PARSE_OK
+    (expected rejection: a failed fetch is not an empty ruleset).
+  Second attempt:
+  wget exit=0
+  {"ips":{"blacklist":[{"id":467,...,"value":"203.0.113.24","active":true,...},
+   {"id":469,...,"value":"203.0.113.45","active":true,...}],"whitelist":[]},
+   "domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+  RUN  test_real_response
+    real response: ok count=2 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  0 failure(s)
+  pgAdmin (user_id = 1): expected_count 2, skipped_inactive 0,
+    skipped_domain 0, skipped_whitelist 0  -> PASS, exact match.
+V3   mutation IPV4_OCTET_MAX 255u -> 256u
+  19:#define IPV4_OCTET_MAX		256u
+    case rejected wrongly: "256.1.1.1"
+    FAIL tests/test_rules.c:289: res == FW_PARSE_ERR_RULE (0 vs 3)
+  1 failure(s)
+  --- restoring
+  19:#define IPV4_OCTET_MAX		255u
+  0 failure(s)
+  -> PASS (red then green).
+V4   mutation `if (res == FW_PARSE_OK) {` -> `if (1) {` (rules.c:297)
+    rule: *out was modified      FAIL tests/test_rules.c:750
+    rule: *stats was modified    FAIL tests/test_rules.c:753
+    too_many: *out was modified  FAIL tests/test_rules.c:750
+    too_many: *stats was modified FAIL tests/test_rules.c:753
+  4 failure(s)
+  --- restoring
+  0
+  0 failure(s)
+  -> PASS (red then green).
+Windows: git status --short -> clean after both mutations.
+
+S7 CRITERIA vs BRIEF
+| Criteria                                             | Status | Evidence |
+| T1 reuse GET /api/firewall/rules, no DB access        | Met    | grouped shape parsed; V2 real response ok |
+| T1 id/type/mode/value/active returned and used        | Met    | parse_entry; T1, T6-T8 |
+| T1 only supported rules reach the kernel              | Partial| conversion done here; the send is spec 04/05 |
+| T1 unsupported not silently reinterpreted             | Met    | type mismatch -> ERR_RULE (T8); domain/WL counted only (T3) |
+| T1 zero active rules is a real ruleset                | Met    | T2, T3 -> OK count 0 |
+| T1 failed HTTP is not an empty ruleset                | Partial| empty body -> ERR_JSON (V2 first attempt); HTTP layer is spec 05/06 |
+| T9 parsing/conversion unit-tested without a kernel    | Met    | 18 tests, V1 green, V3/V4 mutations |
+| T9 invalid JSON does not replace last valid state     | Partial| parser half proven (T15/V4); sync half is spec 06 |
+
+S8 VERDICT: PASS. Carried forward (Low, with reasons):
+1. \u0000 in a JSON string is decoded by cJSON as an embedded NUL, so
+   "1.1.1.1\u0000x" (or "ip\u0000x") compares as the prefix: the agent is
+   looser than the Python writer. Not reachable from a genuine response (the
+   writer rejects such values; Node returns stored values); the kernel would
+   receive a valid address; cJSON exposes no string length, so a fix needs a
+   raw-text check. -> spec 08 full audit / Question.
+2. T18 prints the uninitialised `st` when the parse fails (test-only output).
+3. G6 "Secrets & config" row stated an expectation; reviewer re-ran: rc=1.
+4. cba3cd6 (`chore: .gitattributes`) also carries the Makefile LIB_SRCS and
+   test wiring, referencing src/rules.c before it exists (not bisectable);
+   7efbf52's subject says "tick Implemented" but the tick is in 72b6333.
+Environment notes (not findings): `make clean` cannot rmdir on the vboxsf
+share - use `make -B`; Node backend image needed `--build -V`.
+
+================================================================================
 END OF LOG
 ================================================================================

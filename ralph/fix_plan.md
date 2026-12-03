@@ -53,7 +53,12 @@ Review spec NN per ralph/REVIEW.md.
 - **02** — Task 1 + Task 9 (unit): parse, validate, convert the API response → `ralph/specs/02-task1-9-parse-convert.md`
   Promise: `<promise>SPEC02-PARSE-COMPLETE</promise>` · max iterations 12
   - [x] Implemented (Sonnet) — pass 1
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 1, 2026-12-03: static clean, VM V1–V4 ✅ (V2 real response count=2 = pgAdmin;
+    V3/V4 mutations red then green). Carried forward (🟢 Low): (1) `\u0000` inside a JSON string truncates it
+    (cJSON), so the agent is marginally looser than the writer — unreachable from a genuine response, revisit in
+    spec 08's audit; (2) T18 prints uninitialised stats on a failed parse; (3) G6 "Secrets" row gave an
+    expectation, not output; (4) commit cba3cd6 mixes Makefile/test wiring into `chore: .gitattributes`.
+    VM tips: `make clean` cannot rmdir on the shared folder — use `make -B`.
 
 - **03** — Task 3: kernel ruleset, RCU, IP/port matching → `ralph/specs/03-task3-kernel-ruleset-rcu.md`
   Promise: `<promise>SPEC03-RULESET-COMPLETE</promise>` · max iterations 12
@@ -105,6 +110,12 @@ Review spec NN per ralph/REVIEW.md.
 - Spec 02: a rule entry that is not a JSON object (e.g. `"x"`) returns `FW_PARSE_ERR_RULE` (enum comment: a supported-group entry is invalid), although T10 lists "a rule is a string" among the shape cases. Spec author: confirm ERR_RULE (tests assert it) or ask for ERR_SHAPE.
 - Spec 02: `fw_parse_rules` has no out-of-memory result code; a failed scratch `calloc` returns `FW_PARSE_ERR_JSON` (outputs untouched, whole poll rejected). Say if you want a dedicated enum value later.
 - Spec 02: a leading UTF-8 BOM is rejected as ERR_JSON (cJSON would skip it silently); not in the spec's numbered rules.
+- Review of spec 02 (reviewer's view on the three above, for the spec author): (a) rule-as-string → `ERR_RULE` is
+  consistent with spec rule 5 and the enum comment; T10's wording is the spec defect — suggest amending T10. (b) OOM →
+  `ERR_JSON` is safe (outputs untouched) but logs a misleading reason; consider an `FW_PARSE_ERR_NOMEM` when spec 05/06
+  log reason codes. (c) BOM rejection is fine — Node never emits one.
+- Review of spec 02 (for spec 08's audit): JSON `\u0000` decodes to an embedded NUL in cJSON 1.7.19
+  (`utf16_literal_to_utf8`), so string comparisons see only the prefix. Decide whether to reject `\u0000` in the raw body.
 
 ## Notes for the next iteration
 
