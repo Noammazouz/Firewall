@@ -488,6 +488,13 @@ Review spec NN per ralph/REVIEW.md.
        (c) The spec 25 row still says "(awaiting review)".
        **Done when:** two new rows (severity, source) in the right groups; spec 20 reads "3 + 4"; the spec 25 row records this review's three
        findings and why the loop missed them; `grep -ciE "fast_on_hostile|load-sensitive" docs/plans/project9-ralph-plan.md` ≥ 1 (paste).
+    4. **Apply the user's ruling A on `yarl` (2026-12-03).** `consumer.py:14` imports `from yarl import URL`; today it arrives only through
+       `aio-pika==10.1.1`. **Done when:** `python-rule-service/requirements.txt` has `yarl==1.25.1` with a same-line or preceding comment
+       saying why (imported directly by `adapters/inbound/rabbitmq/consumer.py`; also required by aio-pika); `grep -n "^yarl==" requirements.txt`
+       pasted; `venv/Scripts/python -m pip install -r requirements.txt` → no change / no conflict (paste); `pip-audit -r requirements.txt` clean;
+       full gates G3 green; the dev image rebuilt (`up -d --build python-rule-service`, AGENT.md) or "not needed - container not used this
+       pass" stated; CHANGELOG 5.0.0 "Added" names `yarl` with its reason; post-P9 list row #18 marked done; the Blocked entry removed.
+       This is the only dependency change authorised.
     **Not findings (recorded):** the README "Testing" bullets add to 453 + "plus 1 HTTP test" = 454 (checked); migration-analysis rows without
     a spec number are "what it does today" snapshot tables and "unchanged" rows (correct); `docs/plans/project9-ralph-plan.md:44` and
     `pdf-compliance-plan.md:15` keep `4.0.0` as dated history (correct); the implementer withheld the promise for the open `yarl` Question
@@ -526,6 +533,7 @@ under PROMPT.md, so the loop does not choose. Everything else in spec 25 is done
 (A: one line + `pip-audit` + full gates) and the review follows. Further iterations of this loop have nothing to do until then.
 **Update (spec 25 review, 2026-12-03): sent back with 3 🟢 Low findings.** The re-run waits on **two** user rulings: `yarl` (above) and
 "is the brief's Task 3 list an order?" (Questions, spec 25 review) - finding 1's "Done when" depends on it.
+**Update (2026-12-03): `yarl` RULED A by the user** (now review finding 4). **Still open: the Task 3 order Question** - the re-run waits on it.
 
 (Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 
@@ -593,6 +601,8 @@ Continue with the rest of the spec rather than guessing.
   PROMPT.md makes any dependency line a Question. Options: (A) pin `yarl==1.25.1` in `requirements.txt` with a why-comment
   (aio-pika's own `RobustConnection(url: URL)` signature); (B) leave it transitive and record it in the README
   dependency list. **Recommend A** (one line, and the direct import is then explicit). Not blocking spec 19.
+  **→ RULED A by the user 2026-12-03** (after the spec 25 review): pin `yarl==1.25.1` in `python-rule-service/requirements.txt` with a
+  why-comment. Applied in the spec 25 re-run (review finding 4).
 
 - **Spec 20 (2026-11-23) - Question 1: `a.com\n` is VALID for Node's `Domain` but spec 19's contract file says the
   domain layer rejects it.** `contracts/commands/invalid/domain_trailing_newline.json` is `rejected_by: domain`,

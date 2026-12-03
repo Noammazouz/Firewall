@@ -18600,3 +18600,15 @@ start of spec 47414a9, reviewed at 25f6752)
 §8 VERDICT: SENT BACK (3 findings, all 🟢 Low) - recorded under spec 25 in ralph/fix_plan.md with evidence and "Done when";
   Implemented unticked, Reviewed unticked. New Question "is the brief's Task 3 list an order?" (recommend A: document the code's
   order, fix it with the post-P9 auth rewrite). The yarl Question still blocks the completion promise.
+
+================================================================================
+SESSION - 2026-12-03 - SPEC 25: USER RULING on yarl (A - pin it)
+================================================================================
+User question: "why is this the recommended option?" - answered: consumer.py:14 imports `from yarl import URL` directly while yarl
+reaches the project only as a transitive of aio-pika (pip show yarl: Version 1.25.1, Required-by: aio-pika, aiormq); FIREWALL_RULES
+"Dependencies: document why each dependency is needed"; a pin makes builds reproducible like option / aio-pika; cost one line, already
+covered by pip-audit. Trade-off stated: a future aio-pika upgrade may need the pin bumped (a visible pip conflict, not silent breakage).
+User ruling: "for Q2 do A" -> pin yarl==1.25.1 in python-rule-service/requirements.txt with a why-comment.
+Recorded in ralph/fix_plan.md: the yarl Question marked RULED A; spec 25 review finding 4 (apply it in the re-run, with its "Done when");
+the Blocked entry updated. Still open for the user: the Task 3 order Question (review finding 1). No code or dependency changed in this
+session - the implementer applies the pin in the spec 25 re-run.
