@@ -17991,3 +17991,102 @@ User request: "Review spec 24 per ralph/REVIEW.md." Start of spec d90923a; revie
 
 §8 VERDICT: SENT BACK - 4 findings, all 🟢 Low (each an unmet criterion, a forwarded note not met, or REVIEW §4a evidence). Details and
   "Done when" in ralph/fix_plan.md under spec 24. Implemented unticked; Reviewed unticked.
+
+
+================================================================================
+SPEC 24 re-run for the 4 review findings (2026-12-03, Sonnet 5.5, start d90923a; code commit 64a5dc1)
+================================================================================
+
+PREFLIGHT (read with the tool this iteration): AGENT.md (non-negotiable gate 2: Security Audit is its own step); .cursor/rules/FIREWALL_RULES.md
+(Documentation Is Part of Done: AI log entry in the same session); .cursor/rules/preflight.mdc (verify by executing, paste output); CLAUDE.local.md
+(Security Audit proactively, never deferred; tutor mode suspended for the P9 loop); ralph/PROMPT.md (G1-G10, mutation per new guard); ralph/specs/24.
+
+FINDING 1 - a replay whose second effect is visible (real DB)
+  New test: tests/integration/test_command_handlers_integration.py::test_a_replayed_deactivate_does_not_undo_a_later_activate (IP 203.0.113.74, in the
+  reserved .61-.89 range). Deactivate (op A) -> activate under op B -> redeliver A's SAME bytes: DUPLICATE, ack once, no codes logged, the rule stays
+  active, ledger A = 1 and B = 1. Cleanup through the existing `created` fixture (rule + both operation ids).
+  $ pytest -q tests/integration/test_command_handlers_integration.py -k "replayed_deactivate"   -> 1 passed, 16 deselected
+  Mutation R1 (apply_set_rule_status_command_use_case.py: set_status_owned BEFORE record_if_new, return duplicate after):
+    RED   $ pytest -q tests/integration/test_command_handlers_integration.py -k "same_bytes or redelivered or replayed"  -> 1 failed, 7 passed, 9 deselected
+          (the failing one is the new test; the 5 parametrized rows still pass, as the reviewer found)
+    RED   $ pytest -q tests/unit/test_command_use_cases.py  -> 2 failed, 21 passed (the two status ledger-first pins)
+    GREEN same selections after revert -> 8 passed, 9 deselected / 23 passed; git diff --stat -- <file> -> empty
+  TESTING.md bullet-5 row cites the new test and R1.
+
+FINDING 2 - traceability table (docs/TESTING.md "Project 9 - Task 5")
+  (a) five columns: Bullet | Service | Test | What it would catch | Count | Mutation (Count added as the per-bullet number, criterion 2b).
+  (b) per-bullet counts, re-added: B1 39 + 20 + 7 + 5 + 5 + 22 = 98 ; B2 5 + 5 + 1 + 1 = 12 ; B3 Python 3 + 38 + 2 = 43, Node 10 + 6 + 8 = 24 ;
+      B4 1 + 24 = 25 ; B5 5 + 1 + 2 + 4 = 12 ; B6 11. Measured with `jest --json` (ancestor titles) and `pytest --collect-only -q` (38 outcome-table tests,
+      3 dispatch params, 25 in the two bullet-4 files, 11 in noRuleWrites).
+  (c) "35 rows" -> 37 it.each rows: 5 ips + 8 domains + 7 ports + 9 delete + 8 status = 37 (the describe holds 39 = 37 + 2 inclusive-range controls).
+  (d) bullet 2: false "no fresh-id test" sentence replaced; the row now cites the two PRE-EXISTING tests (ipPublishing "gives each accepted request its
+      own operation_id", PublishWriteUseCases "each use case gives every command its own operation_id") and reviewer mutation R3 (7 failed).
+  (e) bullet 5 now cites the four unit ledger-first / duplicate pins (the only tests R1 turns red besides the new one).
+  (f) bullet 3 Node now cites PublishWriteUseCases "commands deep-equal contracts/commands/valid/*.json" (8) - the Node half of the valid/ contract.
+
+FINDING 3 - stale counts
+  README Testing bullets re-added: 136 + 43 + 160 + 11 + 39 + 6 + 1 + 41 + 6 + 11 = 454 = stated total (`echo $((...))` -> 454). "Integration/E2E API tests"
+  155 -> 160 (`npx jest tests/integration` -> 161 = 160 + the 1 broker-unavailable HTTP test counted in the "6 + 1" bullet). README:307 -> "it is 454 now".
+  This pass's +1 Python integration test moved Python to 575 + 36 = 611 (`pytest --collect-only` -> 611 tests collected) and the repo to 454 + 611 = 1065;
+  README, AGENT.md, docs/TESTING.md, scripts/test-all.sh/.ps1 updated (610 -> 611, 1064 -> 1065, 35 -> 36 integration; test_command_handlers_integration.py 16 -> 17).
+  $ grep -nE "\b(449|574|604|1053|610|1064)\b|\b35 integration|\b155\b" README.md AGENT.md docs/TESTING.md scripts/test-all.*
+    -> README.md:307 ("measured when it was 155 tests" - the historical measurement, kept on purpose) and docs/TESTING.md:205-207 (dated spec 22 history). Nothing else.
+
+FINDING 4 - evidence that reproduces (every command below was run exactly as written, this pass; S = d90923a)
+  Mutations, red and green from the SAME selection (harness: one-line edit, run, restore bytes, run, `git diff --stat -- <file>`):
+   M1 DomainController skips the Zod failure and publishes req.body   jest writeRoutes.test.ts        RED 8 failed, 84 passed, 92 total | GREEN 92 passed
+   M2 HTTP_ACCEPTED 202 -> 200                                        jest writeRoutes + ipPublishing   RED 29 failed, 95 passed, 124 | GREEN 124 passed
+   M3a dispatch swaps delete/status                                   pytest test_command_use_cases.py test_handler_outcome_table.py   RED 5 failed, 56 passed | GREEN 61 passed
+   M3b ROUTING_SUFFIXES delete/status swapped (env.ts)                jest writeRoutesRouting + routingKeysContract   RED 5 failed, 11 passed, 16 | GREEN 16 passed
+   M4 handler re-raises ApplicationError instead of nack              pytest test_consumer_semantic_failures.py   RED 1 failed | GREEN 1 passed
+   M5 `if not record_if_new(...)` -> `if False:` (status use case)    unit test_command_use_cases.py   RED 3 failed, 20 passed | GREEN 23 passed
+                                                                      integration -k "same_bytes or redelivered or replayed"   RED 3 failed, 5 passed | GREEN 8 passed
+   M6 update(rulesTable) method on PostgresRuleRepository             jest noRuleWrites.test.ts   RED 1 failed, 10 passed | GREEN 11 passed
+   R1 (finding 1, above)                                              RED 1 failed, 7 passed (integration) / 2 failed (unit) | GREEN 8 / 23
+   Every `git diff --stat -- <mutated file>` after the revert printed empty. (First M1 attempt was a compile error, "0 total": not accepted as red; redone with a
+   type-clean mutation, above.)
+
+SPEC 24 ACCEPTANCE CHECKLIST (filled in)
+  1 Spec 23 Reviewed, Part B recorded: fix_plan.md spec 23: "[x] Reviewed (Opus) - 2026-12-03: pass ... Part B observed by the user".
+  2 Traceability table, no empty cell, counts per bullet: finding 2 above.
+  3 Gap tests: fresh operation_id x5 (writeRoutes), consumer failure sequence (1), same-bytes x5 families, visible replay (1, this pass).
+  4 Mutations red -> reverted -> green: the table above (M1-M6 + M5 integration + R1).
+  5 test diff additions only: `git diff d90923a..HEAD -- '*test*' | grep -c '^-.*\(assert\|expect\)'` -> 0.
+  6 Counts measured, docs grepped: finding 3.
+  7 Gates + audits: below.
+
+GATES G1-G10
+  G1 Preflight read: above (5 files).
+  G2 Every finding run this pass: findings 1-4 above with output.
+  G3 $ npx tsc --noEmit -> exit 0 | $ npm run lint -> 0 errors, 4 warnings (baseline) | $ npx jest -> Test Suites: 22 passed; Tests: 454 passed, 454 total |
+     $ python -m mypy src -> Success: no issues found in 45 source files | $ pytest tests/unit -q -rw -> 575 passed | $ pytest -q -rw (db up) -> 611 passed |
+     $ alembic current -> 0002_processed_operations (head). No warnings in the -rw runs.
+  G4 Nothing stubbed: the new test and every mutation run against the real dev Postgres (docker :5433); no broker needed.
+  G5 $ git diff d90923a..HEAD -- '*test*' | grep -c '^-.*\(assert\|expect\)' -> 0.
+     $ git diff d90923a..HEAD -- '*test*' | grep -E '^-' | grep -vc '^---' -> 4: the removed lines are only the count comments in scripts/test-all.sh/.ps1
+     ("Node: 449 tests ...", "Python: 604 tests (574 unit + 30 integration)" - replaced by the measured 454 / 611 lines); no assertion, expected value or input
+     changed. $ git diff d90923a..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l -> 0.
+  G6 SECURITY AUDIT (own section)
+     $ cd node-service && npm audit -> 19 moderate severity vulnerabilities (dev-only baseline) | $ npm audit --omit=dev -> found 0 vulnerabilities |
+     $ cd python-rule-service && python -m pip_audit -r requirements.txt -> No known vulnerabilities found.
+     | # | Category | Command as run -> count | Same-pattern control |
+     | 1 | Input Validation | `git diff S..HEAD --stat -- node-service/src python-rule-service/src contracts | wc -l` -> 0 (no source/contract change) | `... -- '*test*' | wc -l` -> 6 |
+     | 2 | ReDoS | `git diff S..HEAD -- '*.py' '*.ts' | grep -E '^\+' | grep -cE 'new RegExp|re\.compile|RegExp\('` -> 0 | `git grep -cE 'new RegExp|re\.compile|RegExp\(' -- 'node-service/src/*.ts' 'python-rule-service/src/*.py' | wc -l` -> 3 files |
+     | 3 | Error Leakage | `git diff S..HEAD -- node-service/src/adapters/in/http/middleware/errorHandler.ts | wc -l` -> 0 | `git log --oneline -- <same path> | wc -l` -> 3 (the file exists) |
+     | 4 | Injection | `git diff S..HEAD -- '*.py' '*.ts' | grep -E '^\+' | grep -cE 'subprocess|os\.system|eval\(|exec\(|open\('` -> 0 | `git grep -cE '<same pattern>' -- 'docs/*.txt' 'ralph/*.md' | wc -l` -> 3 (the regex matches text; no code sink exists) |
+     | 5 | Path Traversal | `git diff S..HEAD -- '*.py' '*.ts' | grep -E '^\+' | grep -cE 'readFile|createReadStream|os\.path|pathlib|path\.join|open\('` -> 0 | `git grep -cE '<same pattern>' -- 'python-rule-service/*.py' 'node-service/*.ts' | wc -l` -> 16 files |
+     | 6 | XSS | `git diff S..HEAD -- node-service/src | grep -E '^\+' | grep -cE 'res\.(send|json|write)|\.json\(|innerHTML'` -> 0 | `git grep -cE '<same pattern>' -- node-service/src | wc -l` -> 5 files |
+     | 7 | Sensitive Data | `git grep -c -F -e "$PG" -- . | wc -l` -> 0 ; `git log --all --oneline -S"$PG" | wc -l` -> 0 ; `git diff S..HEAD | grep -c -F -e "$PG"` -> 0 ; the same three for the broker password ($BR from CLOUDAMQP_URL, 32 chars each) -> 0 / 0 / 0 | `grep -c -F -e "$PG" .env.dev` -> 1 ; `grep -c -F -e "$BR" .env.dev` -> 1 (values never printed) |
+     | 8 | Rate Limiting | `git diff S..HEAD -- node-service/src/adapters/in/http/server.ts | wc -l` -> 0 | `git grep -cE 'rateLimit|cors' -- <same file>` -> 4 |
+     | 9 | CORS | same server.ts diff -> 0 (cors lives there) | the same control line -> 4 |
+     | 10 | Dependencies | the three audits above; `git diff S..HEAD --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt` -> empty | npm audit full reports its 19 |
+     | 11 | Authentication | `git diff S..HEAD -- node-service/src/adapters/in/http/utils/requestHelpers.ts | wc -l` -> 0 | `git grep -cE 'x-user-id|X-User-Id' -- <same file>` -> 1 |
+     | 12 | Logging | `git diff S..HEAD -- '*.py' '*.ts' | grep -E '^\+' | grep -cE '\b(log|logger)\.(info|warning|error|debug|exception)\(|console\.'` -> 0 | `git grep -cE '<same pattern>' -- 'python-rule-service/src/*.py' 'node-service/src/*.ts' | wc -l` -> 13 files |
+     No Critical / High / Medium / Low finding from this pass (tests + docs only).
+  G7 Rules compliance: src diff 0 so hexagonal/import fences untouched; the new Python test has full type hints and no print / bare except; no `any`;
+     test name states the behaviour; no duplication worth extracting (reuses _deliver/_status_body/_insert_rule).
+  G8 Docs: this entry; stale-doc greps in FINDING 3 above; subtotals re-added (README 454, TESTING per-file integration 7 + 17 + 4 + 8 = 36, 575 + 36 = 611,
+     454 + 611 = 1065); CHANGELOG is spec 25.
+  G9 Ambiguity: none decided silently. One applied default, disclosed: the traceability "Count" column counts the tests the row cites (including the 22 pre-existing
+     `POST /ips` 400 tests in ipPublishing.test.ts under bullet 1), not a count of new tests.
+  G10 Code commit 64a5dc1 (Conventional, feature/complete-commands); this entry + the fix_plan tick are committed after it; nothing pushed.

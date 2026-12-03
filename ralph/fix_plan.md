@@ -363,7 +363,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **24** — Task 5: tests → `ralph/specs/24-task5-tests.md`
   Promise: `<promise>TASK5-TESTS-COMPLETE</promise>` · max iterations 20
-  - [ ] Implemented (Sonnet) - 2026-12-03 (start `d90923a`), log entry "SPEC 24 - Task 5". Traceability table in `docs/TESTING.md`; +11 tests (Node 454, Python 575 unit / 610 full); mutations M1-M6 (+M5b) red then reverted. No production code change. **Unticked by the review below.**
+  - [x] Implemented (Sonnet) - first pass 2026-12-03 (start `d90923a`), log entry "SPEC 24 - Task 5"; **re-run for the 4 review findings 2026-12-03** (code commit `64a5dc1`), log entry "SPEC 24 re-run for the 4 review findings". Traceability table in `docs/TESTING.md`; +11 tests (Node 454, Python 575 unit / 610 full); mutations M1-M6 (+M5b) red then reverted. No production code change. Unticked by the review below; re-run added the visible-replay test (Python 611 full, repo 1065).
   - [ ] Reviewed (Opus)
   - **Review findings (2026-12-03, Opus 5.5 — sent back, 4 findings, all 🟢 Low).** Start of spec = `d90923a`; reviewed at `eef7f99`. Re-run
     only these four; everything else reproduced and needs no work: all gates (tsc 0; lint 0 errors / 4 warnings; jest 454/454, 22 suites;
