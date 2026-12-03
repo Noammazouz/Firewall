@@ -27,7 +27,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **01** — Task 0 + Task 2: scaffold the agent, define the Generic Netlink contract → `ralph/specs/01-task0-2-scaffold-protocol.md`
   Promise: `<promise>SPEC01-SCAFFOLD-COMPLETE</promise>` · max iterations 10
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 2, findings 1 and 2 addressed
   - [ ] Reviewed (Opus)
   - **Review findings (pass 1, Opus, 2026-12-03) — 2 findings, VM phase skipped:**
     1. 🟠 High — `firewall-agent/Makefile:34,37` list neither `../kernel/firewall_protocol.h` nor

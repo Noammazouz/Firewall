@@ -912,5 +912,91 @@ S7 CRITERIA AGAINST THE BRIEF
 S8 VERDICT: SENT BACK (2 findings: 1 High, 1 Low). See ralph/fix_plan.md.
 
 ================================================================================
+SESSION - 2026-12-03 - SPEC 01 IMPLEMENTATION (pass 2)
+================================================================================
+
+PREFLIGHT (G1, read with the Read tool this iteration)
+- AGENT.md: agent builds under -Werror; implementer never builds or runs.
+- Docs/plans/stage12-ralph-plan.md: ruling 2 (write only, static evidence).
+- ralph/fix_plan.md: spec 01 has 2 review findings = extra acceptance criteria.
+- ralph/specs/01-...md: frozen module; only the two named findings are in play.
+- ralph/PROMPT.md: gates G1-G8; no claim of compile/run.
+
+WHAT I DID AND WHY
+- Finding 1 (High): firewall-agent/Makefile now lists ../kernel/firewall_protocol.h
+  (via a PROTO_HDR variable) and $(wildcard src/*.h) as prerequisites of both
+  build/firewall-agent and build/test_runner. Without them, editing the shared
+  header left the runner "up to date", so the V5 mutation could never go red.
+  Nothing else in the Makefile changed (git diff below). Commits 7b8d4e8 + follow-up inlining the path.
+- Finding 2 (Low): G6 below now has one row per REVIEW.md section 4 row this
+  spec touches, each with a command/output.
+- Written, not run (ruling 2). Nothing was built or executed.
+- Prose requirement without a numbered box: none.
+
+REVIEW FINDINGS
+F1 grep -n 'firewall_protocol.h' firewall-agent/Makefile
+   36:$(BUILD)/firewall-agent: $(AGENT_SRCS) ../kernel/firewall_protocol.h $(wildcard src/*.h) | $(BUILD)
+   39:$(BUILD)/test_runner: $(TEST_SRCS) ../kernel/firewall_protocol.h $(wildcard src/*.h) $(wildcard tests/*.h) | $(BUILD)
+   -> 2 lines, both in rule prerequisites (the finding's done-when). Final
+   Makefile diff vs 2741825: comment + the two prerequisite lists only;
+   recipes, flags, targets unchanged. Mutations for the VM re-review (V5 and
+   the IPV4/PORT swap) are the reviewer's.
+F2 grep -n 'pkg-config\|PKGS' firewall-agent/Makefile
+   6:PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0
+   11:CPPFLAGS := $(shell pkg-config --cflags $(PKGS)) -I../kernel -Isrc
+   12:LDLIBS := $(shell pkg-config --libs $(PKGS))
+
+STATIC CHECKLIST (re-run this pass; outputs as run)
+1  files exist ........ all 7 listed by ls, no error.
+7  module diff ........ git diff 2741825 -- kernel/firewall_module.c | grep -cE '^-[^-]' -> 0
+8  kernel lib-free .... grep -rnE 'curl|cJSON|<netlink/' kernel/ -> no output (rc=1)
+9  Makefile pkg-config  lines 6, 11, 12 (above)
+10 Makefile flags ..... -std=c11 1, -Wall 1, -Wextra 1, -Werror 1, -Wformat=2 1,
+   -Wconversion 1, -fsanitize=address,undefined 1, -I../kernel 1
+11 no deployment value  grep -rnE '([0-9]{1,3}\.){3}[0-9]{1,3}|https?://' firewall-agent/ -> no output (rc=1)
+2-6, 12-14: files untouched this pass (only the Makefile and docs changed);
+   results of pass 1 stand and the reviewer re-ran them in the review entry.
+15 scope .............. this pass touches firewall-agent/Makefile,
+   ralph/fix_plan.md and this log only.
+16 gates ............... below.
+
+GATES
+G1 Preflight: above.
+G2 Findings 1 and 2 and the criteria listed above checked this pass.
+G3 API citations: no external API used for the first time in this pass. The
+   change is GNU make syntax only: $(wildcard ...) and a simple variable
+   assignment (GNU make manual, "Functions for File Names"); already used in
+   pass 1's Makefile. Rows from pass 1 stand.
+G4 Error paths: no new function and no code, only make prerequisites; nothing
+   allocated, nothing to free, no kernel code touched.
+G5 Tests: no test changed or added (none weakened). Existing 7 tests unchanged:
+   test_family_name_fits, test_genl_version, test_command_values,
+   test_top_level_attr_values, test_rule_attr_values, test_rule_type_values,
+   test_bounds. Written, not run.
+G6 Security self-audit (REVIEW.md section 4 rows this spec touches):
+   | Input validation | n/a: no parsing code; main.c reads only argv[1] | - |
+   | Bounds & integer overflow | header constants only:
+       27:#define FIREWALL_MAX_RULES 1024, 28:...PORT_MIN 1, 29:...PORT_MAX 65535;
+       no arithmetic or allocation in the agent (grep malloc|calloc|realloc
+       firewall-agent/ -> no output). Severity: none |
+   | Privilege | n/a: no Genl op yet (spec 04) | - |
+   | Kernel boundary | grep -rnE 'curl|cJSON|<netlink/' kernel/ -> no output;
+       header includes only <linux/types.h>. Severity: none |
+   | Secrets & config | grep -rniE 'password|token|secret|api[_-]?key'
+       firewall-agent/ kernel/firewall_protocol.h -> no output; criterion 11
+       grep empty. Severity: none |
+   | Network exposure | n/a: no HTTP code yet | - |
+   | Dependencies | firewall-agent/Makefile:6 PKGS := libcurl libcjson
+       libnl-3.0 libnl-genl-3.0, via pkg-config at lines 11-12; no vendored or
+       downloaded code; versions are recorded at VM step V1 by the reviewer.
+       Severity: none |
+   Nothing found.
+G7 Scope: git diff --stat 2741825..HEAD before this log lists only
+   spec-named files + fix_plan.md + the log. No interpretation needed this
+   pass; no new Questions.
+G8 Commit 7b8d4e8 fix(agent) on feature/Netfilter; log and fix_plan commits
+   follow; git status --short clean at the end.
+
+================================================================================
 END OF LOG
 ================================================================================

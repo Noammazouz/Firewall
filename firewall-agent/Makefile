@@ -33,12 +33,10 @@ $(BUILD):
 
 # The shared protocol header and src/*.h are prerequisites so that editing
 # them rebuilds the binaries (otherwise `make test` re-runs a stale runner).
-PROTO_HDR := ../kernel/firewall_protocol.h
-
-$(BUILD)/firewall-agent: $(AGENT_SRCS) $(PROTO_HDR) $(wildcard src/*.h) | $(BUILD)
+$(BUILD)/firewall-agent: $(AGENT_SRCS) ../kernel/firewall_protocol.h $(wildcard src/*.h) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(AGENT_SRCS) -o $@ $(LDLIBS)
 
-$(BUILD)/test_runner: $(TEST_SRCS) $(PROTO_HDR) $(wildcard src/*.h) $(wildcard tests/*.h) | $(BUILD)
+$(BUILD)/test_runner: $(TEST_SRCS) ../kernel/firewall_protocol.h $(wildcard src/*.h) $(wildcard tests/*.h) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $(TEST_SRCS) -o $@ $(LDLIBS)
 
 test: $(BUILD)/test_runner
