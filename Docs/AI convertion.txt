@@ -998,5 +998,270 @@ G8 Commit 7b8d4e8 fix(agent) on feature/Netfilter; log and fix_plan commits
    follow; git status --short clean at the end.
 
 ================================================================================
+SESSION - 2026-12-03 - SPEC 01 REVIEW: pass
+================================================================================
+Reviewer: Opus, re-review (pass 2). Static phase, then VM phase with the user.
+
+S0 PREFLIGHT (read with the Read tool this session)
+- AGENT.md: protocol header includes only <linux/types.h>; agent -Werror.
+- ralph/PROMPT.md: G2 - every static criterion checked every pass.
+- ralph/REVIEW.md: VM phase only when S2-S5 have no Critical/High; one block
+  at a time, outputs recorded verbatim.
+- Docs/plans/stage12-ralph-plan.md: ruling 2 (nothing compiled until the VM),
+  ruling 7 (contract).
+- ralph/specs/01-task0-2-scaffold-protocol.md: V5 mutation must go red.
+- ralph/fix_plan.md: pass-1 findings 1 (High) and 2 (Low) to verify.
+- Brief PDF (pdftotext -layout): Task 0 (agent dir, libcurl/cJSON/libnl),
+  Task 2 (REPLACE_RULES, explicit bounded attributes, one shared version).
+
+S1 ORIENT
+- Previous review commit 9f5e839. Pass-2 commits: 7b8d4e8 fix(agent),
+  1c6a09e docs(ralph) (log + tick + Makefile path inlining), d0a445c docs.
+- git diff 9f5e839..HEAD --stat: Docs/AI convertion.txt +86,
+  firewall-agent/Makefile 6 +-, ralph/fix_plan.md 2 +-.
+- Implementer pass-2 entry read. Pass-1 findings read in fix_plan.md.
+
+S2 STATIC RE-CHECK (all 16 criteria re-run exactly as written; start 2741825)
+- 1: all 7 files listed. 2: "23:#include <linux/types.h>". 3: no output.
+- 4: FIREWALL_CMD_MAX / FIREWALL_CMD_REPLACE_RULES / FIREWALL_CMD_UNSPEC.
+- 5: no output. 6: all 18 counts >= 1 (1 or 2 each).
+- 7: removed-lines count 0; added: #include <net/genetlink.h>,
+  #include "firewall_protocol.h", 3 comment lines, BUILD_BUG_ON(sizeof(
+  FIREWALL_GENL_FAMILY_NAME) > GENL_NAMSIZ);
+- 8: no output. 9: lines 6 (PKGS), 11 (--cflags), 12 (--libs).
+- 10: every flag count 1. 11: no output. 12: no "0.1.0" in src/*.c;
+  main.c:18 uses FIREWALL_AGENT_VERSION, FIREWALL_GENL_VERSION.
+- 13: 7 tests; diff vs RUN_TEST empty (rc=0). 14: .gitignore:19.
+- 15: 11 files, all spec-named + fix_plan.md + log. 16: gates present.
+- Finding 1 done-when: grep -n 'firewall_protocol.h' firewall-agent/Makefile
+  -> 36: and 39: (both rule prerequisites, with $(wildcard src/*.h)).
+  Recipes/flags/targets unchanged (diff hunk). FIXED.
+- Finding 2 done-when: pass-2 G6 has Input validation, Bounds, Privilege,
+  Kernel boundary, Secrets & config, Network exposure, Dependencies, each with
+  evidence; re-ran its greps (malloc|calloc|realloc; password|token|secret|
+  api key) -> no output. FIXED.
+API verification (fetched this session):
+| API | Source | Result |
+| GENL_NAMSIZ | git.kernel.org v7.0 include/uapi/linux/genetlink.h:8 "#define GENL_NAMSIZ 16" | OK |
+| net/genetlink.h -> uapi | include/net/genetlink.h:8 #include <uapi/linux/genetlink.h> | OK |
+| BUILD_BUG_ON | include/linux/build_bug.h:50 #define BUILD_BUG_ON(condition) | OK, compile-time, legal in __init |
+| __u8/__u16/__u32/__be32 | <linux/types.h> UAPI (V2 compiles it) | OK |
+| libcurl.pc | packages.ubuntu.com resolute+noble libcurl4-openssl-dev filelist | OK |
+| libcjson.pc | resolute+noble libcjson-dev filelist (also libcjson_utils.pc) | OK |
+| libnl-3.0.pc | resolute+noble libnl-3-dev filelist | OK |
+| libnl-genl-3.0.pc | resolute libnl-genl-3-dev filelist | OK |
+| printf/fprintf/strcmp | C11 | OK |
+No external call missing from G3. Compiler-eye read: no -Werror/-Wconversion
+issue (confirmed by V3/V4: zero warnings).
+
+S3 HUNT
+- Weakened tests: git diff 9f5e839..HEAD -- '*test*' -> empty.
+- Scope creep: none. Prose requirements: met. False claims: none
+  ("written, not run").
+- Error paths / concurrency / hostile input: no new code paths (make
+  prerequisites only).
+- Mutations: M1 = spec V5 (FIREWALL_GENL_VERSION 1->2); M2 = swap
+  FIREWALL_RULE_ATTR_IPV4/PORT. Both run in the VM (S6): red then green.
+- Carried forward (Low, not sent back):
+  (a) pass-2 log re-ran only criteria 1, 7-11; said 2-6, 12-14 "stand"
+      (PROMPT G2 asks every criterion every pass). Reason to carry: those
+      files did not change and the reviewer re-ran all 16, all reproduce.
+  (b) commit 1c6a09e (docs(ralph)) also edits firewall-agent/Makefile.
+      Reason to carry: content correct, history-only issue.
+
+S4 SECURITY AUDIT
+4a. Implementer G6 present, 7 rows, each with grep/diff evidence. OK.
+4b. Reproduced (scope: spec 01 diff):
+| Input validation | main.c reads argv[1] via strcmp only; no parsing | none | - |
+| Bounds & overflow | header: MAX_RULES 1024, PORT 1..65535; test_bounds pins them; no arithmetic | none | - |
+| Memory safety | grep malloc|calloc|realloc firewall-agent/ -> none; V4 ASan clean | none | - |
+| Concurrency | no shared state, no RCU yet (spec 03) | none | - |
+| Privilege | no Genl op yet (spec 04) | n/a | - |
+| Fail-safe | module diff additions only (crit. 7); V6 stage-11 behaviour unchanged | none | - |
+| Error leakage | usage prints argv[0] only, no kernel output added | none | - |
+| Log injection & flooding | no new logs | none | - |
+| Secrets & config | crit. 11 + secrets grep empty | none | - |
+| Network exposure | no HTTP code yet | n/a | - |
+| Dependencies | V1: libcurl 8.18.0 (libcurl4-openssl-dev 8.18.0-1ubuntu2.8), cJSON 1.7.19 (1.7.19-2), libnl-3 3.12.0 (3.12.0-2), libnl-genl-3 3.12.0 (3.12.0-2), pkg-config 2.5.1-4, gcc 15.2.0-16ubuntu1, Ubuntu 26.04 LTS | none | - |
+| Kernel boundary | crit. 8 empty; header includes only <linux/types.h> (V2) | none | - |
+
+S5 RULES COMPLIANCE
+Kernel: frozen file untouched except additions (crit. 7); pr_fmt kept; hook
+unchanged; no HTTP/JSON (crit. 8); v7.0 APIs cited above. Agent: C11 +
+required flags (crit. 10, V3 cc line); nothing hardcoded (crit. 11); no
+CLEAR (crit. 5); no malloc. Both: header only <linux/types.h>; named
+constants only. Git: feature/Netfilter, Conventional Commits, no push,
+nothing on main (note (b) above). G1-G8 table present with evidence.
+
+S6 VM PHASE (user, Ubuntu 26.04 VM, kernel 7.0.0-30-generic) - verbatim
+V1 first attempt: apt install failed (404 Not Found on resolute-updates
+  packages; stale apt index) -> pkg-config rc=1. Environment, not a finding.
+V1 after `sudo apt update` (install log trimmed; 32 installed, 15 upgraded,
+  no errors):
+  === V1
+  7.0.0-30-generic
+  Ubuntu 26.04 LTS
+  gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+  8.18.0
+  1.7.19
+  3.12.0
+  3.12.0
+  rc=0                                                              PASS
+V2:
+  === V2
+  rc=0                                                              PASS
+V3:
+  === V3 build
+  rm -rf build
+  mkdir -p build
+  cc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1 -I/usr/include/cjson -I/usr/include/libnl3 -I../kernel -Isrc -std=c11 -O2 -g -Wall -Wextra -Werror -Wformat=2 -Wconversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -D_POSIX_C_SOURCE=200809L src/main.c  -o build/firewall-agent -lcurl -lcjson -lnl-genl-3 -lnl-3
+  rc=0
+  === V3 --version (stdout only)
+  firewall-agent 0.1.0 (protocol 1)
+  rc=0
+  [no args, stdout only: paste mangled by bracketed-paste (^[[200~echo:
+   command not found); the binary still ran: no stdout, rc=2]
+  === V3 no args (stderr only)
+  usage: ./build/firewall-agent --version
+  rc=2
+  === V3 bad arg
+  usage: ./build/firewall-agent --version
+  rc=2                                                              PASS
+V4:
+  === V4
+  cc ... -fsanitize=address,undefined -fno-omit-frame-pointer tests/test_main.c tests/test_protocol.c  -o build/test_runner -lcurl -lcjson -lnl-genl-3 -lnl-3
+  ./build/test_runner
+  RUN  test_family_name_fits
+  RUN  test_genl_version
+  RUN  test_command_values
+  RUN  test_top_level_attr_values
+  RUN  test_rule_attr_values
+  RUN  test_rule_type_values
+  RUN  test_bounds
+  0 failure(s)
+  rc=0                                                              PASS
+V5 / M1 (git is not installed in the VM: git commands -> "Command 'git' not
+  found", rc=127; header restored from a /tmp copy instead, git checked from
+  Windows):
+  === V5 mutated
+  26:#define FIREWALL_GENL_VERSION		2
+  === V5 red
+  make: Warning: File '../kernel/firewall_protocol.h' has modification time 0.012 s in the future
+  cc ... tests/test_main.c tests/test_protocol.c  -o build/test_runner ...
+  ./build/test_runner
+  RUN  test_family_name_fits
+  RUN  test_genl_version
+    FAIL tests/test_protocol.c:18: FIREWALL_GENL_VERSION == 1 (2 vs 1)
+  RUN  test_command_values
+  RUN  test_top_level_attr_values
+  RUN  test_rule_attr_values
+  RUN  test_rule_type_values
+  RUN  test_bounds
+  1 failure(s)
+  make: *** [Makefile:43: test] Error 1
+  rc=2
+  === V5 restore
+  restored OK
+  26:#define FIREWALL_GENL_VERSION		1
+  === V5 green
+  cc ... -o build/test_runner ...
+  (7 RUN lines)
+  0 failure(s)
+  rc=0
+  Windows: git status --short -> (empty) rc=0; firewall_protocol.h i/lf w/lf
+  -> rebuild on header change proves finding 1 fixed.               PASS
+M2 (swap FIREWALL_RULE_ATTR_IPV4 / _PORT):
+  === M2 mutated
+  	/* __be32, network byte order; present iff type IP */
+  	FIREWALL_RULE_ATTR_PORT,
+  	/* __u16, host order, FIREWALL_PORT_MIN..MAX; present iff type PORT */
+  	FIREWALL_RULE_ATTR_IPV4,
+  	__FIREWALL_RULE_ATTR_MAX,
+  === M2 red
+  cc ... -o build/test_runner ...
+  RUN  test_rule_attr_values
+    FAIL tests/test_protocol.c:41: FIREWALL_RULE_ATTR_IPV4 == 3 (4 vs 3)
+    FAIL tests/test_protocol.c:42: FIREWALL_RULE_ATTR_PORT == 4 (3 vs 4)
+    FAIL tests/test_protocol.c:43: FIREWALL_RULE_ATTR_MAX == FIREWALL_RULE_ATTR_PORT (4 vs 3)
+  3 failure(s)
+  make: *** [Makefile:43: test] Error 1
+  rc=2
+  === M2 restore
+  restored OK
+  === M2 green
+  cc ... -o build/test_runner ...
+  (7 RUN lines)
+  0 failure(s)
+  make: warning:  Clock skew detected.  Your build may be incomplete.
+  rc=0
+  Windows: git status --short -> (empty) rc=0.                      PASS
+V6 (VirtualBox "Snapshot 2" taken 2026-12-03 20:49 first):
+  === V6 build
+  make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz/kernel clean
+  ...  CLEAN   Module.symvers
+  make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz/kernel modules
+  warning: the compiler differs from the one used to build the kernel
+    The kernel was built by: x86_64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+    You are using:           gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+    CC [M]  firewall_module.o
+  make[4]: Warning: File 'modules.order' has modification time 24 s in the future
+    MODPOST Module.symvers
+  make[4]: warning:  Clock skew detected.  Your build may be incomplete.
+  make[4]: Warning: File 'firewall_module.mod.c' has modification time 24 s in the future
+    CC [M]  firewall_module.mod.o
+    CC [M]  .module-common.o
+    LD [M]  firewall_module.ko
+    BTF [M] firewall_module.ko
+  Skipping BTF generation for firewall_module.ko due to unavailability of vmlinux
+  make[4]: warning:  Clock skew detected.  Your build may be incomplete.
+  rc=0
+  === V6 our warnings
+  0
+  -rwxrwx--- 1 root vboxsf 591880 Dec  3  2026 firewall_module.ko
+  === V6 load
+  rc=0
+  === V6 blocked
+  3 packets transmitted, 0 received, 100% packet loss, time 2044ms
+  === V6 control
+  3 packets transmitted, 3 received, 0% packet loss, time 2008ms
+  rtt min/avg/max/mdev = 13.478/15.484/18.962/2.468 ms
+  === V6 dmesg
+  [ 3463.969643] firewall_module: hello world
+  [ 3463.969648] firewall_module: loaded
+  [ 3464.007561] firewall_module: dropped packet from 8.8.8.8
+  [ 3465.034277] firewall_module: dropped packet from 8.8.8.8
+  [ 3466.049138] firewall_module: dropped packet from 8.8.8.8
+  === V6 unload
+  rc=0
+  [ 3470.164552] firewall_module: unloaded
+  Build warnings are not in our files (compiler-name mismatch, same gcc;
+  vboxsf clock skew; no vmlinux for BTF). CRLF kernel/Makefile built fine. PASS
+V7 (curl CLI absent in the VM -> first fetch failed; re-fetched with wget):
+  -rw-rw-r-- 1 vboxuser vboxuser 243447 Dec  3 18:51 checkpatch.pl
+  -rw-rw-r-- 1 vboxuser vboxuser   1646 Dec  3 18:51 const_structs.checkpatch
+  -rw-rw-r-- 1 vboxuser vboxuser  36560 Dec  3 18:51 spelling.txt
+  === V7
+  total: 0 errors, 0 warnings, 81 lines checked
+
+  kernel/firewall_protocol.h has no obvious style problems and is ready for submission.
+  rc=0                                                              PASS
+VM environment notes for later checklists: no git and no curl CLI in the VM
+(use wget/python3; git checks from Windows); vboxsf clock skew warnings are
+harmless; bracketed paste can mangle the first line of a pasted block.
+
+S7 CRITERIA AGAINST THE BRIEF
+| Task 0: agent dir next to kernel; HTTP/JSON outside kernel | Met | firewall-agent/, crit. 8 |
+| Task 0: libcurl, cJSON, libnl used via existing libraries | Met | PKGS; V1 versions; V3 links -lcurl -lcjson -lnl-genl-3 -lnl-3 |
+| Task 2: one write command REPLACE_RULES | Met | enum firewall_cmd; crit. 4/5; test_command_values |
+| Task 2: explicit attributes, no text/JSON | Met | rule attrs ID/TYPE/IPV4/PORT; no string attrs (crit. 5) |
+| Task 2: bounded sizes; validate before storing | Partial | bounds defined + pinned (test_bounds); kernel validation -> spec 04 |
+| Task 2: DB ids only for logging | Met | FIREWALL_RULE_ATTR_ID comment "logging only" |
+| Task 2: one shared declared version | Met | FIREWALL_GENL_VERSION in both builds; --version prints "protocol 1"; M1 |
+| Spec goal: nothing behaves differently yet | Met | V6 stage-11 drop/accept unchanged |
+
+S8 VERDICT: PASS. Findings 1 and 2 from pass 1 fixed; two Low notes carried
+forward with reasons (S3). Reviewed box ticked in ralph/fix_plan.md.
+
+================================================================================
 END OF LOG
 ================================================================================
