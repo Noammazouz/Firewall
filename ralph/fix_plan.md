@@ -363,7 +363,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **24** — Task 5: tests → `ralph/specs/24-task5-tests.md`
   Promise: `<promise>TASK5-TESTS-COMPLETE</promise>` · max iterations 20
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) - 2026-12-03 (start `d90923a`), log entry "SPEC 24 - Task 5". Traceability table in `docs/TESTING.md`; +11 tests (Node 454, Python 575 unit / 610 full); mutations M1-M6 (+M5b) red then reverted. No production code change.
   - [ ] Reviewed (Opus)
 
 - **25** — Task 6: architecture check and close-out → `ralph/specs/25-task6-closeout.md`

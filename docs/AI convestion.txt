@@ -17810,3 +17810,95 @@ NOTES FOR THE NEXT ITERATION (also in fix_plan)
 
 §8 VERDICT: PASS. Every criterion reproduced live; Part B observed by the user (items 1, 2 and optional 3); no Critical/High/Medium; three
   Low carried with reasons. Reviewed box ticked; Blocked has no spec-23 line to remove.
+
+
+================================================================================
+SPEC 24 - Task 5: the test suite the brief asks for (2026-12-03, Sonnet 5.5, start d90923a)
+================================================================================
+User request: ralph loop, "Read ralph/PROMPT.md and follow it exactly" (promise TASK5-TESTS-COMPLETE). Tutor mode suspended (plan ruling 1).
+
+PREFLIGHT (G1): AGENT.md (gates 2: Security Audit is its own step), FIREWALL_RULES.md (docs are part of done), preflight.mdc (verify by
+  execution), CLAUDE.local.md (tutor mode suspended for the P9 loop), ralph/PROMPT.md (G1-G10), ralph/fix_plan.md (spec 23 Reviewed -> spec 24
+  is next), ralph/specs/24-task5-tests.md. All read with the Read tool this iteration.
+
+WHAT / WHY / BEST PRACTICE
+  What: traceability table (docs/TESTING.md "Project 9 - Task 5") mapping each of the brief's six bullets to named tests and to the production
+        mutation that turns them red; three gap-fill tests (11 test cases): Node `writeRoutes.test.ts` "fresh operation_id per request" x5
+        routes; Python unit `test_consumer_semantic_failures.py` (1); Python integration `test_the_same_bytes_delivered_twice_apply_once_for_every_command_family` x5.
+  Why:  the spec says every bullet must have named tests, proven able to fail. Bullets 1, 3, 6 and most of 2 were already covered by specs 19-22.
+  Best practice: Yes - additions only, no production code changed (src diff 0 lines), every bullet mutation-proven. Gap: a Node-only fresh-id test
+        cannot prove uniqueness across processes; uuid v4 randomness is the guarantee, the test pins "not a constant / not a body hash".
+
+CRITERIA (G2, all run this pass)
+ 1. Spec 23 Reviewed, Part B recorded: ralph/fix_plan.md spec 23 "[x] Reviewed (Opus) - 2026-12-03: **pass** ... **Part B observed by the user**".
+ 2. Traceability table, no empty cell: docs/TESTING.md section "Project 9 - Task 5 (spec 24)", 7 rows (bullet 3 has a Python and a Node row).
+ 3. Gaps closed (new): [bullet 2] writeRoutes.test.ts "answers each request with a fresh operation_id, equal to the one that request published" (x5);
+    [bullet 4] test_consumer_semantic_failures.py; [bullet 5] test_the_same_bytes_delivered_twice_apply_once_for_every_command_family (x5).
+    Already covered: [1] writeRoutes.test.ts malformed table (35 rows) + positive controls; [3] test_dispatch_sends_each_command_to_its_own_use_case_and_only_that_one,
+    test_handler_outcome_table.py, writeRoutesRouting.test.ts, both routing-key contract tests; [6] noRuleWrites.test.ts.
+ 4. Mutations (production code; red, reverted, green, `git diff --stat -- src` empty each time):
+    M1 DomainController: `if (!parsed.success)` -> `if (Math.random() > 2 && !parsed.success)` and `parsed.data` -> `req.body`
+       -> jest writeRoutes.test.ts: "Tests: 8 failed, 84 passed, 92 total"; reverted -> "92 passed, 92 total".
+       (First attempt did not narrow the type, ts-jest reported TS18048 and "Tests: 0 total" - a compile error, not a red; discarded and redone as above.)
+    M2 responseHelpers.ts HTTP_ACCEPTED 202 -> 200 -> "Tests: 23 failed, 69 passed, 92 total"; reverted -> 92 passed.
+    M3a dispatch.py delete/status swapped -> `pytest tests/unit`: "17 failed, 558 passed"; reverted -> 575 passed.
+    M3b env.ts ROUTING_SUFFIXES delete<->status -> "FAIL tests/unit/main/routingKeysContract.test.ts", "FAIL writeRoutesRouting.test.ts", "Tests: 5 failed, 11 passed, 16 total"; reverted -> 108 passed (3 files).
+    M4 handler.py: `await message.nack(requeue=False); return REJECTED` -> `raise` in the ApplicationError branch
+       -> new test FAILED (1 failed); `pytest tests/unit`: "96 failed, 479 passed"; reverted.
+    M5 apply_set_rule_status_command_use_case.py record_if_new -> `if False:` -> unit "3 failed, 572 passed"; integration -k "same_bytes or redelivered":
+       "2 failed, 5 passed" (both [status] rows); reverted -> 16 passed.
+    M5b (spec 23 review R3: the replay must be one whose second effect is visible) the same on the CREATE use case -> same_bytes
+       "3 failed, 2 passed" ([create_ip], [create_domain], [create_port]); reverted -> 16 passed. A create replay is caught by the DUPLICATE outcome
+       assertion, not by row counts (ON CONFLICT DO NOTHING hides those) - which is what R3 asked for.
+    M6 PostgresRuleRepository: added `deactivateAll` with `update(rulesTable)` -> noRuleWrites.test.ts "1 failed, 10 passed, 11 total"; reverted -> 11 passed.
+ 5. Test diff additions only: `git diff HEAD -- '*test*' | grep -c '^-.*\(assert\|expect\)'` -> 0.
+ 6. Counts measured: jest "Tests: 454 passed, 454 total / Test Suites: 22 passed"; `pytest tests/unit --collect-only -q` 575; `pytest --collect-only -q` 610.
+    Re-added: 449 + 5 = 454; 574 + 1 = 575; 30 + 5 = 35 integration; 575 + 35 = 610; 454 + 610 = 1064. Docs changed to match: README.md (24, 122, 376, 656),
+    AGENT.md (19, 20, 44, 57, 58, 87, 88, 89, 101), docs/TESTING.md (5, 10-12, 28, 111, 119, 143, 161, 162, 243, 248, 258, row counts, new section),
+    scripts/test-all.sh (32, 60), scripts/test-all.ps1 (107, 147). Stale grep after the edit:
+    `grep -rnE "\b(449|574|604|1053)\b" README.md AGENT.md docs/TESTING.md scripts/test-all.*` -> only dated history lines (TESTING.md spec-20/21/22 notes, README:307's "107s").
+ 7. Gates G3 below; audits G6 below.
+
+G3 FULL GATES
+  npx tsc --noEmit -> exit 0 | npm run lint -> "4 problems (0 errors, 4 warnings)" (baseline 4) | npm test -> "Tests: 454 passed, 454 total" (22 suites)
+  python -m mypy src -> "Success: no issues found in 45 source files" | pytest tests/unit -q -rw -> "575 passed" | pytest -q -rw (db up) -> "610 passed"
+  python -m alembic current -> "0002_processed_operations (head)". No warnings under -rw.
+
+G4 Nothing stubbed: the database was real (docker db up 21 h); the consumer test uses in-memory fakes because the spec asks for fakes there ("through
+  RabbitMqConsumer._on_message (fakes)"); the idempotency test is against real Postgres. Nothing blocked.
+
+G5 No test weakened or re-aimed: `git diff HEAD -- '*test*' | grep -c '^-.*\(assert\|expect\)'` -> 0; the only changes to existing test files are two
+  appended blocks (writeRoutes.test.ts +13 lines inside describe.each; test_command_handlers_integration.py +74 lines at the end). Outcome table diff: empty (not touched).
+  Note: the integration file is stored CRLF in the working tree (autocrlf=true; HEAD is LF); the appended lines follow the file's endings.
+
+G6 SECURITY AUDIT (own section; no production code changed - src diff `git diff d90923a -- node-service/src python-rule-service/src | wc -l` -> 0)
+  npm audit            -> "19 moderate severity vulnerabilities" (baseline 19, dev-only; fix is breaking --force)
+  npm audit --omit=dev -> "found 0 vulnerabilities"
+  pip-audit -r requirements.txt -> "No known vulnerabilities found"
+  | Category | Command as run -> count | Result |
+  | Input Validation | `git diff d90923a -- node-service/src python-rule-service/src | wc -l` -> 0 (no validator changed); the malformed-input table still runs (jest 454) | none |
+  | ReDoS | `git diff d90923a -- '*.py' '*.ts' | grep -cE '^\+.*(re\.compile|new RegExp)'` -> 0; control `git grep -cE 're\.compile|new RegExp' -- python-rule-service/src node-service/src | wc -l` -> 3 | none |
+  | Error Leakage | `git diff d90923a -- node-service/src/adapters/in/http/errorHandler.ts | wc -l` -> 0 (src diff 0); new tests assert the 503 body keys are exactly code/message/status (existing) | none |
+  | Injection | `git diff d90923a | grep -E '^\+' | grep -cE 'subprocess|os\.system|eval\(|exec\(|open\('` -> 0; control `git grep -cE 'open\(|readFileSync' -- node-service/tests python-rule-service/tests | wc -l` -> 5 | none |
+  | Path Traversal | `git diff d90923a -- '*.ts' '*.py' | grep -E '^\+' | grep -cE 'readFileSync|Path\('` -> 0 (new tests read no files) | none |
+  | XSS | src diff 0 lines (JSON API only; no HTML rendering touched) | none |
+  | Sensitive Data | PG=<POSTGRES_PASSWORD from .env.dev>, BR=<broker password>: `git grep -c -F -e "$PG" -- . | wc -l` -> 0; `git log --all --oneline -S"$PG" | wc -l` -> 0;
+      `git diff d90923a | grep -c -F -e "$PG"` -> 0; the same three with $BR -> 0 / 0 / 0; control `grep -c -F -e "$PG" .env.dev` -> 1 and `grep -c -F -e "$BR" .env.dev` -> 1;
+      `git ls-files --error-unmatch .env.dev` -> not tracked | none |
+  | Rate Limiting | `git diff d90923a -- node-service/src/adapters/in/http/server.ts | wc -l` -> 0 | none (carried P8 item untouched) |
+  | CORS | same: server.ts diff 0 | none |
+  | Dependencies | the three audit commands above; no requirements/package change: `git diff d90923a --stat -- '*requirements*' '*package*.json' | wc -l` -> 0 | none |
+  | Authentication | src diff 0; `X-User-Id` still unauthenticated - carried P8 item (the new Node test only strengthens "header reaches payload.user_id") | carried 🟠 High, out of scope |
+  | Logging | `git diff d90923a -- '*.py' '*.ts' | grep -cE '^\+.*(log\.|logger\.)'` -> 0; control `git grep -lE 'log\.(info|error)' -- python-rule-service/src | wc -l` -> 2. The new consumer test asserts the rejected log lines carry code/operation_id/command_type and no value | none |
+  Severity of findings: none.
+
+G7 Rules compliance: hexagonal - only tests touched, no import added to domain/application; test code is fully typed (return types `-> None`, no `any` - the consumer
+  test casts fakes with `cast(Any, ...)` as the existing consumer tests do); no print/bare except; naming `test_<behaviour>`; duplication: the five-family test uses one
+  parametrized body with explicit per-family branches (intentional - each family's effect is different).
+G8 Docs: this entry; docs/TESTING.md (new section + counts); README, AGENT.md, scripts/test-all.* counts (stale grep pasted under criterion 6); CHANGELOG untouched (spec 25 only).
+G9 Questions: none. Observations (not decided silently): the spec's G3 count for `Python integration` is 35 now; the CRLF note above; `RULES_NOT_FOUND` logged at error level (carried, spec 25).
+G10 Committed on feature/complete-commands with Conventional Commits; `git status --short` clean after the commit (see below).
+
+NOTES FOR THE NEXT ITERATION
+  - M1's first attempt shows ts-jest treats a TS error as "0 tests" - a mutation must compile or it proves nothing.
+  - The spec 23 R3 note is closed by M5b.

@@ -164,6 +164,19 @@ describe('write routes publish commands (spec 22)', () => {
       expect(publisher.calls).toHaveLength(1);
       expect(publisher.calls[0].payload.user_id).toBe(4);
     });
+
+    // Spec 24, brief Task 5 bullet 2: the operation_id is the idempotency key, so two requests must
+    // never share one - a constant or a hash of the body would pass every test above.
+    it('answers each request with a fresh operation_id, equal to the one that request published', async () => {
+      const first = await send(route, route.validBody).expect(202);
+      const second = await send(route, route.validBody).expect(202);
+
+      expect(first.body.operation_id).not.toBe(second.body.operation_id);
+      expect(publisher.calls.map(call => call.operation_id)).toStrictEqual([
+        first.body.operation_id,
+        second.body.operation_id,
+      ]);
+    });
   });
 
   it('POST /domains publishes the normalized domain (trimmed, lower-cased)', async () => {

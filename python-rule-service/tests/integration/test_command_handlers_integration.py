@@ -448,3 +448,77 @@ def test_set_status_activates_an_inactive_rule_in_real_sql(
     assert (message.ack_calls, message.nack_calls) == (1, [])
     assert [row.active for row in _rows(db_session, seeded_user_id, "ip", _IP_ACTIVATE)] == [True]
     assert _ledger_count(db_session, operation_id) == 1
+
+
+# spec 24, brief Task 5 bullet 5 -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("family", ["create_ip", "create_domain", "create_port", "delete", "status"])
+def test_the_same_bytes_delivered_twice_apply_once_for_every_command_family(
+    db_session: Session, seeded_user_id: int, created: _Created, family: str
+) -> None:
+    """Redelivery (the broker's at-least-once guarantee) is a no-op in every family: APPLIED, then DUPLICATE."""
+    operation_id = created.operation()
+    app = bootstrap()
+    if family == "create_ip":
+        created.rules.append((seeded_user_id, "ip", "203.0.113.71"))
+        assert _rows(db_session, seeded_user_id, "ip", "203.0.113.71") == []
+        body = _create_body(operation_id, "ip", ["203.0.113.71"], seeded_user_id)
+        command_type = CommandType.CREATE_RULES
+
+        def effect_count() -> int:
+            return len(_rows(db_session, seeded_user_id, "ip", "203.0.113.71"))
+
+        effect_after_first = 1
+    elif family == "create_domain":
+        created.rules.append((seeded_user_id, "domain", "p9-idem.example.test"))
+        assert _rows(db_session, seeded_user_id, "domain", "p9-idem.example.test") == []
+        body = _create_body(operation_id, "domain", ["p9-idem.example.test"], seeded_user_id)
+        command_type = CommandType.CREATE_RULES
+
+        def effect_count() -> int:
+            return len(_rows(db_session, seeded_user_id, "domain", "p9-idem.example.test"))
+
+        effect_after_first = 1
+    elif family == "create_port":
+        created.rules.append((seeded_user_id, "port", "59002"))
+        assert _rows(db_session, seeded_user_id, "port", "59002") == []
+        body = _create_body(operation_id, "port", [59002], seeded_user_id)
+        command_type = CommandType.CREATE_RULES
+
+        def effect_count() -> int:
+            return len(_rows(db_session, seeded_user_id, "port", "59002"))
+
+        effect_after_first = 1
+    elif family == "delete":
+        rule_id = _insert_rule(db_session, created, seeded_user_id, "ip", "203.0.113.72")
+        body = _delete_body(operation_id, [rule_id], seeded_user_id)
+        command_type = CommandType.DELETE_RULES
+
+        def effect_count() -> int:
+            return len(_rows(db_session, seeded_user_id, "ip", "203.0.113.72"))
+
+        effect_after_first = 0  # the one row is gone
+    else:
+        rule_id = _insert_rule(db_session, created, seeded_user_id, "ip", "203.0.113.73")
+        body = _status_body(operation_id, [rule_id], False, seeded_user_id)
+        command_type = CommandType.SET_RULE_STATUS
+
+        def effect_count() -> int:
+            # Rows still active: the status command deactivates the single rule.
+            return sum(1 for row in _rows(db_session, seeded_user_id, "ip", "203.0.113.73") if row.active)
+
+        effect_after_first = 0
+
+    first_outcome, first, _ = _deliver(app, body, command_type)
+    after_first = effect_count()
+    second_outcome, second, second_logs = _deliver(app, body, command_type)
+
+    assert first_outcome is MessageOutcome.APPLIED
+    assert second_outcome is MessageOutcome.DUPLICATE
+    assert (first.ack_calls, first.nack_calls) == (1, [])
+    assert (second.ack_calls, second.nack_calls) == (1, [])
+    assert after_first == effect_after_first
+    assert effect_count() == effect_after_first  # the redelivery changed nothing
+    assert _ledger_count(db_session, operation_id) == 1
+    assert _codes(second_logs) == []
