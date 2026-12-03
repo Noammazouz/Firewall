@@ -18443,3 +18443,160 @@ NOTES FOR THE NEXT ITERATION / REVIEWER
   - Mermaid not tool-rendered; please confirm in a GitHub / VS Code preview.
   - The completion promise is withheld only for the yarl Question. When the user rules (A or B), a re-run applies it (A = one
     requirements line + pip-audit + full gates) and can then emit PROJECT9-COMPLETE if the review passes nothing else.
+
+================================================================================
+SESSION - 2026-12-03 - SPEC 25 REVIEW: sent back (3 findings, all Low) (Opus 5.5, fresh VS Code session, ralph/REVIEW.md;
+start of spec 47414a9, reviewed at 25f6752)
+================================================================================
+
+§0 PREFLIGHT - read with the Read tool this session:
+  ralph/REVIEW.md                     - §4a: a G6 row whose command does not reproduce as written is automatically a finding.
+  AGENT.md                            - "One command for all 1065 (454 Node + 611 Python)"; test-all.sh via Git Bash, not the WSL stub.
+  .cursor/rules/FIREWALL_RULES.md     - PDF ambiguity: STOP and ask; never resolve an ambiguous brief point silently.
+  .cursor/rules/preflight.mdc         - "Verify by executing, paste real output. A tick is a claim; output is evidence."
+  CLAUDE.local.md + tutor.mdc         - tutor mode applies unless ralph/ work is underway: suspended for the P9 loop (plan ruling 1);
+                                        the reviewer writes only the review entry, fix_plan, and the commit.
+  ralph/PROMPT.md                     - G6: "the exact command as run ... never a shortened command, never `...`".
+  ralph/specs/25-task6-closeout.md    - Part C: "The post-Project-9 list ... listing every carried item from ralph/fix_plan.md".
+  docs/plans/project9-ralph-plan.md   - closing section + "After Project 9" list (the spec's own output, reviewed below).
+  docs/project9-migration-analysis.md - "Implemented by" column on 9 tables.
+  Brief: pdftotext -layout "instraction/Cyber Security Project 9 - 2026 (2).pdf" -> scratchpad brief9.txt (131 lines); Task 3's
+         numbered list ("1. Authenticate/authorize ... 2. Validate the complete HTTP request format ...") and Task 6 read verbatim.
+
+§1 ORIENT
+  git log 47414a9..HEAD: 412945c "docs: spec 25 - Task 6 ..."; 25f6752 "docs(ralph): spec 25 implementer log ...". 14 files, docs + version.
+  git diff 47414a9..HEAD -- node-service/src python-rule-service/src contracts python-rule-service/requirements.txt python-rule-service/requirements-dev.txt | wc -l -> 0
+  git diff 47414a9..HEAD -- '*test*' | wc -l -> 0.   First review of spec 25 (no earlier findings).
+
+§2 RE-RUN (every gate, this session)
+  npx tsc --noEmit -> exit 0 | npm run lint -> "✖ 4 problems (0 errors, 4 warnings)" | npm test -> "Test Suites: 22 passed, 22 total",
+  "Tests: 454 passed, 454 total" | npm audit -> "19 moderate severity vulnerabilities" (npm audit --json metadata: moderate 19, high 0,
+  critical 0; packages jest*/babel*/glob/minimatch/nodemon/test-exclude) | npm audit --omit=dev -> "found 0 vulnerabilities"
+  (env sourced) python -m mypy src -> "Success: no issues found in 45 source files" | pytest tests/unit -q -rw -> "575 passed" |
+  pytest -q -rw -> "611 passed" (no warnings section in either) | pip-audit -r requirements.txt -> "No known vulnerabilities found" |
+  pip-audit -r requirements-dev.txt -> "No known vulnerabilities found" | python -m alembic current -> "0002_processed_operations (head)" |
+  pytest --collect-only -q -> "611 tests collected"; tests/unit -> "575 tests collected" |
+  "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh -> exit=0, "Tests: 454 passed, 454 total", "611 passed", "All suites passed."
+  Criteria re-run:
+   1 grep -n "\[x\] Reviewed" ralph/fix_plan.md -> specs 19-24 ticked; outstanding: the yarl Question (reported by the implementer,
+     promise withheld - correct per the spec header).
+   2 grep -oE "[A-Za-z_./-]+\.(ts|py):[0-9]+(-[0-9]+)?" docs/ARCHITECTURE.md | sort -u | wc -l -> 53. Every ref and range printed with
+     sed -n and read against the quote / claim: all match (incl. ranges server.ts:30-49, RabbitMqCommandPublisher.ts:55-110,
+     handler.py:80-295, outcomes.py:35-60, consumer.py:185-205, the three Apply* use cases, 0001_baseline.py:37,
+     0002_processed_operations.py:16, test_command_handlers_integration.py:530).
+     Mermaid: the fenced block extracted (55 lines) and parsed with mermaid@11.4.1 + jsdom@25.0.1 (npm install --ignore-scripts into a
+     scratchpad folder; script in a separate folder, packages resolved with createRequire) -> "arch.mmd OK {"diagramType":"flowchart-v2"}";
+     control copy with `D --> --> C1` -> "Parse error on line 40". It renders.
+   3 Part B -> §4.
+   4 git grep -nE "4\.0\.0" -- ':!CHANGELOG.md' ':!docs/AI convestion.txt' ':!ralph/archive' ':!ralph/specs/18-task6-closeout.md'
+     ':!ralph/specs/25-task6-closeout.md' ':!docs/plans/project8-ralph-plan.md' ':!node-service/package-lock.json'
+     -> docs/plans/pdf-compliance-plan.md:15, docs/plans/project9-ralph-plan.md:44 - both dated history. package.json:3 "5.0.0";
+     package-lock.json:3 and :9 "5.0.0" (:3221 "4.0.0" = a third-party package).
+   5 grep -nE "\b(449|574|604|1053|1064)\b" README.md AGENT.md docs/TESTING.md scripts/test-all.* -> docs/TESTING.md:205-207 only (dated).
+     README "Testing": 136 + 43 + 160 + 11 + 39 + 6 + 41 + 6 + 11 = 453, + "plus 1 HTTP test" (Broker startup bullet) = 454 = stated.
+     grep -nE "RemoveRulesUseCase|UpdateRuleStatusUseCase|AddDomainRulesUseCase|AddPortRulesUseCase|saveMany|deleteMany|updateManyStatuses"
+     README.md docs/API_EXAMPLES.md docs/QUICK_START.md AGENT.md -> 0. API_EXAMPLES 201/207/404 only inside "Breaking change" notes.
+   6 closing section + post-P9 list present -> finding 3.
+   7 Part D present -> finding 1 (Task 3 row's order claim).
+   8 gates above green; G1-G10 present in the implementer's entry.
+
+§3 HUNT
+  Weakened tests: test diff 0 lines. Differential run: not needed (src / contracts / deps diff 0).
+  Spec defects: none inside the spec. A brief ambiguity drawn silently (Task 3 list as an order) -> finding 1 + Question.
+  Tests that cannot fail - reviewer mutations on behaviours ARCHITECTURE.md relies on (raw bytes backed up and restored; git status
+  clean after each):
+    M-A RabbitMqCommandPublisher.ts `if (this.returnedMessageIds.delete(operationId)) {` -> `if (this.returnedMessageIds.delete(operationId) && Date.now() < 0) {`
+        npm test -> "Tests: 10 failed, 444 passed, 454 total"; restored -> "Tests: 454 passed, 454 total"
+    M-B handler.py, persisted branch: the line `**_not_found_log_fields(result.not_found_ids),` removed
+        pytest -q (env sourced, db up) -> "4 failed, 607 passed" (2 unit log pins + 2 integration); restored -> "611 passed in 12.93s"
+  Hostile inputs: no new boundary. Instead a precedence probe through the real Express app (scratchpad probe_order.ts: buildTestApp +
+    recording publisher, ts-node --transpile-only --skip-project), no X-User-Id header:
+      POST /ips {"values":[]} -> 400 values must contain at least one IP address
+      POST /domains {"values":[]} -> 400 values must contain at least one domain
+      POST /ports {"values":[]} -> 400 values must contain at least one port
+      DELETE /rules {"ids":[]} -> 400 ids must contain at least one ID
+      PATCH /rules/status {"ids":[],"active":true} -> 400 ids must contain at least one ID
+      POST /ips {"values":["1.1.1.1"]} -> 400 User ID is required          published 0
+    The format check runs before the header on all five routes (finding 1).
+  Two implementations: 3 reviewer cases added temporarily to contracts/value-object-cases.json (ipv4 "1.1.1.-1" invalid; domain
+    "xn--mnchen-3ya.de" valid, normalised unchanged; domain "example.com." invalid) -> npx jest tests/unit/domain/valueObjectContract.test.ts
+    "Tests: 85 passed, 85 total"; pytest tests/unit/test_value_object_contract.py "85 passed"; file restored, git status clean.
+  Routing / ownership: unchanged code; grep -c "RuleRow.user_id == user_id" postgres_rule_repository.py -> 3.
+  Scope creep: none (docs + version). Failure paths: no new branch.
+  Stale docs: criterion 5; ARCHITECTURE.md vs README "Request Flow": README shows Zod first (matches the code), ARCHITECTURE.md shows
+    Auth -> Zod (finding 1).
+  Requirements in prose: "every carried item" (finding 3); the spec 24 re-review note "spec 25 pastes each control command verbatim"
+    (finding 2).
+  Unrecorded notes: none; the implementer's Notes are accurate (timing test load-sensitive; Mermaid - closed by this review).
+
+§4 SECURITY AUDIT (its own step)
+  4a Implementer's G6: present (12 rows + P9 surface + secret counts), but rows 2, 4 and 4b do not reproduce as written: `\|` inside
+     grep -E is a literal |. Row 2 as logged `grep -rnE "new RegExp\|= /\^" node-service/src --include=*.ts | wc -l` -> 0 (log: 2);
+     row 4 and its control as logged -> 0 and 0 (log: control 1); row 4b as logged cannot match anything. Rows 1 and 12 use ".../" paths;
+     every control is "(control -> 1)" with no command. Automatically a finding (finding 2). Claims re-run in working form: true.
+  4b Reviewer's run. Control file: printf of one sample line per pattern family into scratchpad control_sample.txt.
+  Input Validation | grep -c "safeParse(req.body)" node-service/src/adapters/in/http/controllers/IpController.ts (and DomainController.ts,
+     PortController.ts, RulesController.ts) -> 1, 1, 1, 2; grep -c "max(MAX_ITEMS_PER_COMMAND" node-service/src/adapters/in/http/validation/schemas.ts
+     -> 5; grep -c "max_length=MAX_ITEMS_PER_COMMAND" python-rule-service/src/adapters/inbound/rabbitmq/messages.py -> 5; grep -c "strict=True"
+     python-rule-service/src/adapters/inbound/rabbitmq/messages.py -> 2; grep -rn "isinstance(raw, bool)" python-rule-service/src/domain/value_objects/ | wc -l -> 2
+     | Finding: format validated before publish on all five routes; header read AFTER the body (finding 1 - 400 either way, published 0);
+       X-User-Id shape loose (carried) | 🟡 Medium carried (post-P9 #2)
+  ReDoS | grep -rnE "new RegExp|= /\^" node-service/src --include=*.ts | wc -l -> 2; grep -rnE "re\.compile\(" python-rule-service/src | wc -l -> 3;
+     no regex in the spec diff (docs only) | none new | -
+  Error Leakage | git diff 47414a9..HEAD -- node-service/src/adapters/in/http/middleware/errorHandler.ts | wc -l -> 0 | none | -
+  Injection | grep -rnE "text\(f|execute\(f|f\"(SELECT|INSERT|UPDATE|DELETE)" python-rule-service/src | wc -l -> 0 (same pattern on
+     control_sample.txt: grep -cE ... -> 1); grep -rnIE "child_process|exec\(|spawn\(|subprocess|os\.system" node-service/src python-rule-service/src
+     python-rule-service/scripts | wc -l -> 0 (grep -cIE same pattern control_sample.txt -> 1) | none | -
+  Path Traversal | grep -rnE "readFile|createReadStream|open\(|Path\(" node-service/src python-rule-service/src --include=*.ts --include=*.py | wc -l
+     -> 1 (__main__.py Path(__file__), not input) | none | -
+  XSS | grep -rnE "res\.send\(|res\.write\(|text/html" node-service/src --include=*.ts | wc -l -> 0 (grep -cE same pattern control_sample.txt -> 1)
+     | the 400 JSON echoes the IPv4 value (carried) | 🟢 Low carried (post-P9 #17)
+  Sensitive Data | PG and BR read from .env.dev into variables, never printed (lengths 32 / 32): git grep -c -F -e "$PG" -- . | wc -l -> 0;
+     git log --all --oneline -S"$PG" | wc -l -> 0; git diff 47414a9..HEAD | grep -c -F -e "$PG" -> 0; grep -c -F -e "$PG" "docs/AI convestion.txt"
+     -> 0; grep -rlI -F -e "$PG" docs ralph README.md AGENT.md CHANGELOG.md | wc -l -> 0; control grep -c -F -e "$PG" .env.dev -> 1.
+     The same six for "$BR" -> 0, 0, 0, 0, 0, control 1 | none | -
+  Rate Limiting | sed -n '47,49p' node-service/src/adapters/in/http/server.ts -> app.use(express.json()); app.use(requestLogger); app.use(limiter);
+     (json before limiter, unchanged) | carried | 🟡 Medium carried (post-P9 #12)
+  CORS | git diff 4ad9a78..HEAD -- node-service/src/adapters/in/http/server.ts | wc -l -> 0; server.ts:30 allowedHeaders ['Content-Type', 'Authorization']
+     | carried | 🟢 Low carried (post-P9 #4)
+  Dependencies | the three audits in §2 = baseline (19 moderate dev-only, --omit=dev 0, pip-audit clean x2); git diff 47414a9..HEAD --
+     python-rule-service/requirements.txt python-rule-service/requirements-dev.txt | wc -l -> 0; package.json diff = the version line only
+     | yarl Question open (user) | 🟢 Low
+  Authentication | grep -rn "x-user-id" node-service/src --include=*.ts | wc -l -> 1 (requestHelpers.ts:5); grep -c "RuleRow.user_id == user_id"
+     python-rule-service/src/adapters/outbound/persistence/postgres_rule_repository.py -> 3 | X-User-Id unauthenticated - nothing worse
+     | 🟠 High CARRIED by user decision (post-P9 #1), not new
+  Logging | grep -rnE "log\.(info|warning|error)\(.*\b(values|value|raw)=" python-rule-service/src | wc -l -> 0 (grep -cE same pattern
+     control_sample.txt -> 1); no log call in the spec diff | Node logs client values in INVALID_* (carried) | 🟢 Low carried (post-P9 #15)
+  No Critical; the one High is carried by the user's decision, not new. Nothing to fix in this spec's diff.
+
+§5 RULES COMPLIANCE
+  Hexagonal: grep -rlnE "^\s*(import|from) (sqlalchemy|psycopg|aio_pika|alembic|structlog|pydantic)" python-rule-service/src/domain
+    python-rule-service/src/application --include=*.py | wc -l -> 0 (same pattern on src/adapters -> 8); domain -> application/adapters/main
+    -> 0; application -> adapters/main -> 0 (control on adapters -> 20); Node domain/application importing express / drizzle-orm / amqplib /
+    adapters -> 0 (control on adapters -> 15); grep -rlnE "from 'amqplib'" node-service/src -> RabbitMqCommandPublisher.ts only.
+  Coding standards, type precision, naming, error handling, duplication, Don'ts: no code changed in this spec.
+  Dependencies: none added. PDF ambiguity: the brief's Task 3 order was drawn silently -> finding 1 + Question.
+  Docs part of done: implementer's log entry present; CHANGELOG 5.0.0 only in this spec (allowed).
+  Git: both commits Conventional; branch feature/complete-commands; `git branch --contains 412945c` -> feature/complete-commands only;
+    nothing pushed; tree clean before this review's edits.
+  Implementer's G1-G10: all ten present with evidence; G6's evidence defective -> finding 2.
+
+§6 CRITERIA SELF-CHECK (brief)
+  | Criteria | Status | Evidence |
+  | Task 0 commands, keys, operation_id | ✅ Met | spec 19 Reviewed; routing contract tests green (jest 454, pytest 611) |
+  | Task 1 trusted types, consumer survives | ✅ Met | specs 20/21 Reviewed; 85/85 cross-language incl. 3 reviewer cases |
+  | Task 2 one use case per family, one transaction, ack after commit, duplicate no-op | ✅ Met | specs 21/24 Reviewed; M-B red |
+  | Task 3 Node publishes every write; format sync, semantic async | ⚠️ Partial (docs) | behaviour ✅ (spec 22 Reviewed; M-A red); the
+    "auth -> format" order claim in ARCHITECTURE.md / Part D is not what the code does -> finding 1 + Question |
+  | Task 4 live verification + trace | ✅ Met | spec 23 Reviewed, Part B observed by the user |
+  | Task 5 tests, six bullets | ✅ Met | spec 24 Reviewed |
+  | Task 6 flow, owners, one writer, 202 != committed | ⚠️ Partial | ARCHITECTURE.md complete, 53 quotes true, Mermaid parses; the Node
+    step order in the diagram is wrong -> finding 1 |
+  | Task 7 [optional] | ✅ done by the user | spec 23 Part B |
+  | Close-out: CHANGELOG 5.0.0 BREAKING first, version, docs, analysis rows | ✅ Met | criteria 4, 5 |
+  | Close-out: closing section + post-P9 list | ⚠️ Partial | finding 3 |
+  Follow-up for every ⚠️: the spec 25 re-run, after the user's two rulings (yarl; Task 3 order).
+
+§8 VERDICT: SENT BACK (3 findings, all 🟢 Low) - recorded under spec 25 in ralph/fix_plan.md with evidence and "Done when";
+  Implemented unticked, Reviewed unticked. New Question "is the brief's Task 3 list an order?" (recommend A: document the code's
+  order, fix it with the post-P9 auth rewrite). The yarl Question still blocks the completion promise.

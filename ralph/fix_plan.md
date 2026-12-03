@@ -430,11 +430,68 @@ Review spec NN per ralph/REVIEW.md.
 
 - **25** — Task 6: architecture check and close-out → `ralph/specs/25-task6-closeout.md`
   Promise: `<promise>PROJECT9-COMPLETE</promise>` · max iterations 25
-  - [x] Implemented (Sonnet) - first pass 2026-12-03 (start `47414a9`, docs commit `412945c`; run by Opus 5.5, the session's model), log entry
+  - [ ] Implemented (Sonnet) - first pass 2026-12-03 (start `47414a9`, docs commit `412945c`; run by Opus 5.5, the session's model), log entry
     "SPEC 25 - Task 6". `docs/ARCHITECTURE.md` (59/59 quoted lines re-checked), CHANGELOG 5.0.0, version 5.0.0, docs, analysis rows marked,
     plan closing section + post-P9 list, full audit. No src / test / contract / dependency change. **Promise withheld:** the `yarl` Question
-    (spec 19 re-review) still waits on the user - see Blocked.
+    (spec 19 re-review) still waits on the user - see Blocked. Unticked by the review below.
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-12-03, Opus 5.5 — sent back, 3 findings, all 🟢 Low).** Start of spec = `47414a9`; reviewed at `25f6752`. Re-run
+    only these three (after the user rules on the two Questions below); everything else reproduced and needs no work: all gates (tsc 0; lint
+    0 errors / 4 warnings; jest 454/454, 22 suites; mypy Success / 45; pytest 575 unit + 611 full, `-rw` no warnings; pip-audit clean for
+    `requirements.txt` and `requirements-dev.txt`; npm audit 19 moderate dev-only, `--omit=dev` 0; alembic head; `test-all.sh` exit 0 "All
+    suites passed."); src / test / contract / dependency diff 0 lines; all 53 distinct `file:line` refs in `ARCHITECTURE.md` read back and
+    matching; **the Mermaid block parses** (reviewer: `mermaid@11.4.1` + `jsdom@25.0.1` in the scratchpad, `mermaid.parse` → `flowchart-v2`
+    OK; a copy with one broken edge → "Parse error on line 40" - the implementer's "not tool-rendered" note is closed); reviewer mutations
+    M-A (publisher ignores `basic.return`, the "202 = routed" claim of §4) → jest 10 failed, and M-B (`not_found_*` dropped from the
+    partial `message.persisted` line, §5) → pytest 4 failed, both green after restore; 3 reviewer value-object cases pass in both languages
+    (85/85); secrets 0 in tree / history / spec diff / AI log / docs for both passwords (control 1 each); version grep → only dated history.
+    1. **🟢 Low — the Task 6 diagram draws the brief's order, not the code's: "auth header → Zod". All five write handlers run Zod first.**
+       `IpController.ts:14` `safeParse` → `:24` `extractUserId`; `DomainController.ts:14` → `:24`; `PortController.ts:14` → `:24`;
+       `RulesController.ts:20` → `:30` (delete), `:65` → `:75` (status). Reviewer probe through the real Express app (`buildTestApp`, a
+       recording publisher), no `X-User-Id` header:
+       ```
+       POST /ips     {"values":[],...}          -> 400 values must contain at least one IP address
+       POST /domains {"values":[],...}          -> 400 values must contain at least one domain
+       POST /ports   {"values":[],...}          -> 400 values must contain at least one port
+       DELETE /rules {"ids":[]}                 -> 400 ids must contain at least one ID
+       PATCH /rules/status {"ids":[],...}       -> 400 ids must contain at least one ID
+       POST /ips     {"values":["1.1.1.1"],...} -> 400 User ID is required        published 0
+       ```
+       No security effect (both are 400 before anything is published), but `ARCHITECTURE.md` §1 (`MW --> Auth --> Zod`), §5 row 1 ("Missing
+       X-User-Id → 400" - only once the body is valid) and Part D's Task 3 row in `docs/plans/pdf-compliance-plan.md` ("auth → format →
+       `operation_id`" ✅) describe an order the code does not have; README's own flow (Zod first) contradicts `ARCHITECTURE.md`. The brief's
+       Task 3 numbers "1. Authenticate/authorize … 2. Validate the complete HTTP request format" - whether that list is an *order* is a brief
+       ambiguity the loop drew silently (REVIEW §5 "PDF ambiguity") → **Question for the user below.**
+       **Done when (after the ruling):** A → `ARCHITECTURE.md` §1 diagram and §2 / §5 show the code's order with the line pairs above and
+       one sentence on the brief's numbering; Part D row 3 says the same; the post-P9 list's auth item (#1) gains "put identity before
+       format with the auth rewrite"; re-check every quoted line again. B → a spec 25 amendment approved by the user first (code + tests).
+    2. **🟢 Low — G6 rows that do not reproduce as written (REVIEW §4a: automatically a finding), and controls not pasted (spec 24
+       re-review note: "spec 25 pastes each control command verbatim").** Run exactly as logged:
+       ```
+       row 2  grep -rnE "new RegExp\|= /\^" node-service/src --include=*.ts | wc -l          -> 0   (log: 2; in -E, \| is a literal |)
+       row 4  grep -rnE "text\(f\|execute\(f\|f\"(SELECT\|INSERT\|UPDATE\|DELETE)" ... | wc -l  -> 0, and its control as logged -> 0
+              (log: control -> 1) - vacuous: the same \| problem, so the row could never find anything
+       row 4b grep -rnIE "child_process\|exec\(\|spawn\(\|subprocess\|os\.system" ...           -> 0, cannot match anything as written
+       rows 1, 12: paths abbreviated ".../DomainController.ts", ".../handler.py", ".../errorHandler.ts" (G6: never `...`)
+       every row: "(control -> 1)" with no control command written out
+       ```
+       The claims are **true** - reviewer working forms (`|` unescaped): row 2 → 2; row 4 → 0, control 1; row 4b → 0, control 1; row 5 → 1;
+       row 6 → 0, control 1; row 12 → 0, control 1; row 1 counts 1/1/1/2, 5, 5, 2, 2 reproduce. (Same class as spec 20 R3, spec 24 R4.)
+       **Done when:** the re-run's G6 pastes all 12 rows with commands that reproduce character for character (if the log uses a table,
+       put the commands below it, not inside cells that need `\|`), full paths, and every control command written out with its count.
+    3. **🟢 Low — the post-P9 list misses two carried items, and the closing table miscounts spec 20.** (a) Spec: "listing every carried item
+       from `ralph/fix_plan.md`". Missing: the load-sensitive `test_the_domain_pattern_is_fast_on_hostile_input` (this spec's own Note:
+       "Post-P9: more headroom or a relative bound"; `grep -ciE "fast_on_hostile|load-sensitive|timing" docs/plans/project9-ralph-plan.md` → 0)
+       and "`PostgresRuleRepository` reads still have no automated Node test" (spec 22 note; `grep -rn PostgresRuleRepository
+       node-service/tests | wc -l` → 0; the plan mentions it only at line 150, outside the list). (b) Closing table, spec 20 "3 + 3": the
+       AI log has four spec 20 review entries (lines 15581 sent back, 15770 pass, 15826 independent sent back, 16112 pass) → "3 + 4".
+       (c) The spec 25 row still says "(awaiting review)".
+       **Done when:** two new rows (severity, source) in the right groups; spec 20 reads "3 + 4"; the spec 25 row records this review's three
+       findings and why the loop missed them; `grep -ciE "fast_on_hostile|load-sensitive" docs/plans/project9-ralph-plan.md` ≥ 1 (paste).
+    **Not findings (recorded):** the README "Testing" bullets add to 453 + "plus 1 HTTP test" = 454 (checked); migration-analysis rows without
+    a spec number are "what it does today" snapshot tables and "unchanged" rows (correct); `docs/plans/project9-ralph-plan.md:44` and
+    `pdf-compliance-plan.md:15` keep `4.0.0` as dated history (correct); the implementer withheld the promise for the open `yarl` Question
+    exactly as spec 25's header requires.
 
 ---
 
@@ -467,6 +524,8 @@ needed. Then stop **without** emitting a completion promise.
 why-comment (`consumer.py` imports `from yarl import URL`), or (B) leave it transitive and document it. A dependency line is a Question
 under PROMPT.md, so the loop does not choose. Everything else in spec 25 is done and committed. When the user rules, a re-run applies it
 (A: one line + `pip-audit` + full gates) and the review follows. Further iterations of this loop have nothing to do until then.
+**Update (spec 25 review, 2026-12-03): sent back with 3 🟢 Low findings.** The re-run waits on **two** user rulings: `yarl` (above) and
+"is the brief's Task 3 list an order?" (Questions, spec 25 review) - finding 1's "Done when" depends on it.
 
 (Spec 21 re-run, 2026-12-01: blocked on review finding 1's ruling - **resolved the same day**, the user ruled A with a bound of 100; see Questions. The re-run may proceed.)
 
@@ -632,7 +691,26 @@ Continue with the rest of the spec rather than guessing.
   `@isaacs/nonrecursive-glob-match@1.1.0` added. `npm audit` 27 → **19 moderate**, 0 critical; `--omit=dev` 0. Full gates green
   (tsc 0; lint 0 errors / the same 4 warnings; jest 449/449; mypy Success / 45; pytest 574 + 604; pip-audit clean; alembic head).
 
+- **Spec 25 review (2026-12-03, Opus) — is the brief's Task 3 list an order? (🟢 Low, user to decide before the spec 25 re-run).**
+  The brief's Task 3 says "For each write request: 1. Authenticate/authorize according to the existing API rules. 2. Validate the complete
+  HTTP request format. 3. Create operation_id …". All five write handlers check the format first and read `X-User-Id` second (review
+  finding 1; the order since P7 for `POST /ips`, copied to the four routes in spec 22). Effect today: with a bad body **and** no header,
+  the client gets the format message instead of "User ID is required" - both are 400 before publishing, so nothing is lost or written.
+  Options: (A) **document the code's order** in `ARCHITECTURE.md` / Part D, read the brief's list as the steps every request passes (not
+  a sequence), and put "identity before format" into the post-P9 auth rewrite (#1), where it starts to matter (an unauthenticated caller
+  should get 401, not schema feedback); (B) **reorder now** - `extractUserId(req)` before `safeParse` in the five handlers, new HTTP tests
+  pinning precedence per route, a spec 25 amendment for a code change in the close-out. **Reviewer's recommendation: A** - the header is not
+  authentication yet ("existing API rules"), the observable difference is one error message, and the real fix belongs with the auth design.
+
 ## Notes for the next iteration
+
+### From the spec 25 review (2026-12-03, sent back)
+
+- **Mermaid can be checked without installing anything in the repo:** `npm install --ignore-scripts mermaid@11.4.1 jsdom@25.0.1` in a
+  scratchpad folder, a script in a *different* folder resolving both with `createRequire` (ESM ignores `NODE_PATH`), `mermaid.parse(text)`
+  under a jsdom `window` → `{"diagramType":"flowchart-v2"}`; run a broken copy as the control.
+- **G6 in a plain-text log: write commands outside table cells.** Escaping `|` as `\|` inside a cell turns every `grep -E` alternation
+  into a literal pipe - three rows of this spec's audit could not match anything as written.
 
 ### From spec 25 (2026-12-03)
 
