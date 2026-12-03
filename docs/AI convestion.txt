@@ -17505,3 +17505,157 @@ SECURITY AUDIT (own step; scope = package-lock.json)
 DOCS: no README / AGENT / TESTING line quotes the audit count (git grep for cross-spawn / "27 vulnerabilities" / "26 moderate" outside
   the AI log and ralph/archive -> only the ralph files updated above and dated review history in fix_plan.md, left as history).
   CHANGELOG is spec 25's. Not committed in this session (left for the user to approve).
+
+
+SPEC 23 - Task 4: full-system live verification, Part A (2026-12-03, implementer Sonnet 5.5, Ralph iteration 1; start 2a75b65)
+================================================================================
+
+PREFLIGHT (G1): AGENT.md (Security Audit is its own step; env sourcing for main.settings); .cursor/rules/FIREWALL_RULES.md (Security Audit, all
+12 categories; docs are part of done); .cursor/rules/preflight.mdc (never stub past a real failure - the stale image was rebuilt, not worked
+around); CLAUDE.local.md (tutor mode suspended for this loop; Security Audit never deferred); ralph/PROMPT.md (G1-G10; never print a secret; no
+destructive broker/db actions); ralph/fix_plan.md (spec 22 Reviewed -> spec 23 first unchecked); ralph/specs/23-task4-7-live-verification.md.
+
+WHAT / WHY / BEST PRACTICE
+  What: NO code, test, contract or dependency change. Ran scenarios L1-L9 against the real CloudAMQP broker, real Postgres, the real Node API
+        (host, port 3000) and the consumer container; rebuilt the stale dev image (see Findings); cleaned up every row it created.
+  Why: brief Task 4 - prove the whole system, not just the logic against fakes. Part B (the user's UI trace, optional Task 7) is below.
+  Best practice: yes - evidence by execution; data created only in the reserved ranges; deletes through the API where possible, ledger rows
+        removed by exact operation_id only; broker topology untouched (publish/consume only).
+
+SETUP (before)  dev db up 18 h, alembic 0002_processed_operations (head); queue_status: messages=0 consumers=0 (H5: queue empty);
+  rules=2 (ids 467, 469 - not mine) processed_operations=24. Node started with `npx ts-node src/main/index.ts` (GET /rules -> 200).
+FINDING 1 (dev environment, not code): the consumer container crash-looped at import: `ModuleNotFoundError: No module named 'option'`
+  (dispatch.py:13). The dev image predates spec 20 (`option==2.1.0` added to requirements.txt). Fix = the documented
+  `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service` (AGENT.md "In a container"); after it,
+  `service.ready queue=noammazouz.rules`. The 5 queued messages sat in the queue meanwhile (messages=5) and were consumed after the rebuild.
+
+BINDING CHECK / H4 (consumer stopped, behaviour not assumption) - four routes, five 202s, one per routing key:
+  POST /ips        -> HTTP/1.1 202  {"status":"accepted","operation_id":"0272fc0e-4e7c-4061-a390-4f71493affce"}   (.rule.create)
+  POST /domains    -> 202  1084a5d8-b556-4985-8cbc-3db801d1b32c   POST /ports -> 202  041c98ca-9edf-4988-87e0-934c74168ad9
+  DELETE /rules {"ids":[2147483000]}               -> 202  43fdb88a-1f83-4dd4-bd98-ac96b825f313   (.rule.delete)
+  PATCH /rules/status {"ids":[2147483000],...}     -> 202  7299642c-6b35-4932-8585-4dee6f63460a   (.rule.status)
+  queue_status -> messages=5 consumers=0.  After the consumer started: 3 x outcome=applied (create), 2 x message.rejected code=RULES_NOT_FOUND
+  not_found_ids=[2147483000] (delete + status) - as intended; no 503 anywhere => all three bindings exist.
+
+ACCEPTANCE CHECKLIST (spec 23), filled in
+ 1. Spec 22 Reviewed: fix_plan.md "- [x] Reviewed (Opus) - re-review of the 3 findings, 2026-12-02: **pass** (reviewed at `9c8bd15`)". H4: the
+    five 202s above (create x3, delete, status).
+ 2. L1-L9 with evidence:
+  L1 create IP: POST /ips {"values":["203.0.113.61"],"mode":"blacklist"} X-User-Id 1 -> 202 operation_id=03453a8a-788e-4be3-828e-fd3729a6a929
+     log: message.received command_type=create_rules ... / message.persisted ... outcome=applied rules_saved=1 values_received=1
+     psql: select id,user_id,type,value,mode,active from rules where value='203.0.113.61' -> 29467|1|ip|203.0.113.61|blacklist|t
+     ledger: select count(*) from processed_operations where operation_id='03453a8a-...' -> 1
+  L2 create domain+port: POST /domains {"values":["P9-Live-A.Example.Test "]} -> 202 6c5ebee4-cb48-4a11-aaf6-d6a238935f88 applied;
+     POST /ports {"values":[59001]} -> 202 253843c8-df9a-4fd1-bf70-7ce390b0cb58 applied; psql -> 29468|domain|p9-live-a.example.test|blacklist|t
+     (lower-cased AND trimmed) and 29469|port|59001|blacklist|t (decimal text).
+  L3 deactivate: PATCH /rules/status {"ids":[29467],"active":false} -> 202 b6ad8f44-0fce-4c32-9fe6-63e062d889ed; log command_type=set_rule_status
+     outcome=applied rules_affected=1 not_found_count=0; psql 29467|203.0.113.61|f; Node read path GET /rules -> "id":29467,...,"active":false
+  L4 delete: DELETE /rules {"ids":[29469]} -> 202 2ff83db0-e8c9-4e53-a3da-213a4bc962a2; log command_type=delete_rules outcome=applied
+     rules_affected=1; `select count(*) from rules where id=29469` -> 0; `GET /rules | grep -c '"id":29469'` -> 0
+  L5 repeat operation_id: rebuilt L1's JSON ({"operation_id":"03453a8a-...","command_type":"create_rules","payload":{"type":"ip",
+     "mode":"blacklist","values":["203.0.113.61"],"user_id":1}}) and L4's, published with scripts/publish_raw.py (--command-type create_rules /
+     delete_rules): "publish_raw.published bytes=167" / "bytes=124". Log: second message.persisted for each id with outcome=duplicate
+     rules_saved=0 (create) / (delete). Before: rules=7 ledger=32 l1rule active=f; after: rules=7 ledger=32 active=f (unchanged); ledger rows
+     per id: 1 and 1. (The delete replay also proves the ledger is consulted first - a reprocessed delete would be RULES_NOT_FOUND.)
+  L6 semantic failure, consumer survives: DELETE /rules {"ids":[2147483000]} -> 202 a70d0fc4-9a8d-40a2-a5d5-824060902b15; log message.rejected
+     code=RULES_NOT_FOUND not_found_count=1 not_found_ids=[2147483000]; ledger rows for that id 0, ledger total 32 -> 32. Then POST /ips
+     203.0.113.62 whitelist -> 202 f76c8238-832c-449d-8ec1-5130d27b1fde applied (row 29470|203.0.113.62|whitelist). docker inspect StartedAt
+     before = after = 2026-12-03T11:45:23.4861374Z, restarts=0 -> same container.
+  L7 one queue, three keys: `docker compose ... stop python-rule-service`; POST /ips 203.0.113.64 (7836dde3-efe2-4a34-b070-b04af75fcf98), PATCH
+     status {"ids":[29470],"active":false} (df0f030d-9350-4851-8693-e7a9e30ac804), DELETE {"ids":[29468]} (8a86d0eb-38b5-4b7f-ac97-e18a957e6d02);
+     queue_status -> messages=3 consumers=0; `up -d`; three message.persisted lines, outcome=applied, command_type=create_rules / set_rule_status /
+     delete_rules (one each); queue_status -> messages=0 consumers=1.
+  L8 unroutable -> 503: second Node, `PORT=3001 RABBITMQ_ROUTING_PREFIX=noammazouz-unbound npx ts-node src/main/index.ts` (env.ts accepted it
+     in dev); POST /ips 203.0.113.63 -> HTTP/1.1 503 {"status":"error","code":"MESSAGE_BROKER_UNAVAILABLE","message":"Command could not be
+     routed to the message queue"}; Node log: "Command was not routed to any queue" {operationId 5de604e6-3755-4717-9980-9b870e690240,
+     routingKey noammazouz-unbound.rule.create}; queue_status before/after messages=0 consumers=1 (unchanged); rules 8 -> 8, row count for
+     203.0.113.63 = 0. Second Node killed afterwards (port 3001 -> 000).
+  L9 ownership live: rule 29468 (user 1); DELETE /rules {"ids":[29468]} with X-User-Id: 2 -> 202 da09acf7-a9e7-457d-af2d-bb9c88b4bacf; log
+     message.rejected code=RULES_NOT_FOUND not_found_ids=[29468]; rule 29468 still present (29468|1|p9-live-a.example.test). (`users` holds only
+     id 1; Node does not validate the header against it - the carried P8 X-User-Id item, out of scope.)
+ 3. Every operation_id appears with the expected outcome (above). Whole run, current container (recreated by the rebuild):
+    `docker compose ... logs python-rule-service | grep -c Traceback` -> 0 ; `grep -c dropped_unexpected` -> 0 ; `grep -c pause_crashed` -> 0.
+    (The pre-rebuild crash traceback belongs to the stale image, Finding 1; that container no longer exists.)
+ 4. No secret: see G6 row 7 (all counts 0, positive control 1).
+ 5. Cleanup: DELETE /rules {"ids":[29464,29465,29466,29467,29470,29471]} -> 202 b8d50a8a-76d7-4aad-a8d4-7c5d3da0f8e0, log rules_affected=6;
+    rules left 467, 469; my 13 ledger rows (3 bind-check creates, L1, 2 x L2, L3, L4, L6 create, 3 x L7, the cleanup delete) removed by exact
+    operation_id (`delete from processed_operations where operation_id in (<13 uuids>)`, `select count(*) ... in (...)` -> 13 first).
+    FINAL: rules=2 (start 2) processed_operations=24 (start 24); queue_status messages=0. Consumer stopped, Node stopped.
+ 6. Part B checklist: below.
+ 7. G1-G10: below.
+
+GATES G1-G10
+ G1 Preflight: above (5 files, one rule each).
+ G2 Every criterion run this pass: above, output pasted per scenario.
+ G3 Full gates (this pass): `npx tsc --noEmit` -> exit 0 | `npm run lint` -> 0 errors, 4 warnings (baseline 4) | `npm test` -> Test Suites: 22 passed;
+    Tests: 449 passed, 449 total | `python -m mypy src` -> Success: no issues found in 45 source files | `pytest tests/unit -q -rw` -> 574 passed
+    | `pytest -q -rw` (db up) -> 604 passed | no warnings printed | `python -m alembic current` -> 0002_processed_operations (head).
+ G4 Nothing stubbed or mocked: real broker, db, API, consumer. The one environment fault (stale image) was fixed by rebuilding, not bypassed.
+ G5 Tests: `git diff 2a75b65..HEAD -- '*test*' | wc -l` -> 0 (nothing changed - no commit of code/tests); outcome-table diff `git diff
+    2a75b65..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l` -> 0. No test removed, added or changed.
+ G6 SECURITY AUDIT (own section; this spec changes no code, so each row is "no change" WITH evidence)
+    npm audit            -> "19 moderate severity vulnerabilities" (baseline 19, dev-only; remaining fix is the breaking --force)
+    npm audit --omit=dev -> "found 0 vulnerabilities"
+    pip-audit -r requirements.txt (run as `python -m pip_audit -r requirements.txt`) -> "No known vulnerabilities found"
+    S=2a75b65. Positive controls shown after each count.
+    1 Input Validation  `git diff $S --stat -- node-service/src python-rule-service/src | wc -l` -> 0 (validators unchanged); control
+                        `git diff 4265573..$S --stat -- node-service/src | wc -l` -> 34. Live: ids [0]-style bad input not re-run (spec 22 tests);
+                        live non-routable/ownership inputs behaved per spec (L6, L8, L9).
+    2 ReDoS             `git diff $S -- '*.ts' '*.py' | grep -cE '^\+.*(RegExp|re\.compile|/\^)'` -> 0; control `git diff 4265573..$S -- '*.ts'
+                        '*.py' | grep -cE '^\+.*(RegExp|re\.compile|/\^)'` -> 5
+    3 Error Leakage     live 503 body (L8) is the fixed text above, no stack/URL; `git diff $S --stat -- node-service/src/adapters/in/http | wc -l`
+                        -> 0. Container log RULES_NOT_FOUND line carries ints only (not_found_ids=[...]).
+    4 Injection         `grep -rnE --include=*.ts --include=*.py 'child_process|exec\(|eval\(|subprocess|os\.system' node-service/src
+                        python-rule-service/src | wc -l` -> 0; control `grep -rnE --include=*.ts --include=*.py 'import|from' node-service/src
+                        python-rule-service/src | wc -l` -> 475. Parameterised SQL unchanged (code diff 0). My scratch SQL used only fixed
+                        literals/uuids I generated.
+    5 Path Traversal    `grep -rnE --include=*.ts --include=*.py "from 'fs'|from 'path'|readFile|open\(" node-service/src python-rule-service/src
+                        | wc -l` -> 0 (same control, 475). publish_raw.py (scripts/, dev tool) reads one path given by the operator - unchanged.
+    6 XSS               `grep -rnE 'res\.send\(|\.html\(' node-service/src | wc -l` -> 0; control `grep -rc 'res.status' node-service/src` sum -> 8
+                        (all JSON responses).
+    7 Sensitive Data   passwords from .env.dev held in shell vars, never echoed (length 32 each). Commands run: `git grep -c -F -e "$PG" -- . |
+                        wc -l` -> 0; `git grep -c -F -e "$BK" -- . | wc -l` -> 0; `git log --all --oneline -S"$PG" | wc -l` -> 0; same with
+                        $BK -> 0; `grep -c -F -e "$PG" 'docs/AI convestion.txt'` -> 0, $BK -> 0; control `grep -c -F -e "$PG" .env.dev` -> 1,
+                        $BK -> 1 (the real files do hold them; nothing tracked does). Pasted evidence lines carry only redacted broker URLs.
+    8 Rate Limiting    `grep -c rateLimit node-service/src/adapters/in/http/server.ts` -> 2 (wired, unchanged; diff 0). Not load-tested.
+    9 CORS              `grep -ci cors node-service/src/adapters/in/http/server.ts` -> 4 (wired, unchanged; diff 0).
+   10 Dependencies      npm audit / --omit=dev / pip-audit above; no dependency file touched (`git diff $S --stat -- '*package*.json' '*requirements*'
+                        | wc -l` -> 0; control `git diff 2a75b65~1 2a75b65 --stat -- '*package*.json' '*requirements*' | wc -l` -> 2).
+   11 Authentication    X-User-Id is the only identity (carried P8 item, unchanged). Live L9: another id could not delete user 1's rule
+                        (RULES_NOT_FOUND, rule kept) - ownership scoping works; the header remains unauthenticated by design of the brief.
+   12 Logging           consumer log scan: `docker compose ... logs python-rule-service | grep -ci password` -> 0; PG/BK counts 0 in container log
+                        and in the Node task output (`grep -c -F -e "$PG"` / `"$BK"` -> 0 each; control .env.dev 1). Log lines contain operation
+                        ids, command types, outcomes, counts and int ids only.
+    Severity: no new finding. Observation (🟢 Low, not security): RULES_NOT_FOUND is logged at `error` level though it is an expected semantic
+    reject - see Findings.
+ G7 Rules compliance: no code written -> hexagonal fences, type hints, no any/bare except/print, Enum/Literal, naming, duplication all n/a and
+    unchanged (code diff 0).
+ G8 Docs: this entry; stale-doc grep: no count or name changed (tests 449/574/604 re-measured above and equal the docs'); CHANGELOG is spec 25.
+    AGENT.md already documents `--build`; Finding 1 is recorded in fix_plan Notes rather than changing a command.
+ G9 Ambiguity: none decided silently. Spec text "(`DELETE /rules` that the consumer applies)" - used literally; ledger rows (not deletable through
+    the API) removed by psql restricted to the 13 exact operation_ids (spec: "otherwise by psql restricted to the exact ids"). Observation on
+    log level recorded below, not changed (no code changes allowed by the spec).
+ G10 Committed: see git log (docs commit on feature/complete-commands); `git status --short` clean after the commit.
+
+FINDINGS / NOTES (for the reviewer)
+  F1 stale dev image (above) - environmental, fixed by rebuild; consider noting in AGENT.md that `up -d` without `--build` after a requirements
+     change runs the old image (already implied; reviewer's call).
+  F2 🟢 Low: `message.rejected code=RULES_NOT_FOUND` is emitted at level `error` ([error ]) although it is the expected outcome of a stale/foreign
+     id and the consumer acks it. Not a spec 23 change (no code allowed); candidate for spec 24/25 or post-P9.
+  F3 L9 used X-User-Id 2, which has no `users` row; Node does not check (carried P8 item). The rule was nevertheless protected by the user_id scope.
+
+PART B - checklist for the review session (values chosen so nothing collides; all in the reserved ranges)
+  Prep (loop-independent, by the reviewer/user): Node on :3000; consumer container up; queue_status messages=0.
+  1. H5 seen: CloudAMQP UI -> Queues -> noammazouz.rules -> Bindings: expect routing keys noammazouz.rule.create / .delete / .status from
+     firewall.commands (dev ✅ 2026-11-22 per fix_plan H4; behaviourally confirmed by the five 202s above). Record what the user reads.
+  2. End-to-end trace (one command): create the target first: POST /ips {"values":["203.0.113.65"],"mode":"blacklist"} (X-User-Id 1), note its id
+     from pgAdmin (`select id from rules where value='203.0.113.65'`). Then `docker compose --env-file .env.dev -f docker-compose.dev.yml stop
+     python-rule-service`; PATCH /rules/status {"ids":[<id>],"active":false}; in CloudAMQP: Ready 1 on the queue, Get messages (Nack message
+     requeue true) -> body with operation_id + routing key noammazouz.rule.status; `up -d python-rule-service` -> Ready 0, Unacked 0; pgAdmin:
+     rules.active = false for that id and processed_operations has the operation_id; consumer log line with the same id.
+  3. Optional Task 7: Exchanges -> firewall.commands -> Publish message: routing key noammazouz.rule.create, delivery mode 2, body (fresh uuid):
+     {"operation_id":"<new uuid4>","command_type":"create_rules","payload":{"type":"ip","mode":"blacklist","values":["203.0.113.66"],"user_id":1}}
+     -> consumer applies it (outcome=applied) -> compare field by field with step 2's Node-produced body (Get messages) -> remove the rules
+     (DELETE /rules with both ids 203.0.113.65 / .66 through the API) -> `select count(*) from rules` back to 2 and remove their ledger rows by
+     exact operation_id (same method as above). If the user skips Task 7: record "skipped (optional)".
+  Reviewer: do not tick Reviewed until Part B is recorded (spec 23).

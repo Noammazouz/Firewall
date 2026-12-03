@@ -348,8 +348,11 @@ Review spec NN per ralph/REVIEW.md.
 
 - **23** — Task 4 (+ optional Task 7): full-system verification, with the user → `ralph/specs/23-task4-7-live-verification.md`
   Promise: `<promise>LIVE-VERIFICATION-COMPLETE</promise>` · max iterations 25 · **needs H4 + H5 first**
-  - [ ] Implemented (Sonnet)
-  - [ ] Reviewed (Opus)
+  - [x] Implemented (Sonnet) - Part A 2026-12-03 (start `2a75b65`), L1-L9 + cleanup + G1-G10, log entry "SPEC 23 - Task 4". No code change.
+  - [ ] Reviewed (Opus) - **do not tick until Part B (the user's CloudAMQP / pgAdmin trace, optional Task 7) is recorded**; checklist with concrete values is in the log entry.
+  - Notes for the reviewer: (1) the dev consumer image was stale (`ModuleNotFoundError: option`) and was rebuilt with `up -d --build`; (2) 🟢 Low - `RULES_NOT_FOUND`
+    is logged at `error` level though it is an expected, acked reject (no code change allowed in this spec); (3) `X-User-Id: 2` has no `users` row and Node does
+    not check (carried P8 item).
 
 - **24** — Task 5: tests → `ralph/specs/24-task5-tests.md`
   Promise: `<promise>TASK5-TESTS-COMPLETE</promise>` · max iterations 20
