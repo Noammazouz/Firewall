@@ -11,3 +11,6 @@
 .tmp_versions/
 .cache.mk
 Module.markers
+
+# Claude Code local state (Ralph loop state file)
+.claude/*.local.md
