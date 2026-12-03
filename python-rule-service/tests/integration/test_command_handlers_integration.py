@@ -522,3 +522,38 @@ def test_the_same_bytes_delivered_twice_apply_once_for_every_command_family(
     assert effect_count() == effect_after_first  # the redelivery changed nothing
     assert _ledger_count(db_session, operation_id) == 1
     assert _codes(second_logs) == []
+
+
+# spec 24 review finding 1 - a replay whose second application would be VISIBLE ----------------------
+
+
+def test_a_replayed_deactivate_does_not_undo_a_later_activate(
+    db_session: Session, seeded_user_id: int, created: _Created
+) -> None:
+    """
+    Deactivate (op A) -> activate under a new id (op B) -> redeliver op A's same bytes. Re-applying A would
+    flip the rule back to inactive; only the ledger can stop that, so the rule must stay active.
+    """
+    rule_id = _insert_rule(db_session, created, seeded_user_id, "ip", "203.0.113.74")
+    op_a = created.operation()
+    op_b = created.operation()
+    app = bootstrap()
+    body_a = _status_body(op_a, [rule_id], False, seeded_user_id)
+    body_b = _status_body(op_b, [rule_id], True, seeded_user_id)
+
+    first_outcome, _, _ = _deliver(app, body_a, CommandType.SET_RULE_STATUS)
+    assert first_outcome is MessageOutcome.APPLIED
+    assert [row.active for row in _rows(db_session, seeded_user_id, "ip", "203.0.113.74")] == [False]
+
+    second_outcome, _, _ = _deliver(app, body_b, CommandType.SET_RULE_STATUS)
+    assert second_outcome is MessageOutcome.APPLIED
+    assert [row.active for row in _rows(db_session, seeded_user_id, "ip", "203.0.113.74")] == [True]
+
+    replay_outcome, replay, replay_logs = _deliver(app, body_a, CommandType.SET_RULE_STATUS)
+
+    assert replay_outcome is MessageOutcome.DUPLICATE
+    assert (replay.ack_calls, replay.nack_calls) == (1, [])
+    assert _codes(replay_logs) == []
+    assert [row.active for row in _rows(db_session, seeded_user_id, "ip", "203.0.113.74")] == [True]
+    assert _ledger_count(db_session, op_a) == 1
+    assert _ledger_count(db_session, op_b) == 1

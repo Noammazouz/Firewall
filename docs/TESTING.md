@@ -2,14 +2,14 @@
 
 ## Test Coverage
 
-**1064 tests across two services.** They are separate toolchains with different rules about
+**1065 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **454** across 22 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **575** unit | pytest | ❌ no — nor a broker, nor any environment variable |
-| `python-rule-service/` | **35** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
+| `python-rule-service/` | **36** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
 
@@ -108,7 +108,7 @@ Coverage reports are generated in the `coverage/` directory.
 
 ---
 
-## Python service — 610 tests
+## Python service — 611 tests
 
 ```
 python-rule-service/tests/
@@ -141,7 +141,7 @@ python-rule-service/tests/
 │   ├── test_rabbitmq_handler.py         # Validate -> persist -> ack/nack, outcome classification, logs carry operation_id + redelivered
 │   ├── test_rabbitmq_consumer.py        # Connect/shutdown against a dead or silent socket; pause/probe/resume with a fake queue
 │   └── test_consumer_semantic_failures.py # Spec 24: semantic failures nacked + logged, the consumer keeps consuming (bullet 4)
-└── integration/                         # 35 tests - REAL Postgres required, no broker
+└── integration/                         # 36 tests - REAL Postgres required, no broker
     ├── conftest.py
     ├── test_postgres_rule_repository.py # The adapter, incl. error translation
     ├── test_command_handlers_integration.py # All three command families against real SQL: ownership, atomicity, duplicate operation_id
@@ -159,7 +159,7 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 610; needs the database
+./venv/Scripts/python.exe -m pytest -v          # all 611; needs the database
 ./venv/Scripts/python.exe -m pytest tests/unit  # 575; needs no database or broker
 ```
 
@@ -256,7 +256,7 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 610 tests
+### 5. Python service - 611 tests
 
 | Group | Tests | Needs |
 |---|---|---|
@@ -281,30 +281,32 @@ every negative test.
 | `test_main_entrypoint.py` / `test_rabbitmq_consumer.py` | 10 / 13 | nothing - dead or silent socket, no broker; fake queue and probe for pause/resume |
 | `test_boundary.py` | 3 | nothing |
 | `test_postgres_rule_repository.py` | 7 | **real Postgres** |
-| `test_command_handlers_integration.py` | 16 | **real Postgres**, no broker (spec 21): create domain / port (lower-cased, decimal text, no second row under a new operation_id); delete and status commit with their ledger row; ownership (a second user's rule untouched, no ledger row); mixed owned + missing; duplicate delete / status redelivery; atomicity (a failure after the real `DELETE` leaves neither it nor the ledger row); a semantic failure does not stop the next message; the repository's ownership SQL never commits; a status command activates an inactive rule |
+| `test_command_handlers_integration.py` | 17 | **real Postgres**, no broker (spec 21): create domain / port (lower-cased, decimal text, no second row under a new operation_id); delete and status commit with their ledger row; ownership (a second user's rule untouched, no ledger row); mixed owned + missing; duplicate delete / status redelivery; atomicity (a failure after the real `DELETE` leaves neither it nor the ledger row); a semantic failure does not stop the next message; the repository's ownership SQL never commits; a status command activates an inactive rule; the same bytes twice for every family (spec 24); a replayed deactivate does not undo a later activate (spec 24 review) |
 | `test_rabbitmq_handler_integration.py` | 4 | **real Postgres**, no broker: a valid message creates the expected row; the same message twice leaves one row and one ledger row; an FK failure leaves no ledger row; a batch with one pre-existing value inserts the rest |
 | `test_consumer_semantic_failures.py` | 1 | nothing - spec 24, Task 5 bullet 4: `RULES_NOT_FOUND` -> `INVALID_MESSAGE` -> `INVALID_DOMAIN` -> a valid create through `RabbitMqConsumer._on_message`, each failure nacked without requeue with a structured log, the consumer still consuming |
 | `test_reliability.py` | 8 | **real Postgres**, no broker: the Task 5 suite, see "Reliability (Project 8, Task 5)" below |
 
-## Project 9 — Task 5 (spec 24): brief bullet -> test -> mutation
+## Project 9 — Task 5 (spec 24): brief bullet -> test -> what it catches -> mutation
 
-Measured 2026-12-03: Node 454 (jest), Python 575 unit + 35 integration = 610 (`pytest --collect-only`); repo total 1064.
-Spec 24 added 11 tests (all additions, no assertion changed or removed): Node +5, Python unit +1, Python integration +5.
-Every mutation below was made in **production code**, run (red), reverted, re-run (green), `git diff --stat -- src` empty.
+Measured 2026-12-03 (spec 24 re-run): Node 454 (jest), Python 575 unit + 36 integration = 611 (`pytest --collect-only`); repo total 1065.
+Spec 24 added 12 tests (all additions, no assertion changed or removed): Node +5, Python unit +1, Python integration +6
+(5 parametrized idempotency rows + 1 visible-replay test). Every mutation below was made in **production code**, run (red),
+reverted, re-run on the **same selection** (green), `git diff --stat -- src` empty. "Count" = tests the row cites; each bullet's counts re-add.
 
-| # | Brief bullet | Service | Test (file::name) | Mutation that turns it red |
-|---|---|---|---|---|
-| 1 | Every write endpoint rejects malformed input before publication | Node | `writeRoutes.test.ts` "malformed bodies: 400 and nothing published" (35 rows over all five routes), the per-route 100-item bound, the five `*_too_many*.json` contract files, "answers 400 and publishes nothing without an X-User-Id header"; positive control per route: "answers 202 ... exactly one command" | M1: `DomainController` skips the Zod parse and publishes `req.body` -> 8 failed |
-| 2 | Every successful publication returns 202 and `operation_id` | Node | `writeRoutes.test.ts` "answers 202 with only status and operation_id, and publishes exactly one command" (x5) and, **new**, "answers each request with a fresh operation_id, equal to the one that request published" (x5) | M2: `HTTP_ACCEPTED` 202 -> 200 -> 23 failed |
-| 3 | Commands are routed to the expected Python use case | Python | `test_command_use_cases.py::test_dispatch_sends_each_command_to_its_own_use_case_and_only_that_one`; `test_handler_outcome_table.py` (every `contracts/commands/` file end to end); `test_routing_key_contract.py` | M3a: `dispatch` swaps delete / status -> 17 unit failed |
-| 3 | (same) | Node | `writeRoutesRouting.test.ts` (each route -> its routing key, `command_type`, `messageId`); `routingKeysContract.test.ts` | M3b: `ROUTING_SUFFIXES` delete / status swapped in `env.ts` -> 5 failed (routing test and contract test both FAIL) |
-| 4 | Expected semantic failures are structured and do not terminate the consumer | Python | **new** `test_consumer_semantic_failures.py` (through `RabbitMqConsumer._on_message`); `test_command_bounds_and_log_pins.py` (log fields) | M4: `handle_message` re-raises `ApplicationError` instead of nacking -> new test red (96 unit failures in all) |
-| 5 | Repeated delivery is idempotent for every command family | Python (real DB) | **new** `test_command_handlers_integration.py::test_the_same_bytes_delivered_twice_apply_once_for_every_command_family` (create ip / domain / port, delete, status); `test_a_redelivered_delete_or_status_...` | M5: `record_if_new` dropped from the status use case -> 3 unit + 2 integration failed (status rows) |
-| 6 | Node no longer writes firewall configuration to PostgreSQL | Node | `noRuleWrites.test.ts` (no `rulesTable` insert/update/delete in `src/`, no alias, no raw SQL, the port has no write method) | M6: an `update(rulesTable)` method added to `PostgresRuleRepository` -> 1 failed |
+| # | Brief bullet | Service | Test (file::name) | What it would catch | Count | Mutation that turns it red |
+|---|---|---|---|---|---|---|
+| 1 | Every write endpoint rejects malformed input before publication | Node | `writeRoutes.test.ts` "malformed bodies: 400 and nothing published" (**37** it.each rows = 5 ips + 8 domains + 7 ports + 9 delete + 8 status, plus 2 inclusive-range positive controls = 39); "at most MAX_ITEMS_PER_COMMAND items" (4 x 5 routes = 20); "the five `*_too_many*.json` contract files" (7); "answers 400 and publishes nothing without an X-User-Id header" (x5); positive control "answers 202 ... exactly one command" (x5); P7 `ipPublishing.test.ts` 400 groups (8 + 5 + 9 = 22) | a controller that publishes a body Zod would have refused, or publishes before validating | 39 + 20 + 7 + 5 + 5 + 22 = **98** | M1: `DomainController` skips the Zod parse and publishes `req.body` |
+| 2 | Every successful publication returns 202 and `operation_id` | Node | `writeRoutes.test.ts` "answers 202 with only status and operation_id, and publishes exactly one command" (x5) and "answers each request with a fresh operation_id, equal to the one that request published" (x5); pre-existing: `ipPublishing.test.ts` "gives each accepted request its own operation_id" (1), `PublishWriteUseCases.test.ts` "each use case gives every command its own operation_id" (1) | a status other than 202, an extra body field, a non-UUID id, an id that differs from the published command's, or a constant / reused id (reviewer mutation R3: `publishNewCommand` returns a constant v4 UUID -> 7 failed, the 5 new + these 2) | 5 + 5 + 1 + 1 = **12** | M2: `HTTP_ACCEPTED` 202 -> 200 |
+| 3 | Commands are routed to the expected Python use case | Python | `test_command_use_cases.py::test_dispatch_sends_each_command_to_its_own_use_case_and_only_that_one` (x3); `test_handler_outcome_table.py` (38: every `contracts/commands/` file end to end); `test_routing_key_contract.py` (2) | dispatch that sends a command to the wrong (or a second) use case; a routing-key suffix that drifts from the contract | 3 + 38 + 2 = **43** | M3a: `dispatch` swaps delete / status |
+| 3 | (same) | Node | `writeRoutesRouting.test.ts` (10: each route -> its routing key, `command_type`, `messageId`); `routingKeysContract.test.ts` (6); `PublishWriteUseCases.test.ts` "commands deep-equal contracts/commands/valid/*.json" (8: each built command equals its `valid/` file - the Node half of the shared contract the Python outcome table reads) | a route published under the wrong key or `command_type`; a built command that drifts from the shared contract file | 10 + 6 + 8 = **24** | M3b: `ROUTING_SUFFIXES` delete / status swapped in `env.ts` |
+| 4 | Expected semantic failures are structured and do not terminate the consumer | Python | **new** `test_consumer_semantic_failures.py` (1, through `RabbitMqConsumer._on_message`); `test_command_bounds_and_log_pins.py` (24: log fields, `not_found_*`) | a handler that raises on an expected failure, a consumer that pauses / stops after one, a log line without `code` / `operation_id` / `command_type` (reviewer mutations R2, R4) | 1 + 24 = **25** | M4: `handle_message` re-raises `ApplicationError` instead of nacking |
+| 5 | Repeated delivery is idempotent for every command family | Python (real DB) | **new** `test_command_handlers_integration.py::test_the_same_bytes_delivered_twice_apply_once_for_every_command_family` (5: create ip / domain / port, delete, status; `DUPLICATE` outcome + one ledger row); **new (review finding 1)** `::test_a_replayed_deactivate_does_not_undo_a_later_activate` (1: deactivate A -> activate B -> redeliver A's same bytes: the rule stays **active**, so only the ledger can stop the replay); `::test_a_redelivered_delete_or_status_is_a_duplicate_acked_without_error` (2); unit ledger-first pins `test_command_use_cases.py::test_delete_records_the_operation_before_it_touches_the_rules`, `::test_set_status_records_the_operation_before_it_touches_the_rules`, `::test_a_duplicate_delete_operation_is_a_no_op_and_never_reaches_the_rules_repository`, `::test_a_duplicate_set_status_operation_is_a_no_op_and_never_reaches_the_rules_repository` (4) | a replay that is applied again; a use case that applies the effect before / without recording the operation | 5 + 1 + 2 + 4 = **12** | M5: `record_if_new` dropped from the status use case; **R1** (effect first, then `record_if_new`): turns the visible-replay test and the two status unit pins red - the five parametrized rows alone survive it, because a second application there leaves the same state |
+| 6 | Node no longer writes firewall configuration to PostgreSQL | Node | `noRuleWrites.test.ts` (11: no `rulesTable` insert/update/delete in `src/`, no alias, no raw SQL, the port has no write method) | any Node code path that writes `rules` | **11** | M6: an `update(rulesTable)` method added to `PostgresRuleRepository` |
 
-Gaps found and closed: bullet 2 had no test that a request gets a *fresh* id (a constant would have passed); bullet 4 had no
-consumer-level test of the failure sequence; bullet 5 covered delete / status redelivery and create-twice-with-new-ids, but not
-the same bytes redelivered for the three create families. Bullets 1, 3 (both services) and 6 were already covered.
+Gaps found and closed: bullet 4 had no consumer-level test of the failure sequence; bullet 5 covered delete / status redelivery and
+create-twice-with-new-ids, but not the same bytes redelivered for the three create families, and no test where re-applying would be
+*visible* (review finding 1); bullet 2 had pre-existing fresh-id tests at the use-case and `POST /ips` level, but none per route at the
+HTTP layer (the five new ones). Bullets 1, 3 (both services) and 6 were already covered.
 
 
 ## Reliability (Project 8, Task 5)
