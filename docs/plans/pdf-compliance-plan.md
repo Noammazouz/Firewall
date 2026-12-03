@@ -194,7 +194,7 @@ Brief: `instraction/Cyber Security Project 9 - 2026 (2).pdf`. Measured 2026-12-0
 | 3 Node write endpoints publish via `CommandPublisher` (no amqplib in routes); format (Zod) → auth header (`X-User-Id`) → `operation_id` → confirmed publish → 202 (the code's order, user ruling A 2026-12-03; the brief's Task 3 list is read as steps, not a sequence; **identity-before-format is a production blocker**, see the post-P9 list); format failures sync, semantic async; AI-assisted migration workflow | ✅ | spec 19 (`docs/project9-migration-analysis.md`, rows marked by implementing spec in spec 25), spec 22 (five `Publish…UseCase`s, `mandatory` + return → 503, `noRuleWrites.test.ts`) |
 | 4 Full-system verification: IP, domain/port, deactivate, delete, repeated `operation_id`; one command traced in CloudAMQP + pgAdmin | ✅ | spec 23 L1–L9 (live), Part B observed by the user 2026-12-03 |
 | 5 Tests: the six bullets | ✅ | spec 24, traceability table in `docs/TESTING.md` "Task 5" (each bullet mutation-proven) |
-| 6 Architecture check: flow, owners, one writer, why 202 ≠ committed | ✅ (review pending) | spec 25, `docs/ARCHITECTURE.md` (every `file:line` re-checked with `sed -n`) |
+| 6 Architecture check: flow, owners, one writer, why 202 ≠ committed | ✅ (reviewed 2026-12-03) | spec 25, `docs/ARCHITECTURE.md` (every `file:line` re-checked with `sed -n`) |
 | 7 [Optional] CloudAMQP inspection: bindings, manual publish, compare, clean up | ✅ done by the user | spec 23 Part B (manual `create_rules` applied, compared field by field, test data removed) |
 
 **Interpretations recorded (decisions the brief left open, each a user ruling on a written Question):**

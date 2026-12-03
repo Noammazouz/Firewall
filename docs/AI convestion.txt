@@ -18748,3 +18748,126 @@ entry; git status --short is clean after that commit.
 Retrospective is the user's (tutor rule): not asked in implement-loop work.
 
 Promise: see fix_plan - the spec 25 review has not yet passed, but the implementer's gates G1-G10 and all four findings verifiably pass.
+
+================================================================================
+SESSION - 2026-12-03 - SPEC 25 RE-REVIEW: pass (Opus 5.5, fresh VS Code session, ralph/REVIEW.md; start of spec 47414a9,
+re-run start d9d8fd8, reviewed at c2daace)
+================================================================================
+§0 PREFLIGHT (read this session with the Read tool)
+- AGENT.md: a requirements.txt change needs `up -d --build` (the bind mount covers src/ only) -> checked the yarl pin's rebuild claim.
+- .cursor/rules/FIREWALL_RULES.md: Security Audit, 12 categories, before release -> §4 below; "High: fix before release" -> row 1 blocker.
+- .cursor/rules/preflight.mdc: verify by executing; counts measured -> every logged command re-run as written.
+- CLAUDE.local.md + .cursor/rules/tutor.mdc: tutor mode, suspended for the P9 loop (plan ruling 1) -> reviewer writes only log/fix_plan/status cells.
+- ralph/PROMPT.md: G6 exact command per row, never `...` -> finding R1 below. ralph/REVIEW.md §4a: a row that does not reproduce is a finding.
+- docs/plans/project9-ralph-plan.md (rulings, closing section, After Project 9 list); docs/project9-migration-analysis.md (§2-§5 "Node half
+  implemented in spec 22"); ralph/specs/25-task6-closeout.md; ralph/fix_plan.md (the previous review's 4 findings).
+- The brief PDF: text extracted with pypdf 5.1.0 installed into the scratchpad only (no pdftoppm). Task 3 verbatim: "For each write request:
+  1. Authenticate/authorize according to the existing API rules. 2. Validate the complete HTTP request format. 3. Create operation_id ...";
+  Task 6 verbatim as quoted in the spec.
+
+§1 ORIENT
+git log d9d8fd8..HEAD: faa1f6f (docs: re-run), c2daace (docs(ralph): log + tick). Diff (AI log excluded): CHANGELOG +8, README +5,
+ARCHITECTURE.md +27/-7, pdf-compliance-plan 2 lines, project9-ralph-plan +12/-7, requirements.txt +2 (yarl pin + why-comment), fix_plan.
+Read the implementer's entry "SPEC 25 RE-RUN for the 4 review findings" (AI log line 18628) and the four findings in fix_plan.
+
+§2 RE-RUN (this session)
+  npx tsc --noEmit -> exit 0 | npm run lint -> 4 problems (0 errors, 4 warnings) | npm test -> 22 suites, 454 passed, 454 total
+  npm audit -> 19 moderate severity vulnerabilities (= baseline) | npm audit --omit=dev -> found 0 vulnerabilities
+  python -m mypy src -> Success: no issues found in 45 source files
+  pytest tests/unit -q -rw -> FIRST RUN "1 failed, 574 passed" (test_the_domain_pattern_is_fast_on_hostile_input, "slowest hostile input:
+    56.96 ms" - it ran concurrently with jest); alone, three runs: 575 passed / 575 passed / 575 passed; the test alone: 13.37 ms, passed.
+    = the carried load-sensitive test (post-P9 row 24), now reproduced by the reviewer. No code change since spec 24; not new.
+  pytest -q -rw (db up) -> 611 passed | pip-audit -r requirements.txt -> No known vulnerabilities found | -r requirements-dev.txt -> same
+  alembic current -> 0002_processed_operations (head) | pip install -r requirements.txt -> only "already satisfied" (+ pip's own notice) |
+  pip check -> No broken requirements found | pip show yarl -> 1.25.1, Required-by: aio-pika, aiormq
+Findings' commands, run as logged: F1 sed -n on the 10 controller lines -> IpController.ts:14 safeParse / :24 extractUserId; Domain :14/:24;
+  Port :14/:24; Rules :20/:30 and :65/:75 - all exact; requestHelpers.ts:6-7 = the isNaN check + the "User ID is required" throw.
+  grep -c "MW --> Zod --> Auth" docs/ARCHITECTURE.md -> 1. F3 grep -ciE "fast_on_hostile|load-sensitive" plan -> 1; grep -c "| 3 + 4 |" -> 1.
+  F4 grep -n "^yarl==" requirements.txt -> 11:yarl==1.25.1. Criterion 1: [x] Reviewed at lines 35, 122, 215, 292, 352, 367 (specs 19-24).
+  Criterion 4: grep -c "4\.0\.0" node-service/package.json -> 0; lockfile root 5.0.0; repo-wide 4.0.0 hits are dated history / vendored only.
+  Criterion 5 AS LOGGED: grep -rnE "Auth --> Zod" docs README.md CHANGELOG.md -> 1 at HEAD (log: 0). The one hit is AI log line 18669 - the
+  log's own text quoting the pattern; git grep at faa1f6f -> 0. True when run, not reproducible at HEAD (finding R2, carried).
+
+§3 HUNT
+- Weakened tests: git diff d9d8fd8..HEAD -- '*test*' | wc -l -> 0; outcome table diff -> 0.
+- Frozen code / differential: git diff d9d8fd8..HEAD -- node-service/src python-rule-service/src contracts | wc -l -> 0; the only dependency
+  lines are the yarl pin (same version as installed; pip install changes nothing) -> no differential run needed.
+- Run, not read (finding 1): temporary probe through the real Express app (buildTestApp + a recording publisher), deleted after the run:
+    POST /ips       bad body + no header -> 400 "values must contain at least one IP address" | good body + no header -> 400 "User ID is required" | header 4 -> 202, user_id 4
+    POST /domains   400 "values must contain at least one domain" | 400 "User ID is required" | 202, user_id 4
+    POST /ports     400 "values must contain at least one port"   | 400 "User ID is required" | 202, user_id 4
+    DELETE /rules   400 "ids must contain at least one ID"        | 400 "User ID is required" | 202, user_id 4
+    PATCH /rules/status  as DELETE
+  -> ARCHITECTURE.md §1 / §5 now describe exactly what the code does.
+- Mutation (reviewer, not done by the implementer): R-M1, IpController moves extractUserId above safeParse -> existing suite "454 passed"
+  (SURVIVED - no test pins the order, which is exactly post-P9 row 1a's "new HTTP test per route"; user-ruled, not a new finding); the probe
+  -> "1 failed, 4 passed" (POST /ips: bad body + no header -> "User ID is required"). Reverted; git status --short empty; jest 454/454.
+- Two implementations: 3 reviewer cases added to contracts/value-object-cases.json (ipv4 10.0.0.255 valid; domain XN--BCHER-KVA.Example ->
+  xn--bcher-kva.example; port 65536 invalid): jest 85 passed / pytest 85 passed; file restored from a byte copy, tree clean.
+- Routing / ownership / failure paths / hostile inputs: no src change since the first review, which ran them (M-A, M-B) - unchanged.
+- Scope creep: none (docs + one pin, both ruled by the user).
+- Stale docs: grep -rnEi for the old order (auth -> Zod / format, "Auth --> Zod", "header → Zod") over every *.md -> only dated history
+  (plan closing row 25, fix_plan findings) and ralph/PROMPT.md:68 (recorded by the implementer in Notes; the user's file). Control: the
+  phrase "Node: auth header → Zod format check" -> 1.
+- Requirements in prose: finding 1's "Done when" item by item - §1 diagram, §1 line-pair table, one sentence on the brief's numbering, the
+  visible Production blocker note, §2 / §5 rows, Part D row 3, post-P9 own row 1a + intro naming the blockers, CHANGELOG 5.0.0 (its own
+  bullet directly above "Known, carried" in Security - meets the intent), README production section, lines re-checked: all present.
+  Finding 3: rows 24, 25 (severity + source), "3 + 4", the spec 25 row: present. Finding 4: pin + comment, CHANGELOG Added, row 18 done,
+  Blocked entry resolved, rebuild stated (build only, not started): present.
+- Unrecorded notes: (a) row 1a has no FIREWALL_RULES severity (only 🚫) while the log's G6 row 11 calls it "🟠 High as a rule" and the first
+  review rated the order 🟢 Low (no security effect); (b) the implementer also marked row 1 (unauthenticated X-User-Id, 🟠 High) a
+  production blocker - consistent with FIREWALL_RULES "High: fix before release", not separately ruled by the user; (c) rows 24, 25 sit
+  between 18 and 19; (d) fix_plan's spec 25 Implemented line still said "Promise withheld ... see Blocked" (fixed by the reviewer).
+
+§4 SECURITY AUDIT (its own step)
+4a Implementer: G6 present with 12 rows, exact commands, same-pattern controls written out. Re-run as logged: rows 2-12 reproduce character
+  for character (R2a 0 / ctl 1; R2b 3; R3 0 / 57 / 1; R4a 0 / ctl 1; R4b 0; R5 1 (env.ts:468 err.path.join - a Zod issue path) / ctl 1;
+  R6 0 / ctl 1; R8 1 / 1; R9 1, server.ts:30 allowedHeaders ['Content-Type', 'Authorization']; R11 Domain 1 / Ip 1 / Port 1 / Rules 3,
+  src diff 0; R12a 0 / ctl 1; R12b 10). Row 1's first command as typed - grep -c "safeParse"
+  node-service/src/adapters/in/http/controllers/IpController.ts DomainController.ts PortController.ts RulesController.ts - gives
+  IpController 1 and "No such file or directory" x3; with the path the row's parenthesis names: 1, 1, 1, 2 as logged (finding R1, carried).
+4b Reviewer, scoped to this re-run's diff (docs + one pin), whole project where the spec asks:
+  Input Validation | src diff d9d8fd8..HEAD 0; probe: all 5 routes 400 on a bad body before publishing (published 0) | none new
+  ReDoS            | new re.compile/new RegExp in git diff d9d8fd8..HEAD -- '*.py' '*.ts' -> 0 (ctl 1); existing 3; hostile timing 13.37 ms alone
+                   | none new; the timing test is load-sensitive (row 24) 🟢 carried
+  Error Leakage    | git diff d9d8fd8..HEAD -- node-service/src/adapters/in/http/middleware/errorHandler.ts -> 0 (file 57 lines) | none
+  Injection        | sinks in src -> 0 (ctl 1); in added lines -> 0 | none
+  Path Traversal   | file APIs in src -> 1, env.ts:468 Zod path join, not a file path | none
+  XSS              | res.send / render / innerHTML / text/html in node src -> 0 (ctl 1) | none
+  Sensitive Data   | Postgres + broker password (32 chars each, never printed): git grep tree 0 / 0, git log -S history 0 / 0, git diff 47414a9..HEAD
+                     0 / 0, AI log 0 / 0, fix_plan 0 / 0; controls .env.dev 1 / 1 (git-ignored) | none
+  Rate Limiting    | rateLimit( 1, app.use(limiter) 1; express.json before the limiter carried | 🟡 carried (row 12)
+  CORS             | cors( 1; allowedHeaders omits X-User-Id | 🟢 carried (row 4)
+  Dependencies     | npm 19 moderate dev-only = baseline; --omit=dev 0; pip-audit clean x2; yarl 1.25.1 pinned = installed; pip check clean | none new
+  Authentication   | X-User-Id unauthenticated; identity checked after format (probe) - both 🚫 production blockers (rows 1, 1a) | 🟠 carried, blocker
+  Logging          | added log calls 0 (ctl 1); print / console.log 10, all pre-existing | none new
+  No new Critical/High. Every carried item has a row and a reason in "After Project 9".
+
+§5 RULES COMPLIANCE
+Hexagonal / coding standards / type precision / naming / error handling / duplication / Don'ts: no src change (diff 0) - unchanged since the
+first review. Dependencies: yarl pinned and documented (comment + CHANGELOG), user-ruled. PDF ambiguity: the Task 3 order was asked and ruled
+(A) - not decided silently. Docs part of done: implementer entry present; CHANGELOG 5.0.0 only in spec 25. Git: Conventional (0 non-conforming
+subjects d9d8fd8..HEAD), branch feature/complete-commands, main untouched (26bfe28), HEAD on no remote branch (not pushed).
+G1-G10 in the implementer's entry: all ten present with evidence; G6 row 1's formatting -> R1.
+
+§6 CRITERIA SELF-CHECK (brief Tasks 0-7, after this pass)
+  0 commands, routing keys, operation_id              | ✅      | spec 19 + reviews; contract suites green this session
+  1 trusted types                                     | ✅      | spec 20; value-object contract 85/85 in both languages with reviewer cases
+  2 handlers, one transaction, ack after commit, no-op | ✅      | specs 21, 24; pytest 611
+  3 Node migration, format sync / semantic async      | ✅ + 🚫 | spec 22; probe above; identity-before-format is a production blocker (row 1a, user ruling A)
+  4 live verification + trace                         | ✅      | spec 23, Part B observed by the user
+  5 tests (6 bullets)                                 | ✅      | spec 24, TESTING.md traceability
+  6 architecture check                                | ✅      | ARCHITECTURE.md: the 10 new line refs re-checked with sed this session; Mermaid parse verified (first review, re-run)
+  7 optional CloudAMQP inspection                     | ✅      | spec 23 Part B, done by the user
+Spec 25 criteria 1-8: reproduced (criterion 5's grep: R2).
+
+CARRIED 🟢 LOW (not a send-back; precedent: spec 24 re-review - each expands and reproduces, no claim is false):
+R1 G6 row 1's first command lists three bare file names with the path in a parenthesis; finding 2 asked for full paths character for
+   character. With the path: 1, 1, 1, 2 exactly as logged.
+R2 Criterion 5's grep -rnE "Auth --> Zod" docs README.md CHANGELOG.md counts the AI log's own line at HEAD (1); 0 at faa1f6f, when it ran.
+   A grep over docs/ must exclude the AI log, or be pasted with the commit it ran at.
+Docs-only fixes by the reviewer (status cells this pass makes false): pdf-compliance-plan Part D row 6 "✅ (review pending)" -> ✅;
+project9-ralph-plan closing table row 25 "2 + 1 so far" -> "2 + 2" with the re-review result, and its intro sentence; fix_plan's spec 25
+Implemented line no longer says the promise waits on yarl.
+
+§8 VERDICT: PASS. Spec 25 Reviewed ticked; Project 9's seven specs (19-25) are all Reviewed. Production stays blocked by post-P9 rows 1 and 1a.

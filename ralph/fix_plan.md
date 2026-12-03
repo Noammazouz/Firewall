@@ -432,9 +432,17 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>PROJECT9-COMPLETE</promise>` · max iterations 25
   - [x] Implemented (Sonnet) - **re-run for the 4 review findings 2026-12-03 (start `d9d8fd8`, commit `faa1f6f`), log entry "SPEC 25 RE-RUN for the 4 review findings"**; first pass 2026-12-03 (start `47414a9`, docs commit `412945c`; run by Opus 5.5, the session's model), log entry
     "SPEC 25 - Task 6". `docs/ARCHITECTURE.md` (59/59 quoted lines re-checked), CHANGELOG 5.0.0, version 5.0.0, docs, analysis rows marked,
-    plan closing section + post-P9 list, full audit. No src / test / contract / dependency change. **Promise withheld:** the `yarl` Question
-    (spec 19 re-review) still waits on the user - see Blocked. Unticked by the review below.
-  - [ ] Reviewed (Opus)
+    plan closing section + post-P9 list, full audit. No src / test / contract / dependency change. First pass withheld the promise for the
+    `yarl` Question (ruled A and applied in the re-run). Unticked by the review below; re-run ticked it.
+  - [x] Reviewed (Opus) - re-review of the 4 findings, 2026-12-03: **pass** (reviewed at `c2daace`). All gates reproduced (tsc 0; lint 0 / 4
+    warnings; jest 454/454, 22 suites; mypy Success / 45; pytest 575 unit (×3 alone; one run concurrent with jest failed the load-sensitive
+    timing test at 56.96 ms - carried row 24, 13.37 ms alone) + 611 full, `-rw` clean; pip-audit clean ×2; npm audit 19 moderate dev-only,
+    `--omit=dev` 0; alembic head; `pip check` clean, yarl 1.25.1). Findings 1-4 closed: the 10 line pairs re-checked with `sed -n`; a reviewer
+    probe through the real Express app confirms Zod → `X-User-Id` on all five routes; reviewer mutation R-M1 (`extractUserId` moved above
+    `safeParse` in `IpController`) **survives** the 454 tests - exactly post-P9 row 1a's missing precedence tests - and turns the probe red;
+    3 reviewer value-object cases pass in both languages (85/85); secrets 0 in tree / history / diff / AI log / fix_plan. src / test / contract
+    diff 0. Two 🟢 Low carried (R1 G6 row 1 lists bare file names with the path in a parenthesis; R2 criterion 5's grep counts the AI log's
+    own line at HEAD) - both expand and reproduce, see Notes. Log entry "SPEC 25 RE-REVIEW: pass". **Project 9: specs 19-25 all Reviewed.**
   - **Review findings (2026-12-03, Opus 5.5 — sent back, 3 findings, all 🟢 Low).** Start of spec = `47414a9`; reviewed at `25f6752`. Re-run
     only these three (after the user rules on the two Questions below); everything else reproduced and needs no work: all gates (tsc 0; lint
     0 errors / 4 warnings; jest 454/454, 22 suites; mypy Success / 45; pytest 575 unit + 611 full, `-rw` no warnings; pip-audit clean for
@@ -714,6 +722,19 @@ Continue with the rest of the spec rather than guessing.
   production** - a release blocker, not an optional post-P9 improvement. Applied in the spec 25 re-run (review finding 1, A branch).
 
 ## Notes for the next iteration
+
+### From the spec 25 re-review (2026-12-03, pass)
+
+- **R1 (🟢 Low, carried): G6 row 1** writes `grep -c "safeParse" node-service/src/adapters/in/http/controllers/IpController.ts DomainController.ts
+  PortController.ts RulesController.ts` with "(each with the path …)" - as typed, three "No such file or directory". Full paths → 1, 1, 1, 2 as logged.
+- **R2 (🟢 Low, carried): a grep over `docs/` matches the AI log's own text** once the entry is committed (criterion 5: 0 at `faa1f6f`, 1 at HEAD).
+  Exclude `docs/AI convestion.txt` from such greps, or paste the commit the count was taken at.
+- **Post-P9 list:** row 1a has no FIREWALL_RULES severity (only 🚫; the re-run log calls it "🟠 High as a rule", the first review rated the order
+  🟢 Low); row 1 (unauthenticated `X-User-Id`) was marked a production blocker by the implementer under "High: fix before release" - the user
+  ruled only on 1a, confirm 1; rows 24 and 25 sit between 18 and 19.
+- **The load-sensitive timing test reproduced in this review** (56.96 ms while jest ran in parallel; 13.37 ms alone) - post-P9 row 24 is real;
+  until it is fixed, run the Python and Node suites one after the other, not concurrently.
+- **Row 1a's tests are confirmed missing by mutation:** moving `extractUserId` above `safeParse` in `IpController` leaves all 454 Node tests green.
 
 ### From the spec 25 re-run (2026-12-03)
 
