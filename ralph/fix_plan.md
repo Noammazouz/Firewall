@@ -349,7 +349,14 @@ Review spec NN per ralph/REVIEW.md.
 - **23** — Task 4 (+ optional Task 7): full-system verification, with the user → `ralph/specs/23-task4-7-live-verification.md`
   Promise: `<promise>LIVE-VERIFICATION-COMPLETE</promise>` · max iterations 25 · **needs H4 + H5 first**
   - [x] Implemented (Sonnet) - Part A 2026-12-03 (start `2a75b65`), L1-L9 + cleanup + G1-G10, log entry "SPEC 23 - Task 4". No code change.
-  - [ ] Reviewed (Opus) - **do not tick until Part B (the user's CloudAMQP / pgAdmin trace, optional Task 7) is recorded**; checklist with concrete values is in the log entry.
+  - [x] Reviewed (Opus) - 2026-12-03: **pass** (reviewed at `8c0e38f`). All gates reproduced (tsc 0; lint 0 / 4 warnings; jest 449/449;
+    mypy Success / 45; pytest 574 + 604, `-rw` clean; pip-audit clean; npm audit 19 moderate dev-only, `--omit=dev` 0; alembic head). Implementer's
+    run verified from the container log (21 outcome lines, L9 ran before L7 - not vacuous). Reviewer re-ran L1-L9 live with own values, stricter on
+    L5 (status replay after re-activation: rule stays active - only the ledger can do that), L8 (all three families → 503), L9 (delete + status).
+    **Part B observed by the user:** bindings (4) seen; end-to-end status trace with CloudAMQP Get (Nack requeue) + pgAdmin (docker :5433);
+    optional Task 7 done (manual `create_rules` applied, compared field by field). Cleanup back to rules 2 / ledger 24 / queue 0.
+    Three 🟢 Low carried with reasons (R1 per-scenario counts in prose, totals reconcile; R2 G6 controls must run the same pattern; R3 spec L5
+    create-replay cannot discriminate → spec 24). Log entry "SPEC 23 REVIEW: pass".
   - Notes for the reviewer: (1) the dev consumer image was stale (`ModuleNotFoundError: option`) and was rebuilt with `up -d --build`; (2) 🟢 Low - `RULES_NOT_FOUND`
     is logged at `error` level though it is an expected, acked reject (no code change allowed in this spec); (3) `X-User-Id: 2` has no `users` row and Node does
     not check (carried P8 item).
@@ -374,8 +381,8 @@ Review spec NN per ralph/REVIEW.md.
 | H2 | Approve each micro plan as it is written | specs 19, 20 ✅ 2026-11-22 · spec 21 ✅ 2026-11-22 · specs 22–25 written 2026-11-22, user reviewing — may still change · **specs 19–22, 24, 25 amended 2026-11-22 after the spec 19 review, at the user's request** ("Frozen code stays frozen": spec 19 §6 guard + outcome table, 20 c15, 21 c10b, 22 c10b, 24 bullet 3, 25 closing section) — **✅ amendments approved by the user 2026-11-22**, incl. reading ruling 20 as "handler *behaviour* unchanged" (an interim guard is a code change that keeps behaviour) · **spec 22 amended 2026-12-02 with the 100-item bound** (spec 21 review ruling; §5, §7, c5b, c9(f)(g), c10b, Out of scope; `values_too_many_ip/domain.json` added; no `limits.json`, the too_many files are the shared contract) — **✅ approved by the user 2026-12-02** |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Create bindings `<prefix>.rule.delete` / `.rule.status` (dev + `-prod`) in the CloudAMQP UI — guided walkthrough | **dev ✅ 2026-11-22 14:45** — `noammazouz.rules` bound from `firewall.commands` with `noammazouz.rule.create|delete|status` (seen in the management UI: Bindings (4), queue empty, 0 consumers, `expires` 28 days); **prod: no `noammazouz.rules.prod` queue exists** (Queues list shows only `noammazouz.rules`, 2026-11-22 14:47) — nothing to bind, skipped by the user's decision ✅ |
-| H5 | Queue empty, bindings present (28-day idle expiry) | ⏳ start of spec 23 |
-| H6 | End-to-end trace with CloudAMQP + pgAdmin; optional Task 7 | ⏳ spec 23 |
+| H5 | Queue empty, bindings present (28-day idle expiry) | ✅ 2026-12-03 — seen by the user in the UI: Bindings (4), create/delete/status from `firewall.commands`, Ready 0 |
+| H6 | End-to-end trace with CloudAMQP + pgAdmin; optional Task 7 | ✅ 2026-12-03 — status trace + optional Task 7 done by the user (spec 23 review) |
 
 Audit baseline measured 2026-11-22 (planning session): `npm audit --omit=dev` **0**; full `npm audit`
 **26 moderate**, all dev-only (jest/nodemon transitive `glob` / `minimatch`; the offered fix is a
@@ -554,6 +561,18 @@ Continue with the rest of the spec rather than guessing.
   (tsc 0; lint 0 errors / the same 4 warnings; jest 449/449; mypy Success / 45; pytest 574 + 604; pip-audit clean; alembic head).
 
 ## Notes for the next iteration
+
+### From the spec 23 review (2026-12-03, pass)
+
+- **Spec 24 (idempotency test):** replay a command whose second effect would be *visible* (e.g. deactivate → re-activate with a new id →
+  replay the deactivate; or replay a delete). A create replay proves nothing by row counts - `ON CONFLICT DO NOTHING` gives the same counts
+  with no ledger (review R3).
+- **G6 positive controls must run the same pattern as the row's grep** (review R2) - a control with a different pattern only proves the path.
+- **Spec 25 docs:** AGENT.md "src/ is bind-mounted ... without a rebuild" holds for `src/` only; a `requirements.txt` change needs
+  `up -d --build` (spec 23's stale image crash-looped on `ModuleNotFoundError: option`). README pgAdmin note: connect to `localhost:5433`
+  (the user's machine also runs a native Postgres 18 on 5432 with an old drizzle-built `firewall_dev` lacking `processed_operations`).
+- **`RULES_NOT_FOUND` logs at `error`** although it is an expected, acked reject (implementer F2) - spec 24/25 or post-P9.
+- **Windows:** stopping a backgrounded `npx ts-node` shell leaves the node child listening - kill by port (`netstat -ano`, `taskkill /T /F`).
 
 ### From spec 22 (2026-12-02)
 

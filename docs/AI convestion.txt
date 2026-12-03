@@ -17659,3 +17659,154 @@ PART B - checklist for the review session (values chosen so nothing collides; al
      (DELETE /rules with both ids 203.0.113.65 / .66 through the API) -> `select count(*) from rules` back to 2 and remove their ledger rows by
      exact operation_id (same method as above). If the user skips Task 7: record "skipped (optional)".
   Reviewer: do not tick Reviewed until Part B is recorded (spec 23).
+
+
+SESSION - 2026-12-03 - SPEC 23 REVIEW: pass (reviewer Opus 5.5, fresh session; start of spec 2a75b65, reviewed at 8c0e38f)
+================================================================================
+
+§0 PREFLIGHT (read with the tool this session, one rule each)
+  AGENT.md - `stop python-rule-service` exits 0 in ~2 s (checked live: ExitCode=0, 2.7 s). FIREWALL_RULES.md - Security Audit its own step,
+  all 12 categories. preflight.mdc - never stub past a real failure (real broker, nothing mocked). CLAUDE.local.md + tutor.mdc - tutor
+  mode suspended for the loop (ruling 1): reviewer writes only the review entry / fix_plan / commit. ralph/PROMPT.md - never print a secret
+  (counts only). ralph/REVIEW.md - §7: no Reviewed tick while a human item is unobserved. docs/plans/project9-ralph-plan.md - rulings 8
+  (unroutable -> 503) and 9 (insert-first ledger, duplicate = no-op). Spec 23. Brief: `pdftotext -layout "instraction/Cyber Security
+  Project 9 - 2026 (2).pdf"` Task 4 + Task 7 - identical to the spec's quotes. (Migration analysis: no row touched - spec changes no code.)
+
+§1 ORIENT  `git log --oneline 2a75b65..HEAD` -> 8c0e38f only; `git diff --stat 2a75b65..HEAD` -> docs/AI convestion.txt +154,
+  ralph/fix_plan.md 7 - no code, test, contract or dependency file. Implementer entry "SPEC 23 - Task 4" read in full. First review.
+
+§2 RE-RUN
+  Gates: `npx tsc --noEmit` exit 0 | `npm run lint` 0 errors, 4 warnings | `npm test` Test Suites 22 passed, Tests 449 passed | `npm audit`
+  19 moderate | `npm audit --omit=dev` found 0 | `python -m mypy src` Success: no issues found in 45 source files | `pytest tests/unit -q
+  -rw` 574 passed | `pytest -q -rw` 604 passed (no warnings) | `python -m pip_audit -r requirements.txt` No known vulnerabilities found |
+  `alembic current` 0002_processed_operations (head). All = baseline.
+  Implementer's run, verified from the surviving container log (`docker compose ... logs --timestamps python-rule-service`): all 21
+  outcome lines match the entry's operation_ids/outcomes; order checked - L9 (11:47:14, rule 29468 still owned by user 1) ran BEFORE L7
+  deleted 29468 (11:48:24), so L9 was not vacuous; Traceback 0, dropped_unexpected 0, pause_crashed 0, requeued 0, [warning 0.
+  Cleanup verified: rules=2 (467, 469 pre-existing), ledger=24, 0 rows in the reserved ranges, 0 of the 17 spec operation_ids in the
+  ledger, queue_status messages=0.
+  Reviewer live re-run (own values 203.0.113.70-.73, p9-live-r.example.test, 59010; Node :3000 on the host, consumer container):
+   L1 202 781b846f-... applied; row 29536|1|ip|203.0.113.70|blacklist|t; ledger 1
+   L2 "P9-Live-R.Example.Test " -> 29537 domain p9-live-r.example.test (lower-cased + trimmed); 59010 -> 29538 port '59010' whitelist
+   L3 PATCH -> applied rules_affected=1; db f; GET /rules {"id":29536,...,"active":false}
+   L4 DELETE 29538 -> applied rules_affected=1; row 0; GET hits 0; rules 5 -> 4
+   L5a replay L1 via publish_raw --command-type create_rules -> outcome=duplicate rules_saved=0; rules 4->4, ledger 29->29, ledger(L1)=1
+   L5b (reviewer, discriminating): a create replay leaves counts unchanged even WITHOUT the ledger (ON CONFLICT DO NOTHING). So: re-activate
+       29536 with a NEW PATCH (applied, active=t), then replay L3's deactivate (same operation_id) -> outcome=duplicate rules_affected=0,
+       29536 stays active=t, ledger(L3)=1. Only the ledger can produce this.
+   L6 DELETE [2147483000] -> rejected RULES_NOT_FOUND, ledger 0; then POST .71 applied; StartedAt before = after, restarts=0
+   L9 user 2: DELETE [29537] AND PATCH status [29537] -> both rejected RULES_NOT_FOUND not_found_ids=[29537]; rule unchanged (active=t)
+   L7 stop (ExitCode=0, 2.7 s) -> 3 requests (create/status/delete) -> queue messages=3 consumers=0 -> up -d -> 3 applied, one per
+       command_type -> messages=0 consumers=1
+   L8 second Node PORT=3001 RABBITMQ_ROUTING_PREFIX=noammazouz-unbound: POST /ips, DELETE /rules, PATCH /rules/status -> 503 x3, fixed body
+       {"status":"error","code":"MESSAGE_BROKER_UNAVAILABLE","message":"Command could not be routed to the message queue"}; Node log
+       "Command was not routed to any queue" x3; queue unchanged; no row for .73.
+   Cleanup: DELETE /rules [29536,29539,29540] applied rules_affected=3; 11 ledger rows (my applied ops) deleted by exact operation_id;
+   FINAL rules=2 ledger=24 queue messages=0.
+
+§3 HUNT
+  Weakened tests: `git diff 2a75b65..HEAD -- '*test*' | wc -l` -> 0. Differential (frozen code): n/a - `git diff 2a75b65 --stat --
+  node-service/src python-rule-service/src | wc -l` -> 0. Tests that cannot fail: no code; the live equivalent is L5b (a replay that
+  would visibly flip state if the ledger failed) and L8's control (the same request to the bound Node -> 202). Hostile inputs: no boundary
+  changed (diff 0); live L6 (id 2147483000), L9 (foreign user, both families). Two implementations: contract suites green in jest 449 /
+  pytest 604. Routing: three families live on bound (202 + applied) and unbound (503) keys. Ownership: L9 delete + status. Failure paths:
+  none new. Scope creep: none. Stale docs: no count changed (449/574/604 = AGENT.md). Spec defects: L5's evidence "row counts unchanged"
+  cannot discriminate for a create (R3). Requirements in prose: R1. Unrecorded notes: final container ExitCode 137 at 11:49:33 not
+  mentioned (a kill after service.stopped; `stop` itself exits 0 - re-tested) - harmless.
+
+§4 SECURITY AUDIT (own step)
+  4a Implementer's G6: present, 12 rows, every command reproduced as written with the same counts (r1 0/ctl 34, r2 0/ctl 5, r3 0, r4 0/ctl
+     475, r5 0, r6 0/ctl 8, r8 2, r9 4, r10 0/ctl 2, secrets 0 / ctl 1). Rows 4 and 5's control uses a different pattern ('import|from') -
+     reviewer control for the real patterns: a scratch file with subprocess / child_process / eval( -> 3; the r5 pattern on scripts/ +
+     node tests -> 15. Claims true (R2).
+  4b Reviewer table (scope: docs-only diff + live behaviour):
+  | Category         | Finding (command -> count)                                                                         | Severity |
+  | Input Validation | src diff 0; live: domain trimmed + lower-cased, port stored as text, foreign/missing ids rejected   | none |
+  | ReDoS            | `git diff 2a75b65 -- '*.ts' '*.py' | grep -cE '^\+.*(RegExp|re\.compile|/\^)'` -> 0 (ctl 4265573: 5) | none |
+  | Error Leakage    | live 503 body is fixed text, no host/stack; http adapter diff 0                                     | none |
+  | Injection        | exec/eval/subprocess grep on src -> 0 (pattern ctl 3); SQL unchanged; key from command_type (L8 log) | none |
+  | Path Traversal   | fs/path/open( grep on src -> 0 (pattern ctl 15); publish_raw reads an operator path, unchanged       | none |
+  | XSS              | `grep -rnE 'res\.send\(|\.html\(' node-service/src | wc -l` -> 0; JSON only                         | none |
+  | Sensitive Data   | PG/BK (len 32 each, never echoed): git grep tree 0/0, `git log --all -S` 0/0, diff 2a75b65..HEAD 0/0, AI log 0/0,
+  |                  | fix_plan 0/0, consumer container log 0/0, both Node logs 0/0; control .env.dev 1/1; AI-log diff 'cloudamqp.com' 0 | none |
+  | Rate Limiting    | server.ts rateLimit 2, diff 0                                                                      | none (carried P8 order) |
+  | CORS             | server.ts cors 4, diff 0                                                                           | none |
+  | Dependencies     | npm 19 moderate dev-only (baseline), --omit=dev 0, pip-audit clean; dependency files diff 0         | none (baseline) |
+  | Authentication   | X-User-Id unauthenticated (carried High, unchanged); Python ownership proven live (L9 delete+status)| carried |
+  | Logging          | consumer log 'password' 0; outcome lines carry operation_id, codes, counts, int ids; URLs redacted  | none |
+  No new Critical/High/Medium.
+
+§5 RULES COMPLIANCE
+  Hexagonal / coding standards / type precision / naming / errors / duplication / Don'ts / dependencies: n/a - no code (src diff 0).
+  PDF ambiguity: none decided silently (G9 used the spec's own cleanup rule). Docs part of done: entry present; CHANGELOG untouched
+  (spec 25). Git: 8c0e38f "docs(ralph): ..." Conventional, branch feature/complete-commands, not pushed (ahead 1), nothing on main.
+  G1-G10: all ten reproduced with evidence in the implementer's entry.
+
+§6 CRITERIA SELF-CHECK (brief Task 4 / Task 7 + spec 23)
+  | Criteria                                     | Status | Evidence |
+  | Spec 22 Reviewed; H4 by behaviour            | Met    | fix_plan line; implementer 5 x 202; reviewer L7 three families queued |
+  | Create one IP rule, verify in Postgres       | Met    | L1, both runs |
+  | Create one domain or port rule               | Met    | L2, both runs - normalised domain, port as text |
+  | Deactivate a rule, verify stored state       | Met    | L3, both runs + Part B trace |
+  | Delete a rule, verify removed                | Met    | L4, both runs |
+  | Repeat one operation_id, no second effect    | Met    | implementer L5 (create + delete replay); reviewer L5b (status replay, state held) |
+  | Trace end to end with CloudAMQP + pgAdmin    | Met    | Part B item 2 (user, below) |
+  | Semantic failure, consumer survives          | Met    | L6 same StartedAt, restarts 0 |
+  | Unroutable -> 503                            | Met    | L8 (reviewer: all three families) |
+  | Ownership live                               | Met    | L9 (reviewer: delete + status) |
+  | No traceback / dropped / pause_crashed       | Met    | counts 0 in both runs |
+  | No secret pasted                             | Met    | §4 Sensitive Data |
+  | Cleanup to starting counts                   | Met    | rules 2 / ledger 24 / queue 0 after both runs and after Part B |
+  | Optional Task 7                              | Met    | Part B item 3 (user, below) |
+
+§7 HUMAN CHECKLIST (Part B, with the user, 2026-12-03, recorded as observed)
+  1. H5 bindings (CloudAMQP screenshot 15:45:58): Queue noammazouz.rules, classic, durable; "Bindings (4)": (Default exchange binding),
+     firewall.commands -> noammazouz.rule.create, firewall.commands -> noammazouz.rule.delete, firewall.commands -> noammazouz.rule.status;
+     Ready 0 / Unacked 0 / Total 0; Consumers 1 (prefetch 10, ack required, up); policy zmwpncyb-max-length, expires 2419200000,
+     max-length 10000.  DONE
+  2. End-to-end trace. Setup by reviewer: POST /ips 203.0.113.65 -> rule 29541 (op 610411d7-...); consumer stopped; PATCH /rules/status
+     {"ids":[29541],"active":false} -> 202 op b063a8df-a57d-4c2f-8539-b7a07094dbf7; queue_status messages=1.
+     User, pgAdmin (first connected to a native Postgres 18 on 5432 whose firewall_dev has no processed_operations - "relation
+     processed_operations does not exist"; then registered "firewall-dev (docker)" localhost:5433): 29541 | 203.0.113.65 | true;
+     ledger_rows 0.
+     User, CloudAMQP 16:05:13: Ready 1, Unacked 0, Total 1. Get messages (Nack message requeue true): Exchange firewall.commands, Routing
+     Key noammazouz.rule.status, Redelivered o, message_id b063a8df-a57d-4c2f-8539-b7a07094dbf7, delivery_mode 2, content_type
+     application/json, Payload 141 bytes {"operation_id":"b063a8df-a57d-4c2f-8539-b7a07094dbf7","command_type":"set_rule_status",
+     "payload":{"ids":[29541],"active":false,"user_id":1}}.
+     Consumer started: message.persisted command_type=set_rule_status operation_id=b063a8df-... outcome=applied redelivered=True
+     rules_affected=1 (redelivered=True = the user's nack-requeue).
+     User, CloudAMQP 16:07:29: Ready 0, Unacked 0, Total 0 (graph 1 -> 0 at ~16:06:50, Redelivered spike). pgAdmin: 29541 | 203.0.113.65 |
+     false; ledger_rows 1.  DONE
+  3. Optional Task 7 - done by the user: Exchanges -> firewall.commands -> Publish message, routing key noammazouz.rule.create,
+     properties content_type=application/json, message_id=903b5a55-f193-4290-9e78-692dc1c390e4, delivery_mode=2, payload
+     {"operation_id":"903b5a55-f193-4290-9e78-692dc1c390e4","command_type":"create_rules","payload":{"type":"ip","mode":"blacklist",
+     "values":["203.0.113.66"],"user_id":1}}; UI "Message published". Consumer: message.persisted create_rules operation_id=903b5a55-...
+     outcome=applied rules_saved=1 redelivered=False. pgAdmin (user): 29542 | 203.0.113.66 | blacklist | true.
+     Comparison with the Node message (item 2): same exchange, delivery_mode 2, content_type, message_id = operation_id, envelope
+     {operation_id, command_type, payload{..., user_id}}; differs only in the routing-key suffix and the family's payload shape. Python
+     treats both identically.
+     Cleanup through the API: DELETE /rules [29541,29542] -> applied rules_affected=2; 4 ledger rows (610411d7, b063a8df, 903b5a55, the
+     cleanup a15faed2) deleted by exact operation_id. FINAL rules=2 ledger=24, 0 rows for .65/.66, queue messages=0; consumer stopped
+     (ExitCode=0), Node stopped. Traceback 0 / dropped_unexpected 0 / pause_crashed 0 across the session.  DONE
+
+FINDINGS - all Low, carried with a reason (no send-back)
+  R1 Requirement in prose: spec "before and after each scenario record count(*) of rules / processed_operations" - the implementer
+     recorded them at setup, L5, L6, L8 and final only. Carried: the recorded totals reconcile with every scenario's effect (start 2/24,
+     +3/+3 bind check, +1/+1 L1, +2/+2 L2, +0/+1 L3, -1/+1 L4 = 7/32 at L5 [logged 7/32]; +1/+1 L6 = 8 at L8 [logged 8]); the reviewer's
+     own re-run reconciles the same way; re-running a live spec for missing intermediate numbers buys no evidence.
+  R2 G6 rows 4 and 5's "control" exercised a different pattern than the row's grep; the real patterns are non-vacuous (reviewer: 3 and 15).
+     Carried as a rule for later G6 rows: the positive control must run the SAME pattern.
+  R3 Spec weakness (not the implementer's): L5's evidence "row counts unchanged" cannot fail for a create replay (ON CONFLICT DO NOTHING
+     gives the same counts with no ledger). Mitigated here by the implementer's delete replay and the reviewer's status replay (L5b).
+     -> Note for spec 24: the idempotency test must replay a command whose second effect would be visible.
+
+NOTES FOR THE NEXT ITERATION (also in fix_plan)
+  - Stale dev image: AGENT.md "src/ is bind-mounted in dev, so edits take effect on restart without a rebuild" is true for src/ only; a
+    requirements change (spec 20's option==2.1.0) needs `up -d --build`, otherwise a ModuleNotFoundError crash-loop (implementer F1). Spec 25 docs.
+  - RULES_NOT_FOUND is logged at error level although it is an expected, acked reject (implementer F2) - spec 24/25 or post-P9.
+  - The user's pgAdmin also has a native Postgres 18 on 5432 with an old drizzle-built firewall_dev (no processed_operations); the
+    project uses only the Docker db on 5433. Worth one line in the README's pgAdmin instructions (spec 25).
+  - On Windows, stopping a backgrounded `npx ts-node` shell leaves the node child listening; kill it by port (netstat -ano / taskkill /T).
+
+§8 VERDICT: PASS. Every criterion reproduced live; Part B observed by the user (items 1, 2 and optional 3); no Critical/High/Medium; three
+  Low carried with reasons. Reviewed box ticked; Blocked has no spec-23 line to remove.
