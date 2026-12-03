@@ -817,5 +817,100 @@ G8 Commits on feature/Netfilter: 2741825, cca3b51 (feat(kernel)),
 Security audit: see G6 (own section requested by ruling 11): no findings.
 
 ================================================================================
+SESSION - 2026-12-03 - SPEC 01 REVIEW: sent back (2 findings)
+================================================================================
+Reviewer: Opus (static phase only; VM phase skipped because of a High finding).
+
+S0 PREFLIGHT (read with the Read tool this session)
+- AGENT.md: kernel header must include only <linux/types.h>; agent builds -Werror.
+- ralph/PROMPT.md: gates G1-G8; never claim anything was compiled/run.
+- ralph/REVIEW.md: sections 0-8 mandatory; a High finding skips the VM phase.
+- Docs/plans/stage12-ralph-plan.md: ruling 7 (contract), ruling 2 (write-only).
+- ralph/specs/01-task0-2-scaffold-protocol.md: module diff additions only.
+- ralph/fix_plan.md: spec 01 Implemented ticked, Reviewed not.
+- Brief PDF (pdftotext): Task 0 (agent dir, libcurl/cJSON/libnl) and Task 2
+  (REPLACE_RULES, explicit attributes, bounded sizes, shared version).
+
+S1 ORIENT
+- Spec start 2741825; commits cca3b51, d0ab9d4, dccce7f, 625d52e. Full diff and
+  implementer entry read. No earlier review.
+
+S2 STATIC RE-CHECK (criteria 1-16 re-run exactly as written)
+- 1 files exist: all 7 listed. 2: one include, line 23. 3: no output (rc=1).
+- 4: FIREWALL_CMD_MAX / _REPLACE_RULES / _UNSPEC. 5: no output (rc=1).
+- 6: all 18 counts >= 1. 7: removed lines 0; added = 2 includes, comment,
+  BUILD_BUG_ON. 8: no output. 9: lines 6, 11, 12. 10: all counts 1.
+- 11: no output. 12: no "0.1.0" in src/*.c; main.c:18 uses both constants.
+- 13: 7 tests, diff vs RUN_TEST empty. 14: .gitignore:19. 15: 11 files, all
+  spec-named plus fix_plan.md and the log. 16: gates present.
+- All reproduce. Module still MODULE_VERSION("0.3").
+API verification (raw source, tag v7.0, fetched this session):
+| API | Source | Result |
+| GENL_NAMSIZ | include/uapi/linux/genetlink.h:8 "#define GENL_NAMSIZ 16" | OK |
+| net/genetlink.h includes uapi/linux/genetlink.h | include/net/genetlink.h:8 | OK |
+| BUILD_BUG_ON(condition) | include/linux/build_bug.h:50 | OK; constant sizeof is legal in __init |
+| __u8/__u16/__u32/__be32 | <linux/types.h> UAPI | OK |
+| libc printf/fprintf/strcmp | C11 | OK |
+| pkg-config names libcurl, libcjson, libnl-3.0, libnl-genl-3.0 | implementer cites Ubuntu file lists; not fetched by me | confirmed at VM step V1 |
+No external call missing from the G3 table.
+Compiler-eye read: includes complete; no unused variables; -Wconversion clean
+(__u16 port = 65535 fits); macros use unique locals (-Wshadow ok); main
+exempt from -Wmissing-prototypes; run_protocol_tests declared in harness.
+No compile problem found.
+
+S3 HUNT
+- Weakened tests: none (tests are new). Scope creep: none. Prose reqs: all met.
+- False claims: none; log says "written, not run".
+- FINDING 1 (High): Makefile prerequisites omit ../kernel/firewall_protocol.h
+  and src/*.h -> stale binary; spec mutation V5 cannot go red.
+- Mutations: (a) FIREWALL_GENL_VERSION 1->2 => test_genl_version red (spec V5);
+  (b) swap IPV4/PORT in enum firewall_rule_attr => test_rule_attr_values red.
+  Both depend on finding 1 being fixed.
+- Error paths: main() has none beyond exit 2. Concurrency/hostile input: n/a.
+- Spec observation: repeated RULES_ATTR_RULE type needs array-style validation
+  in spec 04 (recorded in fix_plan Questions).
+
+S4 SECURITY AUDIT
+4a. Implementer G6 present but covers 3 rows; Bounds row missing, Dependencies
+    evidence-free -> FINDING 2 (Low).
+4b. Reproduced:
+| Input validation | no parsing code yet; main.c reads only argv[1] strcmp | n/a | - |
+| Bounds & overflow | header defines MAX_RULES 1024, PORT 1..65535; no arithmetic yet | none | - |
+| Memory safety | no allocation in diff (grep malloc: none) | none | - |
+| Concurrency | no shared state, no RCU yet | none | - |
+| Privilege | no Genl op yet (spec 04) | n/a | - |
+| Fail-safe | module hook untouched (diff additions only) | none | - |
+| Error leakage | usage prints argv[0] only | none | Low |
+| Log injection | no logging added | none | - |
+| Secrets & config | criterion 11 grep empty | none | - |
+| Network exposure | no HTTP code | none | - |
+| Dependencies | Makefile PKGS = libcurl libcjson libnl-3.0 libnl-genl-3.0; versions at V1 | pending | - |
+| Kernel boundary | criterion 8 grep empty; header includes only linux/types.h | none | - |
+
+S5 RULES COMPLIANCE
+Kernel: style kept (4-space, frozen file per spec); pr_fmt untouched; hook
+untouched; no HTTP/JSON in kernel (crit. 8); header only linux/types.h;
+no magic numbers (BUILD_BUG_ON uses named constants). Agent: C11, flags
+present; no hardcoded values (crit. 11); no CLEAR anywhere (crit. 5); no
+malloc. Git: branch feature/Netfilter, Conventional Commits, no push, nothing
+on main. G1-G8 table present with evidence (G6 weak, finding 2).
+Note: git ls-files --eol: kernel/firewall_module.c and kernel/Makefile are
+w/crlf in the working tree (pre-existing); new agent files are lf.
+Recorded as a question for the user, not a finding.
+
+S6 VM PHASE: SKIPPED - finding 1 is High (spec V5 cannot pass as built).
+
+S7 CRITERIA AGAINST THE BRIEF
+| Task 0: agent dir next to kernel, HTTP/JSON outside kernel | Met | firewall-agent/, crit. 8 |
+| Task 0: libcurl, cJSON, libnl chosen | Met (static) | Makefile PKGS; link proof at VM V3 |
+| Task 2: REPLACE_RULES as the one write command | Met | header enum, crit. 4/5 |
+| Task 2: explicit attributes, no text/JSON | Met | header; no string attrs (crit. 5) |
+| Task 2: bounded sizes, validate before store | Partial | bounds defined; validation is spec 04 |
+| Task 2: IDs only for logging | Met | FIREWALL_RULE_ATTR_ID comment |
+| Task 2: one shared version | Met | FIREWALL_GENL_VERSION, used by agent and test |
+
+S8 VERDICT: SENT BACK (2 findings: 1 High, 1 Low). See ralph/fix_plan.md.
+
+================================================================================
 END OF LOG
 ================================================================================
