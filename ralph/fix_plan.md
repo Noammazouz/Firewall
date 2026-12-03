@@ -50,31 +50,38 @@ Review spec NN per ralph/REVIEW.md.
     Mutation(s) for the VM re-review (after finding 1): V5 as written; also swap `FIREWALL_RULE_ATTR_IPV4`
     and `FIREWALL_RULE_ATTR_PORT` in the enum → `test_rule_attr_values` red.
 
-- **02** — Task 1 + Task 9 (unit): parse, validate, convert the API response → *not yet written*
+- **02** — Task 1 + Task 9 (unit): parse, validate, convert the API response → `ralph/specs/02-task1-9-parse-convert.md`
+  Promise: `<promise>SPEC02-PARSE-COMPLETE</promise>` · max iterations 12
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **03** — Task 3: kernel ruleset, RCU, IP/port matching → *not yet written*
+- **03** — Task 3: kernel ruleset, RCU, IP/port matching → `ralph/specs/03-task3-kernel-ruleset-rcu.md`
+  Promise: `<promise>SPEC03-RULESET-COMPLETE</promise>` · max iterations 12
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **04** — Task 3: Generic Netlink `REPLACE_RULES` + probe → *not yet written*
+- **04** — Task 3: Generic Netlink `REPLACE_RULES` + agent client + probe → `ralph/specs/04-task3-genl-replace.md`
+  Promise: `<promise>SPEC04-GENL-COMPLETE</promise>` · max iterations 15
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **05** — Task 4: one-shot synchronization → *not yet written*
+- **05** — Task 4: one-shot synchronization → `ralph/specs/05-task4-one-shot-sync.md`
+  Promise: `<promise>SPEC05-ONESHOT-COMPLETE</promise>` · max iterations 12
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **06** — Tasks 5 + 6: polling and failure handling → *not yet written*
+- **06** — Tasks 5 + 6 + Task 9 (failure tests): polling agent → `ralph/specs/06-task5-6-polling-failures.md`
+  Promise: `<promise>SPEC06-POLLING-COMPLETE</promise>` · max iterations 15
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **07** — Task 7: load module and agent at startup → *not yet written*
+- **07** — Task 7: load module and agent at startup → `ralph/specs/07-task7-startup.md`
+  Promise: `<promise>SPEC07-STARTUP-COMPLETE</promise>` · max iterations 10
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
-- **08** — Tasks 8 + 9: end-to-end verification, architecture, close-out → *not yet written*
+- **08** — Tasks 8 + 9: end-to-end verification, architecture, close-out → `ralph/specs/08-task8-9-e2e-closeout.md`
+  Promise: `<promise>SPEC08-CLOSEOUT-COMPLETE</promise>` · max iterations 12
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 
@@ -82,9 +89,7 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(none — spec 01 reviewed: pass.)
-
-Spec 02 not yet written/approved
+(none — spec 01 reviewed: pass; specs 02–08 written 2026-12-03.)
 
 ## Questions
 
@@ -99,4 +104,9 @@ Spec 02 not yet written/approved
 
 ## Notes for the next iteration
 
-(none)
+- **Spec author's answers to the spec 01 Questions (2026-12-03):** (a) `2741825` as spec 01's start is
+  accepted. (b) Line endings: `.gitattributes` is added in **spec 02** §4; spec 07 extends it to `deploy/`.
+  (c) VM has no `git`/`curl`: every VM checklist from spec 02 on restores mutations from a `/tmp` copy and
+  fetches with `wget`; app-side writes are done from Windows (`curl.exe`). (d) The nested-array note is
+  built into spec 04 §1 (entry type and count checked by hand).
+- From spec 02 on, `<start>` is defined in each spec's header (`git log … --grep="review spec NN - pass"`).

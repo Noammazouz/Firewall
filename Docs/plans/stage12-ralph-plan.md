@@ -226,6 +226,8 @@ is only the user↔kernel boundary*); full security audit; version `1.0.0`; clos
 | Unauthenticated `X-User-Id` (carried High from the app) | unchanged; agent only reads; noted |
 | Agent running as root | `DynamicUser` + `CAP_NET_ADMIN` only |
 | Fail-open on unreadable header (carried from stage 11) | unchanged, documented |
+| Fail-open at boot until the first successful poll | documented (spec 07 unit comment, spec 08 README); persisting the last ruleset is out of scope |
+| Wrong `FIREWALL_USER_ID` returns a valid empty ruleset and clears the kernel | by design (brief: empty is real); the user id is validated in config but cannot be checked against the app — spec 05 V6(c) records the behaviour |
 | Code never compiled by its author (ruling 2) | API-citation table per spec; static review before any VM time |
 
 ---
@@ -233,6 +235,8 @@ is only the user↔kernel boundary*); full security audit; version `1.0.0`; clos
 ## After approval — next steps
 
 1. ✅ Rulings 1–4 recorded (2026-12-03).
-2. ✅ `AGENT.md`, `ralph/PROMPT.md`, `ralph/REVIEW.md`, `ralph/fix_plan.md`, spec 01 written —
-   awaiting the user's approval of spec 01.
-3. Then 02, 03, … one at a time.
+2. ✅ `AGENT.md`, `ralph/PROMPT.md`, `ralph/REVIEW.md`, `ralph/fix_plan.md`, spec 01 written and
+   approved; spec 01 implemented and **reviewed: pass** (2026-12-03).
+3. ✅ Specs 02–08 written together at the user's request (2026-12-03) instead of one at a time. The
+   approval gate moves: the user approves the whole set now, and any spec may still be amended
+   before its loop starts (a spec defect found in review goes under Questions, REVIEW.md §3).

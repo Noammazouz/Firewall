@@ -13,6 +13,8 @@ missing, empty, or says "not needed" without evidence makes the review incomplet
 
 You **check**; you do not implement. Code problems are sent back to the implementer. You may write
 the review entry, edit `ralph/fix_plan.md`, and commit — nothing else (typos in docs excepted).
+**Spec 08 exception:** you also paste the user's VM outputs into `Docs/stage12_verification.md` and
+commit it as `docs: record stage 12 verification`.
 
 ---
 
@@ -107,8 +109,11 @@ Otherwise, run the spec's **"VM verification"** section **with the user**:
 2. Give **one block of commands at a time** (copy-pasteable, from the repo root in the VM), with the
    expected output. Wait for the user to paste the real output. Do not continue on an assumption.
 3. Judge each block: ✅ matches / ❌ does not (→ finding, with the pasted output as evidence).
-4. Include the §3 mutation(s): the exact one-line edit, the command, the expected red result, then
-   `git checkout -- <file>` and the green re-run. The user must never commit a mutation.
+4. Include the §3 mutation(s): `cp <file> /tmp/<name>.bak` first, the exact one-line edit, the
+   command, the expected red result, then `cp /tmp/<name>.bak <file>` and the green re-run. The VM has
+   **no `git`** (spec 01 review), so `git checkout` is not available there; confirm from Windows with
+   `git status --short` that the tree is clean afterwards. The user must never commit a mutation.
+   The VM also has no `curl` CLI: fetch with `wget`; app-side writes go from Windows (`curl.exe`).
 5. Before any step that loads a module, remind the user to take a VM snapshot (plan H3).
 6. Record every block's output **verbatim** in the review entry.
 
