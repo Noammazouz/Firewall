@@ -1,0 +1,321 @@
+/* rules.c - pure parse/validate/convert of the Node API response.
+ *
+ * No I/O, no logging, no file-scope state (AGENT.md: rules.c is pure). The
+ * caller gets either a complete ruleset or a rejection of the whole response;
+ * *out and *stats are only written on success so "keep the last valid
+ * state" holds by construction (plan rulings 5, 9).
+ */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <cjson/cJSON.h>
+
+#include "rules.h"
+
+#define IPV4_OCTETS		4
+#define IPV4_OCTET_MAX		255u
+#define IPV4_OCTET_DIGITS	3
+#define IPV4_MAX_LEN		15	/* "255.255.255.255" */
+#define RULE_ID_MIN		1.0
+#define RULE_ID_MAX		((double)INT32_MAX)	/* DB column is serial */
+
+/* The UTF-8 byte order mark: cJSON would silently skip it, strict JSON
+ * does not allow it, so we reject it ourselves.
+ */
+#define BOM_LEN			3
+
+/* The one key lookup the parser uses. Returns the member only if the key
+ * appears exactly once (case-sensitive); zero or duplicate -> NULL, because
+ * a duplicated key is ambiguous input and must never be resolved by
+ * "first wins" (cJSON keeps duplicates as separate children).
+ */
+static const cJSON *get_unique(const cJSON *obj, const char *key)
+{
+	const cJSON *found = NULL;
+	const cJSON *it;
+
+	cJSON_ArrayForEach(it, obj) {
+		if (it->string != NULL && strcmp(it->string, key) == 0) {
+			if (found != NULL)
+				return NULL;
+			found = it;
+		}
+	}
+	return found;
+}
+
+static size_t array_len(const cJSON *arr)
+{
+	size_t n = 0;
+	const cJSON *it;
+
+	cJSON_ArrayForEach(it, arr)
+		n++;
+	return n;
+}
+
+/* True if n is a JSON number holding an integer in [lo, hi]. NaN fails the
+ * range test, so it is rejected too.
+ */
+static bool get_uint_in_range(const cJSON *n, double lo, double hi,
+			      uint32_t *out)
+{
+	double d;
+	uint32_t v;
+
+	if (!cJSON_IsNumber(n))
+		return false;
+	d = n->valuedouble;
+	if (!(d >= lo && d <= hi))
+		return false;
+	v = (uint32_t)d;	/* in range, so the cast is defined */
+	if ((double)v != d)	/* fractional part */
+		return false;
+	*out = v;
+	return true;
+}
+
+static bool str_equals(const cJSON *item, const char *expected)
+{
+	return cJSON_IsString(item) && item->valuestring != NULL &&
+	       strcmp(item->valuestring, expected) == 0;
+}
+
+/* Same rule as Python's IPv4Address (value_objects/ip_address.py): four
+ * decimal octets 0-255, no leading zeros, ASCII digits only, nothing else.
+ * Written by hand on purpose: inet_pton's accepted set is platform-specific.
+ * On success *be holds the address in network byte order.
+ */
+static bool parse_ipv4(const char *s, uint32_t *be)
+{
+	uint8_t bytes[IPV4_OCTETS];
+	size_t pos = 0;
+	size_t i;
+
+	if (strlen(s) > IPV4_MAX_LEN)
+		return false;
+
+	for (i = 0; i < IPV4_OCTETS; i++) {
+		size_t start = pos;
+		unsigned int val = 0;
+
+		while (s[pos] >= '0' && s[pos] <= '9') {
+			val = val * 10u + (unsigned int)(s[pos] - '0');
+			pos++;
+			if (pos - start > IPV4_OCTET_DIGITS)
+				return false;
+		}
+		if (pos == start)			/* no digits */
+			return false;
+		if (pos - start > 1 && s[start] == '0')	/* leading zero */
+			return false;
+		if (val > IPV4_OCTET_MAX)
+			return false;
+		bytes[i] = (uint8_t)val;
+
+		if (i + 1 < IPV4_OCTETS) {
+			if (s[pos] != '.')
+				return false;
+			pos++;
+		}
+	}
+	if (s[pos] != '\0')
+		return false;
+
+	/* Bytes in textual order == network order, whatever the host is. */
+	memcpy(be, bytes, sizeof(*be));
+	return true;
+}
+
+/* Validate one entry of ips.blacklist (is_ip) or ports.blacklist.
+ * Inactive entries are validated exactly like active ones (ruling 5).
+ */
+static bool parse_entry(const cJSON *el, bool is_ip, struct fw_rule *rule,
+			bool *active)
+{
+	const cJSON *id, *type, *mode, *act, *value;
+	uint32_t num;
+
+	memset(rule, 0, sizeof(*rule));
+	if (!cJSON_IsObject(el))
+		return false;
+
+	id = get_unique(el, "id");
+	type = get_unique(el, "type");
+	mode = get_unique(el, "mode");
+	act = get_unique(el, "active");
+	value = get_unique(el, "value");
+	if (id == NULL || type == NULL || mode == NULL || act == NULL ||
+	    value == NULL)
+		return false;
+
+	if (!get_uint_in_range(id, RULE_ID_MIN, RULE_ID_MAX, &num))
+		return false;
+	rule->id = num;
+
+	/* A type mismatch is invalid, never re-filed ("no silent
+	 * reinterpretation").
+	 */
+	if (!str_equals(type, is_ip ? "ip" : "port"))
+		return false;
+	if (!str_equals(mode, "blacklist"))
+		return false;
+
+	if (!cJSON_IsBool(act))
+		return false;
+	*active = cJSON_IsTrue(act);
+
+	if (is_ip) {
+		if (!cJSON_IsString(value) || value->valuestring == NULL)
+			return false;
+		if (!parse_ipv4(value->valuestring, &rule->ipv4_be))
+			return false;
+		rule->type = FIREWALL_RULE_TYPE_IP;
+	} else {
+		if (!get_uint_in_range(value, FIREWALL_PORT_MIN,
+				       FIREWALL_PORT_MAX, &num))
+			return false;
+		rule->port = (uint16_t)num;
+		rule->type = FIREWALL_RULE_TYPE_PORT;
+	}
+	return true;
+}
+
+static enum fw_parse_result process_list(const cJSON *list, bool is_ip,
+					 struct fw_ruleset *scratch,
+					 struct fw_parse_stats *stats,
+					 size_t *bad_index)
+{
+	const cJSON *el;
+	size_t idx = 0;
+
+	cJSON_ArrayForEach(el, list) {
+		struct fw_rule rule;
+		bool active = false;
+
+		if (!parse_entry(el, is_ip, &rule, &active)) {
+			if (bad_index != NULL)
+				*bad_index = idx;
+			return FW_PARSE_ERR_RULE;
+		}
+		if (!active) {
+			stats->skipped_inactive++;
+		} else {
+			if (scratch->count >= FIREWALL_MAX_RULES)
+				return FW_PARSE_ERR_TOO_MANY;
+			scratch->rules[scratch->count++] = rule;
+		}
+		idx++;
+	}
+	return FW_PARSE_OK;
+}
+
+/* Find group `name` (an object) with exactly one `blacklist` and one
+ * `whitelist` array.
+ */
+static bool get_group(const cJSON *root, const char *name,
+		      const cJSON **blacklist, const cJSON **whitelist)
+{
+	const cJSON *group = get_unique(root, name);
+
+	if (group == NULL || !cJSON_IsObject(group))
+		return false;
+	*blacklist = get_unique(group, "blacklist");
+	*whitelist = get_unique(group, "whitelist");
+	return *blacklist != NULL && cJSON_IsArray(*blacklist) &&
+	       *whitelist != NULL && cJSON_IsArray(*whitelist);
+}
+
+static bool is_json_space(char c)
+{
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+enum fw_parse_result fw_parse_rules(const char *json, size_t len,
+				    struct fw_ruleset *out,
+				    struct fw_parse_stats *stats,
+				    size_t *bad_index)
+{
+	static const unsigned char bom[BOM_LEN] = { 0xEF, 0xBB, 0xBF };
+	const cJSON *ips_bl, *ips_wl, *dom_bl, *dom_wl, *ports_bl, *ports_wl;
+	struct fw_parse_stats local;
+	struct fw_ruleset *scratch;
+	enum fw_parse_result res;
+	const char *end = NULL;
+	cJSON *root;
+	size_t i;
+
+	if (json == NULL || len == 0 || out == NULL || stats == NULL)
+		return FW_PARSE_ERR_JSON;
+	if (len >= BOM_LEN && memcmp(json, bom, BOM_LEN) == 0)
+		return FW_PARSE_ERR_JSON;
+
+	/* Length-bounded: the buffer is not NUL-terminated. With
+	 * require_null_terminated == 0 the parser stops after the value, and
+	 * we check the tail ourselves.
+	 */
+	root = cJSON_ParseWithLengthOpts(json, len, &end, 0);
+	if (root == NULL)
+		return FW_PARSE_ERR_JSON;
+	if (end == NULL || end < json || end > json + len) {
+		cJSON_Delete(root);
+		return FW_PARSE_ERR_JSON;
+	}
+	for (i = (size_t)(end - json); i < len; i++) {
+		if (!is_json_space(json[i])) {
+			cJSON_Delete(root);
+			return FW_PARSE_ERR_JSON;
+		}
+	}
+
+	if (!cJSON_IsObject(root) ||
+	    !get_group(root, "ips", &ips_bl, &ips_wl) ||
+	    !get_group(root, "domains", &dom_bl, &dom_wl) ||
+	    !get_group(root, "ports", &ports_bl, &ports_wl)) {
+		cJSON_Delete(root);
+		return FW_PARSE_ERR_SHAPE;
+	}
+
+	scratch = calloc(1, sizeof(*scratch));
+	if (scratch == NULL) {
+		cJSON_Delete(root);
+		return FW_PARSE_ERR_JSON;	/* out of memory: reject, keep state */
+	}
+	memset(&local, 0, sizeof(local));
+
+	/* Ruling 4: domains and whitelists are unsupported - counted only. */
+	local.skipped_domain = array_len(dom_bl) + array_len(dom_wl);
+	local.skipped_whitelist = array_len(ips_wl) + array_len(ports_wl);
+
+	res = process_list(ips_bl, true, scratch, &local, bad_index);
+	if (res == FW_PARSE_OK)
+		res = process_list(ports_bl, false, scratch, &local, bad_index);
+
+	if (res == FW_PARSE_OK) {
+		*out = *scratch;
+		*stats = local;
+	}
+	free(scratch);
+	cJSON_Delete(root);
+	return res;
+}
+
+const char *fw_parse_result_str(enum fw_parse_result result)
+{
+	switch (result) {
+	case FW_PARSE_OK:
+		return "ok";
+	case FW_PARSE_ERR_JSON:
+		return "invalid-json";
+	case FW_PARSE_ERR_SHAPE:
+		return "invalid-shape";
+	case FW_PARSE_ERR_RULE:
+		return "invalid-rule";
+	case FW_PARSE_ERR_TOO_MANY:
+		return "too-many-rules";
+	}
+	return "unknown";
+}
