@@ -1,0 +1,92 @@
+{
+  "ips": {
+    "blacklist": [
+      {
+        "id": 10,
+        "userId": 1,
+        "type": "ip",
+        "mode": "blacklist",
+        "value": "192.168.1.20",
+        "active": true,
+        "expiresAt": null
+      },
+      {
+        "id": 11,
+        "userId": 1,
+        "type": "ip",
+        "mode": "blacklist",
+        "value": "8.8.8.8",
+        "active": true,
+        "expiresAt": "2027-01-01T00:00:00.000Z"
+      },
+      {
+        "id": 12,
+        "userId": 1,
+        "type": "ip",
+        "mode": "blacklist",
+        "value": "10.0.0.5",
+        "active": false,
+        "expiresAt": null
+      }
+    ],
+    "whitelist": [
+      {
+        "id": 13,
+        "userId": 1,
+        "type": "ip",
+        "mode": "whitelist",
+        "value": "1.1.1.1",
+        "active": true,
+        "expiresAt": null
+      }
+    ]
+  },
+  "domains": {
+    "blacklist": [
+      {
+        "id": 20,
+        "userId": 1,
+        "type": "domain",
+        "mode": "blacklist",
+        "value": "evil.example",
+        "active": true,
+        "expiresAt": null
+      }
+    ],
+    "whitelist": [
+      {
+        "id": 21,
+        "userId": 1,
+        "type": "domain",
+        "mode": "whitelist",
+        "value": "good.example",
+        "active": true,
+        "expiresAt": null
+      }
+    ]
+  },
+  "ports": {
+    "blacklist": [
+      {
+        "id": 30,
+        "userId": 1,
+        "type": "port",
+        "mode": "blacklist",
+        "value": 8080,
+        "active": true,
+        "expiresAt": null
+      }
+    ],
+    "whitelist": [
+      {
+        "id": 31,
+        "userId": 1,
+        "type": "port",
+        "mode": "whitelist",
+        "value": 443,
+        "active": true,
+        "expiresAt": null
+      }
+    ]
+  }
+}
