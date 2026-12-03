@@ -82,7 +82,9 @@ Review spec NN per ralph/REVIEW.md.
 
 ## Blocked
 
-(none — spec 01 reviewed: pass. Spec 02 is not yet written/approved.)
+(none — spec 01 reviewed: pass.)
+
+Spec 02 not yet written/approved
 
 ## Questions
 
