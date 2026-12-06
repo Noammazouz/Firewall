@@ -36,5 +36,6 @@
     "**/.pytest_cache": true,
     "**/coverage": true,
     "**/package-lock.json": true
-  }
+  },
+  "python-envs.defaultEnvManager": "ms-python.python:system"
 }
