@@ -74,8 +74,23 @@ Review spec NN per ralph/REVIEW.md.
 
 - **04** — Task 3: Generic Netlink `REPLACE_RULES` + agent client + probe → `ralph/specs/04-task3-genl-replace.md`
   Promise: `<promise>SPEC04-GENL-COMPLETE</promise>` · max iterations 15
-  - [x] Implemented (Sonnet) — pass 1 (245cc2f, abc2935, b9cdcef)
+  - [ ] Implemented (Sonnet) — pass 1 (245cc2f, abc2935, b9cdcef) sent back by review
   - [ ] Reviewed (Opus)
+  - **Review findings (pass 1, Opus, 2026-12-07) — 1 finding, VM phase skipped:**
+    1. 🟠 High — `firewall-agent/probe/fw_probe.c:467-468` does not compile: the string literal
+       `"ERROR %s (%d)\n"` contains a raw line break instead of the `\n` escape
+       (`git show HEAD:firewall-agent/probe/fw_probe.c | sed -n '467,468p' | od -c` →
+       `( % d ) \n " ,` with `\n` as byte 0x0a on line 467 and `"` opening line 468). gcc:
+       "missing terminating \" character" → `make probe` fails, so V1 and every probe step
+       V3–V9 cannot run.
+       Done when: `grep -n 'printf("ERROR' firewall-agent/probe/fw_probe.c` → exactly one line, reading
+       `printf("ERROR %s (%d)\n", fw_nl_strerror(err), err);`; `wc -l firewall-agent/probe/fw_probe.c`
+       → 482 (one line fewer); and the pass-2 log shows a scan of every spec-04 C file for a string
+       literal left open at end of line (the reviewer's odd-quote `awk` scan found only this one).
+       No other change.
+    Everything else passed static review (criteria 1–11 reproduce; every G3 row confirmed against
+    v7.0 / libnl 3.12 source; audit clean). Mutations for the VM re-review: V9 as written; also
+    delete the `nla_type(entry) != FIREWALL_RULES_ATTR_RULE` check → `wrong-entry-type` exits 1.
 
 - **05** — Task 4: one-shot synchronization → `ralph/specs/05-task4-one-shot-sync.md`
   Promise: `<promise>SPEC05-ONESHOT-COMPLETE</promise>` · max iterations 12
@@ -144,6 +159,12 @@ Review spec NN per ralph/REVIEW.md.
   adding `seen` to the pattern.
 - Spec 04: spec 03 carried Low (4) `kzalloc_obj` left unchanged (accepted at review); (3) `cmp_func_t`
   citation not re-cited (no new use).
+- Review of spec 04 (reviewer's view on the five above): (a) probe `ERROR`/exit 2 for local failures —
+  good, keeps a REJECT case from passing with the module unloaded. (b) exporting `fw_nl_replace_size()`
+  — acceptable (one size calculation instead of magic numbers). (c) `.resv_start_op = 0` — correct:
+  v7.0 `genetlink.c` `genl_header_check()` skips checks only for `cmd < resv_start_op`, and
+  `genl_family_rcv_msg_attrs_parse()` is strict unless the op sets `GENL_DONT_VALIDATE_STRICT`; keep 0.
+  (d) criterion 4's grep — spec author: add `seen` to the pattern. (e) carried items — agreed.
 
 ## Notes for the next iteration
 

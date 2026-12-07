@@ -2373,6 +2373,164 @@ Honest limit: nothing has been compiled or loaded (ruling 2). Runtime proof
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 04 REVIEW: sent back (1 finding)
+================================================================================
+Reviewer: Opus, per ralph/REVIEW.md. Range 34462e2..b9cf68c (245cc2f, abc2935,
+b9cdcef, b9cf68c). Verdict: SENT BACK - 1 x High (probe does not compile).
+VM phase skipped (REVIEW.md section 6: anything that would not compile).
+
+S0 PREFLIGHT (read with the Read tool this session)
+- AGENT.md: "Every nla_* attribute validated by policy and by explicit range
+  checks before it is stored."
+- ralph/PROMPT.md: "Write for the compiler you cannot see."
+- ralph/REVIEW.md: section 6 - a finding that would not compile -> skip VM,
+  send back.
+- Docs/plans/stage12-ralph-plan.md: ruling 8 - unload = hook, family, RCU, free.
+- ralph/specs/04-task3-genl-replace.md: .resv_start_op must give STRICT
+  validation, quoted from v7.0.
+- ralph/fix_plan.md: spec 03 carried items (drop __maybe_unused; family
+  between hook and NULL swap) - both done.
+- Brief (pdftotext -layout): Task 3 "Validate the complete message before
+  modifying the active rules ... preserve the previous active rules".
+
+S1 ORIENT
+git log 34462e2..HEAD: b9cf68c docs(ralph), b9cdcef test(agent), abc2935
+feat(agent), 245cc2f feat(kernel). Full diff read (kernel, netlink.[ch],
+test_netlink.c, fw_probe.c, Makefile, harness/main). Implementer log pass 1
+read. First review of this spec (no previous findings).
+
+S2 STATIC RE-CHECK (Git Bash, LC_ALL=C.UTF-8, re-run by the reviewer)
+ 1. .cmd/.doit/GENL_ADMIN_PERM -> 468 .cmd, 469 .doit, 470 GENL_ADMIN_PERM;
+    no .dumpit.                                                   reproduces
+ 2. policies -> 287 NLA_U32, 288 RANGE(NLA_U8), 290 NLA_BE32, 291 MIN(NLA_U16),
+    295 MAX(NLA_U32), 296 NESTED_ARRAY.                           reproduces
+ 3. handler returns: goto reject_* at 15/20/29/39/43/54/61 [pass 1];
+    alloc at 65, reject_alloc 68 [alloc]; reject_fill 79/84/89/94 [pass 2];
+    return 0 at 99 [install]. No alloc before the end of pass 1.  reproduces
+ 4. 310 nla_type check, 381 seen == count stop, 396 rem != 0.     reproduces
+ 5. 318 nla_parse_nested (no _deprecated), 489 resv_start_op = 0 + comment.
+                                                                  reproduces
+ 6. pr_* with %: 182 counts, 236/254 hook %pI4 drops, 450-462 fixed stage +
+    errno, 502 selftest literal, 607 count, 636/642 errno.        reproduces
+ 7. exit: nf_unregister_net_hook -> genl_unregister_family ->
+    rcu_replace_pointer(NULL) -> synchronize_rcu -> free.         reproduces
+ 8. netlink.c printf/fprintf/exit( -> rc=1; LIB_SRCS := src/rules.c
+    src/netlink.c.                                                reproduces
+ 9. probe case names -> 16.                                       reproduces
+10. grep -c 'static void test_' -> 7 (6 + the helper comment); RUN_TEST set
+    diff -> set-equal; run_netlink_tests in harness:41, main:11, def:277.
+                                                                  reproduces
+11. git diff --stat 34462e2..HEAD -> exactly the spec's 10 files.  reproduces
+
+API verification (v7.0 fetched from github torvalds tag v7.0 into the
+reviewer's scratch dir; libnl tag libnl3_12_0):
+| genl_register_family / genl_unregister_family | genetlink.c:855 unregister: genl_lock_all() = down_write(&cb_lock) (:45-47), idr_remove | confirmed |
+| genl_rcv cb_lock read | genetlink.c:1217 down_read(&cb_lock) | confirmed - exit comment correct |
+| struct genl_small_ops | genetlink.h:191 doit, dumpit, u8 cmd/internal_flags/flags/validate | confirmed |
+| resv_start_op | genetlink.h:57-59 "new families should leave this field at zero"; genetlink.c:1132 genl_header_check skips only cmd < resv_start_op; :931-933 strict unless op->validate has GENL_DONT_VALIDATE_STRICT; :111 reject-all policy only for cmd >= resv_start_op without policy (we have a family policy) | confirmed - 0 is right |
+| GENL_ADMIN_PERM | genetlink.c:1182-1183 netlink_capable(skb, CAP_NET_ADMIN); af_netlink.c:882-884 -> &init_user_ns | confirmed |
+| NLA_POLICY_NESTED_ARRAY / nla_validate_array | netlink.h:398; nlattr.c:89-117 payload-only validation, skips len 0, -ERANGE < NLA_HDRLEN, no type/count/rem check | confirmed - handler checks are needed and present |
+| NLA_POLICY_MIN/MAX/RANGE | netlink.h:450/456/431; min,max s16 (:382) | confirmed, 1024 fits |
+| NLA_BE32/U16/U8 exact length | nlattr.c:24-34, :413-421 strict -> -EINVAL | confirmed |
+| nla_parse_nested | netlink.h:1350-1362 requires NLA_F_NESTED, NL_VALIDATE_STRICT | confirmed |
+| nla_for_each_nested / nla_for_each_attr | netlink.h:2420 / 2397 | confirmed (const pos ok) |
+| nla_type, nla_get_be32, nla_get_u16 | netlink.h:1276, 1755, 1803 | confirmed |
+| GENL_REQ_ATTR_CHECK | genetlink.h:167-171 | confirmed |
+| libnl nla_nest_start | lib/attr.c: nla_put(msg, NLA_F_NESTED | attrtype, 0, NULL) | confirmed - kernel's NLA_F_NESTED requirement is met |
+| libnl nla_nest_end | _nest_end: -NLE_ATTRSIZE > USHRT_MAX, empty nest dropped, pads after | confirmed (never empty here) |
+| libnl nl_send_sync | nl_send_auto; nlmsg_free(msg) unconditionally; wait_for_ack | confirmed |
+| libnl nl_syserr2nlerr | EPERM/EINVAL/ERANGE/ENOMEM/ENOENT -> NLE_PERM/INVAL/RANGE/NOMEM/OBJ_NOTFOUND; E2BIG -> NLE_FAILURE (not produced by the handler) | confirmed |
+| libnl genlmsg_parse / genlmsg_put / nl_geterror | genl.c / error.c signatures as in G3; nl_geterror never NULL | confirmed |
+No G3 row missing for an external call in the diff.
+
+Read as a compiler:
+- FINDING 1 (High): firewall-agent/probe/fw_probe.c:467-468, as committed
+  (git show HEAD:... | sed -n '467,468p' | od -c):
+      \t \t \t p r i n t f ( " E R R O R   % s   ( % d ) \n
+      " ,   f w _ n l _ s t r e r r o r ( e r r ) ,   e r r ) ; \n
+  A raw newline inside the string literal -> "missing terminating \"
+  character": `make probe` fails. Odd-quote scan of all five spec-04 C
+  files found only this (plus kernel 483/485, inside a comment).
+- Otherwise clean: includes present (cache.h for __ro_after_init, bug.h,
+  netlink.h); kernel W=1 has -Wno-unused-parameter (skb); agent -Wconversion:
+  struct fw_rule fields are uint32_t/uint8_t/uint16_t matching nla_put_*;
+  ASSERT_EQ_INT casts to long long; all file-local functions static.
+
+S3 HUNT
+- Weakened tests: test diff is additions only (test_netlink.c new; harness and
+  main +1 line each). none.
+- Mutation that must go red: V9 (delete n_ips + n_ports != count ->
+  count-mismatch ACCEPTED, exit 1); second: delete the nla_type entry check
+  -> wrong-entry-type ACCEPTED (nla_validate_array does not check it).
+  Carried to the re-review VM phase.
+- Error paths: pass-1 rejects allocate nothing; reject_fill frees the never-
+  published set; install only on success; init unwinds family then frees.
+  No sleep under rcu_read_lock (handler is process context, cb_lock rwsem).
+- Concurrency: exit hook -> family -> swap -> synchronize_rcu -> free;
+  writers serialised by genl_mutex (family not parallel_ops) and the install
+  mutex. OK.
+- Hostile inputs: count > 1024 (policy -ERANGE), count 0 + entries (seen ==
+  count on first entry), count > 0 no RULES, zero-length entry (validator
+  skips, handler: id/type mandatory), entry w/o NLA_F_NESTED, trailing bytes
+  (rem), short IPV4 (exact length), unknown top-level/entry attr (strict
+  MAXTYPE), duplicate RULE_COUNT (last wins, still cross-checked). All
+  rejected before allocation.
+- Fail-safe: no CLEAR anywhere (grep rc=1); agent returns errors only.
+- Scope creep: none (one op, no dumpit, no mcgrps, no netns, no main.c).
+- Spec defects: criterion 4's grep does not match the over-count stop on its
+  own (implementer added a comment) - spec author note, not a code finding.
+- Requirements in prose: socket buffer justification, no logging in
+  netlink.c, NLE mapping documented in netlink.h - all done.
+- False claims: log says "WRITTEN, NOT RUN" throughout. none.
+
+S4 SECURITY AUDIT
+4a. Implementer G6 present, evidence per row. OK.
+4b. Reproduced (scoped to this diff):
+| Input validation | policies 287-296 + firewall_parse_rule 304-338 + handler count/rem checks | none | - |
+| Bounds & overflow | RULE_COUNT max 1024 by policy; seen==count stop bounds the loop; n_ips+n_ports <= 1024; pass-2 WARN guards; agent -NLE_RANGE > 1024 before building; 1024-rule nest 28676 B < USHRT_MAX | none | - |
+| Memory safety | one kernel alloc paired with install or free (reject_fill); agent: build frees msg on every fail path, nl_send_sync frees msg, open frees sock+handle | none | - |
+| Concurrency | see S3; exit order verified in genetlink.c | none | - |
+| Privilege | GENL_ADMIN_PERM -> netlink_capable, init_user_ns (af_netlink.c:882); netnsok=false -> -ENOENT elsewhere (genetlink.c) | none | - |
+| Fail-safe | every reject returns before install; `grep -rn CLEAR firewall-agent/src/netlink.[ch]` rc=1 | none | - |
+| Error leakage | extack literals only; `grep -n '%p[^I]' kernel/firewall_module.c` rc=1 | none | - |
+| Log injection & flooding | handler logs pr_warn_ratelimited fixed stage + %d; netlink.c no output (crit 8) | none | - |
+| Secrets & config | no URL/user id in netlink.[ch]; probe test vectors are the spec's, VM-only tool | none | - |
+| Network exposure | AF_NETLINK only; no new network socket | n/a | - |
+| Dependencies | PKGS unchanged (libcurl libcjson libnl-3.0 libnl-genl-3.0); libnl 3.12.0 per VM record | none | - |
+| Kernel boundary | `grep -nE 'curl|cJSON|filp_open|kernel_read|sock_create|json|http' kernel/firewall_module.c` rc=1; protocol header not in the diff | none | - |
+
+S5 RULES COMPLIANCE (AGENT.md)
+Kernel: style/pr_fmt kept, ratelimited packet-path logs - yes (crit 6).
+  Hook path unchanged - yes (no hunk in the hook). nla_* policy + explicit
+  checks - yes. Allocation checked/freed, no partial state - yes. No
+  HTTP/JSON/file/DB - yes (grep rc=1). v7.0 APIs cited - yes (G3, verified).
+Agent: C11 -Werror flags - NO: fw_probe.c:467 is a hard compile error
+  (finding 1); netlink.c/test_netlink.c otherwise clean on read. libnl only,
+  no hand-rolled protocol - yes. Nothing deployment-specific - yes. rules.c
+  untouched - yes. No CLEAR - yes. No raw API strings logged - yes (no
+  logging). Return values checked, malloc/free paired - yes.
+Both: protocol header single source, unchanged - yes. No magic numbers -
+  yes (probe test vectors are named constants).
+Git: Conventional Commits on feature/NetFilter, nothing on main, no push -
+  yes. G1-G8 table present with evidence on every line - yes.
+
+S6 VM PHASE: SKIPPED - finding 1 would not compile (`make probe`), and V1
+plus V3-V9 all need build/fw-probe. Nothing run; no VM output to record.
+
+S7 CRITERIA vs BRIEF (Task 3 Netlink part, Task 2 bounds)
+| Register family at load, unregister before unload | Met (static) | init 634, exit 674; order verified; VM V2/V8 pending |
+| Handler for REPLACE_RULES | Met (static) | firewall_genl_replace_rules; VM V3 pending |
+| Validate complete message before modifying | Met (static) | crit 3: no alloc/install before end of pass 1; VM V4 pending |
+| Build replacement first, then activate | Met (static) | alloc -> fill -> finalize -> install |
+| On failure return error, keep previous rules | Met (static) | -errno via ACK; VM V4/V5 pending |
+| Bounded sizes, validate every attribute before storing | Met (static) | policies + exact lengths + count cap |
+| Proven by traffic | Partial | blocked by finding 1 -> spec 04 pass 2 + VM re-review |
+
+S8 VERDICT: SENT BACK (1 finding). fix_plan.md: finding added with "Done
+when", Implemented unticked, Reviewed unticked.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
