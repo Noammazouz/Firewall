@@ -38,5 +38,6 @@ extern int test_failures;
 /* Suite entry points, one per tests/test_*.c file. */
 void run_protocol_tests(void);
 void run_rules_tests(void);
+void run_netlink_tests(void);
 
 #endif /* TEST_HARNESS_H */
