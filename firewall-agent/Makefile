@@ -1,6 +1,8 @@
 # firewall-agent build. Run from firewall-agent/ in the Ubuntu VM.
 #   make        build build/firewall-agent
 #   make test   build and run build/test_runner under ASan + UBSan
+#   make probe  build build/fw-probe (VM test tool for the kernel module;
+#               never installed, not part of the agent)
 #   make clean
 
 PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0
@@ -19,12 +21,13 @@ SAN_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
 
 # Agent sources that have no main(); later specs add them here so the test
 # build links them without src/main.c.
-LIB_SRCS := src/rules.c
+LIB_SRCS := src/rules.c src/netlink.c
 
 AGENT_SRCS := src/main.c $(LIB_SRCS)
 TEST_SRCS := $(wildcard tests/*.c) $(LIB_SRCS)
+PROBE_SRCS := probe/fw_probe.c src/netlink.c
 
-.PHONY: all test clean
+.PHONY: all test probe clean
 
 all: $(BUILD)/firewall-agent
 
@@ -38,6 +41,12 @@ $(BUILD)/firewall-agent: $(AGENT_SRCS) ../kernel/firewall_protocol.h $(wildcard 
 
 $(BUILD)/test_runner: $(TEST_SRCS) ../kernel/firewall_protocol.h $(wildcard src/*.h) $(wildcard tests/*.h) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(SAN_FLAGS) $(TEST_SRCS) -o $@ $(LDLIBS)
+
+# Same CFLAGS as the agent, no sanitizers.
+$(BUILD)/fw-probe: $(PROBE_SRCS) ../kernel/firewall_protocol.h $(wildcard src/*.h) | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(PROBE_SRCS) -o $@ $(LDLIBS)
+
+probe: $(BUILD)/fw-probe
 
 test: $(BUILD)/test_runner
 	./$(BUILD)/test_runner
