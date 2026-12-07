@@ -157,7 +157,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **08** — Tasks 8 + 9: end-to-end verification, architecture, close-out → `ralph/specs/08-task8-9-e2e-closeout.md`
   Promise: `<promise>SPEC08-CLOSEOUT-COMPLETE</promise>` · max iterations 12
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1 (c46b7f2, ef43d29, 8c833c1, 116b3e3)
   - [ ] Reviewed (Opus)
 
 ---
@@ -276,6 +276,30 @@ Review spec NN per ralph/REVIEW.md.
   `depmod` lines; the `install`/`rm` lines use `$(MODDIR)`, so "extra" appears once (line 13).
 - Spec 07 (6): G3 rows for `install(1)`/kmod cite man pages, not source; Ubuntu 26.04 may ship rust-coreutils'
   `install` — V1 shows whether `-D`, `-o root -g root` behave as GNU's.
+
+- Spec 08 (1) — **spec conflict:** §1 P0 requires `systemctl is-active firewall-agent` == active, but VM V9 runs
+  `sudo systemctl stop firewall-agent` and expects `FAIL` at **P2**. As written, V9 ends at `FAIL P0` (nothing
+  created, exit 1). I kept P0 as the spec says and wrote V9 in `Docs/stage12_verification.md` §8 with
+  `systemctl kill --signal=SIGSTOP` / `SIGCONT` (unit stays active, agent cannot poll → FAIL P2, cleanup, exit 1),
+  plus the literal form and its expected output. Spec author: amend V9, or drop the service check from P0.
+- Spec 08 (2) — the Node API's `express-rate-limit` (node-service `server.ts`, `env.ts:559`: 100 requests / 15 min
+  per client address) is shared by the agent's polls (90 / 15 min at the default 10 s) and the system test. Polls
+  over the limit fail with 429 (fail-safe: rules kept, but changes stall). Spec 06's VM ran at 5 s (180 / 15 min).
+  Not fixable here (ruling 3). Done: README limitation + config note; the test polls GET every 2 s and prints a
+  rate-limit hint on 429. If V8 hits 429, wait for the window or raise the app's limit.
+- Spec 08 (3) — criterion 5 "ids from P1/P3 only": if a POST of this run returned 202 but its id never appeared
+  within WAIT_S, `finally` looks the value up once and deletes that id (the value was asserted absent in P0 and
+  `rules` is unique on (user_id, type, value), so it can only be this run's rule). Otherwise it could leak a rule.
+  Say if you prefer strictly P1/P3-recorded ids.
+- Spec 08 (4) — carried Lows routed to "spec 08 audit" that need code/deploy changes, which spec 08 puts out of scope
+  (only the two version strings may change): cJSON ` ` (spec 02), `CURLOPT_NOPROXY` (spec 05), lock file
+  `O_NOFOLLOW` (spec 06), `ppoll`/`sigtimedwait` stop latency (spec 06), optional unit hardening and the
+  `Documentation=` README path nothing installs (spec 07). All documented in the G6 audit (🟢 Low) and the README
+  where operator-visible; left for the next stage.
+- Spec 08 (5) — criterion 12's stat includes `ralph/specs/08-task8-9-e2e-closeout.md`: commits 5958328 and 806a172
+  (spec author) landed after `<start>` = 1dd3e88. Not my change.
+- Spec 08 (6) — `Docs/stage12_verification.md` has 10 output blocks (§0 builds + Task 8 steps in 6 sections + system
+  test + can-fail + Why), ≥ 9 as required; Task 8 steps 2–3 and 5–6 share a section each, as the spec's V3/V5 do.
 
 ## Notes for the next iteration
 

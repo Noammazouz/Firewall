@@ -4882,5 +4882,290 @@ Verdict: PASS.
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-07 - SPEC 08 IMPLEMENTATION (pass 1)
+================================================================================
+Implementer: Sonnet 5.5 (Ralph loop, iteration 1). Spec: ralph/specs/08-task8-9-e2e-closeout.md.
+<start> = 1dd3e88 (`git log -1 --format=%h --grep="review spec 07 - pass"`). Stage start = 2741825.
+Nothing in this entry was built, run or tested - written, not run (ruling 2). Commands run: git,
+grep, sed, ls, and `python -c "import ast..."` (criterion 6: parse only, the test is not executed).
+Code commits: c46b7f2 chore(release), ef43d29 test, 8c833c1 docs, 116b3e3 docs(plan).
+
+What I did and why
+------------------
+- §4 versions: `MODULE_VERSION("0.5")` -> "1.0.0" (kernel/firewall_module.c:686);
+  `FIREWALL_AGENT_VERSION "0.1.0"` -> "1.0.0". FIREWALL_GENL_VERSION stays 1. No other C change.
+- §1 tests/system_test.py (Python stdlib only, type hints, argparse, env defaults as the spec).
+  Steps P0-P5 exactly as the table; `finally:` cleanup deletes only this run's ids; listeners are
+  threads on 127.0.0.1:5555/5556; ping/systemctl via subprocess lists with timeouts; urllib with a
+  5 s timeout and an empty ProxyHandler (an http_proxy in the VM env must not redirect the test);
+  failure output = status + repr(body[:200]); success prints no body. Checked against the app
+  source (read only): routes firewallRoutes.ts (POST /ips, /ports; PATCH /rules/status; DELETE
+  /rules), schemas.ts (ports are integers 1..65535, ids 1..2^31-1), responseHelpers.ts (202),
+  schema.ts unique (user_id,type,value) - so "absent first" means a later rule with the value is
+  ours. GET is polled every 2 s (not 1 s) because server.ts applies express-rate-limit 100
+  requests / 15 min per client, shared with the agent (Questions (2)); a 429 failure prints a hint.
+- §2 Docs/stage12_verification.md: sections 0 (builds/versions), 1-6 (brief Task 8 steps 1-8 in
+  order), 7 (system test), 8 (system test can fail), 9 (Why) - each with what it proves, labelled
+  VM/Windows commands, expected result, empty `Output (captured at review):` block; Control
+  paragraph; the sudo env / systemctl reboot -i / no curl conventions. Compose service of Node is
+  `backend` (docker-compose.dev.yml). Section 8 freezes the agent with SIGSTOP instead of stopping
+  it, because P0 requires an active service (spec conflict -> Questions (1)); the literal form and
+  its expected `FAIL P0` are written next to it.
+- §3 README rewritten: intro + Mermaid flowchart (user -> Node -> RabbitMQ -> Python ->
+  PostgreSQL -> Node GET -> agent -> Generic Netlink -> module -> verdict), responsibility table,
+  three Why answers with file:line (criterion 7), layout, requirements, build, install, config
+  (three variables; FIREWALL_LOCK_FILE set by the unit, not to be put in the file), run/observe,
+  tests, uninstall, rule semantics (empty valid clears on purpose, failure never does), known
+  limitations (spec's list + carried Lows: rate limit, stop latency, install.sh no reload,
+  proxy vars). VM safety warning kept.
+- §4 CHANGELOG.md, Keep a Changelog: 1.0.0 Added/Changed/Removed/Security + 0.3 line.
+- §5 plan: `## How the loop went` appended (rulings untouched), one row per spec; counts from
+  `git log --format=%s --grep="review spec NN"` and fix_plan.md (below, G7).
+- Prose requirement without a box: "full security audit" of the stage - G6 below covers all 12
+  rows over 2741825..HEAD plus every Low carried to "spec 08 audit".
+
+Static acceptance criteria (Git Bash, repo root, run this pass after 116b3e3)
+-------------------------------------------------------------------------------
+[x] 1. $ ls tests/system_test.py Docs/stage12_verification.md CHANGELOG.md
+CHANGELOG.md
+Docs/stage12_verification.md
+tests/system_test.py
+
+[x] 2. $ grep -nE '^(import|from) ' tests/system_test.py
+24:from __future__ import annotations
+26:import argparse
+27:import json
+28:import os
+29:import re
+30:import socket
+31:import subprocess
+32:import sys
+33:import threading
+34:import time
+35:import urllib.error
+36:import urllib.request
+37:from typing import Any, Callable, Optional
+(all standard library, Python 3.14)
+
+[x] 3. $ grep -nE 'shell=True|os\.system|password|token' tests/system_test.py; echo "exit $?"
+exit 1   (no output)
+
+[x] 4. $ grep -nE 'finally:|absent|already present' tests/system_test.py
+292:            raise StepFailed(f"test value {TEST_IP} already present - aborting")
+294:            raise StepFailed(f"test value {TEST_PORT} already present - aborting")
+357:        def both_absent() -> bool:
+363:        if not wait_until(both_absent, self.wait_s, GET_POLL_S):
+374:        # writer may have applied it since. The value was asserted absent in
+479:    finally:
+(292/294 = P0 absence check; 479 = main's finally -> test.final_cleanup())
+
+[x] 5. Only own ids deleted:
+$ grep -nE 'self\.(ip_id|port_id) = |_own_ids|"DELETE"' tests/system_test.py
+309:        self.ip_id = self._wait_for_id("ips", TEST_IP)
+330:        self.port_id = self._wait_for_id("ports", TEST_PORT)
+353:        ids = self._own_ids()
+354:        self.api.expect("DELETE", "/rules", HTTP_ACCEPTED, {"ids": ids})
+378:                self.ip_id = active_or_any_id(self.api.get_rules(), "ips", TEST_IP)
+380:                self.port_id = active_or_any_id(self.api.get_rules(), "ports", TEST_PORT)
+383:        ids = self._own_ids()
+386:        status, body = self.api.request("DELETE", "/rules", {"ids": ids})
+_own_ids() = [ip_id, port_id] minus None; ids are set only in P1 (309) / P3 (330), or - when this
+run's POST was accepted (ip_posted/port_posted) but its id was never seen - looked up once in
+finally (378/380) for the value P0 asserted absent. Interpretation -> Questions (3).
+
+[x] 6. $ python -c "import ast,sys; ast.parse(open('tests/system_test.py',encoding='utf-8').read())"; echo $?
+0
+
+[x] 7. $ grep -nE 'flowchart|Why PostgreSQL|Node\.js rather|Generic Netlink is only|Known limitations|fail-open' README.md
+17:flowchart LR
+45:**Why PostgreSQL is the authoritative state.** It is the only copy that is durable and shared:
+52:**Why the agent talks to Node.js rather than directly to the database.** Node.js owns the read
+59:**Why Generic Netlink is only the user-space-to-kernel boundary.** The kernel cannot do
+207:## Known limitations
+212:  accepted: fail-open, unchanged from stage 11 (`kernel/firewall_module.c:213-220`).
+213:- **Fail-open at boot.** The module loads with an empty ruleset (accept all, fail-open); filtering starts at
+Every cited file:line:
+--- sed -n '629,632p' kernel/firewall_module.c
+	empty = firewall_ruleset_alloc(0, 0);
+	if (!empty)
+		return -ENOMEM;
+	rcu_assign_pointer(active_ruleset, empty);
+--- sed -n '3,7p' deploy/firewall-agent.service
+# Known limitation (fail-open at boot): firewall_module loads with an EMPTY
+# ruleset (accept all). Filtering starts only after the agent's first
+# successful poll, normally a second or so after the network is online. If
+# the API is unreachable at boot, nothing is filtered until it becomes
+# reachable. The last ruleset is not persisted to disk (out of scope).
+--- sed -n '26p' deploy/firewall-agent.service
+ExecStart=/usr/local/sbin/firewall-agent
+--- sed -n '18p' firewall-agent/src/http.c
+#define FW_HTTP_USER_HDR "X-User-Id: "
+--- sed -n '162p' firewall-agent/src/http.c
+	rc = curl_easy_setopt(curl, CURLOPT_URL, (const char *)cfg->api_url);
+--- sed -n '25,27p' kernel/firewall_protocol.h
+#define FIREWALL_GENL_FAMILY_NAME	"FIREWALL"
+#define FIREWALL_GENL_VERSION		1
+#define FIREWALL_MAX_RULES		1024
+--- sed -n '286,297p' kernel/firewall_module.c
+static const struct nla_policy firewall_rule_policy[FIREWALL_RULE_ATTR_MAX + 1] = {
+	[FIREWALL_RULE_ATTR_ID]   = { .type = NLA_U32 },
+	[FIREWALL_RULE_ATTR_TYPE] = NLA_POLICY_RANGE(NLA_U8, FIREWALL_RULE_TYPE_IP,
+						     FIREWALL_RULE_TYPE_MAX),
+	[FIREWALL_RULE_ATTR_IPV4] = { .type = NLA_BE32 },
+	[FIREWALL_RULE_ATTR_PORT] = NLA_POLICY_MIN(NLA_U16, FIREWALL_PORT_MIN),
+};
+
+static const struct nla_policy firewall_attr_policy[FIREWALL_ATTR_MAX + 1] = {
+	[FIREWALL_ATTR_RULE_COUNT] = NLA_POLICY_MAX(NLA_U32, FIREWALL_MAX_RULES),
+	[FIREWALL_ATTR_RULES]      = NLA_POLICY_NESTED_ARRAY(firewall_rule_policy),
+};
+--- sed -n '470p' kernel/firewall_module.c
+		.flags	= GENL_ADMIN_PERM,	/* CAP_NET_ADMIN in init_user_ns */
+--- sed -n '213,220p' kernel/firewall_module.c
+	/* Make sure a full IPv4 header is readable at skb->data before touching
+	 * any of its fields. ...
+	 * (fail-open, unchanged from stage 11).
+	 */
+	if (!pskb_may_pull(skb, sizeof(struct iphdr)))
+		return NF_ACCEPT;
+(the first pass of this criterion found no lowercase "fail-open" in README - grep is
+case-sensitive and the text said "Fail-open"; two README lines were reworded, then re-run as above)
+
+[x] 8. $ grep -rn '1\.0\.0' kernel/firewall_module.c firewall-agent/src/agent_version.h CHANGELOG.md
+kernel/firewall_module.c:686:MODULE_VERSION("1.0.0");
+firewall-agent/src/agent_version.h:4:#define FIREWALL_AGENT_VERSION "1.0.0"
+CHANGELOG.md:8:## [1.0.0] — 2026-12-07
+CHANGELOG.md:10:Stage 12 — Netfilter Integration. Module `1.0.0`, agent `1.0.0`, protocol `1`.
+CHANGELOG.md:37:- `MODULE_DESCRIPTION` updated; module version `0.3` → `1.0.0` (development builds were `0.4`, `0.5`).
+$ grep -rn '"0\.[345]"' kernel/ firewall-agent/src; echo "exit $?"
+exit 1   (no output)
+
+[x] 9. $ grep -rnE 'hardcoded|8\.8\.8\.8|192\.168\.56\.101|blocked_source|blocked_dest|0\.3' README.md AGENT.md
+README.md:235:- Stage 11 (`0.3`) — two compile-time blocklists in the module (`Docs/task9_verification.md`).
+AGENT.md:30:network: VM `192.168.56.101`, Windows host `192.168.56.1` (Node API on port 3000).
+AGENT.md:65:- Nothing deployment-specific hardcoded (URL, user id, interval come from the environment).
+Classification: README:235 historical (History section, stage 11 version). AGENT.md:30 = the VM's
+address as an environment fact, not a rule (current, correct). AGENT.md:65 = a rule that uses the
+word "hardcoded" ("nothing ... hardcoded"), current, correct. No stale stage-11 description left.
+
+[x] 10. $ grep -c 'Output (captured at review):' Docs/stage12_verification.md
+10
+
+[x] 11. $ git diff 1dd3e88..HEAD -- 'kernel/*.c' 'kernel/*.h' firewall-agent/src | grep -E '^[-+][^-+]'
+-#define FIREWALL_AGENT_VERSION "0.1.0"
++#define FIREWALL_AGENT_VERSION "1.0.0"
+-MODULE_VERSION("0.5");
++MODULE_VERSION("1.0.0");
+
+[x] 12. $ git diff --stat 1dd3e88..HEAD     (after the code commits; this log + fix_plan follow)
+ CHANGELOG.md                           |  61 +++++
+ Docs/plans/stage12-ralph-plan.md       |  30 ++
+ Docs/stage12_verification.md           | 340 +++++++++++++++++++++++
+ README.md                              | 272 +++++++++++++-----
+ firewall-agent/src/agent_version.h     |   2 +-
+ kernel/firewall_module.c               |   2 +-
+ ralph/specs/08-task8-9-e2e-closeout.md |  15 +-
+ tests/system_test.py                   | 487 +++++++++++++++++++++++++++++++++
+ 8 files changed, 1132 insertions(+), 77 deletions(-)
+ralph/specs/08 is NOT mine: commits 5958328 and 806a172 (spec author, "docs(ralph): spec 08 VM
+steps ..." / "... three config-file variables") landed after <start>. Everything else is §1-§5.
+
+[x] 13. Gates below; G6 is the full stage audit.
+
+Gate table
+----------
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Files read (Read tool, this iteration) | AGENT.md ("README.md is rewritten in spec 08 only"); Docs/plans/stage12-ralph-plan.md (ruling 13: version 0.3 -> 1.0.0 at close-out; rulings appended to, never edited); ralph/PROMPT.md ("never claim anything was run"); ralph/fix_plan.md (07 Reviewed -> 08 may start; carried Lows addressed to "spec 08 audit"); ralph/specs/08 (Out of scope: any C change but the two version strings); ralph/REVIEW.md §4 (12 audit rows) |
+| G2 | Criteria this pass | 1-13 above, each with output |
+| G3 | API citations | table below |
+| G4 | Error paths | below |
+| G5 | Tests | below |
+| G6 | Security audit | own section below |
+| G7 | Scope + questions | criterion 12 stat (spec file = author's commits); Questions "Spec 08 (1)-(6)" in fix_plan.md |
+| G8 | Committed | c46b7f2, ef43d29, 8c833c1, 116b3e3 + the docs(ralph) commit of this log/fix_plan, all on feature/NetFilter; `git status --short` output pasted at the end of this entry |
+
+G3 - API citation table (first used in this spec; no kernel/libnl/libcurl/cJSON API is new - the
+only C change is two string literals). Python: Ubuntu 26.04 "resolute" ships python3
+3.14.3-0ubuntu2 (https://packages.ubuntu.com/resolute/python3); docs = https://docs.python.org/3.14/.
+| Name | Where | Signature / behaviour relied on |
+|---|---|---|
+| urllib.request.build_opener / ProxyHandler({}) | library/urllib.request.html | opener; an empty dict = no proxies even if http_proxy is set |
+| urllib.request.Request(url, data, headers, method) | library/urllib.request.html#urllib.request.Request | method= any verb (PATCH, DELETE with a body) |
+| OpenerDirector.open(req, timeout=) | same page | returns http.client.HTTPResponse (.status, .read()); context manager |
+| urllib.error.HTTPError (.code, .fp, .read()) | library/urllib.error.html | raised for 4xx/5xx; is also a response (read the body) |
+| urllib.error.URLError | library/urllib.error.html | transport failure (subclass of OSError) |
+| json.dumps / json.loads | library/json.html | loads accepts bytes (UTF-8); raises JSONDecodeError (ValueError) |
+| socket.create_connection((host, port), timeout) | library/socket.html#socket.create_connection | raises TimeoutError (= socket.timeout alias since 3.10) on timeout, ConnectionRefusedError etc. |
+| socket.socket / setsockopt(SO_REUSEADDR) / bind / listen / settimeout / accept | library/socket.html | accept raises socket.timeout after settimeout |
+| subprocess.run(args, capture_output, text, timeout, check=False) | library/subprocess.html#subprocess.run | list argv, no shell; TimeoutExpired on timeout; OSError if not found |
+| threading.Thread(daemon=True) / Event | library/threading.html | join(timeout) |
+| argparse.ArgumentParser / add_argument / parse_args / error | library/argparse.html | error() exits 2 with usage |
+| re.compile / search / fullmatch | library/re.html | — |
+| time.monotonic / time.sleep | library/time.html | — |
+| os.path.isdir / os.environ.get | library/os.path.html, library/os.html | — |
+| typing Any/Callable/Optional; `from __future__ import annotations` | library/typing.html | annotations only |
+| ping -4 -n -c N -W S (iputils) | ping(8), iputils | exit 0 iff a reply was received (1 otherwise); summary "N% packet loss" (regex `(\d+(?:\.\d+)?)% packet loss`). Ubuntu package version not fetched (packages.ubuntu.com fetch failed) - the reviewer sees it in the VM |
+| systemctl is-active UNIT / systemctl kill --signal= | systemctl(1), systemd v259 (Ubuntu 259.5) | prints "active"; kill sends the signal to the unit's processes, unit stays active on SIGSTOP |
+| docker compose stop/start SERVICE | docker compose CLI | service `backend` per docker-compose.dev.yml |
+
+G4 - Error-path self-review (tests/system_test.py; no C added)
+- Api.request: HTTPError -> (code, body); URLError/OSError -> (0, repr) - never raises; response
+  closed by `with`. expect(): wrong status -> StepFailed (no write performed by the failed call
+  beyond what the server did). get_rules(): non-JSON / non-object / missing group -> StepFailed.
+- ping/service_active: OSError or TimeoutExpired -> treated as "no reply"/"not active" (fails the
+  step, never crashes). connect(): every OSError -> "error:<name>", never raises.
+- Listener: bind failure (port in use) -> OSError caught in main -> "FAIL P0 preflight: cannot
+  listen", exit 1, listeners already started are closed in finally. Thread exits on stop or
+  OSError; accepted connections closed immediately; socket closed in close().
+- Steps: the first StepFailed stops the sequence (later steps depend on it); finally always runs
+  final_cleanup() then closes listeners. final_cleanup: skips if P5 already sent DELETE; id lookup
+  failure (StepFailed) printed, not raised; DELETE failure printed with status + repr(body[:200]);
+  nothing is deleted if no id of this run is known. KeyboardInterrupt also reaches finally.
+- Exit: 0 only if all 6 steps passed; argparse error -> 2 before anything is written.
+
+G5 - Tests (written, not run - ruling 2)
+- tests/system_test.py P0 preflight (module loaded, service active, API 200, test values absent,
+  baseline reachability) ; P1 app write reaches PostgreSQL (GET shows it active, id recorded) ;
+  P2 ip rule enforced (1.1.1.1 100% loss, control 8.8.4.4 0%) ; P3 port rule enforced (5555 SYN
+  dropped -> timeout, 5556 connects) ; P4 deactivation lifts only that rule ; P5 delete -> absent
+  from GET, 5555 open again ; finally cleanup.
+- Can fail: V9 (agent frozen) -> FAIL P2 and cleanup; written into the verification doc §8.
+- No existing test was touched (`git diff --stat 1dd3e88..HEAD -- firewall-agent/tests` empty).
+
+G6 - Security self-audit: FULL stage audit, 12 REVIEW.md §4 rows over `git diff 2741825..HEAD`
+(39 files changed in kernel/ firewall-agent/ deploy/ tests/, 6486 insertions). Evidence re-run
+this pass:
+| Row | Evidence | Finding / severity |
+|---|---|---|
+| Input validation | kernel: `grep -nE 'NLA_POLICY|nla_type\(entry\)|seen ...'` -> 288 RANGE(type), 291 MIN(port), 295 MAX(count), 296 NESTED_ARRAY, 310 entry-type check, 381 over-count stop; agent: 13 `FW_PARSE_ERR_` uses in rules.c (spec 02 reviewed) | 🟢 Low carried (spec 02): JSON `\u0000` decodes to an embedded NUL in cJSON 1.7.19, so a string compare sees the prefix. Unreachable from a genuine Node response (values are validated IPv4 text / integers; an IP with an embedded NUL prefix-matches only if the prefix is itself a full valid IPv4 and the rest is ignored - e.g. "1.1.1.1\u0000x" would be read as "1.1.1.1" - static reading, not tested). Not fixed: code frozen in spec 08 -> Questions (4) |
+| Bounds & integer overflow | FIREWALL_MAX_RULES: kernel 105 (alloc), 295 (policy); agent netlink.c:118 (count > max refused), :122 nlmsg_alloc_size(fw_nl_replace_size(MAX)) - worst case 28,704 bytes (spec 04 review) | none |
+| Memory safety | kernel: kzalloc 113 + arrays, freed in firewall_ruleset_free 93-95, error path 133; agent: allocs http.c 2 / netlink.c 1 / rules.c 1 / sync.c 1 vs frees 2/3/1/1 (`grep -cE` counts) - each reviewed per spec 02-06 with ASan in make test | none |
+| Concurrency | hook 228-262 rcu_read_lock/rcu_dereference/unlock only; writer 167-179 mutex + rcu_replace_pointer + synchronize_rcu after unlock; init 632 rcu_assign_pointer; exit 668-677 hook -> family -> replace(NULL) -> synchronize_rcu -> free | none |
+| Privilege | firewall_module.c:470 GENL_ADMIN_PERM; unit 40-43 DynamicUser=yes, AmbientCapabilities=CAP_NET_ADMIN, CapabilityBoundingSet=CAP_NET_ADMIN, NoNewPrivileges=yes | 🟢 Low carried (spec 07): optional extra hardening (`SystemCallFilter=~@privileged @resources`, ProtectProc=invisible, ProcSubset=pid, IPAddressAllow=) not added - deploy/ is outside spec 08 §1-§5 -> Questions (4) |
+| Fail-safe behaviour | protocol: only FIREWALL_CMD_UNSPEC / REPLACE_RULES (no CLEAR); "0 = clear on purpose" comment line 41; agent sends only after a full parse (spec 05/06 reviews, A-tests); README "Rule semantics" + "Known limitations" (fail-open header 212, fail-open at boot 213) | 🟢 Low (by design, documented): fail-open at boot and on an unreadable header |
+| Error leakage | `grep -nE '%p[^I]|%p"' kernel/firewall_module.c` -> no output (only %pI4 addresses); extack messages fixed text (311, 324); handlers return -errno | none |
+| Log injection & flooding | kernel packet path: 236/254 pr_info_ratelimited; reject path 450-462 pr_warn_ratelimited; replace 182 one line per accepted replace (admin-only op); agent: main.c logs codes/counts/ids only (spec 05/06 reviews); system test prints repr()-escaped bodies only on failure | none |
+| Secrets & config | `grep -rnE '([0-9]{1,3}\.){3}[0-9]{1,3}|https?://|password|token' kernel/*.c kernel/*.h firewall-agent/src` -> selftest constants (543-557, FIREWALL_SELFTEST only), URL scheme prefixes config.c:9-10, a comment rules.c:21 - no deployment value; URL/user id only in deploy/firewall-agent.conf.example (0640 root) and the test's documented defaults | none |
+| Network exposure | http.c:16 PROTOCOLS "http,https", :169 FOLLOWLOCATION 0; no listening socket in the agent; README documents plain HTTP on the host-only network | 🟢 Low carried (spec 05): libcurl honours proxy env vars; no CURLOPT_NOPROXY (code frozen) - mitigated: the unit passes only EnvironmentFile + FIREWALL_LOCK_FILE, conf example warns, README states it -> Questions (4). NEW 🟡 Medium (app side, not this repo): Node's express-rate-limit 100 req/15 min per client is shared by the agent's polls (90/15 min at 10 s) - an interval < 9 s or extra API use makes polls fail with 429 (fail-safe: rules kept, but changes stall). Documented in README; cannot be fixed here (ruling 3) -> Questions (2) |
+| Dependencies | firewall-agent/Makefile:10 `PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0` (pkg-config 15-16); VM versions (AGENT.md): libcurl 8.18.0, cJSON 1.7.19, libnl 3.12.0; system test: Python 3.14 stdlib only (criterion 2) | none |
+| Kernel boundary | firewall_module.c includes 25-45: linux/net headers + "firewall_protocol.h" only; no curl/json/filp_open/kernel_read/sock_create; protocol header includes only <linux/types.h> (23) | none |
+Other carried Lows addressed to spec 08:
+- spec 06 (2): lock file opened without O_NOFOLLOW - 🟢 Low, path is root-owned operator config
+  (the unit puts it in RuntimeDirectory); code frozen -> Questions (4).
+- spec 06 (1)/07 (1): SIGTERM stop latency up to one interval - README "Stop latency".
+- spec 05 (2): unknown FIREWALL_USER_ID clears the kernel - README limitation.
+- spec 07 (2): install.sh does not reload a newer .ko over a loaded one - README "Install".
+- spec 07 Q(3): Documentation= points at /usr/local/share/doc/firewall-agent/README.md, which
+  nothing installs - 🟢 Low, deploy/ out of scope -> Questions (4).
+No 🔴/🟠 found.
+
+Questions raised (fix_plan.md, "Spec 08 (1)-(6)").
+
+Final state check (after the docs(ralph) commit): see below.
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================
