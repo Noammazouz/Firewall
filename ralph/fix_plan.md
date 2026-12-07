@@ -117,7 +117,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **05** — Task 4: one-shot synchronization → `ralph/specs/05-task4-one-shot-sync.md`
   Promise: `<promise>SPEC05-ONESHOT-COMPLETE</promise>` · max iterations 12
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1 (c929277, 7ab75f7, 7191548)
   - [ ] Reviewed (Opus)
 
 - **06** — Tasks 5 + 6 + Task 9 (failure tests): polling agent → `ralph/specs/06-task5-6-polling-failures.md`
@@ -188,6 +188,29 @@ Review spec NN per ralph/REVIEW.md.
   v7.0 `genetlink.c` `genl_header_check()` skips checks only for `cmd < resv_start_op`, and
   `genl_family_rcv_msg_attrs_parse()` is strict unless the op sets `GENL_DONT_VALIDATE_STRICT`; keep 0.
   (d) criterion 4's grep — spec author: add `seen` to the pattern. (e) carried items — agreed.
+
+- Spec 05 (1): `fw_http_get` has a 4th parameter, `CURLcode *curl_code` (may be NULL), and http.h adds
+  `fw_http_result_str()`. The spec's 3-parameter signature gives the caller no way to log
+  `curl_easy_strerror` text, which the fetch log line requires. Say if you prefer another shape.
+- Spec 05 (2): criterion 3's IP grep matches `firewall-agent/src/rules.c:21` — the spec-02 comment
+  `/* "255.255.255.255" */` on `IPV4_MAX_LEN` (a format example, unchanged since 94bc262). rules.c is
+  outside this spec's scope, so it was left alone; every spec-05 file gives no output. Spec author:
+  consider `--include` of the spec's files or excluding comments.
+- Spec 05 (3): config strictness beyond the table: URL bytes must be printable ASCII 0x21–0x7E (raw
+  non-ASCII rejected; percent-encode instead); scheme matched case-sensitively (`HTTP://` rejected);
+  the lock file rejects control bytes.
+- Spec 05 (4): a required variable set to the empty string is `ERR_MISSING` (systemd `FOO=` sets it
+  empty); an optional one set empty is `ERR_INVALID` (C5).
+- Spec 05 (5): criterion 2: the NULL check of the op pointers lives in `fw_sync_ops_valid()` (reads
+  `o->send`), so the grep lists only the single call.
+- Spec 05 (6): if the heap ruleset `calloc` in `fw_sync_once` fails, the result is `ERR_PARSE` with
+  `FW_PARSE_ERR_JSON` (same as rules.c's own OOM; nothing sent). A dedicated NOMEM reason would need
+  a rules.h change (spec 02 review note (b)).
+- Spec 05 (7): config error line text: `config: <NAME> is not set` / `config: <NAME> is invalid`
+  (exit 2). `curl_global_init` failure logs `libcurl init failed (<curl text>)` and exits 1.
+- Spec 05 (8): criterion 6's `grep -c 'static void test_'` gives 8 / 7 because each file's helpers
+  comment line contains the phrase (as in test_rules.c); the test counts are 7 / 6, set-equal with
+  RUN_TEST.
 
 ## Notes for the next iteration
 

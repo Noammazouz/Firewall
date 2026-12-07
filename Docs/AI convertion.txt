@@ -3180,6 +3180,319 @@ criterion-4 grep should include `seen` (Question (d), spec author).
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 05 IMPLEMENTATION (pass 1)
+================================================================================
+<start> = c921351 (docs(ralph): review spec 04 - pass).
+Code commits: c929277 feat(agent): one-shot sync with --once (config, http,
+sync, log); 7ab75f7 test(agent): config and sync unit tests over fake ops;
+7191548 fix(agent): pass the URL to libcurl as a const char pointer.
+All of this is WRITTEN, NOT RUN (ruling 2): nothing was compiled or executed.
+
+PREFLIGHT (G1)
+- ralph/PROMPT.md (read this iteration): "Never claim anything was compiled,
+  run or tested" and "every external API call must be checked against real
+  source" -> G3 below is from the curl-8_18_0 / libnl3_12_0 headers.
+- AGENT.md (Read tool): "A failure never clears or replaces the kernel rules
+  (rulings 5, 9). There is no CLEAR command." -> sync.c has one send call,
+  after parse OK.
+- Docs/plans/stage12-ralph-plan.md (Read tool): ruling 9 - config from env,
+  http.c with status check / timeouts / size cap, sync.c injectable, no CLEAR
+  fallback; ruling 3 - Node endpoint unchanged, X-User-Id from config.
+- ralph/fix_plan.md: spec 04 Implemented + Reviewed ticked; spec 05 is the
+  first unticked item; no review findings for 05.
+- ralph/specs/05-task4-one-shot-sync.md: the contract (sections 1-6).
+
+WHAT / WHY
+- src/log.[ch]: fw_log(level, fmt, ...) with format(printf,2,3); formats into
+  a 1 KiB line with vsnprintf, then one fprintf to stderr
+  "firewall-agent: <error|warning|info>: <msg>". No timestamps (journald).
+- src/config.[ch] (pure): fw_config_load(get, out, bad_name). Built into a
+  local struct, copied to *out only on success (C7). Numbers parsed by hand
+  (ASCII '0'-'9' only, no sign/space/empty, stops accumulating past max so no
+  overflow); no atoi/strtoul. URL: "http://" or "https://" prefix, <= 2048
+  bytes, only printable ASCII 0x21-0x7E. Lock file: '/' first, <= 4096 bytes,
+  no control bytes. Required unset or empty -> ERR_MISSING; optional set but
+  empty -> ERR_INVALID (C5). bad_name = the variable NAME, never the value.
+- src/http.[ch]: fw_http_get(cfg, out, status, curl_code). The nine options
+  of criterion 4, each setopt return checked (a failed hardening option stops
+  the request). Write callback grows a heap buffer and aborts past 1 MiB
+  (too_large) or on realloc failure (nomem); abort -> CURLE_WRITE_ERROR,
+  mapped by the flags. Only FW_HTTP_STATUS_OK (200L) succeeds; body discarded
+  otherwise. X-User-Id built from the integer by hand (no formatted output
+  outside log.c/main.c). Header list freed after curl_easy_cleanup, since
+  libcurl < 8.24.0 does not copy it (8.18.0 in the VM). No logging, no URL
+  anywhere in a message. curl_global_init not called here.
+- src/sync.[ch]: fw_sync_once(ops, report) exactly as the spec's sequence;
+  ruleset on the heap (calloc); body and ruleset freed at one exit label on
+  every path; the only send call is after the parse-OK check.
+- src/main.c: --version unchanged; --once: config (exit 2 naming the
+  variable) -> curl_global_init -> real ops (fetch = fw_http_get; send =
+  fw_nl_open + fw_nl_replace + fw_nl_close, a fresh socket per sync) ->
+  fw_sync_once -> exactly one result line in the four spec formats ->
+  curl_global_cleanup -> exit 0 / 1. "module not loaded" for
+  -NLE_OBJ_NOTFOUND. Usage: "--version | --once".
+- Makefile: LIB_SRCS lists the six sources.
+- Tests: tests/test_config.c (C1-C7, 7 tests) and tests/test_sync.c (S1-S6,
+  6 tests), wired in test_main.c / test_harness.h.
+- Prose requirement without a box, done: "No other module prints" (crit 1);
+  "Never log the URL" (crit 3b + G6); "curl_global_init is not called here"
+  (grep below in G6); "open per sync" (main.c fw_main_send).
+- Interpretations recorded under Questions in fix_plan.md (not decided
+  silently): the 4th parameter of fw_http_get and fw_http_result_str; criterion
+  3's pre-existing rules.c hit; URL/lock character rules; empty-variable rule;
+  ruleset OOM -> ERR_PARSE/invalid-json; criterion 2 helper; config log text;
+  curl_global_init failure -> exit 1.
+
+STATIC ACCEPTANCE CRITERIA (spec 05), run this pass in Git Bash at the repo
+root after the last code commit 7191548. Spec boxes left unticked.
+
+1. grep -lnE 'printf|fprintf|puts|perror' firewall-agent/src/*.c
+     firewall-agent/src/log.c
+     firewall-agent/src/main.c
+   main.c uses: :150 printf (--version, stdout) and :157 fprintf (usage). PASS
+   (A first run also listed http.c because of the word "printf" in a comment;
+   the comment was reworded before commit c929277.)
+
+2. grep -n 'ops->send\|->send(' firewall-agent/src/sync.c
+     63:	err = ops->send(ops->ctx, rs);
+   Exactly one call; it follows the parse check at :51-57. fw_sync_once:
+     if (report == NULL) return FW_SYNC_ERR_FETCH;
+     memset(report, 0, sizeof(*report));
+     if (!fw_sync_ops_valid(ops)) { report->stage = FW_SYNC_ERR_FETCH; return; }
+     err = ops->fetch(ops->ctx, &body);
+     if (err != 0) { stage = ERR_FETCH; detail = err; goto out; }
+     rs = calloc(1, sizeof(*rs));
+     if (rs == NULL) { stage = ERR_PARSE; detail = FW_PARSE_ERR_JSON; goto out; }
+     pres = fw_parse_rules(body.data, body.len, rs, &stats, &bad_index);
+     if (pres != FW_PARSE_OK) { stage = ERR_PARSE; detail = pres;
+                                bad_index = bad_index; goto out; }
+     report->stats = stats;
+     err = ops->send(ops->ctx, rs);
+     if (err != 0) { stage = ERR_SEND; detail = err; goto out; }
+     stage = FW_SYNC_OK; sent = rs->count;
+   out: free(rs); fw_buf_free(&body); return report->stage;
+   (The NULL check of the op pointers is in fw_sync_ops_valid(), which reads
+   o->send, so the grep shows only the call. Question 5.)            PASS
+
+3. grep -rnE '([0-9]{1,3}\.){3}[0-9]{1,3}|localhost|:3000' firewall-agent/src
+     firewall-agent/src/rules.c:21:#define IPV4_MAX_LEN		15	/* "255.255.255.255" */
+   The only hit is a pre-existing spec-02 comment (a format example, not a
+   deployment value): `git show c921351:firewall-agent/src/rules.c | grep -n
+   '255.255'` -> 21 (same line, introduced in 94bc262 feat(agent): pure
+   parse...); `git diff c921351..HEAD -- firewall-agent/src/rules.c | wc -l`
+   -> 0. On every file this spec adds or changes:
+   grep -nE '([0-9]{1,3}\.){3}[0-9]{1,3}|localhost|:3000' firewall-agent/src/{config,http,sync,log,main}.[ch]
+     (no output) rc=1
+   grep -n 'api_url' firewall-agent/src/main.c firewall-agent/src/log.c
+     (no output) rc=1 -> api_url is never used in a log call.
+   PASS for this spec's code; the rules.c hit is left unchanged (frozen,
+   reviewed file outside this spec's scope) and is Question 2 for the spec
+   author (same handling as spec 03's criterion-4 build-artifact note).
+
+4. grep -nE 'CURLOPT_(URL|HTTPHEADER|PROTOCOLS_STR|FOLLOWLOCATION|CONNECTTIMEOUT|TIMEOUT|NOSIGNAL|WRITEFUNCTION|WRITEDATA)' firewall-agent/src/http.c
+     162:	rc = curl_easy_setopt(curl, CURLOPT_URL, (const char *)cfg->api_url);
+     164:		rc = curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR,
+     167:		rc = curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+     169:		rc = curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+     171:		rc = curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT,
+     174:		rc = curl_easy_setopt(curl, CURLOPT_TIMEOUT, FW_HTTP_TIMEOUT_S);
+     177:		rc = curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+     179:		rc = curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION,
+     182:		rc = curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+   All nine. grep -n 'atoi\|atol' firewall-agent/src/*.c -> (no output) rc=1
+                                                                     PASS
+
+5. grep -n '200' firewall-agent/src/http.c
+     12:#define FW_HTTP_STATUS_OK 200L
+   The named constant; its single use is the comparison
+   `if (code != FW_HTTP_STATUS_OK)` (http.c:204, after curl_easy_perform). PASS
+
+6. grep -n 'static void test_' (both files) -> test_config.c :70 :94 :110
+   :163 :189 :215 :232 (7 tests; :12 is the helpers comment) and test_sync.c
+   :88 :125 :142 :157 :173 :191 (6 tests; :18 is the comment).
+   Set equality (static void test_X vs RUN_TEST(test_X)):
+     diff <(grep -oE 'static void (test_[a-z0-9_]+)' ... | sort) <(grep -oE 'RUN_TEST\((test_[a-z0-9_]+)\)' ... | sort)
+     config: set-equal / sync: set-equal
+   Wired: test_main.c:12 run_config_tests(); :13 run_sync_tests();
+          test_harness.h:42-43 prototypes.                           PASS
+
+7. grep -n '^LIB_SRCS' firewall-agent/Makefile
+     24:LIB_SRCS := src/rules.c src/netlink.c src/config.c src/http.c src/sync.c src/log.c
+                                                                     PASS
+
+8. git diff --stat c921351..HEAD (code commits, before this log commit)
+     firewall-agent/Makefile             |   2 +-
+     firewall-agent/src/config.c         | 152 ++++
+     firewall-agent/src/config.h         |  52 ++
+     firewall-agent/src/http.c           | 253 ++++
+     firewall-agent/src/http.h           |  50 ++
+     firewall-agent/src/log.c            |  37 +
+     firewall-agent/src/log.h            |  20 +
+     firewall-agent/src/main.c           | 143 +++-
+     firewall-agent/src/sync.c           |  76 ++
+     firewall-agent/src/sync.h           |  48 ++
+     firewall-agent/tests/test_config.c  | 261 ++++
+     firewall-agent/tests/test_harness.h |   2 +
+     firewall-agent/tests/test_main.c    |   2 +
+     firewall-agent/tests/test_sync.c    | 213 ++++
+     14 files changed, 1306 insertions(+), 5 deletions(-)
+   Plus this log and ralph/fix_plan.md in the docs(ralph) commit.
+   git -C ../firewall-Noammazouz status --short -> (no output) rc=0  PASS
+
+9. Gates below.
+
+GATES
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Files read | Preflight above: PROMPT.md, AGENT.md, stage12-ralph-plan.md (Read tool), fix_plan.md, spec 05, plus src/rules.h, src/netlink.[ch], tests/test_harness.h, test_main.c, fixture.[ch], test_rules.c (T1), the grouped fixture. |
+| G2 | Criteria this pass | 1-8 above, each with the command and its output from this pass. |
+| G3 | API citations | table below. |
+| G4 | Error paths | below. |
+| G5 | Tests | below; written, not run (ruling 2). |
+| G6 | Security audit | its own section below. |
+| G7 | Scope + questions | criterion 8 diff (only spec-05 files: section 1-6 sources, Makefile, tests); ../firewall-Noammazouz clean; questions 1-8 added to fix_plan.md. No out-of-scope item (no loop, sleep, signals, lock file use, systemd, retry, cache, hash skip): grep -nE 'sleep|signal|flock|while \(1\)|for \(;;\)' firewall-agent/src/{config,http,sync,log,main}.c -> 2 comment lines only: http.c:175 ("No SIGALRM-based DNS timeouts: the agent will own its signals.") and main.c:9 ("Polling, signals ... arrive in spec 06"); no code. |
+| G8 | Commits | c929277 feat(agent), 7ab75f7 test(agent), 7191548 fix(agent), then docs(ralph) log + tick; branch feature/NetFilter; `git status --short` empty after the last commit (checked). |
+
+G3 - API CITATION TABLE (first use in this spec). Headers fetched this pass
+with `gh api repos/curl/curl/contents/include/curl/<file>?ref=curl-8_18_0`
+and `repos/thom311/libnl/contents/include/netlink/errno.h?ref=libnl3_12_0`;
+semantics from the curl.se man pages. Ubuntu 26.04 (resolute):
+libcurl4-openssl-dev 8.18.0-1ubuntu2.8 (packages.ubuntu.com, fetched this
+pass); libnl 3.12.0 (AGENT.md VM facts).
+| Name | Declared | Signature relied on |
+|---|---|---|
+| curl_easy_init | curl/easy.h:41 | CURL *curl_easy_init(void); NULL on failure |
+| curl_easy_setopt | curl/easy.h:42 | CURLcode curl_easy_setopt(CURL *, CURLoption, ...); gcc type check typecheck-gcc.h (curl.h:3321) |
+| curl_easy_perform | curl/easy.h:43 | CURLcode curl_easy_perform(CURL *) |
+| curl_easy_cleanup | curl/easy.h:44 | void curl_easy_cleanup(CURL *) |
+| curl_easy_getinfo | curl/easy.h:59 | CURLcode curl_easy_getinfo(CURL *, CURLINFO, ...) |
+| CURLINFO_RESPONSE_CODE | curl/curl.h:2898 | CURLINFO_LONG + 2; arg long *; 0 if no response (man page) |
+| curl_easy_strerror | curl/curl.h:3226 | const char *curl_easy_strerror(CURLcode) |
+| curl_global_init | curl/curl.h:2743 | CURLcode curl_global_init(long flags) |
+| CURL_GLOBAL_DEFAULT | curl/curl.h:3013 | #define CURL_GLOBAL_DEFAULT CURL_GLOBAL_ALL |
+| curl_global_cleanup | curl/curl.h:2773 | void curl_global_cleanup(void) |
+| curl_slist_append | curl/curl.h:2844 | struct curl_slist *curl_slist_append(struct curl_slist *, const char *); copies the string; NULL on failure (old list kept) |
+| curl_slist_free_all | curl/curl.h:2854 | void curl_slist_free_all(struct curl_slist *); NULL-safe |
+| curl_write_callback | curl/curl.h:283 | size_t (*)(char *buffer, size_t size, size_t nitems, void *outstream); returning != size*nmemb -> CURLE_WRITE_ERROR (man page) |
+| CURLOPT_WRITEDATA | curl/curl.h:1139 | CURLOPTTYPE_CBPOINT; void * (typecheck: any pointer, tc.h:686) |
+| CURLOPT_URL | curl/curl.h:1142 | CURLOPTTYPE_STRINGPOINT; char *, copied by libcurl; typecheck curlcheck_string accepts char * / const char * (tc.h:615-618, 634) |
+| CURLOPT_WRITEFUNCTION | curl/curl.h:1170 | CURLOPTTYPE_FUNCTIONPOINT; must be compatible with curl_write_callback (tc.h:731-734) |
+| CURLOPT_TIMEOUT | curl/curl.h:1177 | CURLOPTTYPE_LONG; long seconds (10L) |
+| CURLOPT_HTTPHEADER | curl/curl.h:1228 | CURLOPTTYPE_SLISTPOINT; struct curl_slist *; not copied before 8.24.0 -> kept alive until after cleanup |
+| CURLOPT_FOLLOWLOCATION | curl/curl.h:1315 | CURLOPTTYPE_LONG; 0L = do not follow |
+| CURLOPT_CONNECTTIMEOUT | curl/curl.h:1407 | CURLOPTTYPE_LONG; long seconds (5L) |
+| CURLOPT_NOSIGNAL | curl/curl.h:1486 | CURLOPTTYPE_LONG; 1L |
+| CURLOPT_PROTOCOLS_STR | curl/curl.h:2225 | CURLOPTTYPE_STRINGPOINT; char *, comma-separated, case-insensitive ("http,https"); added 7.85.0 |
+| CURLE_FAILED_INIT / CURLE_WRITE_ERROR / CURLE_OUT_OF_MEMORY / CURLE_BAD_FUNCTION_ARGUMENT | curl/curl.h:521 / 550 / 554 / 570 | CURLcode enumerators |
+| curlcheck_long | typecheck-gcc.h:647 | long options must be long (int accepted only when sizeof(long)==sizeof(int)) -> every long option passed as an L constant |
+| NLE_OBJ_NOTFOUND | netlink/errno.h:25 (libnl 3.12.0) | #define NLE_OBJ_NOTFOUND 12 (main.c "module not loaded") |
+| NLE_PERM | netlink/errno.h:41 | #define NLE_PERM 28 (test S6) |
+| va_start / va_end / va_list | C11 7.16.1 <stdarg.h> | standard |
+| vsnprintf | C11 7.21.6.12 <stdio.h> | int vsnprintf(char *restrict, size_t, const char *restrict, va_list); truncates, NUL-terminates when n > 0 |
+| getenv | C11 7.22.4.6 <stdlib.h> | char *getenv(const char *); NULL if unset (wrapped to the const char * fw_getenv_fn) |
+| strnlen | POSIX.1-2008 <string.h> (enabled by -D_POSIX_C_SOURCE=200809L in CFLAGS) | size_t strnlen(const char *, size_t) |
+| strtoul / errno | not used: numbers parsed by hand (config.c fw_parse_decimal) | - |
+| __attribute__((format(printf, 2, 3))) | GCC function attributes | checks callers; -Wformat-nonliteral does not warn for the va_list call inside (GCC: "unless the format function takes its format arguments as a va_list") |
+
+G4 - ERROR-PATH SELF-REVIEW (user space only; no kernel code changed)
+- fw_log: no failure return. vsnprintf/fprintf results cast to void (a log
+  write failure has nowhere to be reported). No allocation.
+- fw_config_load: NULL get/out -> ERR_INVALID, *out untouched, *bad_name
+  NULL. URL missing/empty -> MISSING; too long / bad prefix / bad byte ->
+  INVALID. User id missing/empty -> MISSING; not digits or out of range ->
+  INVALID. Interval/lock set but invalid -> INVALID. Every error goes through
+  `fail:` which writes only *bad_name; *out is written once, at the end, on
+  success. No allocation (local struct). fw_parse_decimal: no overflow (stops
+  multiplying once v > max; v <= 4294967295*10+9 fits uint64_t).
+- fw_http_write: size*nmemb overflow guard; n > MAX - len -> too_large,
+  return 0; realloc NULL -> nomem, return 0, old buffer kept in s->data and
+  freed by the caller. Capacity capped at MAX + 1 (room for the NUL).
+- fw_http_get: bad arguments -> TRANSPORT before anything is allocated
+  (`done:`). curl_easy_init NULL -> NOMEM, nothing allocated. Each
+  slist_append NULL -> NOMEM, `cleanup:` frees the handle and whatever list
+  exists. Any setopt failure -> TRANSPORT (NOMEM for CURLE_OUT_OF_MEMORY),
+  cleanup. perform failure -> TOO_LARGE / NOMEM / TRANSPORT by the sink flags.
+  Status != 200 -> STATUS, the collected body freed at cleanup. Empty 200
+  body: calloc(1,1); NULL -> NOMEM. Success moves sink.data to *out and sets
+  sink.data = NULL so cleanup's free(sink.data) is a no-op. Pairing: handle
+  -> curl_easy_cleanup (once, at cleanup:), list -> curl_slist_free_all
+  (once, after the handle), body -> free at cleanup unless ownership moved,
+  then fw_buf_free by the caller. *out is NULL/0 on every error (set at
+  entry, written only on success).
+- fw_buf_free: NULL-safe; resets data/len so a second call is harmless.
+- fw_sync_once: report NULL -> return, nothing called. ops invalid ->
+  ERR_FETCH, nothing called. fetch fail -> ERR_FETCH (send not called).
+  calloc fail -> ERR_PARSE (send not called). parse fail -> ERR_PARSE (send
+  not called). send fail -> ERR_SEND. All four exits after fetch go through
+  `out:` -> free(rs) (NULL-safe) + fw_buf_free(&body) (frees the body even if
+  a misbehaving fetch left data on failure). Exactly one allocation (rs),
+  freed once.
+- main: fw_main_send: open failure -> returned, nothing to close (fw_nl_open
+  leaves *out untouched on failure); replace result returned after close in
+  both cases. fw_main_once: config error -> exit 2 before curl_global_init
+  (nothing to clean up). curl_global_init failure -> exit 1, no cleanup
+  needed. Otherwise exactly one curl_global_cleanup before return.
+
+G5 - TESTS (written, not run - ruling 2)
+test_config.c
+- test_all_four_valid (C1): all four valid -> OK, values copied, bad_name
+  NULL; https accepted.
+- test_required_only_uses_defaults (C2): only URL + user id -> interval 10,
+  lock "/run/firewall-agent/agent.lock".
+- test_url_errors (C3): unset, "", "ftp://x", space, "\n", "\t", "HTTP://",
+  "http:/host", "file:///" and a 2049-byte URL -> error naming
+  FIREWALL_API_URL; exactly 2048 bytes accepted and copied whole.
+- test_user_id_errors (C4): "0","-1","+5"," 5","5 ","2147483648","abc",
+  U+0661 ("\xD9\xA1"), "0x10","1.0","4294967297", a 23-digit number ->
+  ERR_INVALID naming FIREWALL_USER_ID; unset and "" -> ERR_MISSING.
+- test_poll_interval_bounds (C5): "0","3601","1.5","","-1"," 10","10s" ->
+  ERR_INVALID; "1" and "3600" -> OK.
+- test_lock_file_must_be_absolute (C6): relative, "./", "", embedded "\n" ->
+  ERR_INVALID naming FIREWALL_LOCK_FILE.
+- test_out_untouched_on_error (C7): every error in the tests above is
+  checked by expect_error() for byte identity of a 0xA5-filled *out; this
+  test adds an error after three variables were accepted, and a NULL getter.
+test_sync.c (fakes count fetch/send calls and copy the last ruleset sent)
+- test_fetch_ok_send_ack (S1): grouped fixture -> OK, send once, 3 rules
+  (ids 10, 11, 30; port 8080), stats 1/2/2 as T1.
+- test_fetch_failure_sends_nothing (S2): fetch code 1 -> ERR_FETCH, detail 1,
+  send calls 0.
+- test_malformed_json_sends_nothing (S3): "{" -> ERR_PARSE, detail
+  ERR_JSON, send calls 0.
+- test_invalid_rule_sends_nothing (S4): ports.blacklist [8080, 0] ->
+  ERR_PARSE, detail ERR_RULE, bad_index 1, send calls 0.
+- test_empty_lists_are_sent (S5): all lists empty -> OK, send once with
+  count 0, stats 0.
+- test_send_error_reported (S6): send -NLE_PERM -> ERR_SEND, detail
+  -NLE_PERM, send calls 1.
+- S7 (ASan, implicit): paths covered under the sanitized runner - fetch fail
+  (no allocation, fw_buf_free on NULL), parse fail with body + rs allocated
+  (S3, S4), send fail (S6), success (S1, S5); each frees the fake's malloc'd
+  body via fw_buf_free and rs via free; a leak or overflow would be reported.
+  Not covered by a test: the calloc-failure branch (no allocator injection).
+
+SECURITY SELF-AUDIT (G6) - REVIEW.md section 4 rows this spec touches
+| Row | Evidence | Finding |
+|---|---|---|
+| Input validation | Config: every variable validated before use (config.c fw_load_url / fw_parse_decimal / fw_load_lock; tests C3-C6). API body: only through fw_parse_rules (sync.c:51, unchanged spec-02 validator). HTTP status: only 200 (crit 5). | none |
+| Bounds & integer overflow | Body cap: `grep -n 'FW_HTTP_MAX_BODY' firewall-agent/src/http.[ch]` -> http.h:18 define (1024u * 1024u), http.c:47 `if (n > FW_HTTP_MAX_BODY - s->len)` (len <= MAX always, no underflow), :51 need <= MAX + 1, :56-57 cap clamped to MAX + 1; :42 size*nmemb overflow guard. Config copies bounded by strnlen(..., MAX + 1) then memcpy(len <= MAX) into MAX + 1 arrays. User-header buffer: 11 + 10 digits + NUL = 22 = FW_HTTP_USER_HDR_MAX. Numbers: no overflow (G4). FIREWALL_MAX_RULES still enforced in rules.c and netlink.c (unchanged). | none |
+| Memory safety | G4 pairing; ruleset and body freed at one label (sync.c out:); sink.data ownership moved then NULLed. | none |
+| Concurrency | n/a - single-threaded one-shot; no shared state (`grep -n 'pthread\|static [a-z].*=' firewall-agent/src/{config,http,sync,log,main}.c` -> no mutable globals) | none |
+| Privilege | unchanged: the agent needs CAP_NET_ADMIN only for the send (GENL_ADMIN_PERM, spec 04); V3/V4 run with sudo -E until spec 07's unit. | none |
+| Fail-safe behaviour | `grep -n 'ops->send\|->send(' firewall-agent/src/sync.c` -> one call at :63, after parse OK; no CLEAR, no empty fallback (`grep -rn 'CLEAR\|count = 0' firewall-agent/src/sync.c` -> no output). Tests S2-S4 pin send count 0. | none |
+| Error leakage | Logs carry stage, reason code, HTTP status, curl's fixed error text, libnl's fixed error text, counts, an index. | none |
+| Log injection & flooding | No API string reaches a log: main.c log arguments are r->sent / stats / bad_index (size_t), status (long), and strings from fw_http_result_str / fw_parse_result_str / curl_easy_strerror / fw_nl_strerror (all static tables). Config errors log the variable NAME (bad_name points to a config.h literal), never the value. One line per run. | none |
+| Secrets & config | crit 3: no IP/host/port in the spec-05 files; URL and user id from the environment only (main.c fw_main_getenv). `grep -n 'api_url' firewall-agent/src/main.c firewall-agent/src/log.c` -> no output: the URL is never logged. | none |
+| Network exposure | Only cfg->api_url is contacted; PROTOCOLS_STR "http,https" (no file://, ftp:// etc., and the config rejects other schemes); FOLLOWLOCATION 0 (no redirect to another host); timeouts 5 s / 10 s. Plain HTTP to the host-only Node API is the deployment default (192.168.56.1:3000 in the VM checklist); TLS is accepted when the URL is https, with libcurl's default certificate verification (not disabled: `grep -n 'SSL_VERIFY' firewall-agent/src/http.c` -> no output). To be documented in spec 08's README. | 🟢 Low (carried as a note): plain HTTP and the unauthenticated X-User-Id are the app's existing design (plan security table). |
+| Dependencies | `grep -n '^PKGS' firewall-agent/Makefile` -> `PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0` (unchanged); new includes are <curl/curl.h>, <netlink/errno.h>, libc. libcurl 8.18.0 (Ubuntu 26.04). | none |
+| Kernel boundary | `git diff c921351..HEAD --stat -- kernel` -> empty; HTTP/JSON stay in firewall-agent/. | none |
+| curl_global_init owner | `grep -n 'curl_global' firewall-agent/src/*.c` -> main.c only (http.c has none). | none |
+
+Nothing was compiled, run or tested in this pass (ruling 2). The reviewer's
+VM checklist V1-V7 is the build and behaviour check.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
