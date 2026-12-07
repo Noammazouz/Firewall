@@ -226,6 +226,8 @@ Review spec NN per ralph/REVIEW.md.
 - Review of spec 05 (spec defect, for specs 06–08's VM checklists): Ubuntu 26.04's `sudo` rejects `-E`
   ("preserving the entire environment is not supported, '-E' is ignored"), so `sudo -E $A --once` runs with
   no config. Use `sudo env FIREWALL_API_URL="$FIREWALL_API_URL" FIREWALL_USER_ID="$FIREWALL_USER_ID" $A …`.
+  **Resolved 2026-12-07 (user):** specs 05 and 06 VM sections now use `sudo env …` (`once` / `run` helpers);
+  specs 07–08 had no `sudo -E`.
   Also: the app stack starts with `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d`, and a
   DB row is checked with `"<sql>" | docker compose --env-file .env.dev -f docker-compose.dev.yml exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'`.
 

@@ -120,8 +120,11 @@ foreground process); PID files.
 ## VM verification (reviewer walks the user through this)
 
 H4 (app stack up). Snapshot first. Module loaded. One terminal runs the agent in the foreground:
-`export FIREWALL_API_URL=http://192.168.56.1:3000/api/firewall/rules FIREWALL_USER_ID=1 POLL_INTERVAL_SECONDS=5 FIREWALL_LOCK_FILE=/tmp/fw-agent.lock; sudo -E $A`
-(second terminal for checks). Windows-side commands as in spec 05.
+`export FIREWALL_API_URL=http://192.168.56.1:3000/api/firewall/rules FIREWALL_USER_ID=1 POLL_INTERVAL_SECONDS=5 FIREWALL_LOCK_FILE=/tmp/fw-agent.lock`
+`run() { sudo env FIREWALL_API_URL="$FIREWALL_API_URL" FIREWALL_USER_ID="$FIREWALL_USER_ID" POLL_INTERVAL_SECONDS="$POLL_INTERVAL_SECONDS" FIREWALL_LOCK_FILE="$FIREWALL_LOCK_FILE" "$A" "$@"; }; run`
+(second terminal for checks, with the same `export` and `run` lines). Ubuntu 26.04's `sudo` rejects `-E`
+("preserving the entire environment is not supported"), so the variables are passed with `sudo env`
+(spec 05 review). Windows-side commands as in spec 05.
 
 - **V1 — builds and tests.** `make clean && make && make test` → green; A1–A9 listed.
 - **V2 — immediate first sync, then every interval.** Agent start → `sync ok` within 1 s, then one
@@ -136,7 +139,7 @@ H4 (app stack up). Snapshot first. Module loaded. One terminal runs the agent in
   poll(s)` and `sync ok`; change a rule → applied within one interval.
 - **V6 — module reload while running.** `sudo rmmod firewall_module` → agent logs `stage=send …module
   not loaded…`; `sudo insmod …` → next poll `sync ok`, `ping 8.8.8.8` dropped again (proves no hash-skip).
-- **V7 — second copy refused.** Second terminal, same env: `sudo -E $A; echo $?` → `another firewall-agent is already running`, `3`.
+- **V7 — second copy refused.** Second terminal, same `export` + `run` lines: `run; echo $?` → `another firewall-agent is already running`, `3`.
 - **V8 — clean stop.** `time sudo kill -TERM <pid>` (or Ctrl-C) → `stopping (signal)`, exit `0`
   within ~1 s even mid-sleep; rules stay in the kernel after the agent exits (`ping 8.8.8.8` still dropped).
 - **V9 — valid empty clears on purpose.** Deactivate every ip/port blacklist rule of user 1 → next

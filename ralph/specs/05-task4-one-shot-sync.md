@@ -165,13 +165,14 @@ VM path `/media/sf_kernel-Noammazouz`; no `git`/`curl` in the VM — app-side wr
 Windows** (`curl.exe` in PowerShell) or the app's own UI. Plan H4 (app stack up, VM can reach
 `192.168.56.1:3000`). Snapshot first. `A=/media/sf_kernel-Noammazouz/firewall-agent/build/firewall-agent`.
 Env for every run: `export FIREWALL_API_URL=http://192.168.56.1:3000/api/firewall/rules FIREWALL_USER_ID=1`
-and `sudo -E $A --once`.
+and `once() { sudo env FIREWALL_API_URL="$FIREWALL_API_URL" FIREWALL_USER_ID="$FIREWALL_USER_ID" "$A" --once; }`
+(Ubuntu 26.04's `sudo` rejects `-E`, so the variables are passed with `sudo env`; spec 05 review).
 
 - **V1 — builds and tests.** `make clean && make && make test` → green, no warning, no sanitizer report.
 - **V2 — config errors name the variable.** `env -i $A --once; echo $?` → `… FIREWALL_API_URL …`, `2`;
   `FIREWALL_USER_ID=abc … $A --once` → names `FIREWALL_USER_ID`, `2`.
-- **V3 — module not loaded.** (module unloaded) `sudo -E $A --once; echo $?` → `stage=send reason=…module not loaded…`, `1`.
-- **V4 — first sync.** `sudo insmod kernel/firewall_module.ko`; `sudo -E $A --once; echo $?` →
+- **V3 — module not loaded.** (module unloaded) `once; echo $?` → `stage=send reason=…module not loaded…`, `1`.
+- **V4 — first sync.** `sudo insmod kernel/firewall_module.ko`; `once; echo $?` →
   `sync ok: sent=N …` matching the user's active ip/port blacklist rules, `0`; `dmesg` → `ruleset installed: generation 1, …`.
 - **V5 — the brief's gate (no rebuild, no reload).** From Windows:
   `curl.exe -s -X POST http://localhost:3000/api/firewall/ips -H "x-user-id: 1" -H "Content-Type: application/json" -d '{\"values\":[\"8.8.8.8\"],\"mode\":\"blacklist\"}'`
