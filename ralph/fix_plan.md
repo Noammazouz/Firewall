@@ -74,7 +74,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **04** — Task 3: Generic Netlink `REPLACE_RULES` + agent client + probe → `ralph/specs/04-task3-genl-replace.md`
   Promise: `<promise>SPEC04-GENL-COMPLETE</promise>` · max iterations 15
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1 (245cc2f, abc2935, b9cdcef)
   - [ ] Reviewed (Opus)
 
 - **05** — Task 4: one-shot synchronization → `ralph/specs/05-task4-one-shot-sync.md`
@@ -131,6 +131,19 @@ Review spec NN per ralph/REVIEW.md.
   (the code is right). (c) `grep -cP` (criterion 8) needs `LC_ALL=C.UTF-8` in Windows Git Bash.
   (d) VM: a boot-time `WARNING ... rcu_sched_clock_irq` from `udev-worker` at 8.5 s appeared before any
   module load — environment, but the V4 grep counts it; filter dmesg to after the first module line.
+
+- Spec 04: `fw-probe` prints `ERROR <text> (<code>)` and exits **2** when a case fails before its message
+  reaches the kernel (module not loaded, OOM). Otherwise a REJECT case would "pass" with the module
+  unloaded. Not in the spec's table; V2–V9 are unaffected (module loaded).
+- Spec 04: `netlink.h` exports `fw_nl_replace_size(n_rules)` (not in the spec's API list) so the builder,
+  N4 and the probe share one size calculation instead of magic numbers.
+- Spec 04: `.resv_start_op = 0` (the v7.0 header says "new families should leave this field at zero";
+  0 ≤ every cmd → strict). `FIREWALL_CMD_REPLACE_RULES` would also be strict; say if you prefer it.
+- Spec 04: criterion 4's grep does not match the over-count stop (`if (seen == count)`) by itself; I added
+  an accurate trailing comment (`/* an entry remains past count */`) so it appears. Spec author: consider
+  adding `seen` to the pattern.
+- Spec 04: spec 03 carried Low (4) `kzalloc_obj` left unchanged (accepted at review); (3) `cmp_func_t`
+  citation not re-cited (no new use).
 
 ## Notes for the next iteration
 

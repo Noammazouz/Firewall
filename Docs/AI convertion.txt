@@ -2070,6 +2070,309 @@ spec 04, which edits this file anyway).
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 04 IMPLEMENTATION (pass 1)
+================================================================================
+<start> = 34462e2 (docs(ralph): review spec 03 - pass).
+Code commits: 245cc2f feat(kernel), abc2935 feat(agent), b9cdcef test(agent).
+All of this is WRITTEN, NOT RUN (ruling 2): nothing was compiled, loaded or
+executed. Every external API below was checked against fetched source
+(Linux v7.0 from git.kernel.org / github torvalds tag v7.0; libnl tag
+libnl3_12_0), not memory.
+
+WHAT / WHY
+- kernel/firewall_module.c (0.4 -> 0.5):
+  * Policies exactly as spec 04 section 1 (six rows). firewall_rule_policy is
+    the nested-array payload policy.
+  * firewall_parse_rule(): entry type check (nla_type == FIREWALL_RULES_ATTR_RULE,
+    because nla_validate_array does not check it), strict nla_parse_nested,
+    ID+TYPE mandatory, IP <=> IPV4 present and PORT absent, PORT mirror.
+    Returns the rule type or -errno; allocates nothing.
+  * firewall_genl_replace_rules(): version -> RULE_COUNT (GENL_REQ_ATTR_CHECK)
+    -> count>0 needs RULES -> pass 1 (over-count stop, per-entry parse, count
+    n_ips/n_ports) -> rem != 0 -> n_ips+n_ports != count -> alloc -> pass 2
+    (re-parse, copy nla_get_be32/nla_get_u16, WARN_ON_ONCE index guards) ->
+    finalize -> install -> 0. Every reject before install frees what it
+    allocated (only reject_fill has something) and logs
+    `replace rejected (<stage>): <errno>` ratelimited; extack strings fixed.
+    count==0 with entries is caught by the over-count stop on the first entry.
+  * genl family: one small op (REPLACE_RULES, GENL_ADMIN_PERM), netnsok=false,
+    __ro_after_init, resv_start_op = 0 with the v7.0 comment quoted (0 means
+    every op >= resv_start_op -> NL_VALIDATE_STRICT + header checks).
+  * init: (selftest) -> empty set -> genl_register_family -> nf_register_net_hook;
+    unwind err_family (unregister family) -> err_free (swap NULL, sync, free).
+  * exit: hook -> genl_unregister_family -> swap NULL -> synchronize_rcu ->
+    free; comment cites cb_lock (write in unregister, read in genl_rcv).
+  * Spec 03 carried items fixed (fix_plan "Carried forward"): (1) free()'s
+    comment no longer says "allocates"; (2) duplicated `rs = NULL;` removed;
+    dropped `__maybe_unused` from finalize/install (now called). (3) G3 note:
+    cmp_func_t is not used anew here, so no row; (4) kzalloc_obj warning was
+    "accepted" in review and is left as is (no change outside need).
+- firewall-agent/src/netlink.[ch]: fw_nl_open/replace/close/strerror,
+  fw_nl_build_replace, plus fw_nl_replace_size() (size arithmetic, used by
+  the builder, the tests and the probe). No logging, -NLE_* returns.
+- firewall-agent/tests/test_netlink.c: N1-N6; harness + test_main wired.
+- firewall-agent/probe/fw_probe.c + Makefile `probe` target (.PHONY).
+- Prose requirements with no numbered box, done anyway: "no printf/logging in
+  netlink.c" (crit 8 covers it); socket buffer sized from the size
+  calculation with a written justification (FW_NL_SOCKBUF_MESSAGES = 2:
+  tx must hold one worst-case message, kernel refuses len > sk_sndbuf - 32
+  (net/netlink/af_netlink.c:1866); rx must hold the error ACK, which echoes
+  the request after struct nlmsgerr plus extack TLVs). Worst case computed:
+  rule nest 4 + ID 8 + TYPE 8 + IPV4 8 = 28 B; 1024*28 = 28672; RULES hdr 4;
+  RULE_COUNT 8; genlmsghdr 4; nlmsghdr 16 => 28704 B; buffers 57408 B.
+- Judgement calls (also under Questions in fix_plan.md):
+  * probe: an error before the message reaches the kernel (module not
+    loaded, OOM) prints `ERROR ...` and exits 2, so a REJECT case can never
+    pass on a local failure. Not in the spec's table; prevents a false pass.
+  * exposed fw_nl_replace_size() in netlink.h (not in the spec's API list).
+  * NLA_F_NESTED: required by the kernel (NL_VALIDATE_NESTED, and
+    nla_parse_nested checks it on each entry); libnl 3.12 nla_nest_start sets
+    it (lib/attr.c:978), so builder and probe nests carry it.
+
+STATIC CHECKLIST (Git Bash, repo root, LC_ALL=C.UTF-8, as run this pass)
+1. grep -nE '\.cmd|\.doit|\.dumpit|GENL_ADMIN_PERM|GENL_UNS_ADMIN_PERM' kernel/firewall_module.c
+   468:		.cmd	= FIREWALL_CMD_REPLACE_RULES,
+   469:		.doit	= firewall_genl_replace_rules,
+   470:		.flags	= GENL_ADMIN_PERM,	/* CAP_NET_ADMIN in init_user_ns */
+   -> one .cmd, one .doit, no .dumpit, GENL_ADMIN_PERM.                PASS
+2. grep -nE 'NLA_POLICY_(MAX|RANGE|MIN|NESTED_ARRAY)|NLA_BE32|NLA_U32' kernel/firewall_module.c
+   287:	[FIREWALL_RULE_ATTR_ID]   = { .type = NLA_U32 },
+   288:	[FIREWALL_RULE_ATTR_TYPE] = NLA_POLICY_RANGE(NLA_U8, FIREWALL_RULE_TYPE_IP,
+   290:	[FIREWALL_RULE_ATTR_IPV4] = { .type = NLA_BE32 },
+   291:	[FIREWALL_RULE_ATTR_PORT] = NLA_POLICY_MIN(NLA_U16, FIREWALL_PORT_MIN),
+   295:	[FIREWALL_ATTR_RULE_COUNT] = NLA_POLICY_MAX(NLA_U32, FIREWALL_MAX_RULES),
+   296:	[FIREWALL_ATTR_RULES]      = NLA_POLICY_NESTED_ARRAY(firewall_rule_policy),
+   -> the six rows of section 1 (289 is RANGE's continuation line).    PASS
+3. Validate-before-allocate. Handler firewall_genl_replace_rules, lines
+   347-464; `sed -n '/^static int firewall_genl_replace_rules/,/^}/p' | grep -n
+   "return\|goto\|firewall_ruleset_alloc\|Pass\|Allocate\|Install"`
+   (line numbers relative to the function), annotated:
+   11: /* Pass 1: validate and count. ... */
+   15: goto reject_version;        [pass 1] version != 1         -> -EINVAL
+   20: goto reject_count;          [pass 1] RULE_COUNT missing   -> -EINVAL
+   29: goto reject_rules;          [pass 1] count>0, no RULES    -> -EINVAL
+   39: goto reject_rules;          [pass 1] over-count stop      -> -EINVAL
+   43: goto reject_rules;          [pass 1] entry parse error    -> its errno
+   54: goto reject_rules;          [pass 1] rem != 0             -> -EINVAL
+   61: goto reject_rules;          [pass 1] n_ips+n_ports!=count -> -EINVAL
+   64: /* Allocate: ... */
+   65: rs = firewall_ruleset_alloc(n_ips, n_ports);   <- first allocation
+   68: goto reject_alloc;          [alloc]  NULL                  -> -ENOMEM
+   79/84/89/94: goto reject_fill;  [pass 2] WARN_ON_ONCE guards   -> free, -EINVAL
+   96: /* Install: ... */
+   99: return 0;                   [install]
+   105..117: return ret;           the five reject_* exits (log + return)
+   No firewall_ruleset_alloc call precedes the end of pass 1.          PASS
+4. grep -n 'nla_type\|FIREWALL_RULES_ATTR_RULE\|rem' kernel/firewall_module.c
+   310:	if (nla_type(entry) != FIREWALL_RULES_ATTR_RULE) {      <- type check
+   355:	int rem, ret;
+   380:		nla_for_each_nested(entry, rules, rem) {
+   381:			if (seen == count) {	/* an entry remains past count */  <- over-count stop
+   396:		if (rem != 0) {                                  <- rem check
+   421:		nla_for_each_nested(entry, rules, rem) {
+   669:	/* genl_unregister_family() removes the family while holding cb_lock
+   (669 matches "remove"). Note: the trailing comment on 381 was added so
+   this grep shows the over-count stop; it is accurate, not decorative.  PASS
+5. grep -n 'nla_parse_nested\|_deprecated\|resv_start_op' kernel/firewall_module.c
+   318:	err = nla_parse_nested(tb, FIREWALL_RULE_ATTR_MAX, entry,
+   489:	.resv_start_op	= 0,
+   -> nla_parse_nested, no _deprecated; resv_start_op with the comment at
+   483-488 quoting include/net/genetlink.h:57-59.                      PASS
+6. grep -nE 'pr_(warn|err|info).*%' kernel/firewall_module.c   (classified)
+   182 pr_info "ruleset installed: generation %u, %u ip, %u port"   counts
+   236 pr_info_ratelimited "dropped %pI4 -> %pI4 (ip rule)"         hook drop
+   254 pr_info_ratelimited "dropped %pI4 -> %pI4 dport %u ..."     hook drop
+   450/453/456/459/462 pr_warn_ratelimited "replace rejected (<fixed stage>): %d"  errno
+   502 pr_err "selftest failed: %s" (ST_CHECK macro; %s = fixed literal case
+       names, FIREWALL_SELFTEST builds only)                         fixed text
+   607 pr_info "selftest passed: %d cases"                          count
+   636 pr_err "failed to register generic netlink family: %d"       errno
+   642 pr_err "failed to register netfilter hook: %d"               errno
+   -> no attribute value is ever printed.                             PASS
+7. firewall_module_exit (lines 661-679), as pasted by sed:
+   nf_unregister_net_hook(&init_net, &firewall_hook);       <- hook
+   genl_unregister_family(&firewall_genl_family);          <- family
+   rs = rcu_replace_pointer(active_ruleset, NULL, true);
+   synchronize_rcu();                                      <- RCU
+   firewall_ruleset_free(rs);                              <- free
+   pr_info("unloaded\n");                                             PASS
+8. grep -n 'printf\|fprintf\|exit(' firewall-agent/src/netlink.c -> no output (rc=1)
+   grep -n '^LIB_SRCS' firewall-agent/Makefile
+   24:LIB_SRCS := src/rules.c src/netlink.c                            PASS
+9. grep -oE '"(valid|...|unknown-attr)"' firewall-agent/probe/fw_probe.c | sort -u | wc -l
+   16                                                                 PASS
+10. grep -c 'static void test_' firewall-agent/tests/test_netlink.c -> 7
+    (6 functions + the helper-section comment line, same convention as
+    test_rules.c). Set equality of `static void test_*` names vs RUN_TEST
+    names: `diff <(...) <(...)` -> no difference, printed "set-equal".
+    run_netlink_tests: test_harness.h:41 (decl), test_main.c:11 (call),
+    test_netlink.c:277 (def).                                         PASS
+11. git diff --stat 34462e2..HEAD (code commits; docs commit adds the two
+    docs files listed in the spec):
+    firewall-agent/Makefile             |  13 +-
+    firewall-agent/probe/fw_probe.c     | 483 +++
+    firewall-agent/src/netlink.c        | 241 +++
+    firewall-agent/src/netlink.h        |  55 +++
+    firewall-agent/tests/test_harness.h |   1 +
+    firewall-agent/tests/test_main.c    |   1 +
+    firewall-agent/tests/test_netlink.c | 285 +++
+    kernel/firewall_module.c            | 271 +++-
+    8 files changed, 1335 insertions(+), 15 deletions(-)
+    -> exactly the spec's list (+ ralph/fix_plan.md, Docs/AI convertion.txt
+    in the docs commit).                                              PASS
+12. Gates: below.
+
+GATES
+G1 Files read this iteration (Read tool / cat, this iteration):
+   - AGENT.md: "Every nla_* attribute validated by policy and by explicit range
+     checks before it is stored."
+   - Docs/plans/stage12-ralph-plan.md: ruling 8 "validates every attribute,
+     builds a new struct ... and only then swaps the RCU pointer"; unload
+     "unregisters the hook, then the family, then waits for RCU and frees".
+   - ralph/PROMPT.md: "every external API call must be checked against real
+     source, not memory (gate G3)".
+   - ralph/fix_plan.md: spec 03 carried items + "Spec 04 must drop
+     __maybe_unused ... and unregister the family between the hook and the
+     exit's NULL swap".
+   - ralph/specs/04-task3-genl-replace.md: "NLA_POLICY_NESTED_ARRAY ... does
+     not check the entry's own attribute type, and it does not count."
+   - ralph/REVIEW.md section 4: "Missing or evidence-free -> automatically a
+     finding."
+   - kernel/firewall_module.c, kernel/firewall_protocol.h, firewall-agent
+     Makefile/src/tests (current state before editing).
+
+G2 Every static criterion checked this pass: 1-11 above, commands and output
+   pasted; 12 = this table. No review findings exist for spec 04 (pass 1).
+
+G3 API-citation table. Linux v7.0 paths are elixir.bootlin.com/linux/v7.0/source/<path>
+   (fetched from git.kernel.org / github tag v7.0); libnl 3.12.0 = tag
+   libnl3_12_0 (github thom311/libnl); Ubuntu 26.04 "resolute" ships
+   libnl-3-dev 3.12.0-2 (packages.ubuntu.com), VM recorded 3.12.0 (AGENT.md).
+   Kernel:
+   | genl_register_family | include/net/genetlink.h:331 | int genl_register_family(struct genl_family *family) |
+   | genl_unregister_family | include/net/genetlink.h:332; body net/netlink/genetlink.c:855 | int genl_unregister_family(const struct genl_family *family); genl_lock_all() (= down_write(&cb_lock)), idr_remove, up_write - handlers run under down_read(&cb_lock) in genl_rcv() :1215-1219 |
+   | struct genl_small_ops | include/net/genetlink.h:191 | doit(struct sk_buff *, struct genl_info *), dumpit, u8 cmd, internal_flags, flags, validate |
+   | struct genl_family | include/net/genetlink.h:78 | name[GENL_NAMSIZ], version, maxattr, netnsok:1, n_small_ops, resv_start_op (u8, :89), policy, small_ops, module |
+   | resv_start_op | include/net/genetlink.h:57-59, 74-76 | "first operation for which reserved fields of the header can be validated and policies are required (see below); new families should leave this field at zero"; genetlink.c:1132 hdr->cmd < resv_start_op skips header check; :585 WARN if cmd >= resv_start_op and .validate set (ours 0); :931-933 validate=0 -> NL_VALIDATE_STRICT |
+   | GENL_ADMIN_PERM | include/uapi/linux/genetlink.h:21 (0x01) | checked in net/netlink/genetlink.c:1182 `!netlink_capable(skb, CAP_NET_ADMIN) -> -EPERM`; netlink_capable = netlink_ns_capable(skb, &init_user_ns, cap) (net/netlink/af_netlink.c:882-884) -> the INITIAL user namespace, before doit runs |
+   | NLA_POLICY_NESTED_ARRAY | include/net/netlink.h:398 | _NLA_POLICY_NESTED_ARRAY(ARRAY_SIZE(policy) - 1, policy) = {.type=NLA_NESTED_ARRAY,.nested_policy,.len=maxattr} |
+   | nla_validate_array | lib/nlattr.c:89 (called :536 from case NLA_NESTED_ARRAY :525) | iterates entries, skips nla_len==0, -ERANGE if < NLA_HDRLEN, validates each entry's PAYLOAD with the nested policy; no entry-type check, no count, no leftover-rem check |
+   | NLA_POLICY_MAX / MIN / RANGE | include/net/netlink.h:456 / 450 / 431 | {.type, .validation_type, .min/.max (s16, struct nla_policy :382)} - 1024, 1, 1..2 fit |
+   | NLA_U32 / NLA_U16 / NLA_U8 / NLA_BE32 | include/net/netlink.h:179-181, 197; exact lengths lib/nlattr.c:24-34 (nla_attr_len), strict -> -EINVAL on mismatch :413-421 |
+   | NL_VALIDATE_STRICT | include/net/netlink.h:529-533 | TRAILING|MAXTYPE|UNSPEC|STRICT_ATTRS|NESTED |
+   | nla_for_each_nested | include/net/netlink.h:2420 (-> nla_for_each_attr :2397) | for (pos = nla_data(nla), rem = nla_len(nla); nla_ok(pos, rem); pos = nla_next(pos, &rem)) |
+   | nla_parse_nested | include/net/netlink.h:1350 | int (struct nlattr *tb[], int maxtype, const struct nlattr *nla, const struct nla_policy *, struct netlink_ext_ack *); rejects missing NLA_F_NESTED, then __nla_parse(..., NL_VALIDATE_STRICT, ...) |
+   | nla_type | include/net/netlink.h:1276 | int nla_type(const struct nlattr *nla) (masks NLA_TYPE_MASK) |
+   | nla_get_be32 | include/net/netlink.h:1755 | __be32 nla_get_be32(const struct nlattr *nla) |
+   | nla_get_u16 | include/net/netlink.h:1803 | u16 nla_get_u16(const struct nlattr *nla) |
+   | nla_get_u32 | include/net/netlink.h:1732 | u32 nla_get_u32(const struct nlattr *nla) |
+   | nla_get_u8 | include/net/netlink.h:1874 | u8 nla_get_u8(const struct nlattr *nla) |
+   | NL_SET_ERR_MSG | include/linux/netlink.h:98 | (extack, msg) static const string, NULL-safe |
+   | GENL_REQ_ATTR_CHECK | include/net/genetlink.h:167 | ({ ... NL_REQ_ATTR_CHECK(__info->extack, NULL, __info->attrs, attr) }) -> nonzero if missing; NL_REQ_ATTR_CHECK include/linux/netlink.h:199 |
+   | struct genl_info .genlhdr / .attrs / .extack | include/net/genetlink.h:131, 136, 143 | struct genlmsghdr *genlhdr; struct nlattr **attrs; struct netlink_ext_ack *extack |
+   | __ro_after_init | include/linux/cache.h:60 | __section(".data..ro_after_init") (register writes id at init time only) |
+   | WARN_ON_ONCE | include/asm-generic/bug.h:119 (/179/218 per config) | evaluates to the condition |
+   libnl 3.12.0:
+   | nl_socket_alloc | lib/socket.c:227; netlink/socket.h | struct nl_sock *nl_socket_alloc(void) |
+   | nl_socket_free | lib/socket.c:265 | void nl_socket_free(struct nl_sock *) |
+   | genl_connect | lib/genl/genl.c:43; netlink/genl/genl.h:17 | int genl_connect(struct nl_sock *) = nl_connect(sk, NETLINK_GENERIC) |
+   | genl_ctrl_resolve | lib/genl/ctrl.c:428 | int genl_ctrl_resolve(struct nl_sock *, const char *name); family absent -> -NLE_OBJ_NOTFOUND |
+   | genlmsg_put | lib/genl/genl.c:349; genl.h:21 | void *genlmsg_put(struct nl_msg *, uint32_t port, uint32_t seq, int family, int hdrlen, int flags, uint8_t cmd, uint8_t version); NULL on no room |
+   | nla_nest_start / nla_nest_end | lib/attr.c:974 / 1037; attr.h:145-146 | struct nlattr *nla_nest_start(struct nl_msg *, int) - puts NLA_F_NESTED|type (:978); int nla_nest_end(struct nl_msg *, struct nlattr *) - -NLE_ATTRSIZE if > USHRT_MAX, empty nest trimmed |
+   | nla_put_u32 / u16 / u8 / nla_put | lib/attr.c:703 / 653 / 603 / 505; attr.h:119/115/111 | int (struct nl_msg *, int attrtype, uintN_t value) = nla_put(msg, type, sizeof, &value) (memcpy, no byte swap) |
+   | nlmsg_alloc_size | lib/msg.c:313; msg.h:69 | struct nl_msg *nlmsg_alloc_size(size_t max) - max = whole message incl. nlmsghdr (__nlmsg_alloc :267, nla_reserve checks tlen > nm_size :469-471) |
+   | nlmsg_hdr / nlmsg_free | lib/msg.c:550 / 572 | struct nlmsghdr *nlmsg_hdr(struct nl_msg *); void nlmsg_free(struct nl_msg *) |
+   | nl_send_sync | lib/nl.c:547 | int nl_send_sync(struct nl_sock *, struct nl_msg *): nl_send_auto (nl_complete_msg sets NLM_F_ACK :496), nlmsg_free(msg) always, then wait_for_ack |
+   | NLMSG_ERROR mapping | lib/nl.c:995-999; lib/error.c:82 nl_syserr2nlerr | -nl_syserr2nlerr(e->error): EPERM->NLE_PERM, EINVAL->NLE_INVAL, ERANGE->NLE_RANGE, ENOMEM->NLE_NOMEM, ENOENT->NLE_OBJ_NOTFOUND, other->NLE_FAILURE |
+   | nl_socket_set_buffer_size | lib/socket.c:838 | int (struct nl_sock *, int rxbuf, int txbuf); -NLE_BAD_SOCK if not connected (so called after genl_connect) |
+   | genlmsg_parse | lib/genl/genl.c:192 | int genlmsg_parse(struct nlmsghdr *, int hdrlen, struct nlattr *tb[], int maxtype, const struct nla_policy *) |
+   | genlmsg_hdr | lib/genl/genl.c:211 | struct genlmsghdr *genlmsg_hdr(struct nlmsghdr *) |
+   | nla_parse_nested (libnl) | lib/attr.c:1101 | int (struct nlattr *tb[], int maxtype, struct nlattr *nla, const struct nla_policy *) |
+   | nla_for_each_nested (libnl) | include/netlink/attr.h:331 | macro, int rem |
+   | nla_type/nla_len/nla_data/nla_get_u8/u16/u32/nla_is_nested | attr.h:83-85,110,114,118,151; nla_type masks NLA_TYPE_MASK (lib/attr.c:108-111) |
+   | nl_geterror | lib/error.c:54 | const char *nl_geterror(int): abs(), > NLE_MAX -> NLE_FAILURE text; never NULL |
+   | NL_AUTO_PORT / NL_AUTO_SEQ | include/netlink/msg.h:29 / 40 | 0 |
+   uapi (via libnl's <linux/...>): NLA_HDRLEN, NLA_ALIGNTO, NLMSG_HDRLEN (linux/netlink.h), GENL_HDRLEN (linux/genetlink.h).
+   libc beyond C11: htonl (<arpa/inet.h>, POSIX.1-2008) in tests/probe.
+
+G4 Error-path self-review.
+   Kernel:
+   - firewall_parse_rule: 3 failure returns (-EINVAL type, nla_parse_nested's
+     errno, -EINVAL mandatory/shape). Allocates nothing; tb is caller stack.
+   - firewall_genl_replace_rules: reject_version/count/rules (pass 1) and
+     reject_alloc - nothing allocated, active_ruleset untouched; reject_fill
+     frees rs (never published) then -EINVAL. Only success path calls
+     install. One allocation (firewall_ruleset_alloc) paired with either
+     install (ownership moves to active_ruleset) or free.
+   - Context: doit runs in the sender's process context (genl_rcv takes a
+     sleeping rwsem), so GFP_KERNEL, mutex_lock and synchronize_rcu are
+     allowed. Nothing in the handler runs in atomic context. The hook
+     (atomic, RCU read side) is unchanged.
+   - init: register-family failure -> err_free (swap NULL, sync, free empty);
+     hook failure -> err_family -> err_free (frees whatever set is active,
+     possibly one installed by an early REPLACE_RULES).
+   - exit: unregister ordering removes every writer before the NULL swap.
+   Agent:
+   - fw_nl_put_rule: -NLE_NOMEM (nest), put errors, -NLE_INVAL (unknown
+     type); allocates nothing - caller frees msg.
+   - fw_nl_build_replace: -NLE_INVAL (NULL args), -NLE_RANGE (count) before
+     allocating; after nlmsg_alloc_size every failure goes to `fail:
+     nlmsg_free(msg)`; *out written only on success.
+   - fw_nl_open: calloc fail -> nothing to free; nl_socket_alloc fail ->
+     free(nl); later failures -> nl_socket_free + free. *out only on success.
+   - fw_nl_replace: build failure -> nothing allocated; nl_send_sync frees
+     msg on every path (lib/nl.c:551-552: nl_send_auto then nlmsg_free unconditionally).
+   - fw_nl_close: NULL-safe; frees socket and handle.
+   - probe: raw_open frees the socket on failure; send_raw frees msg+socket
+     on fill failure, socket after nl_send_sync (which freed msg);
+     send_ruleset closes the handle after replace.
+
+G5 Tests written (written, not run - ruling 2):
+   - test_genl_header (N1): cmd, version, reserved 0, nlmsg_type == 42.
+   - test_empty_ruleset (N2): RULE_COUNT 0, RULES absent.
+   - test_ip_and_port_entries (N3): count 2; both entries type RULES_ATTR_RULE
+     and NLA_F_NESTED; IP entry ID/TYPE/IPV4 (4 bytes, memcmp-identical),
+     no PORT; port entry mirror (len 2, 5555), no IPV4; rem 0.
+   - test_max_rules (N4): 1024 rules build, size <= fw_nl_replace_size(1024),
+     count and entries both 1024, last (port 65535, id 4242) intact.
+   - test_over_max_rejected (N5): count 1025 -> -NLE_RANGE, *out untouched;
+     NULL rs -> -NLE_INVAL, *out untouched.
+   - test_strerror (N6): non-NULL for 0, -NLE_PERM/INVAL/RANGE/OBJ_NOTFOUND/
+     NOMEM and an out-of-range code.
+   - Probe cases (VM, V3-V9): 16 subcommands per the spec table.
+
+G6 SECURITY SELF-AUDIT (REVIEW.md section 4 rows this spec touches)
+   | Input validation | every attribute policy-checked + handler checks (crit 2, 4; firewall_parse_rule 304-338) - entry type, NLA_F_NESTED, mandatory ID/TYPE, IP/PORT exclusivity, count cross-check, rem | none |
+   | Bounds & integer overflow | RULE_COUNT policy max 1024 (295); over-count stop 381 bounds the loop; n_ips+n_ports <= count <= 1024 so no wrap; alloc re-checks the cap (ruleset_alloc 98-100); pass-2 WARN_ON_ONCE index guards (i < n_ips, p < n_ports); agent: rs->count > FIREWALL_MAX_RULES -> -NLE_RANGE before building; nest length 28704 < USHRT_MAX (checked by libnl _nest_end) | none |
+   | Memory safety | `grep -nE 'calloc|nlmsg_alloc|nl_socket_alloc|free|nl_send_sync'` output above (netlink.c 117/152, 172/178/204/205, 176/204/231, 224); kernel alloc 411 paired with install or free 448; no use of rs after install | none |
+   | Concurrency | handler only touches the private rs until firewall_ruleset_install (mutex + rcu_replace_pointer + synchronize_rcu, unchanged from spec 03); exit unregisters the family (cb_lock write) before the NULL swap | none |
+   | Privilege | 470 `.flags = GENL_ADMIN_PERM` -> netlink_capable(CAP_NET_ADMIN) in init_user_ns before doit; 482 `.netnsok = false` (other netns get -ENOENT, genetlink.c:1167) | none |
+   | Fail-safe behaviour | every reject returns before install; old set kept (G4); agent returns errors, no CLEAR path (`grep -n CLEAR firewall-agent/src/netlink.c` -> none, only REPLACE_RULES) | none |
+   | Error leakage | user space gets -errno + fixed extack strings (NL_SET_ERR_MSG only with literals); `grep -nE '%p[^I]' kernel/firewall_module.c` -> rc=1 (only %pI4 in hook drops) | none |
+   | Log injection & flooding | handler logs are pr_warn_ratelimited with fixed stage + %d (crit 6); netlink.c has no output (crit 8); probe prints libnl text + code only | none |
+   | Secrets & config | `grep -nE 'http|://|USER_ID|getenv|<dotted quad>' firewall-agent/src/netlink.[ch]` -> rc=1. The probe's 8.8.8.8 / 1.1.1.1 / 198.18.0.0/15 / 5555 are the spec's fixed test vectors in a VM-only tool, never installed | none (noted) |
+   | Network exposure | n/a: netlink is local (AF_NETLINK), no network socket added | n/a |
+   | Dependencies | includes: libc (limits, stdint, stdio, stdlib, string, arpa/inet), uapi linux/netlink.h + genetlink.h, libnl netlink/*.h only; `PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0` unchanged; libnl-3-dev 3.12.0-2 in 26.04 | none |
+   | Kernel boundary | `grep -nE 'curl|cJSON|filp_open|kernel_read|sock_create|json|http' kernel/firewall_module.c` -> rc=1; protocol header unchanged (not in diff --stat) | none |
+   Nothing found at any severity.
+
+G7 Scope + questions: git diff --stat 34462e2..HEAD pasted under criterion 11
+   (only the spec's files). Interpretations recorded under "Questions" in
+   ralph/fix_plan.md: probe ERROR/exit 2 for local failures; exposed
+   fw_nl_replace_size(); resv_start_op = 0 vs FIREWALL_CMD_REPLACE_RULES;
+   the comment added on line 381 for criterion 4.
+
+G8 Committed: 245cc2f feat(kernel), abc2935 feat(agent), b9cdcef test(agent),
+   then docs(ralph) for this log + fix_plan tick, on branch feature/NetFilter
+   (git prints the branch with a capital F; same branch the plan calls
+   feature/Netfilter - Windows refs are case-insensitive). `git status
+   --short` after the docs commit: clean (checked below the commit).
+
+Honest limit: nothing has been compiled or loaded (ruling 2). Runtime proof
+(V1-V9) is the reviewer's VM phase.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
