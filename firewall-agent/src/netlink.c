@@ -44,10 +44,15 @@ static size_t fw_nla_align(size_t len)
 	return (len + a - 1u) / a * a;
 }
 
-/* Bytes one attribute with this payload occupies (header + padding). */
+/* Bytes one attribute with this payload occupies (header + padding).
+ * The header is sizeof(struct nlattr), 4 bytes and already 4-aligned, so it
+ * equals the uapi attribute header length. That uapi macro is not used: it
+ * expands ~(NLA_ALIGNTO - 1) with a signed NLA_ALIGNTO, an int -4 that
+ * -Wsign-conversion rejects when it becomes a size_t.
+ */
 static size_t fw_nla_total(size_t payload)
 {
-	return fw_nla_align((size_t)NLA_HDRLEN + payload);
+	return fw_nla_align(sizeof(struct nlattr) + payload);
 }
 
 size_t fw_nl_replace_size(size_t n_rules)
