@@ -118,7 +118,14 @@ Review spec NN per ralph/REVIEW.md.
 - **05** — Task 4: one-shot synchronization → `ralph/specs/05-task4-one-shot-sync.md`
   Promise: `<promise>SPEC05-ONESHOT-COMPLETE</promise>` · max iterations 12
   - [x] Implemented (Sonnet) — pass 1 (c929277, 7ab75f7, 7191548)
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 1, 2026-12-07: static clean (all G3 rows confirmed against curl-8_18_0 /
+    libnl3_12_0 source), VM V1–V7 ✅ (0 warnings, 0 failures; module-not-loaded; sent=2 first sync; brief
+    gate: 8.8.8.8 added → dropped, deactivated → passes, same module instance, generation 1→2→3; fetch
+    transport/404 leave the kernel untouched; M1 S2 + M2 C3 mutations red then green).
+    Carried forward (🟢 Low): (1) libcurl honours `http_proxy`/`ALL_PROXY` from the environment — spec 07
+    (EnvironmentFile only) / spec 08 audit (`CURLOPT_NOPROXY` or README); (2) unknown `FIREWALL_USER_ID` →
+    Node 200 + empty lists → kernel rules cleared (V6c recorded) — spec 08 README; (3) `fw_sync_once` with
+    NULL ops logs "reason=ok" (unreachable from main).
 
 - **06** — Tasks 5 + 6 + Task 9 (failure tests): polling agent → `ralph/specs/06-task5-6-polling-failures.md`
   Promise: `<promise>SPEC06-POLLING-COMPLETE</promise>` · max iterations 15
@@ -211,6 +218,16 @@ Review spec NN per ralph/REVIEW.md.
 - Spec 05 (8): criterion 6's `grep -c 'static void test_'` gives 8 / 7 because each file's helpers
   comment line contains the phrase (as in test_rules.c); the test counts are 7 / 6, set-equal with
   RUN_TEST.
+- Review of spec 05 (reviewer's view on the eight above, for the spec author): (1) the 4th `fw_http_get`
+  parameter is right — the spec's 3-param signature could not deliver the curl text its own log line
+  requires (spec defect; amend §3). (2) agree: criterion 3 should exclude comments or list the spec's files.
+  (3)(4) the stricter URL/lock rules and empty-required = MISSING are sound; keep. (5) fine. (6) acceptable
+  until a `FW_PARSE_ERR_NOMEM` exists. (7)(8) fine.
+- Review of spec 05 (spec defect, for specs 06–08's VM checklists): Ubuntu 26.04's `sudo` rejects `-E`
+  ("preserving the entire environment is not supported, '-E' is ignored"), so `sudo -E $A --once` runs with
+  no config. Use `sudo env FIREWALL_API_URL="$FIREWALL_API_URL" FIREWALL_USER_ID="$FIREWALL_USER_ID" $A …`.
+  Also: the app stack starts with `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d`, and a
+  DB row is checked with `"<sql>" | docker compose --env-file .env.dev -f docker-compose.dev.yml exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'`.
 
 ## Notes for the next iteration
 

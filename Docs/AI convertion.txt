@@ -3493,6 +3493,330 @@ VM checklist V1-V7 is the build and behaviour check.
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 05 REVIEW: pass
+================================================================================
+Reviewer: Opus, per ralph/REVIEW.md. Reviewed range c921351..7e443da (code
+commits c929277, 7ab75f7, 7191548; log/tick 7e443da). First review of spec 05.
+
+§0 PREFLIGHT (Read tool, this session)
+- AGENT.md: "A failure never clears or replaces the kernel rules (rulings 5,
+  9). There is no CLEAR command." -> checked sync.c has one send, after parse OK.
+- ralph/PROMPT.md: "Never claim anything was compiled, run or tested" -> the
+  implementer's log says "WRITTEN, NOT RUN" throughout; no false claim.
+- ralph/REVIEW.md: VM phase only if §2-§5 have no red/orange; one block at a
+  time; outputs verbatim.
+- Docs/plans/stage12-ralph-plan.md: ruling 9 (config from env, injectable
+  fetch/send, no CLEAR fallback, no hash-skip).
+- ralph/specs/05-task4-one-shot-sync.md: exit 0 only on ACK; earlier failure
+  exits non-zero without sending.
+- Brief (pdftotext -layout), Tasks 4-5: gate "changing the API response and
+  rerunning the agent changes the kernel filtering behavior without
+  rebuilding or reloading the module"; "Do not hardcode deployment addresses".
+
+§1 ORIENT
+git diff --stat c921351..HEAD -> 16 files, +1643/-6: Docs/AI convertion.txt,
+firewall-agent/Makefile, src/{config,http,log,sync}.[ch], src/main.c,
+tests/test_{config,sync}.c, tests/test_harness.h (+2 prototypes),
+tests/test_main.c (+2 calls), ralph/fix_plan.md. Full diff read. Implementer
+log (pass 1) read in full.
+
+§2 STATIC RE-CHECK (re-run in Git Bash, repo root)
+1. grep -lnE 'printf|fprintf|puts|perror' firewall-agent/src/*.c
+     firewall-agent/src/log.c
+     firewall-agent/src/main.c                                    reproduces
+2. grep -n 'ops->send\|->send(' firewall-agent/src/sync.c
+     63:	err = ops->send(ops->ctx, rs);                            reproduces
+3. grep -rnE '([0-9]{1,3}\.){3}[0-9]{1,3}|localhost|:3000' firewall-agent/src
+     firewall-agent/src/rules.c:21:#define IPV4_MAX_LEN		15	/* "255.255.255.255" */
+   grep -n 'api_url' firewall-agent/src/main.c firewall-agent/src/log.c -> (none)
+   reproduces; the rules.c hit is a pre-existing spec-02 comment (spec
+   defect in the grep, see Questions).
+4. CURLOPT grep -> lines 162,164,167,169,171,174,177,179,182 (all nine);
+   grep -n 'atoi\|atol' -> (none)                                reproduces
+5. grep -n '200' firewall-agent/src/http.c
+     12:#define FW_HTTP_STATUS_OK 200L   (used once, http.c:204)  reproduces
+6. grep -c 'static void test_' -> 8 / 7 (one helpers comment each);
+   RUN_TEST -> 7 / 6; set-equality diff -> "config set-equal", "sync
+   set-equal"; test_main.c:12-13 wired.                          reproduces
+7. 24:LIB_SRCS := src/rules.c src/netlink.c src/config.c src/http.c src/sync.c src/log.c
+                                                                  reproduces
+8. git diff --stat as §1; git -C ../firewall-Noammazouz status --short -> (none)
+                                                                  reproduces
+Extra: odd-quote (open string literal) awk scan of every spec-05 C file ->
+none; git ls-files --eol on src/ tests/ -> all i/lf w/lf.
+
+API VERIFICATION. Sources fetched this session with gh api:
+curl/curl include/curl/{curl.h,easy.h,typecheck-gcc.h}@curl-8_18_0,
+docs/libcurl/opts/CURLOPT_{HTTPHEADER,PROTOCOLS_STR}.md @curl-8_18_0 and
+@master; thom311/libnl include/netlink/errno.h and lib/genl/ctrl.c
+@libnl3_12_0. VM versions confirmed at V1 (8.18.0 / 1.7.19 / 3.12.0 / 3.12.0).
+| G3 row | Verified |
+|---|---|
+| curl_easy_init/setopt/perform/cleanup/getinfo | easy.h:41,42,43,44,59 - exact signatures |
+| CURLINFO_RESPONSE_CODE | curl.h:2898 CURLINFO_LONG+2; typecheck curlcheck_long_info -> arg must be long * (&code is long *) |
+| curl_easy_strerror / curl_global_init / CURL_GLOBAL_DEFAULT / curl_global_cleanup | curl.h:3226 / 2743 / 3013 / 2773 |
+| curl_slist_append / curl_slist_free_all | curl.h:2844 / 2854 |
+| curl_write_callback | curl.h:283; typecheck-gcc.h:731-734 curlcheck_write_cb accepts it; fw_http_write matches exactly |
+| CURLOPT_WRITEDATA, URL, WRITEFUNCTION, TIMEOUT, HTTPHEADER, FOLLOWLOCATION, CONNECTTIMEOUT, NOSIGNAL, PROTOCOLS_STR | curl.h:1139,1142,1170,1177,1228,1315,1407,1486,2225 - types as cited |
+| URL type check | typecheck-gcc.h:615-637: curlcheck_string = curlcheck_arr(char): char*, const char*, char[]. The (const char *) cast is required - `const char[2049]` matches none; literal "http,https" (char[11]) matches char[] |
+| long options | curlcheck_long (:647): 0L, 1L, 5L, 10L are long |
+| HTTPHEADER lifetime comment | 8.18.0 doc :74 "libcurl does not copy the list"; master doc :74-75 "Before libcurl 8.24.0, the list was not copied" - comment accurate |
+| PROTOCOLS_STR | doc: Added-in 7.85.0, comma-separated, case-insensitive |
+| CURLE_* enumerators | curl.h:521,550,554,570 |
+| NLE_OBJ_NOTFOUND / NLE_PERM | errno.h:25 (12) / :41 (28) |
+| genl_ctrl_resolve -> -NLE_OBJ_NOTFOUND | ctrl.c:428-435 when genl_ctrl_probe_by_name() is NULL; netlink.c:198-201 returns it unchanged -> main.c "module not loaded" (proved live in V3) |
+| strnlen | POSIX; declared because Makefile CFLAGS has -D_POSIX_C_SOURCE=200809L |
+| vsnprintf/va_* | C11; fw_log has format(printf,2,3) so -Wformat-nonliteral is silent |
+No external call missing from the table.
+
+READ AS A COMPILER: every non-static function has a prototype in an included
+header (-Wmissing-prototypes); no -Wshadow conflicts; constant int -> size_t
+conversions only; explicit casts on char arithmetic; no unused parameters
+((void)ctx in fw_main_send); includes complete. Confirmed by V1: 0 warnings
+under -Werror.
+
+§3 HUNT
+| Check | Result |
+|---|---|
+| Weakened tests | git diff c921351..HEAD -- '*test*': only additions (two new files, 2 prototypes, 2 calls). test_rules.c / test_netlink.c / test_protocol.c untouched. |
+| Tests that cannot fail | M1: fetch-failure branch sends an empty ruleset -> S2 red. M2: URL char check accepts space -> C3 red. Both run in V7 (red, then green). |
+| Error paths | http.c: every path after curl_easy_init goes through cleanup: (handle, list, sink freed once; ownership moved before NULLing). sync.c: one exit label frees rs + body on all four outcomes; fetch/parse failures return before the single send. main.c: config error exits before curl_global_init. No failure path reaches a Netlink send. |
+| Concurrency | single-threaded one-shot; no mutable globals in spec-05 src files. |
+| Hostile inputs | Config: unset/empty/2048/2049 bytes, control chars, tab, scheme case, signs, spaces, U+0661, 0x, decimals, 2^31, 2^32+1, 23 digits - all in C3-C6. Body: exactly 1 MiB accepted, +1 aborts (n > MAX - len); size*nmemb overflow guarded; empty 200 body -> "" -> parser rejects. Redirect -> status != 200 -> ERR_STATUS (FOLLOWLOCATION 0). |
+| Fail-safe | Proven live (V6): fetch transport + 404 -> nothing installed, 8.8.8.8 stays dropped. |
+| Scope creep | none: no loop/sleep/signal/flock/retry/cache/hash-skip; ../firewall-Noammazouz clean. The 4th fw_http_get parameter is required by the spec's own log line (spec defect, implementer Question 1). |
+| Spec defects | (1) fw_http_get 3-param signature cannot deliver curl_easy_strerror text; (2) criterion 3 grep hits rules.c comment; (3) VM checklist `sudo -E`: Ubuntu 26.04 sudo prints "preserving the entire environment is not supported, '-E' is ignored" - reviewer used `sudo env VAR=... $A --once`. Recorded under Questions. |
+| Requirements in prose | --version unchanged (V1); usage line (V1); one result line in the four formats (V2-V6); curl_global_cleanup before exit; open per sync (fw_main_send). All done. |
+| False claims | none. |
+
+§4 SECURITY AUDIT
+4a. Implementer's G6 section present, evidence on every row (12 rows + a
+curl_global_init row).
+4b. Reproduced, scoped to c921351..HEAD:
+| Category | Evidence | Finding | Severity |
+|---|---|---|---|
+| Input validation | config.c fw_load_url/fw_parse_decimal/fw_load_lock validate every variable before use (C3-C6, V2); body only via fw_parse_rules (sync.c:51); status only 200 (http.c:204) | none | - |
+| Bounds & integer overflow | http.c:42 size*nmemb guard, :47 `n > FW_HTTP_MAX_BODY - s->len` (len <= MAX invariant), :56 cap clamp; config strnlen(MAX+1) then memcpy(len<=MAX) into MAX+1 arrays; user header 11+10+1 = 22 = FW_HTTP_USER_HDR_MAX; fw_parse_decimal stops accumulating past max (uint64) | none | - |
+| Memory safety | single cleanup label per function; ownership transfer sink.data -> out->data then NULL; ASan/UBSan runner clean (V1, V7 green) | none | - |
+| Concurrency | n/a - no threads, no mutable globals in spec-05 src | none | - |
+| Privilege | send needs CAP_NET_ADMIN (spec 04 GENL_ADMIN_PERM); run with sudo until spec 07 | none | - |
+| Fail-safe behaviour | one send at sync.c:63 after parse OK; V6 (a)(b): "installs after=7 (want 7)", 8.8.8.8 100% loss | none | - |
+| Error leakage | log args: counts, index, long status, static strings (fw_http_result_str, fw_parse_result_str, curl_easy_strerror, fw_nl_strerror) | none | - |
+| Log injection & flooding | no API string logged; config errors log the NAME (V2: SECRET42 count 0); one line per run | none | - |
+| Secrets & config | crit 3: no address in spec-05 files; URL/user id from env; api_url never logged | none | - |
+| Network exposure | PROTOCOLS_STR http,https; FOLLOWLOCATION 0; timeouts 5/10 s; TLS verification not disabled (grep SSL_VERIFY -> none). libcurl also honours http_proxy/HTTPS_PROXY/ALL_PROXY from the environment, so a proxy variable would route the fetch elsewhere | env proxy honoured | 🟢 Low - carried to spec 07 (systemd EnvironmentFile is the only env) / spec 08 audit (consider CURLOPT_NOPROXY "*" or document) |
+| Dependencies | PKGS unchanged (libcurl libcjson libnl-3.0 libnl-genl-3.0); VM versions 8.18.0 / 1.7.19 / 3.12.0 / 3.12.0 (V1) | none | - |
+| Kernel boundary | git diff c921351..HEAD --stat -- kernel -> empty | none | - |
+
+§5 RULES COMPLIANCE (AGENT.md)
+| Rule | Evidence |
+|---|---|
+| Agent C11, -Wall -Wextra -Werror -Wformat=2 -Wconversion | Makefile:16-18 unchanged; V1 build rc=0, 0 warnings |
+| libcurl/cJSON/libnl, no hand-rolled protocol | http.c uses libcurl easy API; Netlink via spec-04 netlink.c |
+| Nothing deployment-specific hardcoded | crit 3; config from env |
+| rules.c pure | untouched; config.c and sync.c also pure (no I/O) |
+| Failure never clears/replaces kernel rules; no CLEAR | crit 2; V6 |
+| Logs: ids, counts, reason codes, no API strings | main.c fw_main_log_report; V2 leak check 0 |
+| Every return checked; malloc/free paired | setopt each checked; G4; ASan clean |
+| Protocol header single source, no magic numbers | FW_HTTP_* / FW_CONFIG_* named constants; protocol header untouched |
+| Kernel rules | no kernel change |
+| Git: feature branch, Conventional Commits, no push | feature/NetFilter; feat(agent)/test(agent)/fix(agent)/docs(ralph) |
+| AI log above END OF LOG | yes (implementer and this entry) |
+| Implementer G1-G8 table | present, evidence on every line |
+
+§6 VM PHASE (user, Ubuntu 26.04 VM; outputs verbatim)
+Environment notes: `sudo -E` is not supported by this VM's sudo, so runs use
+`sudo env FIREWALL_API_URL=... FIREWALL_USER_ID=... $A --once`. The app
+stack had to be started first:
+`docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`.
+
+V1 - build, tests, versions                                            ✅
+  8.18.0
+  1.7.19
+  3.12.0
+  3.12.0
+  build rc=0
+  test rc=0
+  /tmp/v1-build.log:0
+  /tmp/v1-test.log:2
+  RUN  test_empty_ruleset_is_valid
+  RUN  test_empty_ruleset
+  RUN  test_all_four_valid
+  RUN  test_required_only_uses_defaults
+  RUN  test_url_errors
+  RUN  test_user_id_errors
+  RUN  test_poll_interval_bounds
+  RUN  test_lock_file_must_be_absolute
+  RUN  test_out_untouched_on_error
+  RUN  test_fetch_ok_send_ack
+  RUN  test_fetch_failure_sends_nothing
+  RUN  test_malformed_json_sends_nothing
+  RUN  test_invalid_rule_sends_nothing
+  RUN  test_empty_lists_are_sent
+  RUN  test_send_error_reported
+  0 failure(s)
+  firewall-agent 0.1.0 (protocol 1)
+  usage: ./build/firewall-agent --version | --once
+  rc=2
+  The two v1-test.log hits (shown in the next block) are make clock-skew
+  messages from the shared folder, not compiler/sanitizer output:
+  1:make: Warning: File 'build' has modification time 0.27 s in the future
+  82:make: warning:  Clock skew detected.  Your build may be incomplete.
+
+V2 - config errors name the variable                                   ✅
+  firewall-agent: error: config: FIREWALL_API_URL is not set
+  rc=2
+  firewall-agent: error: config: FIREWALL_USER_ID is invalid
+  rc=2
+  0
+  leak-count above (want 0)
+  firewall-agent: error: config: FIREWALL_API_URL is invalid
+  rc=2
+  firewall-agent: error: config: POLL_INTERVAL_SECONDS is invalid
+  rc=2
+
+(Incidental, before the app stack was up: with the API unreachable,
+`sudo -E` dropped the env -> "config: FIREWALL_API_URL is not set" rc=2, and
+wget rc=4. Environment, not code.)
+
+App side before V3 (Windows):
+  {"ips":{"blacklist":[{"id":467,...,"value":"203.0.113.24","active":true,...},{"id":469,...,"value":"203.0.113.45","active":true,...}],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}} rc=0
+
+V3 + V4 - module not loaded, then first sync                           ✅ ✅
+  Connection to 192.168.56.1 3000 port [tcp/*] succeeded!
+  module: not loaded
+  --- V3
+  firewall-agent: error: sync failed: stage=send reason=module not loaded
+  rc=1
+  --- V4
+  firewall_module        20480  0
+  firewall-agent: info: sync ok: sent=2 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  rc=0
+  [ 4546.987097] firewall_module: replace rejected (rules): -22
+  [ 5975.847179] firewall_module: unloaded
+  [ 6395.333126] firewall_module: loaded
+  [ 6395.497241] firewall_module: ruleset installed: generation 1, 2 ip, 0 port
+  (4546 s line is from spec 04's probe session, before the unload.)
+
+V5a - add 8.8.8.8 through the app, rerun --once                         ✅
+  Windows:
+  {"status":"accepted","operation_id":"087d0bbd-01c6-4e98-863e-74b3b18e748a"} HTTP 202
+    id   | user_id | type |   mode    |  value  | active
+  -------+---------+------+-----------+---------+--------
+   30487 |       1 | ip   | blacklist | 8.8.8.8 | t
+  (1 row)
+  {"ips":{"blacklist":[...467...,...469...,{"id":30487,"userId":1,"type":"ip","mode":"blacklist","value":"8.8.8.8","active":true,"expiresAt":null}],"whitelist":[]},...}
+  VM:
+  live
+  instance 0x0000000000000000      (kptr_restrict for non-root; re-read with sudo in V5b)
+  firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  rc=0
+  3 packets transmitted, 0 received, 100% packet loss, time 2079ms
+  3 packets transmitted, 3 received, 0% packet loss, time 2022ms
+  rtt min/avg/max/mdev = 14.110/16.096/19.638/2.510 ms
+  [ 6527.897247] firewall_module: dropped 8.8.8.8 -> 10.0.2.15 (ip rule)
+  [ 6528.922079] firewall_module: dropped 8.8.8.8 -> 10.0.2.15 (ip rule)
+
+V5b - deactivate 30487 through the app, rerun --once                    ✅
+  Windows:
+  {"status":"accepted","operation_id":"aaa9d90e-5f2b-4b59-abb3-990f9de8f9d3"} HTTP 202
+    id   |  value  | active
+  -------+---------+--------
+   30487 | 8.8.8.8 | f
+  (1 row)
+  VM:
+  instance 0xffffffffc05d4000
+  firewall-agent: info: sync ok: sent=2 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+  rc=0
+  3 packets transmitted, 3 received, 0% packet loss, time 2012ms
+  rtt min/avg/max/mdev = 16.141/17.247/18.870/1.172 ms
+  instance 0xffffffffc05d4000
+  [ 6395.333126] firewall_module: loaded
+  [ 6395.497241] firewall_module: ruleset installed: generation 1, 2 ip, 0 port
+  [ 6526.816141] firewall_module: ruleset installed: generation 2, 3 ip, 0 port
+  [ 6705.948948] firewall_module: ruleset installed: generation 3, 2 ip, 0 port
+  -> brief Task 4 gate met: filtering changed twice via the API, same module
+     instance, one `loaded`, generation 1 -> 2 -> 3, nothing rebuilt.
+
+V6 - failures do not touch the kernel                                  ✅
+  Windows: {"status":"accepted","operation_id":"0e77903d-452a-4dcc-9710-668936a50e7a"} HTTP 202  (re-activate 30487)
+  VM:
+  firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  rc=0
+  2 packets transmitted, 0 received, 100% packet loss, time 1040ms
+  installs before=7
+  --- (a)
+  firewall-agent: error: sync failed: stage=fetch reason=transport status=0 (Timeout was reached)
+  rc=1
+  --- (b)
+  firewall-agent: error: sync failed: stage=fetch reason=http-status status=404 (No error)
+  rc=1
+  3 packets transmitted, 0 received, 100% packet loss, time 2138ms
+  installs after=7 (want 7)
+  --- (c)
+    HTTP/1.1 200 OK
+  {"ips":{"blacklist":[],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+
+  firewall-agent: info: sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  rc=0
+  [ 6894.121803] firewall_module: ruleset installed: generation 5, 0 ip, 0 port
+  --- resync
+  firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  rc=0
+  2 packets transmitted, 0 received, 100% packet loss, time 1029ms
+  (a) timed out rather than refused: Windows Firewall drops port 3999;
+  still a transport failure. (c) RECORDED: Node answers an unknown user
+  with 200 + empty lists, so a wrong FIREWALL_USER_ID applies a real empty
+  ruleset (plan security table; spec 08 README must state it).
+
+V7 - mutations                                                         ✅
+  --- M1
+  		goto out;               /* nothing is sent */
+  		{ static const struct fw_ruleset e; (void)ops->send(ops->ctx, &e); goto out; }
+  M1 rc=2
+    FAIL tests/test_sync.c:136: f.send_calls == 0 (1 vs 0)
+  1 failure(s)
+  --- M2
+  	return c > 0x20u && c < 0x7Fu;
+  	return c >= 0x20u && c < 0x7Fu;
+  M2 rc=2
+    FAIL tests/test_config.c:63: res == want (0 vs 2)
+    FAIL tests/test_config.c:64: bad != NULL && strcmp(bad, name) == 0
+    FAIL tests/test_config.c:65: memcmp(&cfg, &poisoned, sizeof(cfg)) == 0
+  3 failure(s)
+  --- restored
+  identical
+  green rc=0
+  0 failure(s)
+  Windows afterwards: git status --short -> (empty), branch feature/NetFilter.
+
+§7 CRITERIA vs THE BRIEF (Task 4; Task 5's config clause)
+| Criteria | Status | Evidence |
+|---|---|---|
+| 1. Call the Node.js rules endpoint | ✅ Met | http.c fw_http_get; V4 sent=2 matches the API's 2 active IPs |
+| 2. Check HTTP status, reject unsuccessful | ✅ Met | only 200 (http.c:204); V6(b) 404 -> stage=fetch, nothing installed |
+| 3. Parse JSON, validate each supported rule | ✅ Met | fw_parse_rules (spec 02); S3/S4; V5b skipped_inactive=1 |
+| 4. Convert to the shared kernel representation | ✅ Met | struct fw_ruleset -> fw_nl_build_replace (spec 04); V4 "2 ip, 0 port" |
+| 5. Open Generic Netlink, resolve the family | ✅ Met | fw_nl_open per sync; V3 "module not loaded" when absent |
+| 6. Send one REPLACE_RULES with the complete ruleset | ✅ Met | single send (crit 2); generations 1-6 each one install |
+| 7. Wait for ACK/error before reporting success | ✅ Met | nl_send_sync; exit 0 only on ACK (V4); S6 send error -> ERR_SEND |
+| Gate: change API response, rerun, filtering changes, no rebuild/reload | ✅ Met | V5a/V5b: same instance 0xffffffffc05d4000, one `loaded`, gen 1->2->3, ping drop/pass |
+| Task 5: URL configurable, no deployment address in C | ✅ Met | config.c from env; crit 3; V6(a)(b) other URLs via env |
+| Task 5: interval configurable | ⚠️ Partial | parsed and validated (C5) but unused until spec 06 (polling) - by design |
+
+§8 VERDICT: PASS
+Carried forward (🟢 Low, with reason):
+1. libcurl honours proxy environment variables -> spec 07 (systemd env is
+   EnvironmentFile only) / spec 08 audit (CURLOPT_NOPROXY or README note).
+2. Unknown FIREWALL_USER_ID -> 200 + empty -> rules cleared (V6c) -> spec 08
+   README (already in the plan's security table).
+3. fw_sync_once with NULL ops reports ERR_FETCH detail 0 -> main would log
+   "reason=ok"; unreachable from main.c (ops always set). Cosmetic.
+Spec defects for the author (Questions): sudo -E in VM checklists; criterion
+3 grep; fw_http_get signature.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
