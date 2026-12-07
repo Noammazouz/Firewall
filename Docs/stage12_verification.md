@@ -71,6 +71,77 @@ modinfo firewall_module | grep '^version'
 Output (captured at review):
 
 ```
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ uname -r; python3 --version; ping -V
+7.0.0-30-generic
+Python 3.14.4
+ping from iputils 20250605
+libcap: yes, IDN: yes, NLS: no, error.h: yes, getrandom(): yes, __fpending(): yes
+$ ls -l /tmp/checkpatch.pl     (checkpatch.pl, spelling.txt, const_structs.checkpatch fetched with wget from git.kernel.org, ?h=v7.0)
+-rw-rw-r-- 1 vboxuser vboxuser 243447 Dec  7  2026 /tmp/checkpatch.pl
+$ cd kernel && make -B W=1 2>&1 | tail -5 && cd ..
+  BTF [M] firewall_module.ko
+Skipping BTF generation for firewall_module.ko due to unavailability of vmlinux
+make[4]: warning:  Clock skew detected.  Your build may be incomplete.
+make[2]: Leaving directory '/media/sf_kernel-Noammazouz/kernel'
+make[1]: Leaving directory '/usr/src/linux-headers-7.0.0-30-generic'
+$ (cd kernel && make -B W=1 2>&1 | grep -E 'warning:|error:' | grep -v 'Clock skew'; echo "kernel build done")
+warning: the compiler differs from the one used to build the kernel
+kernel build done
+$ perl /tmp/checkpatch.pl --no-tree -f kernel/firewall_module.c | grep -E '^(total|WARNING|ERROR)'
+WARNING: Prefer kzalloc_obj over kzalloc with sizeof
+WARNING: Macros with flow control statements should be avoided
+WARNING: Possible unnecessary 'out of memory' message
+total: 0 errors, 3 warnings, 686 lines checked
+$ perl /tmp/checkpatch.pl --no-tree -f kernel/firewall_protocol.h | tail -3
+total: 0 errors, 0 warnings, 81 lines checked
+
+kernel/firewall_protocol.h has no obvious style problems and is ready for submission.
+$ cd firewall-agent && make -B 2>&1 | tail -3 && make -B test 2>&1 | tail -5 && cd ..
+mkdir -p build
+cc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1 -I/usr/include/cjson -I/usr/include/libnl3 -I../kernel -Isrc -std=c11 -O2 -g -Wall -Wextra -Werror -Wformat=2 -Wconversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -D_POSIX_C_SOURCE=200809L src/main.c src/rules.c src/netlink.c src/config.c src/http.c src/sync.c src/agent.c src/log.c -o build/firewall-agent -lcurl -lcjson -lnl-genl-3 -lnl-3
+RUN  test_a7_valid_empty_applied
+RUN  test_a8_long_sequence
+RUN  test_a9_many_fetch_failures
+0 failure(s)
+make: warning:  Clock skew detected.  Your build may be incomplete.
+$ sudo sh deploy/uninstall.sh && sudo sh deploy/install.sh 2>&1 | tail -5
+==> 1. stop and disable firewall-agent.service, remove the unit
+Removed '/etc/systemd/system/multi-user.target.wants/firewall-agent.service'.
+==> 2. remove /usr/local/sbin/firewall-agent
+make: Entering directory '/media/sf_kernel-Noammazouz/firewall-agent'
+rm -f /usr/local/sbin/firewall-agent
+make: Leaving directory '/media/sf_kernel-Noammazouz/firewall-agent'
+==> 3. remove /etc/modules-load.d/firewall.conf
+==> 4. unload firewall_module
+==> 5. remove the module from /lib/modules/7.0.0-30-generic/extra, depmod
+make: Entering directory '/media/sf_kernel-Noammazouz/kernel'
+rm -f /lib/modules/7.0.0-30-generic/extra/firewall_module.ko
+depmod -a 7.0.0-30-generic
+make: Leaving directory '/media/sf_kernel-Noammazouz/kernel'
+kept /etc/firewall-agent.conf (operator data) - remove it by hand if no longer needed
+==> done
+     CGroup: /system.slice/firewall-agent.service
+             └─7118 "(firewall-agent)"
+
+Dec 07 15:15:35 Ubuntu1 systemd[1]: Started firewall-agent.service - Firewall agent - syncs the Node.js rules API into firewall_module.
+==> done
+$ modinfo firewall_module | grep '^version'; cat /sys/module/firewall_module/version
+version:        1.0.0
+1.0.0
+$ /usr/local/sbin/firewall-agent --version
+firewall-agent 1.0.0 (protocol 1)
+$ sudo grep -E '^(FIREWALL_USER_ID|POLL_INTERVAL_SECONDS)' /etc/firewall-agent.conf
+FIREWALL_USER_ID=1
+POLL_INTERVAL_SECONDS=10
+$ systemctl is-active firewall-agent; sudo journalctl -u firewall-agent -n 3 --no-pager
+active
+Dec 07 15:19:26 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:19:36 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:19:47 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+
+Judged: pass. "Clock skew" = shared-folder timestamps; "compiler differs" = VM toolchain, not our file;
+the 3 checkpatch warnings were accepted at the spec 03/04 reviews. uninstall.sh ran first because
+install.sh does not reload a newer .ko over a loaded one (spec 07 carried Low).
 ```
 
 ---
@@ -94,6 +165,37 @@ psql-q "select id,type,mode,value,active from rules where value='8.8.8.8';"
 Output (captured at review):
 
 ```
+(Windows PowerShell, from ..\firewall-Noammazouz; writes made with Invoke-RestMethod:
+ $API = "http://localhost:3000/api/firewall"; $Hd = @{ 'X-User-Id' = '1' }
+ function Send-Fw($m, $p, $b) { Invoke-RestMethod -Method $m -Uri "$API$p" -Headers $Hd -ContentType 'application/json' -Body $b | ConvertTo-Json -Compress })
+
+PS> psql-q "select id,user_id,type,mode,value,active from rules where value='8.8.8.8';"
+  id   | user_id | type |   mode    |  value  | active
+-------+---------+------+-----------+---------+--------
+ 30487 |       1 | ip   | blacklist | 8.8.8.8 | t
+(1 row)
+
+The rule already existed and was active, so step 1 was exercised as "activate" through the app:
+PS> Send-Fw Patch '/rules/status' '{"ids":[30487],"active":false}'
+{"status":"accepted","operation_id":"cbd5fed4-bc68-4559-879f-df56534d4bdf"}
+PS> Start-Sleep 15
+PS> psql-q "select id,user_id,type,mode,value,active from rules where value='8.8.8.8';"
+  id   | user_id | type |   mode    |  value  | active
+-------+---------+------+-----------+---------+--------
+ 30487 |       1 | ip   | blacklist | 8.8.8.8 | f
+(1 row)
+
+PS> Send-Fw Patch '/rules/status' '{"ids":[30487],"active":true}'
+{"status":"accepted","operation_id":"86e4e987-174c-4150-baf0-df7c6c336a5f"}
+PS> Start-Sleep 3
+PS> psql-q "select id,user_id,type,mode,value,active from rules where value='8.8.8.8';"
+  id   | user_id | type |   mode    |  value  | active
+-------+---------+------+-----------+---------+--------
+ 30487 |       1 | ip   | blacklist | 8.8.8.8 | t
+(1 row)
+
+Judged: pass (two earlier paste attempts sent nothing - a line-by-line `if/elseif` and the `fw`
+alias of Format-Wide; the row was unchanged by them).
 ```
 
 ---
@@ -120,6 +222,37 @@ ping -c3 8.8.4.4
 Output (captured at review):
 
 ```
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ lsmod | grep firewall_module
+firewall_module        20480  0
+$ systemctl is-active firewall-agent
+active
+$ sudo journalctl -u firewall-agent -n 5 --no-pager
+Dec 07 15:23:17 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:23:27 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:23:37 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:23:47 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:23:58 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+$ sudo dmesg | grep -E 'firewall_module: (loaded|ruleset installed)' | tail -3
+[ 2454.392809] firewall_module: ruleset installed: generation 49, 3 ip, 0 port
+[ 2463.650595] firewall_module: ruleset installed: generation 50, 3 ip, 0 port
+[ 2472.924033] firewall_module: ruleset installed: generation 51, 3 ip, 0 port
+$ ping -c3 8.8.8.8
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2018ms
+
+$ ping -c3 8.8.4.4
+PING 8.8.4.4 (8.8.4.4) 56(84) bytes of data.
+64 bytes from 8.8.4.4: icmp_seq=1 ttl=255 time=19.8 ms
+64 bytes from 8.8.4.4: icmp_seq=2 ttl=255 time=19.1 ms
+64 bytes from 8.8.4.4: icmp_seq=3 ttl=255 time=16.2 ms
+
+--- 8.8.4.4 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 1998ms
+rtt min/avg/max/mdev = 16.219/18.374/19.822/1.553 ms
+
+Judged: pass.
 ```
 
 ---
@@ -146,6 +279,32 @@ sudo dmesg | grep -E 'firewall_module: (loaded|ruleset installed)' | tail -3
 Output (captured at review):
 
 ```
+PS> Send-Fw Patch '/rules/status' '{"ids":[30487],"active":false}'
+{"status":"accepted","operation_id":"905ec99e-92b5-487c-8b93-670383298fc7"}
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ start=$(date +%s); until ping -c1 -W1 8.8.8.8 >/dev/null; do sleep 1; done; echo "8.8.8.8 passes after $(( $(date +%s) - start )) s"
+8.8.8.8 passes after 4 s
+$ sudo dmesg | grep -c 'firewall_module: loaded'
+3
+$ sudo dmesg | grep 'ruleset installed' | tail -2
+[ 2584.186844] firewall_module: ruleset installed: generation 63, 3 ip, 0 port
+[ 2593.440048] firewall_module: ruleset installed: generation 64, 2 ip, 0 port
+$ sudo journalctl -u firewall-agent -n 2 --no-pager
+Dec 07 15:25:58 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:26:08 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=2 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+$ ping -c3 8.8.8.8
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+64 bytes from 8.8.8.8: icmp_seq=1 ttl=255 time=19.0 ms
+64 bytes from 8.8.8.8: icmp_seq=2 ttl=255 time=18.2 ms
+64 bytes from 8.8.8.8: icmp_seq=3 ttl=255 time=19.5 ms
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2026ms
+rtt min/avg/max/mdev = 18.151/18.896/19.510/0.562 ms
+
+Judged: pass. 4 s <= one 10 s interval. The `loaded` count (3) is every load since boot (earlier
+sessions + the V1 reinstall); the proof of no reload is the generation, rising without reset from
+49-51 (section 2) to 63-64 - a reload restarts it at 1.
 ```
 
 ---
@@ -192,6 +351,60 @@ and `8.8.8.8` passes (the change made while recovering is applied).
 Output (captured at review):
 
 ```
+PS> Send-Fw Patch '/rules/status' '{"ids":[30487],"active":true}'
+{"status":"accepted","operation_id":"56501ab2-6645-47f3-9a60-379a46ebbc3d"}
+PS> Start-Sleep 15
+PS> docker compose --env-file .env.dev -f docker-compose.dev.yml stop backend
+[+] stop 1/1
+ ✔ Container firewall-noammazouz-dev-backend-1 Stopped                                                              1.7s
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sleep 25
+$ sudo journalctl -u firewall-agent -n 4 --no-pager
+Dec 07 15:27:48 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:27:59 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:28:14 Ubuntu1 firewall-agent[7118]: firewall-agent: error: sync failed: stage=fetch reason=transport status=0 (Timeout was reached) consecutive_failures=1
+Dec 07 15:28:29 Ubuntu1 firewall-agent[7118]: firewall-agent: error: sync failed: stage=fetch reason=transport status=0 (Timeout was reached) consecutive_failures=2
+$ sudo dmesg | grep 'ruleset installed' | tail -2; sleep 10; sudo dmesg | grep 'ruleset installed' | tail -1
+[ 2688.279975] firewall_module: ruleset installed: generation 74, 3 ip, 0 port
+[ 2698.315892] firewall_module: ruleset installed: generation 75, 3 ip, 0 port
+[ 2698.315892] firewall_module: ruleset installed: generation 75, 3 ip, 0 port
+$ ping -c3 8.8.8.8
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2085ms
+
+PS> docker compose --env-file .env.dev -f docker-compose.dev.yml start backend
+[+] start 1/1
+ ✔ Container firewall-noammazouz-dev-backend-1 Started                                                              0.3s
+PS> do { Start-Sleep 2; try { $ok = (Invoke-RestMethod http://localhost:3000/health).status } catch { $ok = $null } } until ($ok -eq 'ok'); "node healthy"
+node healthy
+PS> Send-Fw Patch '/rules/status' '{"ids":[30487],"active":false}'
+{"status":"accepted","operation_id":"940878ed-402b-483b-9566-9a6351074738"}
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo journalctl -u firewall-agent -n 5 --no-pager
+Dec 07 15:30:19 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync recovered after 9 failed poll(s)
+Dec 07 15:30:19 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=2 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:30:29 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=2 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:30:39 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=2 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:30:49 Ubuntu1 firewall-agent[7118]: firewall-agent: info: sync ok: sent=2 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+$ sudo dmesg | grep 'ruleset installed' | tail -2
+[ 2858.544693] firewall_module: ruleset installed: generation 78, 2 ip, 0 port
+[ 2868.563308] firewall_module: ruleset installed: generation 79, 2 ip, 0 port
+$ ping -c3 8.8.8.8
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+64 bytes from 8.8.8.8: icmp_seq=1 ttl=255 time=16.9 ms
+64 bytes from 8.8.8.8: icmp_seq=2 ttl=255 time=18.2 ms
+64 bytes from 8.8.8.8: icmp_seq=3 ttl=255 time=13.7 ms
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+rtt min/avg/max/mdev = 13.737/16.265/18.202/1.870 ms
+
+Judged: pass. While down: failures reported, generation frozen at 75 (3 ip), 8.8.8.8 still dropped.
+Docker keeps port 3000 bound with the container stopped, so failures are timeouts, not refusals.
+Back up: recovered after 9 failed polls with no manual step; the change made during recovery
+(deactivate) was applied (2 ip, 8.8.8.8 passes).
 ```
 
 ---
@@ -227,6 +440,43 @@ listed; `active`; the first `sync ok` within seconds of the network coming up; `
 Output (captured at review):
 
 ```
+PS> Send-Fw Patch '/rules/status' '{"ids":[30487],"active":true}'
+{"status":"accepted","operation_id":"b329dec1-4190-4e18-9c08-b118072f821f"}
+
+(VM: sudo systemctl reboot -i, then after logging in:)
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ uptime -s
+2026-12-07 15:32:46
+$ lsmod | grep firewall_module
+firewall_module        20480  0
+$ systemctl is-active firewall-agent
+active
+$ sudo journalctl -b -u firewall-agent -o short-monotonic --no-pager | head -4
+[   23.349370] Ubuntu1 systemd[1]: Started firewall-agent.service - Firewall agent - syncs the Node.js rules API into firewall_module.
+[   23.686515] Ubuntu1 firewall-agent[1911]: firewall-agent: info: started: poll_interval=10s
+[   23.726975] Ubuntu1 firewall-agent[1911]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+[   33.746568] Ubuntu1 firewall-agent[1911]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+$ sudo dmesg | grep -E 'firewall_module: (loaded|ruleset installed)' | head -2
+[    9.439558] firewall_module: loaded
+[   23.792307] firewall_module: ruleset installed: generation 1, 3 ip, 0 port
+$ ping -c3 8.8.8.8
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2028ms
+
+$ ping -c3 8.8.4.4
+PING 8.8.4.4 (8.8.4.4) 56(84) bytes of data.
+64 bytes from 8.8.4.4: icmp_seq=1 ttl=255 time=18.3 ms
+64 bytes from 8.8.4.4: icmp_seq=2 ttl=255 time=14.7 ms
+64 bytes from 8.8.4.4: icmp_seq=3 ttl=255 time=16.6 ms
+
+--- 8.8.4.4 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2018ms
+rtt min/avg/max/mdev = 14.734/16.555/18.291/1.453 ms
+
+Judged: pass. New boot at 15:32:46, after the last pre-reboot journal line (15:30:49); monotonic
+times are since that boot. Module loaded at 9.4 s, agent started 23.3 s, first sync 23.7 s,
+generation 1 with 3 ip at 23.8 s; fail-open window ~14 s (documented). No manual step.
 ```
 
 ---
@@ -257,6 +507,34 @@ ping -c3 8.8.8.8
 Output (captured at review):
 
 ```
+PS> $ids = @((Invoke-RestMethod "$API/rules" -Headers $Hd).ips.blacklist + (Invoke-RestMethod "$API/rules" -Headers $Hd).ports.blacklist | Where-Object active | ForEach-Object id); "ids: $($ids -join ',')"
+ids: 467,469,30487
+PS> Send-Fw Patch '/rules/status' "{`"ids`":[$($ids -join ',')],`"active`":false}"
+{"status":"accepted","operation_id":"0cac78e1-7c72-4eb0-b3e4-b94bf29561bf"}
+PS> psql-q "select id,type,mode,value,active from rules where user_id=1 and type in ('ip','port') and mode='blacklist';"
+  id   | type |   mode    |    value     | active
+-------+------+-----------+--------------+--------
+   467 | ip   | blacklist | 203.0.113.24 | f
+   469 | ip   | blacklist | 203.0.113.45 | f
+ 30487 | ip   | blacklist | 8.8.8.8      | f
+(3 rows)
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo journalctl -u firewall-agent -n 2 --no-pager
+Dec 07 15:36:40 Ubuntu1 firewall-agent[1911]: firewall-agent: info: sync ok: sent=0 skipped_inactive=3 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:36:50 Ubuntu1 firewall-agent[1911]: firewall-agent: info: sync ok: sent=0 skipped_inactive=3 skipped_domain=0 skipped_whitelist=0
+$ sudo dmesg | grep 'ruleset installed' | tail -1
+[  244.640200] firewall_module: ruleset installed: generation 23, 0 ip, 0 port
+$ ping -c3 8.8.8.8
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+64 bytes from 8.8.8.8: icmp_seq=1 ttl=255 time=13.9 ms
+64 bytes from 8.8.8.8: icmp_seq=2 ttl=255 time=16.5 ms
+64 bytes from 8.8.8.8: icmp_seq=3 ttl=255 time=17.2 ms
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2009ms
+rtt min/avg/max/mdev = 13.911/15.857/17.202/1.409 ms
+
+Judged: pass - a valid empty response is a successful sync (sent=0) and clears the kernel on purpose.
 ```
 
 ---
@@ -285,6 +563,33 @@ curl.exe -s "$API/rules" -H "X-User-Id: 1" | Select-String -Pattern '1\.1\.1\.1|
 Output (captured at review):
 
 ```
+(Before the run, the Node rate-limit counter - 100 requests / 15 min per client address, shared
+with the agent's polls - was reset by restarting the container:)
+PS> docker compose --env-file .env.dev -f docker-compose.dev.yml restart backend
+[+] restart 0/1
+ - Container firewall-noammazouz-dev-backend-1 Restarting                                                           0.9s
+PS> do { Start-Sleep 2; try { $ok = (Invoke-RestMethod http://localhost:3000/health).status } catch { $ok = $null } } until ($ok -eq 'ok'); "node healthy"
+node healthy
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo journalctl -u firewall-agent -n 1 --no-pager
+Dec 07 15:38:50 Ubuntu1 firewall-agent[1911]: firewall-agent: info: sync ok: sent=0 skipped_inactive=3 skipped_domain=0 skipped_whitelist=0
+$ time python3 tests/system_test.py; echo "exit $?"
+PASS P0 preflight
+PASS P1 create ip blacklist rule
+PASS P2 ip rule enforced
+PASS P3 port rule enforced
+PASS P4 deactivate ip rule
+PASS P5 cleanup
+
+real	0m41.665s
+user	0m0.215s
+sys	0m0.123s
+exit 0
+
+PS> (Invoke-WebRequest "$API/rules" -Headers $Hd -UseBasicParsing).Content | Select-String -Pattern '1\.1\.1\.1|5555'; "check done"
+check done
+
+Judged: pass - all six steps, exit 0, no test rule left.
 ```
 
 ---
@@ -325,6 +630,26 @@ active`, `exit 1`, nothing created; then `sudo systemctl start firewall-agent`.)
 Output (captured at review):
 
 ```
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo systemctl kill --signal=SIGSTOP firewall-agent
+$ systemctl is-active firewall-agent
+active
+$ python3 tests/system_test.py; echo "exit $?"
+PASS P0 preflight
+PASS P1 create ip blacklist rule
+FAIL P2 ip rule enforced: 1.1.1.1 still reachable after 20.0s (never enforced)
+cleanup: DELETE ids [30490] accepted
+exit 1
+$ sudo systemctl kill --signal=SIGCONT firewall-agent
+$ sleep 12; sudo journalctl -u firewall-agent -n 2 --no-pager
+Dec 07 15:41:27 Ubuntu1 firewall-agent[1911]: firewall-agent: info: sync ok: sent=0 skipped_inactive=3 skipped_domain=0 skipped_whitelist=0
+Dec 07 15:41:37 Ubuntu1 firewall-agent[1911]: firewall-agent: info: sync ok: sent=0 skipped_inactive=3 skipped_domain=0 skipped_whitelist=0
+
+PS> (Invoke-WebRequest "$API/rules" -Headers $Hd -UseBasicParsing).Content | Select-String -Pattern '1\.1\.1\.1|5555'; "check done"
+check done
+
+Judged: pass - the SIGSTOP form (the user's choice, 2026-12-07, resolving the V9/P0 spec conflict).
+The rule reached PostgreSQL (P1) but was never enforced, the test failed at P2, the finally
+cleanup deleted only this run's id, exit 1; the agent resumed by itself after SIGCONT.
 ```
 
 ---
@@ -337,4 +662,16 @@ reviewer at the end of the VM phase.
 Output (captured at review):
 
 ```
+Walked through with the user at the end of the VM phase (2026-12-07), against README "Why":
+- PostgreSQL is authoritative: the only durable, shared copy. Section 5 shows the kernel copy is a
+  cache: after the reboot the module started empty (generation 1 only after the first poll) and the
+  agent rebuilt it from the API. Sections 3-4: whatever the database says, the next poll makes the
+  kernel match - never the other way round.
+- The agent talks to Node.js, not the database: Node owns the read contract and the X-User-Id
+  boundary; the firewall host holds a URL and a user id, no DB credentials; Python stays the single
+  writer (every write above went POST/PATCH -> RabbitMQ -> Python), Node the single reader.
+- Generic Netlink is only the user-space-to-kernel boundary: the kernel cannot do HTTP/TLS/JSON
+  and the packet path cannot block; only a typed, bounded, policy-checked message crosses
+  (kernel/firewall_protocol.h:39-69, firewall_module.c:286-297), and only from a CAP_NET_ADMIN
+  sender (GENL_ADMIN_PERM, :470). Section 4: with Node down nothing crossed, and nothing changed.
 ```
