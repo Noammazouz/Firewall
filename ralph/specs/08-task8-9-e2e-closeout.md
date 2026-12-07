@@ -86,7 +86,9 @@ Keep the existing tone and the VM safety warning. Sections:
      in the packet path; Netlink carries typed, bounded, validated attributes; privileged by
      `GENL_ADMIN_PERM` — `kernel/firewall_protocol.h`, the policy table in `firewall_module.c`).
 4. Layout (updated tree), requirements (apt line), build, install (`deploy/install.sh`), configuration
-   (`/etc/firewall-agent.conf`, the four variables), run/observe (`journalctl`, `dmesg`), tests
+   (`/etc/firewall-agent.conf`: the three variables `FIREWALL_API_URL`, `FIREWALL_USER_ID`,
+   `POLL_INTERVAL_SECONDS`; `FIREWALL_LOCK_FILE` is the fourth agent variable but the unit sets it to
+   `/run/firewall-agent/agent.lock` — say so, do not tell the operator to put it in the file), run/observe (`journalctl`, `dmesg`), tests
    (`make test`, `tests/system_test.py`), uninstall.
 5. **Rule semantics** (ruling 4) and what is skipped (domain, whitelist, inactive) — and that an empty
    valid response clears the kernel on purpose while a failed request never does.
