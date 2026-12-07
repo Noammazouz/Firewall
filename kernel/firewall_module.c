@@ -9,6 +9,11 @@
  * one is built and validated first, then swapped in under RCU, so the packet
  * path never sees a half-built set. Nothing here does HTTP, JSON, file or
  * database work; that belongs to the user-space agent.
+ *
+ * User space replaces the set with one Generic Netlink command,
+ * FIREWALL_CMD_REPLACE_RULES (contract: firewall_protocol.h). The handler
+ * validates the whole message before it allocates anything, and a rejected
+ * message leaves the active set untouched.
  */
 
 /* Prefix every message in this file with the module name, so the whole
@@ -21,6 +26,9 @@
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/types.h>
+#include <linux/cache.h>
+#include <linux/bug.h>
+#include <linux/netlink.h>
 #include <linux/netfilter.h>
 #include <linux/netfilter_ipv4.h>
 #include <linux/skbuff.h>
@@ -32,6 +40,7 @@
 #include <linux/sort.h>
 #include <linux/bsearch.h>
 #include <net/ip.h>
+#include <net/netlink.h>
 #include <net/genetlink.h>
 #include "firewall_protocol.h"
 
@@ -74,7 +83,9 @@ static int firewall_cmp_port(const void *a, const void *b)
 	return cmp_int(x, y);
 }
 
-/* Process context only: allocates with GFP_KERNEL. */
+/* Frees a set no reader can still see (never published, or past a grace
+ * period). NULL-safe.
+ */
 static void firewall_ruleset_free(struct firewall_ruleset *rs)
 {
 	if (!rs)
@@ -126,9 +137,9 @@ fail:
 /*
  * Sort both arrays so lookups can bsearch(). Called once, before the set is
  * published; the set is still private to the caller, so no locking.
- * Used by the Netlink handler (spec 04) and the self-test.
+ * Used by the Netlink handler and the self-test.
  */
-static __maybe_unused void firewall_ruleset_finalize(struct firewall_ruleset *rs)
+static void firewall_ruleset_finalize(struct firewall_ruleset *rs)
 {
 	if (rs->n_ips)
 		sort(rs->ips, rs->n_ips, sizeof(*rs->ips), firewall_cmp_ip,
@@ -148,7 +159,7 @@ static __maybe_unused void firewall_ruleset_finalize(struct firewall_ruleset *rs
  *
  * Process context only: takes a mutex and sleeps in synchronize_rcu().
  */
-static __maybe_unused void firewall_ruleset_install(struct firewall_ruleset *new_rs)
+static void firewall_ruleset_install(struct firewall_ruleset *new_rs)
 {
 	struct firewall_ruleset *old;
 	u32 generation, n_ips, n_ports;
@@ -263,6 +274,221 @@ static struct nf_hook_ops firewall_hook = {
 	.priority = NF_IP_PRI_FIRST,
 };
 
+/*
+ * Generic Netlink: FIREWALL_CMD_REPLACE_RULES.
+ *
+ * The genetlink core parses the top-level attributes against
+ * firewall_attr_policy (strict: unknown types, bad lengths and trailing
+ * bytes are rejected) before the handler runs, and the nested-array policy
+ * validates every entry's payload. It does NOT check an entry's own
+ * attribute type or count the entries, so the handler does both.
+ */
+static const struct nla_policy firewall_rule_policy[FIREWALL_RULE_ATTR_MAX + 1] = {
+	[FIREWALL_RULE_ATTR_ID]   = { .type = NLA_U32 },
+	[FIREWALL_RULE_ATTR_TYPE] = NLA_POLICY_RANGE(NLA_U8, FIREWALL_RULE_TYPE_IP,
+						     FIREWALL_RULE_TYPE_MAX),
+	[FIREWALL_RULE_ATTR_IPV4] = { .type = NLA_BE32 },
+	[FIREWALL_RULE_ATTR_PORT] = NLA_POLICY_MIN(NLA_U16, FIREWALL_PORT_MIN),
+};
+
+static const struct nla_policy firewall_attr_policy[FIREWALL_ATTR_MAX + 1] = {
+	[FIREWALL_ATTR_RULE_COUNT] = NLA_POLICY_MAX(NLA_U32, FIREWALL_MAX_RULES),
+	[FIREWALL_ATTR_RULES]      = NLA_POLICY_NESTED_ARRAY(firewall_rule_policy),
+};
+
+/*
+ * Parse one entry of FIREWALL_ATTR_RULES into tb and check that its fields
+ * match its type. Returns FIREWALL_RULE_TYPE_IP / _PORT, or a negative errno.
+ * Allocates nothing; extack may be NULL.
+ */
+static int firewall_parse_rule(const struct nlattr *entry, struct nlattr **tb,
+			       struct netlink_ext_ack *extack)
+{
+	u8 type;
+	int err;
+
+	if (nla_type(entry) != FIREWALL_RULES_ATTR_RULE) {
+		NL_SET_ERR_MSG(extack, "rule entry has the wrong attribute type");
+		return -EINVAL;
+	}
+
+	/* Strict: NLA_F_NESTED required, unknown types / trailing bytes
+	 * rejected, every field checked against firewall_rule_policy.
+	 */
+	err = nla_parse_nested(tb, FIREWALL_RULE_ATTR_MAX, entry,
+			       firewall_rule_policy, extack);
+	if (err)
+		return err;
+
+	if (!tb[FIREWALL_RULE_ATTR_ID] || !tb[FIREWALL_RULE_ATTR_TYPE]) {
+		NL_SET_ERR_MSG(extack, "rule id and type are mandatory");
+		return -EINVAL;
+	}
+
+	type = nla_get_u8(tb[FIREWALL_RULE_ATTR_TYPE]);
+	if (type == FIREWALL_RULE_TYPE_IP &&
+	    tb[FIREWALL_RULE_ATTR_IPV4] && !tb[FIREWALL_RULE_ATTR_PORT])
+		return FIREWALL_RULE_TYPE_IP;
+	if (type == FIREWALL_RULE_TYPE_PORT &&
+	    tb[FIREWALL_RULE_ATTR_PORT] && !tb[FIREWALL_RULE_ATTR_IPV4])
+		return FIREWALL_RULE_TYPE_PORT;
+
+	NL_SET_ERR_MSG(extack, "rule fields do not match its type");
+	return -EINVAL;
+}
+
+/*
+ * Replace the active ruleset with the one in the message, or change nothing.
+ *
+ * Process context: genetlink runs doit from the sender's sendmsg() with
+ * cb_lock held for reading (a sleeping rwsem), so GFP_KERNEL allocation,
+ * the mutex and synchronize_rcu() in firewall_ruleset_install() are allowed.
+ */
+static int firewall_genl_replace_rules(struct sk_buff *skb,
+				       struct genl_info *info)
+{
+	struct nlattr *tb[FIREWALL_RULE_ATTR_MAX + 1];
+	struct firewall_ruleset *rs;
+	const struct nlattr *entry;
+	struct nlattr *rules;
+	u32 count, seen = 0, n_ips = 0, n_ports = 0, i = 0, p = 0;
+	int rem, ret;
+
+	/* Pass 1: validate and count. Nothing is allocated until it ends. */
+	if (info->genlhdr->version != FIREWALL_GENL_VERSION) {
+		NL_SET_ERR_MSG(info->extack, "unsupported protocol version");
+		ret = -EINVAL;
+		goto reject_version;
+	}
+
+	if (GENL_REQ_ATTR_CHECK(info, FIREWALL_ATTR_RULE_COUNT)) {
+		ret = -EINVAL;
+		goto reject_count;
+	}
+	/* The policy already capped it at FIREWALL_MAX_RULES. */
+	count = nla_get_u32(info->attrs[FIREWALL_ATTR_RULE_COUNT]);
+
+	rules = info->attrs[FIREWALL_ATTR_RULES];
+	if (count && !rules) {
+		NL_SET_ERR_MSG(info->extack, "rule count > 0 but no rules");
+		ret = -EINVAL;
+		goto reject_rules;
+	}
+
+	if (rules) {
+		/* count == 0 with entries is caught by the first iteration. */
+		nla_for_each_nested(entry, rules, rem) {
+			if (seen == count) {	/* an entry remains past count */
+				NL_SET_ERR_MSG(info->extack,
+					       "more rule entries than rule count");
+				ret = -EINVAL;
+				goto reject_rules;
+			}
+			ret = firewall_parse_rule(entry, tb, info->extack);
+			if (ret < 0)
+				goto reject_rules;
+			seen++;
+			if (ret == FIREWALL_RULE_TYPE_IP)
+				n_ips++;
+			else
+				n_ports++;
+		}
+		if (rem != 0) {
+			NL_SET_ERR_MSG(info->extack,
+				       "trailing bytes after the rule entries");
+			ret = -EINVAL;
+			goto reject_rules;
+		}
+	}
+
+	if (n_ips + n_ports != count) {
+		NL_SET_ERR_MSG(info->extack, "rule count does not match entries");
+		ret = -EINVAL;
+		goto reject_rules;
+	}
+
+	/* Allocate: the shape is now known to be valid. */
+	rs = firewall_ruleset_alloc(n_ips, n_ports);
+	if (!rs) {
+		ret = -ENOMEM;
+		goto reject_alloc;
+	}
+
+	/* Pass 2: fill. Pass 1 guarantees the shape; the index checks are
+	 * defence in depth and must never fire.
+	 */
+	if (rules) {
+		nla_for_each_nested(entry, rules, rem) {
+			ret = firewall_parse_rule(entry, tb, NULL);
+			if (ret == FIREWALL_RULE_TYPE_IP) {
+				if (WARN_ON_ONCE(i >= n_ips))
+					goto reject_fill;
+				rs->ips[i++] =
+					nla_get_be32(tb[FIREWALL_RULE_ATTR_IPV4]);
+			} else if (ret == FIREWALL_RULE_TYPE_PORT) {
+				if (WARN_ON_ONCE(p >= n_ports))
+					goto reject_fill;
+				rs->ports[p++] =
+					nla_get_u16(tb[FIREWALL_RULE_ATTR_PORT]);
+			} else {
+				WARN_ON_ONCE(1);
+				goto reject_fill;
+			}
+		}
+	}
+	if (WARN_ON_ONCE(i != n_ips || p != n_ports))
+		goto reject_fill;
+
+	/* Install: cannot fail; frees the old set after a grace period. */
+	firewall_ruleset_finalize(rs);
+	firewall_ruleset_install(rs);
+	return 0;
+
+reject_fill:
+	firewall_ruleset_free(rs);	/* never published */
+	ret = -EINVAL;
+	pr_warn_ratelimited("replace rejected (fill): %d\n", ret);
+	return ret;
+reject_alloc:
+	pr_warn_ratelimited("replace rejected (alloc): %d\n", ret);
+	return ret;
+reject_rules:
+	pr_warn_ratelimited("replace rejected (rules): %d\n", ret);
+	return ret;
+reject_count:
+	pr_warn_ratelimited("replace rejected (count): %d\n", ret);
+	return ret;
+reject_version:
+	pr_warn_ratelimited("replace rejected (version): %d\n", ret);
+	return ret;
+}
+
+static const struct genl_small_ops firewall_genl_ops[] = {
+	{
+		.cmd	= FIREWALL_CMD_REPLACE_RULES,
+		.doit	= firewall_genl_replace_rules,
+		.flags	= GENL_ADMIN_PERM,	/* CAP_NET_ADMIN in init_user_ns */
+	},
+};
+
+static struct genl_family firewall_genl_family __ro_after_init = {
+	.name		= FIREWALL_GENL_FAMILY_NAME,
+	.version	= FIREWALL_GENL_VERSION,
+	.maxattr	= FIREWALL_ATTR_MAX,
+	.policy		= firewall_attr_policy,
+	.module		= THIS_MODULE,
+	.small_ops	= firewall_genl_ops,
+	.n_small_ops	= ARRAY_SIZE(firewall_genl_ops),
+	.netnsok	= false,	/* init_net only, like the hook */
+	/* include/net/genetlink.h (v7.0): "first operation for which reserved
+	 * fields of the header can be validated and policies are required;
+	 * new families should leave this field at zero". With 0 every command
+	 * (REPLACE_RULES included) is parsed with NL_VALIDATE_STRICT and gets
+	 * its genlmsghdr.reserved and nlmsg_flags checked.
+	 */
+	.resv_start_op	= 0,
+};
+
 #ifdef FIREWALL_SELFTEST
 /*
  * Build-time self-test (make SELFTEST=1): exercises alloc / finalize / match
@@ -366,7 +592,6 @@ static int __init firewall_selftest(void)
 	ST_CHECK(!firewall_match_ip(rs, ST_IP(10, 0, 4, 0)), "1024 past end");
 	firewall_ruleset_free(rs);
 	rs = NULL;
-	rs = NULL;
 
 	/* the cap */
 	rs = firewall_ruleset_alloc(FIREWALL_MAX_RULES, 1);
@@ -386,7 +611,7 @@ out:
 
 static int __init firewall_module_init(void)
 {
-	struct firewall_ruleset *empty;
+	struct firewall_ruleset *empty, *rs;
 	int ret;
 
 	/* The shared protocol header must compile kernel-side, and the family
@@ -406,27 +631,47 @@ static int __init firewall_module_init(void)
 		return -ENOMEM;
 	rcu_assign_pointer(active_ruleset, empty);
 
+	ret = genl_register_family(&firewall_genl_family);
+	if (ret) {
+		pr_err("failed to register generic netlink family: %d\n", ret);
+		goto err_free;
+	}
+
 	ret = nf_register_net_hook(&init_net, &firewall_hook);
 	if (ret) {
 		pr_err("failed to register netfilter hook: %d\n", ret);
-		RCU_INIT_POINTER(active_ruleset, NULL);
-		firewall_ruleset_free(empty);
-		return ret;
+		goto err_family;
 	}
 
 	pr_info("loaded\n");
 	return 0;
+
+err_family:
+	/* A REPLACE_RULES may already have installed a set; once the family
+	 * is gone no handler runs, so the set below is the last one.
+	 */
+	genl_unregister_family(&firewall_genl_family);
+err_free:
+	rs = rcu_replace_pointer(active_ruleset, NULL, true);
+	synchronize_rcu();
+	firewall_ruleset_free(rs);
+	return ret;
 }
 
 static void __exit firewall_module_exit(void)
 {
 	struct firewall_ruleset *rs;
 
-	/* Stop new packets reaching the set, then wait out readers already
-	 * inside it, then free. Spec 04 inserts the Netlink family before
-	 * the RCU step.
+	/* Stop new packets reaching the set, then stop writers, then wait out
+	 * readers already inside it, then free.
 	 */
 	nf_unregister_net_hook(&init_net, &firewall_hook);
+	/* genl_unregister_family() removes the family while holding cb_lock
+	 * for writing; every handler runs with cb_lock held for reading
+	 * (genl_rcv()), so once it returns no REPLACE_RULES is running and
+	 * none can start. The pointer below therefore has no other writer.
+	 */
+	genl_unregister_family(&firewall_genl_family);
 	rs = rcu_replace_pointer(active_ruleset, NULL, true);
 	synchronize_rcu();
 	firewall_ruleset_free(rs);
@@ -438,4 +683,4 @@ module_exit(firewall_module_exit);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Noam Mazouz");
 MODULE_DESCRIPTION("IPv4 firewall enforcing a runtime ruleset (blocked IPs and destination ports)");
-MODULE_VERSION("0.4");
+MODULE_VERSION("0.5");
