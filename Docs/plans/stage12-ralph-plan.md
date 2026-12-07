@@ -240,3 +240,33 @@ is only the user↔kernel boundary*); full security audit; version `1.0.0`; clos
 3. ✅ Specs 02–08 written together at the user's request (2026-12-03) instead of one at a time. The
    approval gate moves: the user approves the whole set now, and any spec may still be amended
    before its loop starts (a spec defect found in review goes under Questions, REVIEW.md §3).
+
+---
+
+## How the loop went
+
+Appended at spec 08's implementation (2026-12-07). Counts come from `ralph/fix_plan.md` and
+`git log --format=%s --grep="review spec NN"`, not from memory. A "pass" is one implementer run
+that ended in a review; "findings" are the numbered review findings that sent a pass back;
+"carried" are the 🟢 Low items a passing review recorded for later.
+
+| Spec | Passes | Findings that sent it back (kind) | Carried Lows | What the next stage should do differently |
+|---|---|---|---|---|
+| 01 scaffold + protocol | 2 | 2: 🟠 build (Makefile prerequisites missed the protocol header, so a header mutation could never go red); 🟢 process (G6 rows without evidence) | 2 | State Makefile prerequisites in the spec's criteria; give the G6 table its rows up front |
+| 02 parse + convert | 1 | 0 | 4 | — (fixture built from the real Node source paid off) |
+| 03 kernel ruleset + RCU | 1 | 0 | 4 | Grep criteria should be limited to sources (`--include='*.[ch]'`) |
+| 04 Generic Netlink REPLACE_RULES | 3 | 2: 🟠 compile (an unterminated string literal); 🟠 compile (`-Wsign-conversion` from the signed uapi `NLA_HDRLEN`) | 1 | Both were compile errors the implementer could not see (ruling 2). Add a static "compiler-eye" pass to the implementer's gates: an odd-quote scan and a signedness table for every uapi macro used |
+| 05 one-shot sync | 1 | 0 | 3 | Spec signatures must carry every output the spec's own log lines need (the 4th `fw_http_get` parameter) |
+| 06 polling + failures | 1 | 0 | 3 | Decide signal-wait semantics in the spec (`ppoll`/`sigtimedwait`) rather than leave a stop-latency Low |
+| 07 startup | 1 | 0 | 4 | VM steps must match the VM (`sudo env`, `systemctl reboot -i`); verify the reboot actually happened (`uptime -s`) |
+| 08 e2e + close-out | — | (review pending at the time of writing) | — | Cross-check a spec's VM steps against its own preconditions (V9 stops the agent, P0 requires it active — see Questions) |
+
+Totals for specs 01–07: 10 implementer passes for 7 specs; 4 findings sent a pass back (3 🟠, 1
+🟢), all fixed in the next pass; 3 of the 4 were found statically before any VM time (spec 04's
+second finding stopped the VM phase at V1). Every other issue was a 🟢 Low carried forward with a
+written reason, and the stage-wide ones are closed in spec 08's audit and README.
+
+What worked: rulings fixed before any code; the static-first review kept the user's VM time for
+code that could pass; mutations per spec proved the tests could fail. What to change: the
+implementer cannot compile, so the cost of a compile error is a whole review round trip — the
+cheapest improvement is a stricter static compile checklist in `ralph/PROMPT.md` for the next stage.
