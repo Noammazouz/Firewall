@@ -39,5 +39,7 @@ extern int test_failures;
 void run_protocol_tests(void);
 void run_rules_tests(void);
 void run_netlink_tests(void);
+void run_config_tests(void);
+void run_sync_tests(void);
 
 #endif /* TEST_HARNESS_H */

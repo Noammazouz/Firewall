@@ -9,6 +9,8 @@ int main(void)
 	run_protocol_tests();
 	run_rules_tests();
 	run_netlink_tests();
+	run_config_tests();
+	run_sync_tests();
 
 	printf("%d failure(s)\n", test_failures);
 	return test_failures == 0 ? 0 : 1;
