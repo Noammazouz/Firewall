@@ -464,8 +464,7 @@ int main(int argc, char **argv)
 
 		err = cases[i].run();
 		if (err != 0 && !probe_sent) {
-			printf("ERROR %s (%d)
-", fw_nl_strerror(err), err);
+			printf("ERROR %s (%d)\n", fw_nl_strerror(err), err);
 			return EXIT_USAGE;
 		}
 		if (err == 0) {
