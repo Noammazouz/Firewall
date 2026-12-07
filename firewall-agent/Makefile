@@ -4,6 +4,8 @@
 #   make probe  build build/fw-probe (VM test tool for the kernel module;
 #               never installed, not part of the agent)
 #   make clean
+#   make install    (root) copy build/firewall-agent to /usr/local/sbin
+#   make uninstall  (root) remove it
 
 PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0
 
@@ -27,7 +29,10 @@ AGENT_SRCS := src/main.c $(LIB_SRCS)
 TEST_SRCS := $(wildcard tests/*.c) $(LIB_SRCS)
 PROBE_SRCS := probe/fw_probe.c src/netlink.c
 
-.PHONY: all test probe clean
+.PHONY: all test probe clean install uninstall
+
+# Installed path of the agent (deploy/firewall-agent.service ExecStart=).
+SBINDIR := /usr/local/sbin
 
 all: $(BUILD)/firewall-agent
 
@@ -53,3 +58,12 @@ test: $(BUILD)/test_runner
 
 clean:
 	rm -rf $(BUILD)
+
+# install/uninstall run as root (deploy/install.sh) and never build:
+# compiling as root would leave root-owned files in build/.
+install:
+	@test -f $(BUILD)/firewall-agent || { echo "$(BUILD)/firewall-agent is missing - build first as your user: make -C firewall-agent" >&2; exit 1; }
+	install -D -m 0755 $(BUILD)/firewall-agent $(DESTDIR)$(SBINDIR)/firewall-agent
+
+uninstall:
+	rm -f $(DESTDIR)$(SBINDIR)/firewall-agent

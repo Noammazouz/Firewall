@@ -1,0 +1,22 @@
+# /etc/firewall-agent.conf - environment for firewall-agent.service
+# (EnvironmentFile=). Owned by root, mode 0640: systemd reads it as root
+# before it drops to the dynamic user. One NAME=value per line, no quotes.
+#
+# FIREWALL_LOCK_FILE is not set here: the unit sets it to
+# /run/firewall-agent/agent.lock (its RuntimeDirectory=).
+#
+# Only these variables are passed to the agent. In particular no
+# http_proxy / ALL_PROXY: libcurl would honour them, so leave them out
+# unless the API really sits behind a proxy.
+
+# Required. The Node.js read API (GET, X-User-Id header). This address is
+# the host-only VirtualBox layout of this project (host 192.168.56.1, Node
+# on port 3000); change it for any other deployment.
+FIREWALL_API_URL=http://192.168.56.1:3000/api/firewall/rules
+
+# Required. The app user whose rules this machine enforces (1..2147483647).
+# An unknown id returns an empty ruleset, which clears the kernel rules.
+FIREWALL_USER_ID=1
+
+# Optional. Seconds between polls, 1..3600. Default 10.
+POLL_INTERVAL_SECONDS=10

@@ -1,0 +1,65 @@
+# firewall-agent.service - stage 12, brief Task 7.
+#
+# Known limitation (fail-open at boot): firewall_module loads with an EMPTY
+# ruleset (accept all). Filtering starts only after the agent's first
+# successful poll, normally a second or so after the network is online. If
+# the API is unreachable at boot, nothing is filtered until it becomes
+# reachable. The last ruleset is not persisted to disk (out of scope).
+#
+# Single instance: one unit has one main process; a copy started by hand is
+# refused by the agent's flock on FIREWALL_LOCK_FILE (exit 3).
+#
+# Stop: SIGTERM ends the agent within one poll interval at most; past
+# systemd's default TimeoutStopSec (90 s) it is killed. Either way the
+# kernel keeps the last ruleset it accepted.
+
+[Unit]
+Description=Firewall agent - syncs the Node.js rules API into firewall_module
+Documentation=file:///usr/local/share/doc/firewall-agent/README.md
+Wants=network-online.target
+After=network-online.target systemd-modules-load.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/firewall-agent.conf
+Environment=FIREWALL_LOCK_FILE=%t/firewall-agent/agent.lock
+ExecStart=/usr/local/sbin/firewall-agent
+# Restart after a crash, kill -9 or a sync-setup error (exit 1) ...
+Restart=on-failure
+RestartSec=5
+# ... but not on exit 2 (invalid configuration) or 3 (another copy holds
+# the lock): restarting cannot fix either, it would only loop. Fix the
+# config, then `systemctl restart firewall-agent`.
+RestartPreventExitStatus=2 3
+# /run/firewall-agent, owned by the dynamic user, removed on stop.
+RuntimeDirectory=firewall-agent
+
+# Hardening. The agent needs: outbound HTTP (AF_INET/AF_INET6, AF_UNIX for
+# name resolution), one Generic Netlink socket (AF_NETLINK) and
+# CAP_NET_ADMIN, because the kernel op is GENL_ADMIN_PERM. Nothing else.
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_NETLINK AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
