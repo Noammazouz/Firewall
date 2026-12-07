@@ -3817,6 +3817,241 @@ Spec defects for the author (Questions): sudo -E in VM checklists; criterion
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 06 IMPLEMENTATION (pass 1)
+Implementer: Sonnet 5.5 (Ralph loop, iteration 1). Branch feature/Netfilter.
+<start> = 4c1d8ee (git log -1 --format=%h --grep="review spec 05 - pass").
+
+What I did and why
+------------------
+- src/agent.h + src/agent.c (new, pure): struct fw_agent_state as in the spec
+  plus ONE extra field, recovered_after (length of the failure streak the poll
+  just ended, else 0), so the agent - not main.c - decides when the
+  "sync recovered after N failed poll(s)" line is due (spec §1 "it decides what
+  to log by returning the report and the transition"). Recorded under Questions.
+  fw_agent_poll = one fw_sync_once + counters; counters saturate at ULONG_MAX.
+  A failed poll changes only the counters (rulings 5, 9).
+- src/main.c: no arguments = daemon. Order as spec §2: config (exit 2) ->
+  open(O_RDWR|O_CREAT|O_CLOEXEC, 0600) + flock(LOCK_EX|LOCK_NB) (EWOULDBLOCK ->
+  "another firewall-agent is already running", exit EXIT_ALREADY_RUNNING=3;
+  other errors -> errno name + strerror, exit 1) -> sigaction TERM/INT with
+  sa_flags 0 (no restart), SIGPIPE ignored -> curl_global_init once -> loop
+  (poll immediately, log, break if stop_requested, nanosleep in an EINTR loop
+  that resumes unless stop_requested) -> "stopping (signal)", cleanup, exit 0.
+  Failure lines = spec-05 lines + " consecutive_failures=%lu"; --once keeps the
+  spec-05 lines unchanged (no counter). Usage now `[--once | --version]`.
+  Each poll still opens/closes its own Netlink socket; no skip-if-same logic.
+  The ctx status/curl code are reset per fetch so a line never shows the
+  previous poll's values. The lock directory is not created (spec 07).
+  Prose requirement with no numbered box, done: success-after-success logged at
+  FW_LOG_INFO with a comment on the journald rate (main.c fw_main_log_poll).
+- tests/test_agent.c: A1-A9 over a scripted fetch + fake kernel that keeps
+  `applied` and can reject the next send with -NLE_PERM. Expected snapshots are
+  parsed independently with fw_parse_rules and compared field by field.
+- Makefile LIB_SRCS gains src/agent.c; harness/test_main wire run_agent_tests.
+Nothing was compiled, run or tested: written, not run (ruling 2).
+
+Static checklist (spec 06), run this pass in Git Bash at the repo root
+-----------------------------------------------------------------------
+1. One send path / no fallback
+   $ grep -rn '\->send(' firewall-agent/src
+   firewall-agent/src/sync.c:63:	err = ops->send(ops->ctx, rs);
+   $ grep -rnE 'CLEAR|clear_rules|count *= *0' firewall-agent/src
+   firewall-agent/src/sync.h:7: * sent when the API really returned one (rulings 5, 9: no CLEAR fallback).
+   -> the only match is the spec-05 comment stating there is NO CLEAR fallback. PASS.
+2. Signals
+   $ grep -nE 'sigaction|SA_RESTART|sig_atomic_t|SIGTERM|SIGINT|SIGPIPE' firewall-agent/src/main.c
+   4: *                   every POLL_INTERVAL_SECONDS until SIGTERM/SIGINT. A
+   48:/* Set by the SIGTERM/SIGINT handler, read by the loop. */
+   49:static volatile sig_atomic_t stop_requested;
+   285:	struct sigaction sa;
+   295:	if (sigaction(SIGTERM, &sa, NULL) != 0)
+   297:	if (sigaction(SIGINT, &sa, NULL) != 0)
+   302:	if (sigaction(SIGPIPE, &sa, NULL) != 0)
+   -> TERM and INT via sigaction, sig_atomic_t, SIGPIPE set to SIG_IGN (line 301
+   `sa.sa_handler = SIG_IGN;`), no SA_RESTART anywhere (sa_flags = 0). PASS.
+3. Handler
+   static void fw_main_on_signal(int signo)
+   {
+   	(void)signo;
+   	stop_requested = 1;
+   }
+   -> only assigns the flag. PASS.
+4. Lock
+   $ grep -nE 'flock|LOCK_EX|LOCK_NB|O_CLOEXEC|EWOULDBLOCK' firewall-agent/src/main.c
+   251:	/* O_CLOEXEC: no child process may inherit (and so hold) the lock. */
+   252:	fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, FW_LOCK_FILE_MODE);
+   259:	if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+   262:		/* Linux defines EWOULDBLOCK as EAGAIN; one test covers both. */
+   263:		if (e == EWOULDBLOCK) {
+   268:		fw_log(FW_LOG_ERR, "lock file: flock failed: %s (%s)",
+   $ grep -n 'EXIT_ALREADY_RUNNING' firewall-agent/src/main.c
+   44:#define EXIT_ALREADY_RUNNING 3 /* daemon: another copy holds the lock */
+   244: * Returns 0, EXIT_ALREADY_RUNNING or EXIT_ERROR.
+   266:			return EXIT_ALREADY_RUNNING;
+   -> all present; 3 is a named constant. PASS.
+5. Sleep
+   $ grep -n 'nanosleep\|sleep(' firewall-agent/src/main.c
+   288:	 * sleep (nanosleep returns EINTR) and the loop sees stop_requested.
+   309: * that lands between the loop's flag check and nanosleep() is noticed at
+   312:static void fw_main_sleep(unsigned int seconds)
+   319:	while (nanosleep(&req, &rem) != 0) {
+   368:		fw_main_sleep(cfg.poll_interval_s);
+   (matches at 312/368 are our own fw_main_sleep; no libc sleep()/usleep())
+   static void fw_main_sleep(unsigned int seconds)
+   {
+   	struct timespec req;
+   	struct timespec rem;
+
+   	req.tv_sec = (time_t)seconds;
+   	req.tv_nsec = 0;
+   	while (nanosleep(&req, &rem) != 0) {
+   		if (errno != EINTR || stop_requested)
+   			return;
+   		req = rem;
+   	}
+   }
+   PASS. Known window (commented in the code): a signal landing between the
+   loop's flag check and nanosleep() is seen at the end of that sleep.
+6. No hash/skip
+   $ grep -rniE 'hash|unchanged|skip_if|memcmp' firewall-agent/src/agent.c firewall-agent/src/main.c
+   (no output, exit=1). PASS.
+7. Tests
+   $ grep -c 'static void test_' firewall-agent/tests/test_agent.c
+   9
+   test_ names vs RUN_TEST names (sorted diff) -> set-equal
+   run_agent_tests: test_agent.c:408 (def), test_main.c:14 (call), test_harness.h:44 (decl)
+   Brief quotes: A2 "an HTTP error ... does not replace the last valid state";
+   A3 "invalid JSON ... does not replace the last valid state"; A4 "contains
+   invalid rule data, keep the existing kernel rules"; A5 "a Netlink error does
+   not replace the last valid state"; A6 "keep the previous kernel rules and
+   retry on a later poll"; A7 "a valid empty ruleset is applied as empty rather
+   than treated as a failure". PASS.
+8. $ grep -n '^LIB_SRCS' firewall-agent/Makefile
+   24:LIB_SRCS := src/rules.c src/netlink.c src/config.c src/http.c src/sync.c src/agent.c src/log.c
+   PASS.
+9. Scope: see G7. The three ralph/ lines from c52ffc2 are the user's spec
+   edit (sudo env) committed after <start>, not mine. PASS.
+10. Gates: below.
+
+Gate table
+----------
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Files read this iteration | ralph/PROMPT.md (never build/run - ruling 2); AGENT.md (agent: every malloc paired, logs carry codes only); Docs/plans/stage12-ralph-plan.md (ruling 9: no hash-skip, no CLEAR, flock lock file, SIGTERM clean exit); ralph/fix_plan.md (spec 05 Reviewed -> 06 unblocked); ralph/specs/06-task5-6-polling-failures.md (whole spec); src/sync.[ch], main.c, config.h, log.[ch], rules.h, http.h, tests/test_harness.h, test_main.c, test_sync.c |
+| G2 | Static criteria this pass | 1-9 above, with command output |
+| G3 | API citations | table below |
+| G4 | Error paths | below |
+| G5 | Tests | A1-A9 below; written, not run |
+| G6 | Security audit | own section below |
+| G7 | Scope + questions | diff stat below; 3 Questions added to fix_plan.md |
+| G8 | Committed | 3a5c695 feat(agent), 1872ba5 test(agent), plus this docs(ralph) commit; status clean after it |
+
+G3 - API citations (first use in this spec; Ubuntu 26.04 ships glibc 2.43,
+packages.ubuntu.com/resolute/libc6-dev = 2.43-2ubuntu2.4; header text read at
+tag glibc-2.42 via github.com/bminor/glibc, the 2.43 raw tag was not served)
+| Name | Declared | Signature relied on | Async-signal-safe (signal-safety(7)) |
+|---|---|---|---|
+| sigaction / struct sigaction | <signal.h>; man7 sigaction(2), FTM `_POSIX_C_SOURCE` (we set 200809L) | int sigaction(int, const struct sigaction *, struct sigaction *); fields sa_handler, sa_mask, sa_flags | yes (listed) - called only from main, not from the handler |
+| sigemptyset | <signal.h>; man7 sigsetops(3), FTM `_POSIX_C_SOURCE` | int sigemptyset(sigset_t *) | yes (listed) |
+| SIG_IGN, SIGTERM, SIGINT, SIGPIPE | <signal.h>, POSIX.1-2008 | constants | n/a |
+| sig_atomic_t | <signal.h>, C11 7.14 / POSIX | volatile sig_atomic_t: the only object type a handler may write portably | n/a - the handler only stores 1 into it |
+| nanosleep | <time.h>; man7 nanosleep(2), FTM `_POSIX_C_SOURCE >= 199309L` (glibc features.h: >= 199309L defines __USE_POSIX199309) | int nanosleep(const struct timespec *, struct timespec *rem); on EINTR the remaining time is in *rem | NOT listed - called only from the main loop |
+| struct timespec (tv_sec time_t, tv_nsec long) | <time.h>, C11 7.27.1 | two fields set explicitly | n/a |
+| flock, LOCK_EX, LOCK_NB | glibc misc/sys/file.h (glibc-2.42): `#define LOCK_EX 2`, `#define LOCK_NB 4`, `extern int flock (int __fd, int __operation) __THROW;` - no feature-test guard (only include guard, _FCNTL_H, L_SET), so visible under -D_POSIX_C_SOURCE=200809L; man7 flock(2): EWOULDBLOCK "The file is locked and the LOCK_NB flag was selected."; lock lives on the open file description, released when all its fds close (exit closes them) | int flock(int fd, int op) | NOT listed - main only |
+| open, O_RDWR, O_CREAT, O_CLOEXEC | <fcntl.h>; glibc sysdeps/unix/sysv/linux/bits/fcntl-linux.h (2.42): `#ifdef __USE_XOPEN2K8` ... `# define O_CLOEXEC __O_CLOEXEC` ... `#endif`; glibc include/features.h: `_POSIX_C_SOURCE >= 200809L` defines `__USE_XOPEN2K8` -> visible with our flags | int open(const char *, int, ... mode_t) | yes (listed) - main only |
+| close | <unistd.h>, POSIX | int close(int) | yes (listed) |
+| EWOULDBLOCK, EINTR, EACCES, EPERM, ENOENT, ENOTDIR, EISDIR, EROFS, ELOOP, ENAMETOOLONG, ENOSPC, EMFILE, ENFILE, ENOLCK, ENOMEM, EINVAL, EBADF | <errno.h> (Linux uapi asm-generic/errno*.h; EWOULDBLOCK == EAGAIN, not in the name switch so no duplicate case) | int constants | n/a |
+| strerror | <string.h>, C11 7.24.6.2 (not beyond C11) | char *strerror(int) | not used in the handler |
+| ULONG_MAX | <limits.h>, C11 | constant | n/a |
+Nothing else new: curl_global_init/cleanup, curl_easy_strerror, fw_nl_*, NLE_PERM were cited in specs 04/05.
+
+G4 - Error-path self-review
+- fw_agent_init: NULL -> returns, touches nothing. No allocation.
+- fw_agent_poll: st NULL -> no sync; report (if any) zeroed with ERR_FETCH.
+  Otherwise all allocation is inside fw_sync_once (body + ruleset, both freed at
+  its `out:` on every path, reviewed in spec 05). report deref on OK is safe:
+  fw_sync_once returns OK only after writing a non-NULL report. No allocation.
+- fw_main_config: no allocation; error -> logs variable NAME only, -1.
+- fw_main_curl_init: failure -> logs curl text, -1; nothing to undo.
+- fw_main_lock: open fails -> nothing held, EXIT_ERROR. flock fails -> close(fd)
+  then EXIT_ALREADY_RUNNING (EWOULDBLOCK) or EXIT_ERROR. Success -> fd handed out.
+- fw_main_signals: any failure -> -1; handlers already installed stay
+  (harmless, process exits). No allocation.
+- fw_main_daemon: config fail -> exit 2, nothing held. lock fail -> rc, nothing
+  held. signals fail -> close(lock_fd), exit 1. curl init fail -> close(lock_fd),
+  exit 1. Normal stop -> curl_global_cleanup, close(lock_fd), exit 0. Every
+  path after curl_global_init succeeded reaches curl_global_cleanup.
+- fw_main_sleep: nanosleep non-EINTR error or stop -> return (loop continues or
+  stops); no allocation.
+- Handler: one store to volatile sig_atomic_t; no libc call -> async-signal-safe.
+- fw_main_errno_name: pure switch, static strings.
+- No kernel code in this spec (no atomic context to review).
+
+G5 - Tests (tests/test_agent.c, run_agent_tests) - written, not run (ruling 2)
+| Test | Pins |
+|---|---|
+| test_a1_first_poll_applies | first poll OK: applied == A (ids 10, 11), ever_applied, failures 0, polls 1 |
+| test_a2_http_error_keeps_state | fetch failure after A: applied still A, send_calls stays 1, failures 1, last_stage ERR_FETCH |
+| test_a3_invalid_json_keeps_state | `{"ips":` after A: ERR_PARSE/ERR_JSON, applied A, send not called |
+| test_a4_invalid_rule_keeps_state | port 0 after A: ERR_PARSE/ERR_RULE, applied A, send not called |
+| test_a5_netlink_error_keeps_state | B rejected with -NLE_PERM: ERR_SEND, applied still A, last_applied_count 2 |
+| test_a6_retry_after_netlink_error | B rejected then B accepted: applied == B, failures 0, recovered_after 1 |
+| test_a7_valid_empty_applied | all-empty after A: OK, send called, applied.count 0, last_applied_count 0 |
+| test_a8_long_sequence | A,fail,fail,badJSON,B,empty,fail: applied after each poll = last parsed+ACKed snapshot; failures 0,1,2,3,0,0,1; recovered_after 0,0,0,0,3,0,0; send_calls 3 |
+| test_a9_many_fetch_failures | 1000 fetch failures: fetch_calls 1000, send_calls 0, failures 1000, nothing applied; leaks caught by ASan at exit |
+V10 mutation (making a fetch failure call send with an empty set) must turn
+A2 (send_calls, applied) and A8 (applied after polls 2-4 and 7) red.
+
+G6 - Security self-audit (REVIEW.md §4 rows this spec touches)
+- Input validation: no new parsing; API data still only enters via
+  fw_parse_rules inside fw_sync_once. Evidence: `grep -n 'fw_parse_rules' firewall-agent/src/*.c`
+  -> rules.c:237 (definition) and sync.c:51 only; agent.c/main.c never parse. No finding.
+- Bounds & integer overflow: counters are unsigned long and saturate
+  (agent.c fw_agent_count `if (*counter < ULONG_MAX)`); interval bounded 1..3600
+  by config.c and cast explicitly `(time_t)seconds`; log tail buffer 64 bytes
+  with snprintf (" consecutive_failures=" 22 chars + <= 20 digits). No finding.
+- Privilege: lock file created 0600 (`FW_LOCK_FILE_MODE 0600`), O_CLOEXEC so no
+  child inherits it; no setuid/exec added. Note 🟢 Low: open() without
+  O_NOFOLLOW follows a symlink at FIREWALL_LOCK_FILE; the path comes from the
+  operator's environment (root-owned EnvironmentFile in spec 07) and the
+  default lives in a systemd RuntimeDirectory, so not attacker-controlled.
+  Left as is; listed for spec 08's audit.
+- Kernel boundary: unchanged - one send path (criterion 1 output), full
+  snapshot only, no CLEAR (criterion 1b), failure paths never call send
+  (A2-A5, A8, A9).
+- Secrets & config: logs never print the URL or user id. Evidence:
+  `grep -n 'api_url\|user_id' firewall-agent/src/main.c` -> no output (main.c
+  only passes cfg to fw_http_get and prints cfg.poll_interval_s). Config errors
+  print the variable name only. Lock errors print errno name + strerror only.
+- Network exposure: none added (no listening socket).
+- Signals / DoS: handler only stores a flag; SIGPIPE ignored so a peer reset
+  cannot kill the agent; fixed interval, no tight retry loop (a failed poll
+  still sleeps the full interval). No finding.
+- Dependencies: none added (`grep -n '^PKGS' firewall-agent/Makefile` ->
+  `PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0`, unchanged).
+Severity summary: 0 Critical/High/Medium; 1 Low noted (lock-file symlink).
+
+G7 - Scope
+$ git diff --stat 4c1d8ee..HEAD   (before this log/fix_plan commit)
+ firewall-agent/Makefile                    |   2 +-
+ firewall-agent/src/agent.c                 |  65 +++++
+ firewall-agent/src/agent.h                 |  43 +++
+ firewall-agent/src/main.c                  | 327 ++++++++++++++++++----
+ firewall-agent/tests/test_agent.c          | 419 +++++++++++++++++++++++++++++
+ firewall-agent/tests/test_harness.h        |   1 +
+ firewall-agent/tests/test_main.c           |   1 +
+ ralph/fix_plan.md                          |   2 +
+ ralph/specs/05-task4-one-shot-sync.md      |   7 +-
+ ralph/specs/06-task5-6-polling-failures.md |   9 +-
+The ralph/ rows above are c52ffc2 (user's spec edit, after <start>); this pass
+adds Docs/AI convertion.txt and ralph/fix_plan.md. Everything else is in the
+spec's list. Questions added: (1) recovered_after field; (2) EXIT_ERROR and
+EXIT_SYNC_FAILED share value 1; (3) lock-file O_NOFOLLOW for spec 08.
+
+G8 - see table; final `git status --short` is empty after the docs commit.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================

@@ -129,7 +129,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **06** — Tasks 5 + 6 + Task 9 (failure tests): polling agent → `ralph/specs/06-task5-6-polling-failures.md`
   Promise: `<promise>SPEC06-POLLING-COMPLETE</promise>` · max iterations 15
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1 (3a5c695, 1872ba5)
   - [ ] Reviewed (Opus)
 
 - **07** — Task 7: load module and agent at startup → `ralph/specs/07-task7-startup.md`
@@ -230,6 +230,15 @@ Review spec NN per ralph/REVIEW.md.
   specs 07–08 had no `sudo -E`.
   Also: the app stack starts with `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d`, and a
   DB row is checked with `"<sql>" | docker compose --env-file .env.dev -f docker-compose.dev.yml exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'`.
+
+- Spec 06 (1): `struct fw_agent_state` has one field beyond the spec, `unsigned long recovered_after`
+  (the failure streak the last poll ended, else 0), so agent.c decides when "sync recovered after N
+  failed poll(s)" is due and A6/A8 can assert it. Say if you prefer main.c to compute it instead.
+- Spec 06 (2): daemon setup failures (lock open/flock other than EWOULDBLOCK, sigaction, curl init) exit
+  `EXIT_ERROR` = 1, the same value as `--once`'s `EXIT_SYNC_FAILED`; two names for the two meanings.
+- Spec 06 (3): for spec 08's audit (🟢 Low): the lock file is opened without `O_NOFOLLOW`, so a symlink
+  at `FIREWALL_LOCK_FILE` is followed. The path is operator config (root-owned EnvironmentFile /
+  RuntimeDirectory), not API data, so it was left as the spec wrote the open() flags.
 
 ## Notes for the next iteration
 
