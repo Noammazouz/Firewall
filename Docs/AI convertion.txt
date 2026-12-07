@@ -2975,6 +2975,211 @@ re-review (VM V1-V9 + the two carried mutations; checkpatch not yet run).
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 04 REVIEW (pass 3): pass
+================================================================================
+Reviewer: Opus, per ralph/REVIEW.md. Re-review of pass 3 (e8011cc, 8941558).
+Verdict: PASS. Static clean; VM V1-V9 + 2 mutations all matched.
+
+S0 PREFLIGHT (Read tool, this session)
+- AGENT.md: agent builds clean under -Wall -Wextra -Werror -Wformat=2
+  -Wconversion (the rule finding 2 broke); VM has no git/curl.
+- ralph/PROMPT.md: never claim a build - pass-3 log says "WRITTEN, NOT RUN". OK.
+- ralph/REVIEW.md: S6 only after S2-S5 clean; mutations restored from /tmp.
+- Docs/plans/stage12-ralph-plan.md: ruling 8 - unload hook -> family -> RCU
+  -> free; any failure keeps the old snapshot.
+- ralph/specs/04-task3-genl-replace.md: V1 agent make/test/probe green,
+  checkpatch 0 errors; V4 every malformed case leaves rules enforced.
+- ralph/fix_plan.md: finding 2 "Done when" (a)-(e).
+- Brief (pdftotext -layout) Task 3: "If validation or allocation fails,
+  return an error to user space and preserve the previous active rules."
+
+S1 ORIENT
+<start> = 34462e2. git diff 6a23dd5..HEAD -- firewall-agent kernel: only
+netlink.c:47-56 (sizeof(struct nlattr) replaces NLA_HDRLEN, +7/-2). Pass-3
+log read; finding 2 read. Whole-spec diff was fully reviewed in passes 1-2.
+
+S2 STATIC RE-CHECK (Git Bash, LC_ALL=C.UTF-8, re-run by the reviewer)
+Finding 2: grep -rn 'NLA_HDRLEN\|NLA_ALIGN(' firewall-agent/ -> rc=1.
+  Macro scan reproduces the log (netlink.c:42 NLA_ALIGNTO cast of +4, :67
+  GENL_HDRLEN unsigned via NLMSG_ALIGNTO 4U, :71 NLMSG_HDRLEN (int)16 cast,
+  test_protocol.c:13 GENL_NAMSIZ non-negative constant); classification
+  agreed. Size unchanged (sizeof(struct nlattr) = 4 = NLA_HDRLEN); worst
+  case 28,704 bytes re-derived.                                    FIXED
+Criteria 1-10 re-run: 1 -> 468/469/470 (one .cmd, one .doit, GENL_ADMIN_PERM,
+  no .dumpit); 2 -> 287/288/290/291/295/296; 4 -> 310/381/396; 5 -> 318
+  nla_parse_nested, 489 resv_start_op = 0; 6 -> counts/errno/%pI4 only;
+  8 -> netlink.c printf rc=1, LIB_SRCS src/rules.c src/netlink.c; 9 -> 16;
+  10 -> 7 test_, set-equal, run_netlink_tests wired; tests/kernel/probe/
+  Makefile diff since last review 0 lines.                         reproduce
+API verification: one new use, sizeof(struct nlattr) - uapi netlink.h
+  struct nlattr { __u16 nla_len; __u16 nla_type; } (v7.0) -> 4. Pass-1
+  table stands for everything else.                                confirmed
+Read as a compiler: the pass-2 VM run compiled tests + netlink.c in one gcc
+  invocation with only the one error; fw_probe.c (not in that build) read
+  line by line: every narrowing is a constant or explicit cast, fw_rule
+  fields uint32/uint8/uint16, -Wshadow/-Wstrict-prototypes clean. Confirmed
+  by VM V1 below.
+
+S3 HUNT
+Weakened tests: 0-line test diff. Mutations: M1 (count check, spec V9) and
+M2 (entry-type check) - run in S6. Error paths / concurrency / hostile
+inputs / fail-safe: unchanged since pass 1 (kernel diff 0); proven by V4/V7.
+Scope creep: none (`grep -rn CLEAR firewall-agent/src kernel/firewall_protocol.h`
+rc=1; diffstat = the spec's 10 files). Spec 03 carry-overs: __maybe_unused
+removed, duplicated `rs = NULL;` gone, exit order with cb_lock comment
+(:668-677). False claims: none.
+
+S4 SECURITY AUDIT
+4a. Implementer G6 present with evidence per row.                    OK
+4b. Pass-3 diff = size arithmetic in netlink.c:
+| Input validation | kernel diff 0; V4 12/12 rejected | none | - |
+| Bounds & overflow | size unchanged 28,704; too-many -> ERANGE (V4) | none | - |
+| Memory safety | no alloc change; V7 no KASAN/BUG | none | - |
+| Concurrency | V7 600 replaces under ping -f, 0 kernel problems | none | - |
+| Privilege | crit 1 GENL_ADMIN_PERM; V5 unprivileged -> EPERM | none | - |
+| Fail-safe | V4/V5 old rules still enforced; no CLEAR (rc=1) | none | - |
+| Error leakage | kernel logs stage + errno only (V4 dmesg) | none | - |
+| Log injection & flooding | pr_warn_ratelimited, fixed strings | none | - |
+| Secrets & config | diff has no URL/id | none | - |
+| Network exposure | n/a, AF_NETLINK only | n/a | - |
+| Dependencies | PKGS unchanged (Makefile:8); libnl-utils added in VM for genl-ctrl-list only | none | - |
+| Kernel boundary | kernel not in pass-3 diff | none | - |
+
+S5 RULES COMPLIANCE
+Kernel: style - checkpatch 0 errors (V1); pr_fmt kept; hook path no
+alloc/sleep (unchanged); every nla_* by policy + explicit checks (crit 2/4);
+allocs checked, no partial state (V4); no HTTP/JSON; v7.0 APIs cited - yes.
+Agent: C11, -Werror -Wconversion clean - YES (V1); libnl only; nothing
+hardcoded; rules.c pure (unchanged); no CLEAR; no logging in netlink.c
+(crit 8); returns checked - yes. Both: protocol header only shared file,
+named constants - yes. Git: Conventional Commits on feature/NetFilter,
+nothing on main - yes. G1-G8 present with evidence - yes.
+
+S6 VM PHASE (user, Ubuntu VM 7.0.0-30-generic; verbatim, command echo trimmed)
+V1 build:
+  === our kernel warnings
+  0
+  == kernel/firewall_module.c
+  WARNING: Prefer kzalloc_obj over kzalloc with sizeof
+  WARNING: Macros with flow control statements should be avoided
+  WARNING: Possible unnecessary 'out of memory' message
+  total: 0 errors, 3 warnings, 686 lines checked
+  == kernel/firewall_protocol.h
+  total: 0 errors, 0 warnings, 81 lines checked
+  agent rc=0
+  RUN  test_genl_header / test_empty_ruleset / test_ip_and_port_entries /
+       test_max_rules / test_over_max_rejected / test_strerror (+ earlier specs)
+  0 failure(s)
+  test rc=0
+  probe rc=0
+  -rwxrwx--- 1 root vboxsf  46088 Dec  7 11:29 firewall-agent
+  -rwxrwx--- 1 root vboxsf  48888 Dec  7 11:29 fw-probe
+  -rwxrwx--- 1 root vboxsf 464248 Dec  7 11:29 test_runner          PASS
+  (checkpatch warnings = spec 03's accepted set; checkpatch from
+  /usr/src/linux-headers-7.0.0-30-generic/scripts.)
+V2 family:
+  insmod rc=0
+  [ 3741.786438] firewall_module: loaded
+  0x0029 FIREWALL version 1                                         PASS
+V3 valid:
+  ACCEPTED
+  valid rc=0
+  3 packets transmitted, 0 received, 100% packet loss, time 2126ms
+  3 packets transmitted, 3 received, 0% packet loss, time 2010ms
+  5555 -> 1
+  5556 -> 0
+  [ 3778.564764] firewall_module: ruleset installed: generation 1, 1 ip, 1 port
+  [ 3778.590820] firewall_module: dropped 8.8.8.8 -> 10.0.2.15 (ip rule)
+  [ 3784.798868] firewall_module: dropped 127.0.0.1 -> 127.0.0.1 dport 5555 (port rule)   PASS
+V4 malformed:
+  REJECTED Invalid input data or parameter (-7)   bad-version 0
+  REJECTED Invalid input data or parameter (-7)   no-count 0
+  REJECTED Invalid input data or parameter (-7)   count-mismatch 0
+  REJECTED Input data out of range (-8)           too-many 0
+  REJECTED Invalid input data or parameter (-7)   missing-rules 0
+  REJECTED Invalid input data or parameter (-7)   empty-with-rules 0
+  REJECTED Input data out of range (-8)           bad-type 0
+  REJECTED Invalid input data or parameter (-7)   ip-and-port 0
+  REJECTED Input data out of range (-8)           port-zero 0
+  REJECTED Invalid input data or parameter (-7)   ip-short 0
+  REJECTED Invalid input data or parameter (-7)   wrong-entry-type 0
+  REJECTED Invalid input data or parameter (-7)   unknown-attr 0
+  exit codes: 0 0 0 0 0 0 0 0 0 0 0 0
+  3 packets transmitted, 0 received, 100% packet loss, time 2130ms
+  5555 -> 1
+  installed lines: 0
+  rejected lines: 7
+  firewall_module: replace rejected (version): -22
+  firewall_module: replace rejected (count): -22
+  firewall_module: replace rejected (rules): -22  (x5)               PASS
+  (7 reached the handler; the other 5 were stopped by the strict policy.)
+V5 unprivileged:
+  REJECTED Operation not permitted (-28)
+  unpriv rc=1
+  3 packets transmitted, 0 received, 100% packet loss, time 2055ms
+  3 packets transmitted, 3 received, 0% packet loss, time 2070ms
+  (end dmesg)                                                       PASS
+V6 replace / clear / max:
+  == valid-alt  ACCEPTED rc=0  1.1.1.1 100% loss, 8.8.8.8 0% loss
+  == empty      ACCEPTED rc=0  1.1.1.1 0%, 8.8.8.8 0%, 5555 -> 0
+  == max        ACCEPTED rc=0  8.8.8.8 100% loss, 1.1.1.1 0%
+  [ 3953.811387] firewall_module: ruleset installed: generation 2, 1 ip, 0 port
+  [ 3958.961550] firewall_module: ruleset installed: generation 3, 0 ip, 0 port
+  [ 3964.202509] firewall_module: ruleset installed: generation 4, 1024 ip, 0 port   PASS
+V7 race stress (ping -f 8.8.4.4 while 300 x valid/empty):
+  replace failures: 0
+  20000 packets transmitted, 1264 received, +8357 duplicates, 93.68% packet loss, time 278882ms
+  kernel problems: 0
+  [ 4040.421957] firewall_module: ruleset installed: generation 604, 0 ip, 0 port   PASS
+  (Flood loss/duplicates = VirtualBox NAT ICMP handling: V8 shows 0 drop
+  lines for 8.8.4.4.)
+V8 unload with rules:
+  drops of 8.8.4.4: 0
+  ACCEPTED
+  rmmod rc=0
+  [ 4431.482439] firewall_module: ruleset installed: generation 605, 1 ip, 1 port
+  [ 4431.515518] firewall_module: unloaded
+  3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+  FIREWALL families: 0
+  insmod rc=0
+  [ 4434.063278] firewall_module: loaded
+  3 packets transmitted, 3 received, 0% packet loss, time 2007ms
+  0x002a FIREWALL version 1                                         PASS
+V9 mutations (backup /tmp/fm.c.bak; `if (...) {` -> `if (0) {`):
+  M1 applied: 1   (firewall_module.c:404 n_ips + n_ports != count)
+  warning: the compiler differs from the one used to build the kernel
+  reloaded
+  ACCEPTED
+  M1 count-mismatch rc=1                                            RED
+  M2 applied: 1   (firewall_module.c:310 nla_type(entry) != ..._RULE)
+  reloaded
+  ACCEPTED
+  M2 wrong-entry-type rc=1                                          RED
+  restored diff: identical
+  reloaded
+  REJECTED Invalid input data or parameter (-7)   count-mismatch 0
+  REJECTED Invalid input data or parameter (-7)   wrong-entry-type 0   GREEN
+  ("compiler differs" is kbuild's toolchain notice, not our file.)
+  Windows `git status --short` afterwards: empty.                   PASS
+
+S7 CRITERIA vs BRIEF (Task 3 Netlink part, Task 2 bounds)
+| Criteria | Status | Evidence |
+| Register family at load, unregister before unload | Met | V2 listed; V8 count 0 after rmmod, relisted after insmod; exit :668-677 |
+| Handler for REPLACE_RULES | Met | V3, V6 |
+| Validate the complete message before modifying | Met | crit 3; V4 12/12 rejected, 0 installs |
+| Build replacement first, then activate | Met | alloc -> fill -> finalize -> install; V6 full replace |
+| On failure return error, keep previous rules | Met | V4/V5: -EINVAL/-ERANGE/-EPERM, 8.8.8.8 + 5555 still blocked |
+| Hook reads only in-kernel rules, no I/O | Met | spec 03; unchanged |
+| Synchronisation vs packet path | Met | RCU; V7 0 kernel problems over 600 swaps |
+| Task 2: bounded sizes, validate every attribute | Met | policies (crit 2), too-many/ip-short/port-zero/bad-type rejected |
+No gap. Agent use of the client (one-shot sync) is spec 05.
+
+S8 VERDICT: PASS. fix_plan.md: spec 04 Reviewed ticked.
+Carried forward (Low): checkpatch's 3 warnings (spec 03 accepted set);
+criterion-4 grep should include `seen` (Question (d), spec author).
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================

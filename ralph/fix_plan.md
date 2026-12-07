@@ -75,7 +75,11 @@ Review spec NN per ralph/REVIEW.md.
 - **04** — Task 3: Generic Netlink `REPLACE_RULES` + agent client + probe → `ralph/specs/04-task3-genl-replace.md`
   Promise: `<promise>SPEC04-GENL-COMPLETE</promise>` · max iterations 15
   - [x] Implemented (Sonnet) — pass 3 (e8011cc), finding 2 addressed; pass 2 (5394d69) sent back by review (finding 2); pass 1 (245cc2f, abc2935, b9cdcef) sent back by review
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 3, 2026-12-07: static clean, VM V1–V9 ✅ (agent/test/probe build under
+    -Werror; checkpatch 0 errors / 3 accepted warnings; 12/12 malformed rejected with rules kept;
+    unprivileged → EPERM; 600 swaps under ping -f, 0 kernel problems; M1 count + M2 entry-type
+    mutations red then green). Findings 1–2 fixed. Carried forward (🟢 Low): criterion-4 grep
+    should include `seen` (spec author).
   - **Review findings (pass 2, Opus, 2026-12-07) — 1 finding, VM phase stopped at V1:**
     2. 🟠 High — `firewall-agent/src/netlink.c:50` does not compile under the agent's `-Wconversion -Werror`
        (VM, gcc 15.2.0, `make -B test`):
