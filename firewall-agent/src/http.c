@@ -155,7 +155,11 @@ enum fw_http_result fw_http_get(const struct fw_config *cfg, struct fw_buf *out,
 	/* Each option checked: a failure here (e.g. a libcurl built without
 	 * one of the protocols) must not turn into an unhardened request.
 	 */
-	rc = curl_easy_setopt(curl, CURLOPT_URL, cfg->api_url);
+	/* Passed as a pointer, not the const array itself: libcurl's gcc
+	 * type check (typecheck-gcc.h curlcheck_string) accepts char * and
+	 * const char *; libcurl copies the string.
+	 */
+	rc = curl_easy_setopt(curl, CURLOPT_URL, (const char *)cfg->api_url);
 	if (rc == CURLE_OK)
 		rc = curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR,
 				      FW_HTTP_PROTOCOLS);
