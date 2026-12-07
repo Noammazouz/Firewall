@@ -133,6 +133,13 @@ features; pip dependencies; editing `../firewall-Noammazouz`.
 
 Snapshot first. Service installed and active (spec 07). H4. Run in this order — it is the brief's order:
 
+VM command conventions (spec 05/07 reviews): Ubuntu 26.04's `sudo` ignores `-E` and may refuse
+`sudo VAR=value cmd`, so any manual agent run that needs config passes it with `sudo env`, e.g.
+`sudo env FIREWALL_API_URL=… FIREWALL_USER_ID=… FIREWALL_LOCK_FILE=/tmp/fw-manual.lock /usr/local/sbin/firewall-agent --once`
+(never `sudo -E`, never `sudo VAR=…`). `sudo reboot` is refused while a desktop (GNOME) session is
+logged in ("Operation inhibited … user session inhibited"); reboot with `sudo systemctl reboot -i`.
+The same commands go into `Docs/stage12_verification.md` (§2).
+
 - **V1 — builds and unit tests** at the release versions: kernel `make W=1` + `checkpatch` on both
   files, agent `make && make test`; reinstall with `deploy/install.sh`; `modinfo firewall_module | grep version` → `1.0.0`; `firewall-agent --version` → `1.0.0 (protocol 1)`.
 - **V2 — Task 8 step 1.** From Windows, create `8.8.8.8` blacklist (or activate it); show the row in
@@ -143,7 +150,9 @@ Snapshot first. Service installed and active (spec 07). H4. Run in this order �
   `dmesg` → same module instance, higher generation.
 - **V5 — steps 5–6.** Re-activate; stop the Node container → journal shows failures, `8.8.8.8` still
   dropped; start it → `recovered`, a rule change applies.
-- **V6 — step 7.** Reboot (spec 07 V8 again, at 1.0.0) → module, service, rules back unattended.
+- **V6 — step 7.** Reboot with `sudo systemctl reboot -i` (spec 07 V8 again, at 1.0.0). After login,
+  first `uptime -s` (proves a new boot — spec 07's first attempt was silently inhibited), then module,
+  service, rules back unattended; time to first `sync ok` from `journalctl -b -o short-monotonic`.
 - **V7 — step 8.** Deactivate every ip/port blacklist rule of the user → `sent=0`, `dmesg` `0 ip, 0 port`, `8.8.8.8` passes.
 - **V8 — Task 9 system test.** `python3 tests/system_test.py; echo $?` → all `PASS`, `0`; afterwards
   `GET /rules` has no `1.1.1.1`/`5555` rule (cleanup worked).
