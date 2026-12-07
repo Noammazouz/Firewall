@@ -2708,6 +2708,128 @@ Ready for re-review (VM phase: V1-V9 + the reviewer's two mutations).
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 04 REVIEW (pass 2): sent back (1 finding)
+================================================================================
+Reviewer: Opus, per ralph/REVIEW.md. Re-review of pass 2 (5394d69, 0f51cd0).
+Verdict: SENT BACK - finding 2, High (agent/probe/tests do not compile under
+-Wconversion -Werror). Found in the VM at V1; VM phase stopped there.
+
+S0 PREFLIGHT (Read tool, this session)
+- AGENT.md: agent builds clean under -Wall -Wextra -Werror -Wformat=2
+  -Wconversion; VM has no git/curl.
+- ralph/PROMPT.md: never claim anything compiled; pass-2 log says "WRITTEN,
+  NOT RUN" - OK.
+- ralph/REVIEW.md: S6 - VM only after S2-S5 clean; any compile failure is a
+  finding -> send back.
+- Docs/plans/stage12-ralph-plan.md: ruling 8 unload order hook->family->RCU->free.
+- ralph/specs/04-task3-genl-replace.md: V1 agent `make && make test && make
+  probe` green, no warning.
+- ralph/fix_plan.md: finding 1 "Done when" (one printf line, 482 lines, scan).
+- Brief (pdftotext -layout) Tasks 2-3: "If validation or allocation fails,
+  return an error to user space and preserve the previous active rules".
+
+S1 ORIENT
+git diff 3307dd0..HEAD (since the pass-1 review): fw_probe.c 1 line,
+fix_plan.md tick, the pass-2 log. Pass-2 log read. Previous finding 1 read.
+
+S2 STATIC RE-CHECK (Git Bash, LC_ALL=C.UTF-8, re-run by the reviewer)
+Finding 1: grep -n 'printf("ERROR' -> 467: printf("ERROR %s (%d)\n", ...);
+  wc -l -> 482; od -c of line 467 shows `\` `n` then `"` on the same line;
+  odd-quote scan of the 8 spec-04 source files -> only kernel 483/485 (inside
+  the resv_start_op comment); no CR bytes in any of them.        FIXED
+Criteria 1-11 re-run: identical to the pass-2 log (468/469/470; 287-296;
+  310/381/396; 318/489; pr_* lines 182..642 counts/errno/%pI4 only; netlink.c
+  printf rc=1, LIB_SRCS src/rules.c src/netlink.c; 16 probe cases; 7 test_ /
+  set-equal / run_netlink_tests wired; diff --stat = the spec's 10 files).
+  Tests diff since review: 0 lines.                               reproduce
+API verification: no new external call in pass 2; pass-1 review table
+  stands. Added this session (libnl tag libnl3_12_0, lib/nl.c, lib/socket.c):
+  nl_recv uses MSG_PEEK|MSG_TRUNC by default (nl.c:676-678, s_bufsize 0, no
+  explicit disable), so the ~29 KB error echo for `too-many` is read whole;
+  nl_socket_set_buffer_size only sets SO_SNDBUF/SO_RCVBUF (socket.c:851-864).
+  confirmed.
+Read as a compiler: reviewer did not catch the NLA_HDRLEN sign conversion
+  statically (nor did the pass-1 review); the VM did - see S6.
+
+S3 HUNT: weakened tests none (0-line diff); mutations V9 + wrong-entry-type
+  carried; error paths / concurrency / hostile inputs / fail-safe unchanged
+  since the pass-1 review (no kernel or netlink.c change); scope creep none;
+  false claims: the pass-1 and pass-2 logs' "-Wconversion: clean on read" was
+  wrong, but phrased as a reading, not a run - folded into finding 2.
+
+S4 SECURITY AUDIT
+4a. Implementer G6 present with evidence per row.  OK
+4b. Pass 2 diff is one printf line in a VM-only tool:
+| Input validation | n/a - `git diff 3307dd0..HEAD -- kernel firewall-agent/src` empty | none | - |
+| Bounds & overflow | unchanged (crit 2 :295, crit 4 :381) | none | - |
+| Memory safety | printf of a const string + int | none | - |
+| Concurrency | no kernel change (crit 7 unchanged) | none | - |
+| Privilege | crit 1 :470 GENL_ADMIN_PERM | none | - |
+| Fail-safe | `grep -rn CLEAR firewall-agent/src/netlink.[ch]` rc=1 | none | - |
+| Error leakage | probe prints nl_geterror text + int | none | - |
+| Log injection & flooding | fixed format strings | none | - |
+| Secrets & config | diff has no URL/id | none | - |
+| Network exposure | n/a, AF_NETLINK only | n/a | - |
+| Dependencies | Makefile not in pass-2 diff | none | - |
+| Kernel boundary | kernel not in pass-2 diff | none | - |
+
+S5 RULES COMPLIANCE
+Kernel rules: unchanged since pass 1, all yes; VM V1 W=1 -> 0 warnings.
+Agent "builds clean under -Werror -Wconversion": NO - finding 2.
+Other agent/both rules: yes (as pass-1 review). Git: Conventional Commits on
+feature/NetFilter, nothing on main - yes. G1-G8 present with evidence - yes.
+
+S6 VM PHASE (user, Ubuntu VM 7.0.0-30-generic; verbatim, trimmed only of the
+command echo)
+V1 kernel:
+  CC [M]  firewall_module.mod.o
+  CC [M]  .module-common.o
+  LD [M]  firewall_module.ko
+  BTF [M] firewall_module.ko
+  Skipping BTF generation for firewall_module.ko due to unavailability of vmlinux
+  make[4]: warning:  Clock skew detected.  Your build may be incomplete.
+  === our kernel warnings
+  0                                                               PASS
+V1 checkpatch: checkpatch.pl fetch -> "ERROR 429: Too Many Requests";
+  checkpatch output empty. NOT RUN - re-review.
+V1 agent:
+  === agent
+        |                                     ^~~~~~~~~~
+  cc1: all warnings being treated as errors
+  make: *** [Makefile:40: build/firewall-agent] Error 1
+  === probe
+  cc1: all warnings being treated as errors
+  make: *** [Makefile:47: build/fw-probe] Error 1
+  ls: cannot access 'build/fw-probe': No such file or directory
+  === test
+  cc ... -std=c11 -O2 -g -Wall -Wextra -Werror -Wformat=2 -Wconversion ...
+  src/netlink.c: In function 'fw_nla_total':
+  src/netlink.c:50:37: error: unsigned conversion from 'int' to 'long unsigned
+  int' changes value from '-4' to '18446744073709551612' [-Werror=sign-conversion]
+     50 |         return fw_nla_align((size_t)NLA_HDRLEN + payload);
+  cc1: all warnings being treated as errors
+  make: *** [Makefile:43: build/test_runner] Error 1              FAIL
+  (the "rc=0" after the agent line is the pipe's tail, not make's status)
+Cause: uapi <linux/netlink.h> NLA_ALIGNTO is signed 4; NLA_HDRLEN =
+  ((int) NLA_ALIGN(sizeof(struct nlattr))) expands ~(NLA_ALIGNTO - 1) = int -4
+  converted to size_t. NLMSG_ALIGNTO is 4U, so GENL_HDRLEN / NLMSG_HDRLEN
+  (:62, :66) are unsigned and fine. Only one error in the full test-build
+  output. V2-V9 not run (no probe binary).
+
+S7 CRITERIA vs BRIEF (Task 3 Netlink part, Task 2 bounds)
+| Register family at load, unregister before unload | Met (static) | unchanged; VM V2/V8 pending |
+| Handler for REPLACE_RULES | Met (static) | VM V3 pending |
+| Validate complete message before modifying | Met (static) | crit 3; VM V4 pending |
+| Build replacement first, then activate | Met (static) | alloc->fill->finalize->install |
+| On failure return error, keep previous rules | Met (static) | VM V4/V5 pending |
+| Bounded sizes, validate every attribute | Met (static) | policies + count cap |
+| Proven by traffic | Missing | blocked by finding 2 -> spec 04 pass 3 + VM re-review |
+
+S8 VERDICT: SENT BACK (1 finding: #2 High). fix_plan.md: finding 2 added with
+"Done when", Implemented unticked, Reviewed unticked.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================

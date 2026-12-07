@@ -74,8 +74,27 @@ Review spec NN per ralph/REVIEW.md.
 
 - **04** — Task 3: Generic Netlink `REPLACE_RULES` + agent client + probe → `ralph/specs/04-task3-genl-replace.md`
   Promise: `<promise>SPEC04-GENL-COMPLETE</promise>` · max iterations 15
-  - [x] Implemented (Sonnet) — pass 2 (5394d69), finding 1 addressed; pass 1 (245cc2f, abc2935, b9cdcef) sent back by review
+  - [ ] Implemented (Sonnet) — pass 2 (5394d69) sent back by review (finding 2); pass 1 (245cc2f, abc2935, b9cdcef) sent back by review
   - [ ] Reviewed (Opus)
+  - **Review findings (pass 2, Opus, 2026-12-07) — 1 finding, VM phase stopped at V1:**
+    2. 🟠 High — `firewall-agent/src/netlink.c:50` does not compile under the agent's `-Wconversion -Werror`
+       (VM, gcc 15.2.0, `make -B test`):
+       `src/netlink.c:50:37: error: unsigned conversion from 'int' to 'long unsigned int' changes value from '-4' to '18446744073709551612' [-Werror=sign-conversion]`
+       on `return fw_nla_align((size_t)NLA_HDRLEN + payload);`. The same error stops `make` (Makefile:40)
+       and `make probe` (Makefile:47), so no agent binary, test runner or probe exists. Cause: uapi
+       `<linux/netlink.h>` defines `NLA_ALIGNTO 4` (signed) and `NLA_HDRLEN ((int) NLA_ALIGN(sizeof(struct nlattr)))`
+       with `NLA_ALIGN(len) (((len) + NLA_ALIGNTO - 1) & ~(NLA_ALIGNTO - 1))`: `~(4 - 1)` is the int `-4`,
+       converted to `size_t` inside the macro, and the outer `(size_t)` cast cannot reach it. (`NLMSG_ALIGNTO`
+       is `4U`, so `GENL_HDRLEN`/`NLMSG_HDRLEN` at :62/:66 are fine; line 42's `(size_t)NLA_ALIGNTO` is fine.)
+       Done when: `grep -rn 'NLA_HDRLEN\|NLA_ALIGN(' firewall-agent/` → no output; the attribute header size
+       comes from an expression with no signed→unsigned conversion (e.g. `sizeof(struct nlattr)`, which is
+       already 4-aligned, stated in a comment); `fw_nl_replace_size()` returns the same values as before
+       (state the worst case: 1024 rules → 16 + 4 + 8 + (4 + 1024 × 28) = 28,704 bytes, computed by hand in the log); and the pass-2 log's
+       claim "`-Wconversion`: clean on read" is replaced by a scan of every uapi/libnl macro the agent and
+       probe use (`grep -rnE '\b(NLA|NLMSG|GENL)_[A-Z_]+' firewall-agent/src firewall-agent/probe firewall-agent/tests`),
+       each classified signed/unsigned from the header text. No other change.
+    Not run at V1 (re-review does it): `checkpatch.pl` fetch got HTTP 429. Kernel V1 passed:
+    `make -B W=1` → 0 warnings from our files.
   - **Review findings (pass 1, Opus, 2026-12-07) — 1 finding, VM phase skipped:**
     1. 🟠 High — `firewall-agent/probe/fw_probe.c:467-468` does not compile: the string literal
        `"ERROR %s (%d)\n"` contains a raw line break instead of the `\n` escape
