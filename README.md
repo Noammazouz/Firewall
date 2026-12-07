@@ -60,7 +60,7 @@ GET with that header (`firewall-agent/src/http.c:18`, `:162`) and nothing else.
 HTTP/TLS/JSON, and the packet path cannot block on a network call. So everything that talks to the
 outside world stays in user space, and the only thing that crosses into the kernel is a small,
 typed message: a rule count and a nested list of `{id, type, IPv4 | port}` entries defined in one
-shared header (`kernel/firewall_protocol.h:25-27`). The kernel checks it against a strict
+shared header (`kernel/firewall_protocol.h:39-69`). The kernel checks it against a strict
 attribute policy (`kernel/firewall_module.c:286-297`), cross-checks the count, and only a
 `CAP_NET_ADMIN` process may send it (`GENL_ADMIN_PERM`, `kernel/firewall_module.c:470`).
 

@@ -158,7 +158,21 @@ Review spec NN per ralph/REVIEW.md.
 - **08** — Tasks 8 + 9: end-to-end verification, architecture, close-out → `ralph/specs/08-task8-9-e2e-closeout.md`
   Promise: `<promise>SPEC08-CLOSEOUT-COMPLETE</promise>` · max iterations 12
   - [x] Implemented (Sonnet) — pass 1 (c46b7f2, ef43d29, 8c833c1, 116b3e3)
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 1, 2026-12-07: static clean (criteria 1–12 reproduce; only the two version lines in C;
+    test endpoints/schemas match the app's firewallRoutes.ts/schemas.ts), VM V1–V9 ✅ (W=1 0 warnings from our file;
+    checkpatch 0 errors / 3 accepted warnings, protocol.h clean; make test 0 failures; loaded module 1.0.0, agent
+    1.0.0 (protocol 1); Task 8 steps 1–8: row 30487 via the app, 8.8.8.8 dropped / 8.8.4.4 passes, deactivate → passes
+    in 4 s with generation 63→64 (no reload), Node down → transport failures, generation frozen at 75, still dropped;
+    back → recovered after 9, change applied; reboot → module 9.4 s, first sync 23.7 s, generation 1, dropped;
+    empty → sent=0, 0 ip/0 port; system test 6× PASS exit 0 in 41.7 s; V9 SIGSTOP → FAIL P2, cleanup id 30490, exit 1).
+    Fixed by the reviewer (doc typos, REVIEW.md allows): README `firewall_protocol.h:25-27` → `:39-69`; a raw NUL byte
+    in this file (Spec 08 (4)) made git treat it as binary → written as `\u0000`.
+    Carried forward (🟢 Low, next stage): (1) README "keep POLL_INTERVAL_SECONDS at 10 or more" understates the
+    rate limit — at 10 s the agent alone uses 90/100 per 15 min and the limiter keys on the socket address, so the
+    VM's system test shares the budget (V8 reset it with `docker compose restart backend`); (2) the Spec 08 (4)
+    code/deploy Lows (cJSON `\u0000`, `CURLOPT_NOPROXY`, `O_NOFOLLOW`, stop latency, unit hardening, `Documentation=`).
+    Questions Spec 08: (1) user chose SIGSTOP/SIGCONT for V9 (2026-12-07) — spec V9 text is the defect; (2) see Low (1);
+    (3) accepted (value asserted absent in P0); (4) accepted for the next stage; (5)(6) fine.
 
 ---
 
@@ -292,7 +306,7 @@ Review spec NN per ralph/REVIEW.md.
   `rules` is unique on (user_id, type, value), so it can only be this run's rule). Otherwise it could leak a rule.
   Say if you prefer strictly P1/P3-recorded ids.
 - Spec 08 (4) — carried Lows routed to "spec 08 audit" that need code/deploy changes, which spec 08 puts out of scope
-  (only the two version strings may change): cJSON ` ` (spec 02), `CURLOPT_NOPROXY` (spec 05), lock file
+  (only the two version strings may change): cJSON `\u0000` (spec 02), `CURLOPT_NOPROXY` (spec 05), lock file
   `O_NOFOLLOW` (spec 06), `ppoll`/`sigtimedwait` stop latency (spec 06), optional unit hardening and the
   `Documentation=` README path nothing installs (spec 07). All documented in the G6 audit (🟢 Low) and the README
   where operator-visible; left for the next stage.

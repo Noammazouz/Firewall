@@ -5172,5 +5172,130 @@ Only this paste follows, in its own docs(ralph) commit.
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-07 - SPEC 08 REVIEW: pass
+================================================================================
+Reviewer: Opus 5.5, fresh session, ralph/REVIEW.md. Spec: ralph/specs/08-task8-9-e2e-closeout.md.
+<start> = 1dd3e88; implementer commits c46b7f2, ef43d29, 8c833c1, 116b3e3, b6a691a, ef4ca95.
+Verdict: PASS. VM outputs verbatim in Docs/stage12_verification.md (commit 7c8f5b2).
+
+§0 Preflight (Read tool, this session)
+| File | Rule applied |
+|---|---|
+| AGENT.md | VM has no git/curl: mutations restored from /tmp, app writes from Windows |
+| ralph/PROMPT.md | no log may claim a run (checked: the implementer's entry says "written, not run") |
+| ralph/REVIEW.md | spec 08 exception: reviewer fills Docs/stage12_verification.md |
+| Docs/plans/stage12-ralph-plan.md | ruling 13 (1.0.0); ruling 5 (failure never clears) |
+| ralph/specs/08 | Out of scope: any C change but the two version strings |
+| Brief (pdftotext -layout) | Task 8 steps 1-8 in order; Task 9 one system test + "be able to explain" |
+
+§1 Orient
+git diff --stat 1dd3e88..HEAD: CHANGELOG.md, Docs/AI convertion.txt, plan (+30, no deletions),
+Docs/stage12_verification.md, README.md, agent_version.h (1 line), firewall_module.c (1 line),
+ralph/fix_plan.md, ralph/specs/08 (spec author's 5958328/806a172), tests/system_test.py.
+Implementer log read in full (criteria 1-13, G1-G8, 12-row stage audit).
+
+§2 Static re-check
+Criteria 1-12 re-run in Git Bash; each output identical to the log:
+1 three files present; 2 imports = argparse json os re socket subprocess sys threading time
+urllib.error urllib.request typing __future__ (all stdlib); 3 no output (rc 1); 4 lines
+292/294 (absence), 479 (finally); 5 ids only from P1/P3 or the finally value lookup after this
+run's accepted POST; 6 `0`; 7 all sections present; 8 three 1.0.0 files, no "0.[345]"; 9
+README:235 (history), AGENT.md:30/65 (environment fact / rule) - all legitimate; 10 `10`;
+11 only the two version lines; 12 = §1 list.
+Citations (sed -n): firewall_module.c:629-632 empty alloc + rcu_assign_pointer ✓; service:3-7
+fail-open comment, :26 ExecStart ✓; http.c:18 X-User-Id define, :162 CURLOPT_URL ✓;
+firewall_module.c:286-297 both policies ✓, :470 GENL_ADMIN_PERM ✓, :213-220 pskb_may_pull
+fail-open ✓; firewall_protocol.h:25-27 = family/version/max, NOT the message (L1, fixed -> :39-69).
+API verification: no new C API (two string literals). Python stdlib rows (urllib ProxyHandler({}),
+Request(method=), HTTPError.fp/.code, socket.create_connection timeout -> TimeoutError alias,
+subprocess.run list argv, argparse.error) confirmed against the 3.14 docs; VM has Python 3.14.4.
+App contract (../firewall-Noammazouz, read only): firewallRoutes.ts POST /ips, /ports, PATCH
+/rules/status, DELETE /rules; schemas.ts {values:[string],mode}, {values:[int 1..65535],mode},
+{ids:[1..2^31-1]}, {ids,active:boolean} - the test's bodies match. Compose service `backend` ✓.
+server.ts: express-rate-limit 100/15 min, no `trust proxy` -> keyed on the socket address.
+Compiler-eye (Python): annotations are lazy (__future__), except order TimeoutError before
+OSError correct, no unused names that matter.
+
+§3 Hunt
+- Weakened tests: `git diff 1dd3e88..HEAD -- firewall-agent/tests` empty.
+- Can fail: V9 (agent SIGSTOP) -> FAIL P2, run in the VM below.
+- Error paths: any StepFailed stops the sequence; finally deletes only own ids; P0 abort creates
+  nothing; a 202 whose id never appeared is looked up by the value P0 asserted absent (Q3, accepted).
+- Hostile inputs (CLI): user id regex [1-9][0-9]{0,9}; wait float with 1..3600 (nan/inf rejected);
+  api base http(s) only.
+- Fail-safe / scope creep: none; C frozen but for versions.
+- Spec defect: P0 requires the unit active, V9 stops it -> V9 could only FAIL P0. User decided
+  2026-12-07: SIGSTOP/SIGCONT form (implementer's §8).
+- L2: ralph/fix_plan.md held a raw NUL byte (Spec 08 (4) `\u0000` written literally) -> git
+  treated it as binary and hid its diffs. Fixed by the reviewer (doc typo).
+- L3: README "keep POLL_INTERVAL_SECONDS at 10 or more" understates the shared rate limit (agent
+  90/100 per 15 min at 10 s). Carried.
+- False claims: none.
+
+§4 Security audit (4a: implementer's G6 present, 12 rows with evidence - ✓; 4b reproduced)
+| Category | Evidence | Finding | Sev |
+|---|---|---|---|
+| Input validation | policies firewall_module.c:286-297; test validates argv | none new; cJSON \u0000 carried | 🟢 |
+| Bounds & overflow | FIREWALL_MAX_RULES in policy :295 + agent; no new arithmetic | none | - |
+| Memory safety | no C change (criterion 11); ASan make test 0 failures (V1) | none | - |
+| Concurrency | no C change; V4-V7 swaps live under traffic, generation monotonic | none | - |
+| Privilege | GENL_ADMIN_PERM :470; unit unchanged; test needs no root but for systemctl kill | none | - |
+| Fail-safe | V5: Node down -> generation frozen at 75, 8.8.8.8 dropped; V7 empty = sent=0 on purpose | none | - |
+| Error leakage | test prints repr(body[:200]) on failure only | none | - |
+| Log injection/flooding | no new log; repr() escapes | none | - |
+| Secrets & config | criterion 3 no output; test URL/user id are env defaults | none | - |
+| Network exposure | test uses ProxyHandler({}); agent unchanged (NOPROXY Low carried) | carried | 🟢 |
+| Dependencies | stdlib only (criterion 2); VM: Python 3.14.4, iputils 20250605, libs per AGENT.md | none | - |
+| Kernel boundary | criterion 11: kernel diff = MODULE_VERSION only | none | - |
+
+§5 Rules compliance
+Kernel/agent code rules: unchanged code (criterion 11), W=1 0 warnings, -Werror build, make test
+green (V1). Both: protocol header untouched. Git: Conventional Commits on feature/NetFilter, no
+push, no main. Docs: entry above END OF LOG; README rewritten in spec 08 only. G1-G8 present
+with evidence (G8 pasted git status at the end of the entry).
+
+§6 VM phase (user, 2026-12-07; snapshot taken) - all ✅, verbatim in Docs/stage12_verification.md
+V1 builds: W=1 no warning from our file ("compiler differs" = toolchain); checkpatch module 0
+   errors / 3 accepted warnings, protocol.h 0/0; agent -Werror clean; make test 0 failure(s);
+   uninstall + install; modinfo + /sys version 1.0.0; `firewall-agent 1.0.0 (protocol 1)`; conf
+   user 1 / interval 10; sync ok sent=3.
+V2 step 1: row 30487 existed active -> PATCH false (row f) -> PATCH true (row t), both 202.
+V3 steps 2-3: module listed, active, sync ok sent=3, generation 49-51 3 ip; 8.8.8.8 100%, 8.8.4.4 0%.
+V4 step 4: passes after 4 s; generation 63 -> 64, 3 ip -> 2 ip; sent=2 skipped_inactive=1; no
+   reload (generation continuous since V3).
+V5 steps 5-6: Node stopped -> `sync failed: stage=fetch reason=transport ... consecutive_failures=1,2`,
+   generation frozen at 75, 8.8.8.8 100%; started + deactivate -> `sync recovered after 9 failed
+   poll(s)`, sent=2, generation 78-79 2 ip, 8.8.8.8 0%.
+V6 step 7: reboot (systemctl reboot -i), boot 15:32:46; module loaded 9.4 s; agent 23.3 s; first
+   sync ok 23.7 s; generation 1 3 ip 23.8 s; 8.8.8.8 100%, 8.8.4.4 0%.
+V7 step 8: ids 467,469,30487 deactivated -> sent=0 skipped_inactive=3, generation 23 0 ip 0 port,
+   8.8.8.8 0%.
+V8 system test (after `docker compose restart backend` to reset the rate limiter): P0-P5 PASS,
+   41.7 s, exit 0; no 1.1.1.1/5555 left.
+V9 can-fail (SIGSTOP): active; PASS P0, PASS P1, FAIL P2 "1.1.1.1 still reachable after 20.0s
+   (never enforced)", cleanup DELETE [30490] accepted, exit 1; SIGCONT -> sync ok; nothing left.
+
+§7 Criteria vs the brief
+| Criterion | Status | Evidence |
+|---|---|---|
+| T8.1 rule via the app, present in PostgreSQL | ✅ | V2 |
+| T8.2 module + agent running, fetch, kernel receives | ✅ | V3 |
+| T8.3 matching dropped, non-matching passes | ✅ | V3 (8.8.8.8 / 8.8.4.4), V8 (port 5555/5556) |
+| T8.4 change within one interval, no reload | ✅ | V4 (4 s, generation continuous) |
+| T8.5 Node down: failures reported, rules kept | ✅ | V5 |
+| T8.6 Node up: automatic recovery, latest rules | ✅ | V5 |
+| T8.7 reboot: module, service, rules unattended | ✅ | V6 |
+| T8.8 valid empty clears on purpose | ✅ | V7 |
+| T9 system test: app change -> packet behaviour | ✅ | V8 pass, V9 fails when sync stops |
+| T9 explain PostgreSQL / Node / Netlink | ✅ | README "Why" (citation fixed), walked through; verification §9 |
+| Version 1.0.0, CHANGELOG, plan closing section | ✅ | criterion 8; plan counts recounted from fix_plan |
+
+§8 Verdict: PASS. Reviewed ticked in ralph/fix_plan.md with the carried Lows (L3 rate-limit wording;
+Spec 08 (4) code/deploy Lows for the next stage). Reviewer doc-typo fixes: README citation (L1),
+fix_plan NUL byte (L2).
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================
