@@ -5163,6 +5163,11 @@ No 🔴/🟠 found.
 Questions raised (fix_plan.md, "Spec 08 (1)-(6)").
 
 Final state check (after the docs(ralph) commit): see below.
+$ git branch --show-current; git log --oneline -1; git status --short   (after b6a691a)
+feature/NetFilter
+b6a691a docs(ralph): log spec 08 implementation pass 1 and tick Implemented
+(git status --short: no output - clean)
+Only this paste follows, in its own docs(ralph) commit.
 
 ================================================================================
 
