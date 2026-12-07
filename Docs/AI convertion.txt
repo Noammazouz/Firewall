@@ -1853,6 +1853,223 @@ gate line has evidence, and runtime proof is the reviewer's VM phase.
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 03 REVIEW: pass
+================================================================================
+Reviewer: Opus, per ralph/REVIEW.md. <start> = 4f8d97b; reviewed 44b45db,
+abc47e2, e557ba0 (HEAD).
+
+S0 PREFLIGHT (read with the Read tool this session)
+- AGENT.md: hook path = no allocation, no sleeping, no locks but rcu_read_lock;
+  every kernel API must exist in v7.0.
+- ralph/PROMPT.md: implementer never builds/runs; "written, not run" wording.
+- ralph/REVIEW.md: re-run every static criterion; verify every G3 row against
+  v7.0; audit as its own step; VM one block at a time.
+- Docs/plans/stage12-ralph-plan.md: ruling 8 (build-then-swap, synchronize
+  before free, empty at load, unload hook -> family -> RCU -> free); ruling 4
+  (src OR dst IP; TCP/UDP dst port; non-first fragments not port-matched).
+- ralph/specs/03-task3-kernel-ruleset-rcu.md: the contract (S1-S7, criteria
+  1-10, V1-V5).
+- Brief, Task 3 (pdftotext -layout): "Remove the hardcoded IP and port arrays
+  ... hook must read only the currently active in-kernel rules ... appropriate
+  kernel synchronization". Netlink bullets of Task 3 belong to spec 04.
+
+S1 ORIENT
+git diff --stat 4f8d97b..HEAD:
+  Docs/AI convertion.txt | 202 ++++, kernel/Makefile | 8 +-,
+  kernel/firewall_module.c | 475 +++---, ralph/fix_plan.md | 5 +-
+Full diff read; implementer log (pass 1) read; no previous findings.
+
+S2 STATIC RE-CHECK (re-run from Windows Git Bash)
+1. hardcoded grep -> no output, rc=1 (self-test uses ST_IP(8, 8, 8, 8), no
+   dotted literals). Reproduces.
+2. RCU grep -> 56 __rcu; 164 rcu_replace_pointer; 168 synchronize_rcu;
+   217 rcu_read_lock (only one); 218 rcu_dereference; 251 rcu_read_unlock;
+   407 rcu_assign_pointer; 430 rcu_replace_pointer(NULL,true); 431
+   synchronize_rcu (+ comment lines 144, 149). Hook returns: 209 and 215 are
+   before the lock; every later path reaches `out:` 250-252. Reproduces.
+3. sed -n 193,253p | grep sleeping set -> rc=1. Reproduces.
+4. grep -rnE ... kernel/ -> matches .firewall_module.o.cmd:1536
+   (kernel_read_file.h) and the binary .o/.ko, i.e. only build artifacts;
+   `git ls-files kernel/` = Makefile, firewall_module.c, firewall_protocol.h,
+   none match. Reproduces the implementer's documented result; criterion text
+   is a spec defect (already a Question).
+5. FIREWALL_SELFTEST -> c:266 #ifdef, c:385 #endif, c:397 #ifdef, Makefile:6.
+6. 6 lines (78, 92, 131, 151, 176, 185). Reproduces.
+7. 214 ihl<5, 237 IP_OFFSET, 238 skb_header_pointer, 240 ihl*4. Reproduces.
+8. `grep -cP '^ {4}'` fails in Windows Git Bash ("-P supports only unibyte and
+   UTF-8 locales"); with LC_ALL=C.UTF-8 -> 0. Environment, not a finding.
+9. 4 files, exactly the allowed set. Reproduces.
+Line lengths: longest 100 (MODULE_DESCRIPTION), all <= 100. EOL: i/lf w/lf.
+
+API verification - fetched raw.githubusercontent.com/torvalds/linux/v7.0:
+| symbol | v7.0 location (verified) | legal in context |
+| rcu_assign_pointer | rcupdate.h:570 | init, before hook registered |
+| rcu_replace_pointer | rcupdate.h:592 | install under mutex (lockdep_is_held); exit c=true after hook gone |
+| rcu_dereference | rcupdate.h:752 | inside rcu_read_lock in hook |
+| RCU_INIT_POINTER | rcupdate.h:1041 | init-failure NULL store, no readers |
+| synchronize_rcu | rcupdate.h:53 | install/exit, process context, outside mutex |
+| lockdep_is_held | lockdep.h:252 | rcu_replace_pointer condition |
+| DEFINE_MUTEX | mutex.h:86 / :126 (two configs) | file scope |
+| kzalloc | slab.h:1190 | GFP_KERNEL, process ctx |
+| kvmalloc_array | slab.h:1223 (-> :1219 node_noprof) | GFP_KERNEL, process ctx |
+| kvfree / kfree | slab.h:1234 / :513 | NULL-safe; process ctx |
+| sort | sort.h + lib/sort.c:333, EXPORT_SYMBOL :344 | non-sleeping variant (sort_nonatomic is the cond_resched one) |
+| cmp_int | sort.h (macro, -1/0/1) | comparators |
+| cmp_func_t | types.h:259 (log says :261 - off by 2, Low) | comparator type matches |
+| bsearch | bsearch.h (extern, cmp_func_t) | pure, no alloc: legal under RCU |
+| skb_header_pointer | skbuff.h:4299, __must_check, NULL on short | return value checked; atomic ok |
+| skb_network_offset | skbuff.h:3237 | pure |
+| pskb_may_pull | skbuff.h:2865 | unchanged from stage 11 |
+| IP_OFFSET | net/ip.h:145 (0x1FFF) | constant |
+| pr_info_ratelimited | printk.h:724 | packet path |
+| nf_hookfn / nf_(un)register_net_hook | netfilter.h:88 / :199 / :200 | unchanged |
+Every row exists with the cited signature. No external call missing from the
+table (memcpy/ARRAY_SIZE/byteorder helpers are generic; selftest-only).
+
+Compiler reading: all functions static; no implicit declarations (sort.h,
+bsearch.h, slab.h, mutex.h, rcupdate.h, net/ip.h, linux/in.h included); %pI4
+gets &__be32; %u gets (unsigned int); unused finalize/install marked
+__maybe_unused (install is unused in both builds - spec 04 drops it). Confirmed
+by V1/V2: 0 warnings in our files with W=1 and with SELFTEST=1.
+
+S3 HUNT
+- Weakened tests: no kernel tests before; agent tests untouched (diff stat).
+- Test that must fail: V5 mutation (remove IP sort) -> red, see S6.
+- Error paths: alloc frees on each failure, counts set only on success; init
+  frees empty set if hook registration fails; selftest frees rs/many at `out`,
+  the one early -ENOMEM return has rs == NULL. No partial set ever published.
+- Concurrency: two concurrent installers each free exactly the pointer they
+  replaced (A->B by W1, B->C by W2: W2 frees B, W1 frees A), each after its own
+  synchronize_rcu. new_rs not touched after unlock. Exit order hook -> RCU ->
+  free (spec 04 must put the family unregister between hook and RCU so no
+  handler can install after the NULL swap).
+- Hostile inputs (packet): truncated header -> fail-open (stage 11, documented);
+  ihl<5 -> accept; ihl up to 15 -> offset 60, skb_header_pointer bounds-checks;
+  non-first fragment -> no port read; NULL rs -> empty.
+- Fail-safe: nothing clears the set except unload.
+- Scope creep: none (no Netlink ops, no params, no proc/sysfs, agent untouched).
+- Spec defects: (a) criterion 4 matches build artifacts (Question exists);
+  (b) V2's expected text "ruleset installed/loaded": init uses
+  rcu_assign_pointer per S5, so no "ruleset installed" line appears at load -
+  the code follows S5, V2 wording is loose. Recorded under Questions.
+- Requirements in prose: SPDX header, dropped "hello world", removed accept log,
+  removed <linux/inet.h>, kept the GENL_NAMSIZ BUILD_BUG_ON, synchronize_rcu
+  reasoning comment (144-147), version 0.4, description updated - all done.
+- False claims: none; log says "WRITTEN, NOT RUN".
+
+Low findings (carried forward, not send-back):
+ L1 firewall_module.c:77 comment over firewall_ruleset_free says "allocates
+    with GFP_KERNEL" - it frees (process-context note itself is right: kvfree
+    may vfree).
+ L2 firewall_module.c:368-369 `rs = NULL;` duplicated.
+ L3 G3 cites cmp_func_t at types.h:261; v7.0 has it at :259.
+ L4 checkpatch WARNINGs: filename in header (:3); prefer kzalloc_obj (:102,
+    exists in v7.0 slab.h:1039 - optional for spec 04); ST_CHECK flow-control
+    macro and OOM message (self-test only, accepted).
+
+S4 SECURITY AUDIT
+4a. Implementer's G6 present, every row with grep/line evidence. OK.
+4b. Reviewer's table (scoped to this diff):
+| Input validation | packet only: may_pull :208, ihl<5 :214, skb_header_pointer NULL-check :242; Netlink input = spec 04 | none | - |
+| Bounds & overflow | alloc :98-99 each term <= 1024 before sum; kvmalloc_array check_mul_overflow; ihl*4 <= 60 | none | - |
+| Memory safety | every alloc checked; free once per path (S3); free only after synchronize_rcu (:168-169, :431-432) | none | - |
+| Concurrency | readers rcu_read_lock/rcu_dereference only; writer mutex + rcu_replace_pointer; V4 20 cycles clean | none | - |
+| Privilege | no user entry point in this spec (GENL_ADMIN_PERM in 04): grep genl_register -> none | n/a | - |
+| Fail-safe | fail-open on unreadable header unchanged and commented :202-207; no clear path | none | - |
+| Error leakage | grep '%p[^I]' -> none; no user-space errors yet | none | - |
+| Log injection & flooding | packet logs pr_info_ratelimited :225/:243; accept log removed | none | - |
+| Secrets & config | criterion 1 rc=1; no addresses in non-selftest code | none | - |
+| Network exposure | kernel opens nothing | n/a | - |
+| Dependencies | kernel headers only (#include list :20-36) | none | - |
+| Kernel boundary | criterion 4 on tracked sources -> none | none | - |
+
+S5 RULES COMPLIANCE (AGENT.md)
+- Kernel style: tabs (crit. 8 = 0), /* */ comments, pr_fmt kept :18; checkpatch 0 errors (V1). OK
+- Hook: no alloc/sleep/locks but RCU (crit. 3), no I/O. OK
+- nla_* validation: n/a (spec 04).
+- Allocation checked / error paths free / no partial state: S3. OK
+- No HTTP/JSON/file/DB: crit. 4 on sources. OK
+- v7.0 APIs cited: S2 table. OK
+- Protocol header single source, includes only <linux/types.h>: unchanged. OK
+- No magic numbers: FIREWALL_MAX_RULES used; 5 (ihl) and 4 (words->bytes) are
+  IPv4 definitions, commented. OK
+- Git: Conventional Commits (feat(kernel), docs(ralph)); branch
+  feature/NetFilter (case differs from AGENT.md text - known); no push. OK
+- G1-G8 table present with evidence on every line. OK
+
+S6 VM PHASE (user, Ubuntu VM 7.0.0-30-generic; outputs verbatim, trimmed only
+of the pasted command echo)
+V1 build:
+  CC [M]  firewall_module.o
+  make[4]: Warning: File 'modules.order' has modification time 0.4 s in the future
+  MODPOST Module.symvers
+  make[4]: warning:  Clock skew detected.  Your build may be incomplete.
+  CC [M]  firewall_module.mod.o / .module-common.o; LD [M] firewall_module.ko
+  Skipping BTF generation for firewall_module.ko due to unavailability of vmlinux
+  === V1 our warnings
+  0                                                                 PASS
+V1 checkpatch (first fetch silent-failed with wget -q; refetched;
+const_structs.checkpatch got HTTP 429 -> empty file; reviewer checked the v7.0
+copy: it lists nothing this file uses):
+  WARNING: It's generally not useful to have the filename in the file  (#3)
+  WARNING: Prefer kzalloc_obj over kzalloc with sizeof                 (#102)
+  WARNING: Macros with flow control statements should be avoided       (#273)
+  WARNING: Possible unnecessary 'out of memory' message                (#356)
+  total: 0 errors, 4 warnings, 441 lines checked                    PASS (L4)
+V2 self-test:
+  rc=0
+  [  538.083324] firewall_module: selftest passed: 30 cases
+  [  538.085927] firewall_module: loaded
+  rc=0
+  [  538.184575] firewall_module: unloaded
+  (30 = 5 empty + 8 unsorted + 3 dups + 7 ports + 5 x1024 + 2 cap)   PASS
+V3 production accepts all:
+  insmod rc=0
+  === V3 8.8.8.8  3 packets transmitted, 3 received, 0% packet loss
+  === V3 8.8.4.4  3 packets transmitted, 3 received, 0% packet loss
+  === V3 tcp 5555 Connection to 127.0.0.1 5555 port [tcp/*] succeeded!  rc=0
+  === V3 dmesg    [  603.286276] firewall_module: loaded   (no dropped lines)
+  Windows: ping 192.168.56.101 -> Sent = 4, Received = 4, Lost = 0 (0% loss)
+                                                                    PASS
+V4 stress:
+  i=20
+  === V4 errors  4
+  matches (all before the first module line, dmesg line 850 @ 538 s):
+  213:[2.110191] PCI: ... report a bug
+  523:[8.536776] WARNING: kernel/rcu/tree_plugin.h:823 at rcu_sched_clock_irq+0x390/0x3a0, CPU#1: (udev-worker)/259
+  660/684: systemd ... sys-kernel-debug.mount
+  final rmmod rc=0
+  0 matches after the module's first load. Line 523 is a boot-time RCU warning
+  from udev 530 s before our first insmod - environment, not this spec.  PASS
+V5 mutation (lines 134-135, IP sort replaced by an empty block):
+  === V5 mutated
+  	if (rs->n_ips)
+  		{ /* MUTATION: ip sort removed */ }
+  insmod: ERROR: could not insert module firewall_module.ko: Invalid parameters
+  V5 red insmod rc=1
+  [  804.914852] firewall_module: selftest failed: unsorted ip match
+  === V5 restore
+  restored OK
+  V5 green insmod rc=0
+  [  810.993267] firewall_module: selftest passed: 30 cases
+  [  810.994835] firewall_module: loaded
+  rmmod rc=0
+  Windows `git status --short` afterwards: clean.                  PASS
+
+S7 CRITERIA AGAINST THE BRIEF (Task 3)
+| Remove hardcoded IP and port arrays from the filtering path | Met | crit. 1; V3 8.8.8.8 now passes |
+| Register/unregister Generic Netlink family | Missing -> spec 04 | out of scope here by design |
+| REPLACE_RULES handler; validate whole message first | Missing -> spec 04 | |
+| Build replacement first, then make it active | Partial | alloc/finalize/install exist (build-then-swap, S3); the validating caller is spec 04 |
+| On failure, error to user space, previous rules kept | Partial -> spec 04 | install cannot fail; alloc failure leaves active set untouched |
+| Hook reads only active in-kernel rules; no HTTP/JSON/file/DB | Met | hook 193-253; crit. 3, 4 |
+| Synchronization so replace cannot race inspection | Met | RCU + mutex (S3); V4 |
+
+S8 VERDICT: PASS. Low items L1-L4 carried forward (fix opportunistically in
+spec 04, which edits this file anyway).
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================

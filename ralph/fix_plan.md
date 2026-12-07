@@ -63,7 +63,14 @@ Review spec NN per ralph/REVIEW.md.
 - **03** — Task 3: kernel ruleset, RCU, IP/port matching → `ralph/specs/03-task3-kernel-ruleset-rcu.md`
   Promise: `<promise>SPEC03-RULESET-COMPLETE</promise>` · max iterations 12
   - [x] Implemented (Sonnet) — pass 1
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 1, 2026-12-07: static clean, VM V1–V5 ✅ (checkpatch 0 errors / 4 warnings;
+    selftest 30 cases; 8.8.8.8 passes; 20 load/unload cycles clean; IP-sort mutation red then green).
+    Carried forward (🟢 Low, fix when spec 04 touches the file): (1) `firewall_module.c:77` comment on
+    `firewall_ruleset_free` says "allocates"; (2) `:368-369` duplicated `rs = NULL;`; (3) G3 cites
+    `cmp_func_t` at types.h:261, v7.0 has :259; (4) checkpatch warnings: filename in header, prefer
+    `kzalloc_obj` (exists in v7.0), self-test macro/OOM message (accepted).
+    Spec 04 must drop `__maybe_unused` from finalize/install and unregister the family between the
+    hook and the exit's NULL swap.
 
 - **04** — Task 3: Generic Netlink `REPLACE_RULES` + agent client + probe → `ralph/specs/04-task3-genl-replace.md`
   Promise: `<promise>SPEC04-GENL-COMPLETE</promise>` · max iterations 15
@@ -119,6 +126,11 @@ Review spec NN per ralph/REVIEW.md.
 
 - Spec 03: `firewall_ruleset_finalize` and `firewall_ruleset_install` are marked `__maybe_unused` (spec 04 is their only non-selftest caller; otherwise `make W=1` warns "defined but not used"). Spec 04 should drop the attribute when it adds the call. Also: `sort()` (not `sort_nonatomic`) is used; the arrays are at most 1024 entries and the writer is in process context.
 - Spec 03: the spec's static criterion 4 (`grep -rnE ... kernel/`) also matches gitignored build artifacts (`.firewall_module.o.cmd`, `.o`, `.ko`) in a tree that has been built; I ran it on sources only and said so. Spec author: consider adding `--include='*.[ch]'`.
+- Review of spec 03 (for the spec author): (a) agree with the criterion-4 note above. (b) V2's expected
+  "`ruleset installed`/`loaded`" is loose: §5 init uses `rcu_assign_pointer`, so only `loaded` appears
+  (the code is right). (c) `grep -cP` (criterion 8) needs `LC_ALL=C.UTF-8` in Windows Git Bash.
+  (d) VM: a boot-time `WARNING ... rcu_sched_clock_irq` from `udev-worker` at 8.5 s appeared before any
+  module load — environment, but the V4 grep counts it; filter dmesg to after the first module line.
 
 ## Notes for the next iteration
 
