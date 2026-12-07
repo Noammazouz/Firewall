@@ -4333,5 +4333,250 @@ O_NOFOLLOW - agreed 🟢 Low for spec 08's audit.
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-07 - SPEC 07 IMPLEMENTATION (pass 1)
+================================================================================
+Implementer: Sonnet 5.5 (Ralph loop, iteration 1). Spec: ralph/specs/07-task7-startup.md.
+<start> = a7ede8d (`git log -1 --format=%h --grep="review spec 06 - pass"`).
+Nothing in this entry was built, run or tested - written, not run (ruling 2). The only commands
+run were git, grep, ls, head, cat, curl of systemd sources/man pages, and `sh -n` (a parse-only
+syntax check that executes nothing).
+
+What I did and why
+------------------
+- kernel/Makefile: `install` / `uninstall` (.PHONY) exactly as the brief/spec: KVER ?= uname -r,
+  MODDIR := /lib/modules/$(KVER)/extra, mkdir -p, install -m 0644, depmod -a $(KVER). `install`
+  first tests that firewall_module.ko exists and fails with "build first as your user" instead of
+  building as root (root-owned build files on the shared folder). all/clean unchanged.
+- firewall-agent/Makefile: `install` -> `install -D -m 0755 build/firewall-agent
+  $(DESTDIR)/usr/local/sbin/firewall-agent` (SBINDIR variable), `uninstall` -> rm -f; same
+  "fails if not built" test. Build rules unchanged.
+- deploy/modules-load.d/firewall.conf: comment + `firewall_module`.
+- deploy/firewall-agent.conf.example: the three variables (URL = documented VM example, user 1,
+  interval 10), no FIREWALL_LOCK_FILE (unit sets it), comments. Carried 🟢 Low from spec 05
+  (libcurl honours http_proxy/ALL_PROXY): the unit passes only EnvironmentFile + one Environment=
+  line, so no proxy variable reaches the agent unless an operator writes one; the example says so.
+- deploy/firewall-agent.service: the spec's unit verbatim (directive for directive), plus
+  `RestartPreventExitStatus=2 3` with the required comment, and comments: fail-open-at-boot
+  limitation (spec §4, prose requirement), single instance, stop behaviour. Carried 🟢 Low from
+  spec 06 (stop latency up to one interval): NOT fixed with a TimeoutStopSec= directive (not in the
+  spec's unit; the agent C is frozen) - documented in a unit comment and raised under Questions.
+- deploy/install.sh, deploy/uninstall.sh: #!/bin/sh, set -eu, root check, steps printed, in the
+  spec's order; cd to the repo root from $0 so they work from any directory. install.sh copies the
+  conf only if absent (0640 root:root). Beyond the spec's literal list (Questions): on a re-run it
+  restarts an already-active agent so a new binary/unit takes effect, and it exits 1 if the unit is
+  not active after `status`. uninstall.sh tolerates a missing unit and an unloaded module, keeps the
+  conf and says so.
+- .gitattributes: `*.example text eol=lf`, `deploy/** text eol=lf`.
+
+Hardening vs what the agent needs (checked against systemd v259 sources; Ubuntu 26.04 ships
+259.5-0ubuntu3.4, packages.ubuntu.com/resolute/systemd):
+- SystemCallFilter=@system-service: seccomp-util.c:952 @system-service includes @default (:369:
+  nanosleep/mprotect/getrandom :402,:416), @network-io (:713: socket/sendmsg/setsockopt :731,:733),
+  and flock directly (:977). Netlink is socket(AF_NETLINK) -> @network-io. Nothing the agent calls
+  is outside it as far as static reading goes; a missing call would kill with SIGSYS (default
+  action) - V3 journal shows it.
+- RestrictAddressFamilies: AF_NETLINK (genl), AF_INET/AF_INET6 (HTTP), AF_UNIX (glibc NSS /
+  systemd-resolved). exec.xml:2352-2392 recommends including AF_UNIX.
+- PrivateDevices=yes keeps /dev/urandom (OpenSSL): src/core/namespace.c:1299-1305 devnodes =
+  /dev/null, zero, full, random, urandom, tty.
+- MemoryDenyWriteExecute: neither libcurl/OpenSSL nor cJSON/libnl JIT; exec.xml:2661 text.
+- ProtectKernelModules removes CAP_SYS_MODULE - the agent never loads modules (systemd does, via
+  modules-load.d, before the agent: After=systemd-modules-load.service).
+- DynamicUser=yes implies NoNewPrivileges, RestrictSUIDSGID, ProtectSystem=strict,
+  ProtectHome=read-only, RemoveIPC (exec.xml:694-746); writable path = RuntimeDirectory only, which
+  is where the lock file lives (%t = /run/ for the system manager, unit.xml:2470-2472).
+- GENL_ADMIN_PERM checks CAP_NET_ADMIN on the netlink socket; AmbientCapabilities gives it to the
+  non-root process; CapabilityBoundingSet limits everything to it.
+No directive was dropped.
+
+Static acceptance criteria (Git Bash, repo root, run this pass after commit 45c97b0)
+--------------------------------------------------------------------------------
+[x] 1. Files
+$ ls deploy/install.sh deploy/uninstall.sh deploy/firewall-agent.service deploy/firewall-agent.conf.example deploy/modules-load.d/firewall.conf
+deploy/firewall-agent.conf.example
+deploy/firewall-agent.service
+deploy/install.sh
+deploy/modules-load.d/firewall.conf
+deploy/uninstall.sh
+
+[x] 2. Unit directives (all >= 1)
+Wants=network-online.target 1
+After=network-online.target 1
+Restart=on-failure 1
+RestartPreventExitStatus 1
+DynamicUser=yes 1
+AmbientCapabilities=CAP_NET_ADMIN 1
+CapabilityBoundingSet=CAP_NET_ADMIN 1
+NoNewPrivileges=yes 1
+ProtectSystem=strict 1
+RuntimeDirectory=firewall-agent 1
+EnvironmentFile=/etc/firewall-agent.conf 1
+RestrictAddressFamilies 1
+
+[x] 3. No root in the unit
+$ grep -nE '^User=root|^Group=root|CAP_SYS_ADMIN|CAP_SYS_MODULE' deploy/firewall-agent.service
+(no output, exit 1)
+
+[x] 4. Brief's module path
+$ grep -nE 'extra|depmod' kernel/Makefile
+13:MODDIR := /lib/modules/$(KVER)/extra
+27:	depmod -a $(KVER)
+31:	depmod -a $(KVER)
+(27 = install, 31 = uninstall; the install/rm lines use $(MODDIR), defined on 13)
+$ cat deploy/modules-load.d/firewall.conf | grep -v '^#'
+firewall_module
+
+[x] 5. Scripts
+$ head -2 deploy/install.sh deploy/uninstall.sh
+==> deploy/install.sh <==
+#!/bin/sh
+set -eu
+
+==> deploy/uninstall.sh <==
+#!/bin/sh
+set -eu
+$ grep -n 'id -u' deploy/*.sh
+deploy/install.sh:13:if [ "$(id -u)" -ne 0 ]; then
+deploy/uninstall.sh:10:if [ "$(id -u)" -ne 0 ]; then
+$ grep -n 'cp .*firewall-agent.conf\|install .*firewall-agent.conf' deploy/install.sh
+47:	install -m 0640 -o root -g root deploy/firewall-agent.conf.example "$CONF"
+guard (grep -n -B1 'install -m 0640'):
+46-if [ ! -e "$CONF" ]; then
+47:	install -m 0640 -o root -g root deploy/firewall-agent.conf.example "$CONF"
+(CONF=/etc/firewall-agent.conf, line 10)
+
+[x] 6. No secrets or user-specific paths
+$ grep -rnE 'password|token|/home/|/media/' deploy/
+(no output, exit 1)
+
+[x] 7. LF
+$ git ls-files --eol deploy/ kernel/Makefile firewall-agent/Makefile
+i/lf    w/lf    attr/text eol=lf      	deploy/firewall-agent.conf.example
+i/lf    w/lf    attr/text eol=lf      	deploy/firewall-agent.service
+i/lf    w/lf    attr/text eol=lf      	deploy/install.sh
+i/lf    w/lf    attr/text eol=lf      	deploy/modules-load.d/firewall.conf
+i/lf    w/lf    attr/text eol=lf      	deploy/uninstall.sh
+i/lf    w/lf    attr/text eol=lf      	firewall-agent/Makefile
+i/lf    w/lf    attr/text eol=lf      	kernel/Makefile
+
+[x] 8. Agent C frozen
+$ git diff --stat a7ede8d..HEAD -- firewall-agent/src firewall-agent/tests kernel/*.c kernel/*.h
+(empty)
+
+[x] 9. Scope
+$ git diff --stat a7ede8d..HEAD      (after the code commit; this log + fix_plan follow)
+ .gitattributes                      |  2 ++
+ deploy/firewall-agent.conf.example  | 22 ++++++++++++
+ deploy/firewall-agent.service       | 65 +++++++++++++++++++++++++++++++++
+ deploy/install.sh                   | 72 +++++++++++++++++++++++++++++++++++++
+ deploy/modules-load.d/firewall.conf |  2 ++
+ deploy/uninstall.sh                 | 47 ++++++++++++++++++++++++
+ firewall-agent/Makefile             | 16 ++++++++-
+ kernel/Makefile                     | 18 +++++++++-
+ 8 files changed, 242 insertions(+), 2 deletions(-)
+
+[x] 10. Gates G1-G8 below; G3 lists every unit directive with its man page and systemd version.
+
+Extra (not a criterion): `sh -n deploy/install.sh` -> exit 0; `sh -n deploy/uninstall.sh` ->
+exit 0 (Git Bash parse only; dash in the VM is the real shell - review V1).
+
+Gate table
+----------
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Files read | AGENT.md ("Nothing deployment-specific hardcoded" - URL only in the conf example); Docs/plans/stage12-ralph-plan.md (ruling 10: install layout + DynamicUser/CAP_NET_ADMIN hardening); ralph/fix_plan.md (06 Reviewed; carried Lows for 07: TimeoutStopSec, proxy env); ralph/specs/07-task7-startup.md (agent C frozen - Out of scope); ralph/REVIEW.md §4 (Privilege row names spec 07 hardening) |
+| G2 | Criteria checked this pass | 1-10 above with output |
+| G3 | API citations | table below |
+| G4 | Error paths | below |
+| G5 | Tests | below |
+| G6 | Security audit | own section below |
+| G7 | Scope + questions | criterion 9 stat; Questions "Spec 07 (1)-(6)" in fix_plan.md |
+| G8 | Committed | 45c97b0 feat(deploy) + docs(ralph) commit(s) on feature/NetFilter; `git status --short` clean after (pasted in the final check of this session) |
+
+G3 - API citation table. systemd: Ubuntu 26.04 "resolute" ships 259.5-0ubuntu3.4
+(https://packages.ubuntu.com/resolute/systemd). Man-page source = systemd tag v259,
+https://github.com/systemd/systemd/blob/v259/man/<file>.xml, line of the <term>; "since" = the
+first version-info include after the term (every one is <= 259).
+| Directive / tool | Where (v259) | Semantics relied on |
+|---|---|---|
+| Description= | systemd.unit(5) unit.xml:603 (v201) | free text |
+| Documentation= | systemd.unit(5) unit.xml:625 (v201) | URI list, file: allowed; not required to exist |
+| Wants= | systemd.unit(5) unit.xml:647 (v201) | pulls network-online.target in |
+| After= | systemd.unit(5) unit.xml:817 (v201) | ordering after network-online + modules-load |
+| WantedBy= | systemd.unit(5) unit.xml:2248 (v201) | enable links into multi-user.target.wants |
+| %t specifier | systemd.unit(5) unit.xml:2470-2472 | /run/ for the system manager |
+| Type=simple | systemd.service(5) service.xml:155 | started once ExecStart forked |
+| ExecStart= | systemd.service(5) service.xml:390 | absolute path, no shell |
+| Restart=on-failure | systemd.service(5) service.xml:813 | restart on non-zero exit and unclean signal (SIGKILL), not on SIGTERM/SIGINT/SIGHUP/SIGPIPE |
+| RestartSec= | systemd.service(5) service.xml:588 | delay before restart |
+| RestartPreventExitStatus= | systemd.service(5) service.xml:1042 (v189) | "will prevent automatic service restarts, regardless of the restart setting" |
+| EnvironmentFile= | systemd.exec(5) exec.xml:3159 | NAME=value lines read by PID 1 |
+| Environment= | systemd.exec(5) exec.xml:3115 | sets FIREWALL_LOCK_FILE |
+| RuntimeDirectory= | systemd.exec(5) exec.xml:1510 (v211) | /run/<name>, owned by the (dynamic) user, removed on stop |
+| DynamicUser= | systemd.exec(5) exec.xml:694 (v232) | implies NoNewPrivileges, RestrictSUIDSGID, ProtectSystem=strict, ProtectHome=read-only, RemoveIPC |
+| AmbientCapabilities= | systemd.exec(5) exec.xml:860 (v229) | CAP_NET_ADMIN kept for the non-root process |
+| CapabilityBoundingSet= | systemd.exec(5) exec.xml:823 | bounding set = CAP_NET_ADMIN only |
+| NoNewPrivileges= | systemd.exec(5) exec.xml:891 (v187) | no gain via exec |
+| ProtectSystem=strict | systemd.exec(5) exec.xml:1452 (v214) | whole fs read-only except runtime dirs |
+| ProtectHome= | systemd.exec(5) exec.xml:1481 (v214) | /home, /root, /run/user inaccessible |
+| PrivateTmp= | systemd.exec(5) exec.xml:1862 | private /tmp |
+| PrivateDevices= | systemd.exec(5) exec.xml:1958 (v209); src/core/namespace.c:1299-1305 | /dev has null, zero, full, random, urandom, tty |
+| ProtectKernelTunables= | systemd.exec(5) exec.xml:2263 (v232) | /proc/sys etc. read-only |
+| ProtectKernelModules= | systemd.exec(5) exec.xml:2287 (v232) | no module load/unload by the service |
+| ProtectKernelLogs= | systemd.exec(5) exec.xml:2308 (v244) | no /dev/kmsg, syslog(2) |
+| ProtectControlGroups= | systemd.exec(5) exec.xml:2327 (v232) | cgroupfs read-only |
+| ProtectClock= | systemd.exec(5) exec.xml:2241 (v245) | no clock changes |
+| ProtectHostname= | systemd.exec(5) exec.xml:2211 (v242) | no hostname changes |
+| RestrictAddressFamilies= | systemd.exec(5) exec.xml:2352 (v211) | socket(2) families limited; AF_UNIX recommended |
+| RestrictNamespaces= | systemd.exec(5) exec.xml:2492 (v233) | no new namespaces |
+| RestrictRealtime= | systemd.exec(5) exec.xml:2693 (v231) | no RT scheduling |
+| RestrictSUIDSGID= | systemd.exec(5) exec.xml:2708 (v242) | no setuid/setgid files |
+| LockPersonality= | systemd.exec(5) exec.xml:2649 (v235) | personality(2) locked |
+| MemoryDenyWriteExecute= | systemd.exec(5) exec.xml:2661 (v231) | no W+X mappings (no JIT in our libs) |
+| SystemCallArchitectures=native | systemd.exec(5) exec.xml:3061 (v209) | x86_64 syscalls only |
+| SystemCallFilter=@system-service | systemd.exec(5) exec.xml:2820 (v187); src/shared/seccomp-util.c:952 (group), :369 @default, :713 @network-io, :977 flock | covers socket/sendmsg/setsockopt (:731,:733), nanosleep, mprotect (:416), getrandom (:402), flock |
+| UMask= | systemd.exec(5) exec.xml:1184 | 0077 for the lock file dir |
+| install(1) -D -m -o -g | GNU coreutils (Ubuntu 26.04 coreutils / rust-coreutils `install`), `install --help` | -D creates leading dirs; -m mode; -o/-g owner |
+| depmod -a KVER | kmod depmod(8) | rebuilds modules.dep for KVER |
+| modprobe / modprobe -r | kmod modprobe(8) | load by name from /lib/modules/KVER; -r unloads |
+| modules-load.d | modules-load.d(5), systemd-modules-load.service | one module name per line, # comments |
+| systemctl daemon-reload / enable --now / disable --now / is-active --quiet / status / restart | systemctl(1) v259 | standard verbs; status exits non-zero when not running (hence `|| true`) |
+Note: install(1)/kmod rows are cited from their man pages, not source; Ubuntu 26.04 may ship
+rust-coreutils as `install` - review V1 shows whether -D/-o/-g behave (Question (6)).
+
+G4 - Error-path self-review (no C added)
+- kernel/Makefile install: .ko missing -> message to stderr, exit 1, nothing copied; mkdir/install/
+  depmod failure -> make stops at that line (module may be copied without depmod: re-run fixes it).
+  uninstall: rm -f never fails on absence; depmod failure stops make.
+- firewall-agent/Makefile install: binary missing -> message, exit 1; install -D failure stops make.
+- install.sh (set -eu): not root -> exit 1, nothing changed; missing build output -> exit 1, nothing
+  changed; any later failing command aborts at that step - every step is idempotent, so a re-run
+  after fixing resumes cleanly; existing conf never overwritten; final not-active -> exit 1 with the
+  journalctl hint (module, files and unit stay installed, so the operator can fix the conf).
+- uninstall.sh: not root -> exit 1; missing unit / unloaded module tolerated; `modprobe -r` failure
+  (module in use) aborts before the .ko is removed - consistent state, re-run after fixing.
+- Atomic context: none (no kernel code).
+
+G5 - Tests: the spec names no unit tests; its tests are VM checks V1-V9 (install, modprobe path,
+service health + caps, kill -9 restart, no loop on exit 2, single instance exit 3, hardening score,
+reboot, uninstall/reinstall). Written, not run (ruling 2). No existing test touched.
+
+G6 - Security self-audit (REVIEW.md §4 rows this spec touches)
+| Row | Evidence | Finding |
+|---|---|---|
+| Privilege | unit: DynamicUser=yes, AmbientCapabilities=CAP_NET_ADMIN, CapabilityBoundingSet=CAP_NET_ADMIN, NoNewPrivileges=yes (criterion 2 counts); criterion 3 grep: no User=root / CAP_SYS_ADMIN / CAP_SYS_MODULE | none |
+| Fail-safe behaviour | unit header comment "Known limitation (fail-open at boot): ... EMPTY ruleset ... until the agent's first successful poll" (`grep -n 'fail-open' deploy/firewall-agent.service` -> line 3); RestartPreventExitStatus=2 3 prevents a restart loop; stop keeps the last ruleset (comment) | 🟢 Low (documented, by design ruling 10/plan table): fail-open at boot |
+| Secrets & config | criterion 6 grep empty; URL/user id only in deploy/firewall-agent.conf.example (operator config), conf installed 0640 root:root (`install -m 0640 -o root -g root`, install.sh:47); no C changed (criterion 8) | none |
+| Network exposure | `RestrictAddressFamilies=AF_NETLINK AF_INET AF_INET6 AF_UNIX`; no listening socket added; proxy variables not passed (only EnvironmentFile + `Environment=FIREWALL_LOCK_FILE=...`, `grep -n '^Environment' deploy/firewall-agent.service` -> 2 lines); plain HTTP to the host-only address is the documented example | 🟢 Low carried: plain HTTP on host-only net (spec 08 README) |
+| Dependencies | no new library; `git diff a7ede8d..HEAD -- firewall-agent/Makefile | grep -E '^[+-].*PKGS'` -> no output (PKGS line unchanged); runtime tools systemd 259.5, kmod, coreutils from the base system | none |
+| Kernel boundary | `git diff --stat a7ede8d..HEAD -- kernel/*.c kernel/*.h` empty; kernel/Makefile only gains install/uninstall | none |
+| Input validation / Bounds / Memory / Concurrency / Error leakage / Log injection | n/a - no C or kernel code changed (criterion 8 empty) | n/a |
+| Script safety | scripts quote "$CONF", "$UNIT", "$(dirname "$0")"; no eval; no user input; root check first; `grep -nE 'eval|rm -rf' deploy/*.sh` -> no output | none |
+
+Questions raised (fix_plan.md, "Spec 07 (1)-(6)").
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================

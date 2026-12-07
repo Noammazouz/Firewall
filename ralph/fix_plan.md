@@ -142,7 +142,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **07** — Task 7: load module and agent at startup → `ralph/specs/07-task7-startup.md`
   Promise: `<promise>SPEC07-STARTUP-COMPLETE</promise>` · max iterations 10
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1 (45c97b0)
   - [ ] Reviewed (Opus)
 
 - **08** — Tasks 8 + 9: end-to-end verification, architecture, close-out → `ralph/specs/08-task8-9-e2e-closeout.md`
@@ -247,6 +247,25 @@ Review spec NN per ralph/REVIEW.md.
 - Spec 06 (3): for spec 08's audit (🟢 Low): the lock file is opened without `O_NOFOLLOW`, so a symlink
   at `FIREWALL_LOCK_FILE` is followed. The path is operator config (root-owned EnvironmentFile /
   RuntimeDirectory), not API data, so it was left as the spec wrote the open() flags.
+
+- Spec 07 (1): spec 06 carried Low (SIGTERM may wait up to one interval): no `TimeoutStopSec=` added (not in
+  the spec's unit, agent C frozen). The default 90 s applies: with intervals > 90 s a stop can end in SIGKILL,
+  which is harmless (kernel keeps the ruleset, flock released by the kernel). Documented in a unit comment.
+  Spec author: add `TimeoutStopSec=` or fix in spec 08 (`ppoll`/`sigtimedwait`).
+- Spec 07 (2): `install.sh` goes slightly beyond the spec's step list: on a re-run it `restart`s an agent that
+  was already active (otherwise `enable --now` keeps the old binary/unit running), and it exits 1 with a
+  `journalctl` hint if the unit is not active after `status` (`status || true` keeps `set -e` from aborting
+  before the message). Both scripts `cd "$(dirname "$0")/.."` so they work from any directory.
+- Spec 07 (3): `Documentation=file:///usr/local/share/doc/firewall-agent/README.md` (spec text) points at a
+  file nothing installs yet. Spec 08 could install the README there, or the line could change.
+- Spec 07 (4): `SystemCallFilter=@system-service` without `SystemCallErrorNumber=`: an unlisted syscall kills
+  the agent with SIGSYS, which `Restart=on-failure` restarts every 5 s (5 starts / 10 s limit is never hit at
+  RestartSec=5). Static reading found every call the agent needs inside the group (seccomp-util.c v259); V3/V4
+  journals would show a SIGSYS loop.
+- Spec 07 (5): criterion 4 — `grep -nE 'extra|depmod' kernel/Makefile` shows the `MODDIR` definition and both
+  `depmod` lines; the `install`/`rm` lines use `$(MODDIR)`, so "extra" appears once (line 13).
+- Spec 07 (6): G3 rows for `install(1)`/kmod cite man pages, not source; Ubuntu 26.04 may ship rust-coreutils'
+  `install` — V1 shows whether `-D`, `-o root -g root` behave as GNU's.
 
 ## Notes for the next iteration
 
