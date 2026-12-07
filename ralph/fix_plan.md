@@ -143,7 +143,17 @@ Review spec NN per ralph/REVIEW.md.
 - **07** — Task 7: load module and agent at startup → `ralph/specs/07-task7-startup.md`
   Promise: `<promise>SPEC07-STARTUP-COMPLETE</promise>` · max iterations 10
   - [x] Implemented (Sonnet) — pass 1 (45c97b0)
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 1, 2026-12-07: static clean (Kbuild reads kernel/Makefile at v7.0 Makefile.build:37 /
+    modpost:120 — no MODDIR/KVER/install collision; systemd v259 @system-service covers every agent syscall), VM V1–V9 ✅
+    (systemd 259.5, uutils install 0.8.0 honours -D/-o/-g; caps = cap_net_admin only as dynamic user; kill -9 → restart
+    in 5 s; bad config → failed, NRestarts 0; M1 drop RestartPreventExitStatus → NRestarts 3 red, restored green; second
+    copy exit 3; exposure 1.9 OK; reboot: module 6.7 s, first sync 16.7 s, 8.8.8.8 dropped; uninstall/reinstall clean).
+    Questions Spec 07 (1)–(6): (1) spec 08; (2) accepted, verified; (3) spec 08; (4) no SIGSYS seen; (5) fine;
+    (6) answered — uutils works. Carried forward (🟢 Low): (1) G8 "pasted" git status not in the log; (2) install.sh
+    re-run does not reload a newer .ko over a loaded module; (3) optional hardening `~@privileged @resources`,
+    `ProtectProc=invisible`, `ProcSubset=pid`, `IPAddressAllow=` (spec 08 audit; `PrivateUsers` must stay off);
+    (4) spec defects: "four variables" wording, V6 needs `sudo env`, reboot needs `systemctl reboot -i` with a
+    desktop session open (spec 08 Task 8 step 7).
 
 - **08** — Tasks 8 + 9: end-to-end verification, architecture, close-out → `ralph/specs/08-task8-9-e2e-closeout.md`
   Promise: `<promise>SPEC08-CLOSEOUT-COMPLETE</promise>` · max iterations 12

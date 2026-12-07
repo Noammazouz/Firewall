@@ -4578,5 +4578,309 @@ Questions raised (fix_plan.md, "Spec 07 (1)-(6)").
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-07 - SPEC 07 REVIEW: pass
+================================================================================
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md. Spec: ralph/specs/07-task7-startup.md.
+<start> = a7ede8d. Reviewed commits: 45c97b0 feat(deploy), fb3ea89 docs(ralph).
+
+§0 Preflight (read with the Read tool this session)
+| File | Rule applied |
+|---|---|
+| AGENT.md | nothing deployment-specific in C; URL only in the conf example |
+| ralph/PROMPT.md | implementer ran nothing; every "passes" must come from the VM |
+| ralph/REVIEW.md | §6 one block at a time, verbatim outputs, mutation restored |
+| Docs/plans/stage12-ralph-plan.md | ruling 10: DynamicUser + CAP_NET_ADMIN only, After=network-online + modules-load |
+| ralph/specs/07-task7-startup.md | out of scope: agent C changes, running as root, DKMS, persisted ruleset |
+| Brief Task 7 (pdftotext -layout, lines 215-234) | /lib/modules/$(uname -r)/extra + depmod + modprobe; modules-load.d/firewall.conf; network-online, restart on failure, immediate sync, single copy |
+
+§1 Orient
+git diff --stat a7ede8d..HEAD: .gitattributes 2, Docs/AI convertion.txt 245, deploy/firewall-agent.conf.example 22,
+deploy/firewall-agent.service 65, deploy/install.sh 72, deploy/modules-load.d/firewall.conf 2, deploy/uninstall.sh 47,
+firewall-agent/Makefile 16, kernel/Makefile 18, ralph/fix_plan.md 21 (10 files, +507/-3). Full diff read.
+Implementer entry "SPEC 07 IMPLEMENTATION (pass 1)" read. First review of this spec.
+
+§2 Static re-check (Git Bash, repo root, re-run this session)
+1. ls of the five files -> all five listed.
+2. directive loop -> every one of the 12 directives = 1.
+3. root grep -> no output, exit 1.
+4. grep -nE 'extra|depmod' kernel/Makefile -> 13:MODDIR := /lib/modules/$(KVER)/extra / 27: depmod -a $(KVER) /
+   31: depmod -a $(KVER); modules-load file minus comments -> firewall_module.
+5. head -2 -> #!/bin/sh + set -eu in both; id -u -> install.sh:13, uninstall.sh:10; conf install line 47, guarded
+   by `if [ ! -e "$CONF" ]` (46).
+6. secrets grep -> no output, exit 1.
+7. git ls-files --eol -> all seven files i/lf w/lf attr/text eol=lf.
+8. agent C / kernel C frozen stat -> empty.
+9. scope stat -> the 10 files above, all in the allowed list.
+Extra: sh -n deploy/install.sh -> 0; sh -n deploy/uninstall.sh -> 0. All reproduce the implementer's log.
+
+API verification
+| Item | Checked against | Result |
+|---|---|---|
+| kernel/Makefile read by Kbuild in M= mode | v7.0 scripts/Makefile.build:37 `include $(kbuild-file)`, Makefile.modpost:120, Kbuild.include:65 | neither file (nor Makefile.lib/modinst/compiler) uses MODDIR or KVER or defines install:/uninstall: -> no collision (grep -nwE 'MODDIR\|KVER' -> exit 1) |
+| SystemCallFilter=@system-service | systemd v259 src/shared/seccomp-util.c SYSTEM_SERVICE set | includes @default (clock_nanosleep :380, nanosleep :419, getrandom :402, mprotect :416), @network-io (connect :719, getsockopt :722, recvmsg :728, sendmsg :731, setsockopt :733), @signal (rt_sigaction :916), @io-event (ppoll :630), flock listed directly. Agent calls: open/flock (main.c:252,259), sigaction (:295-302), nanosleep (:319), sockets via libcurl/libnl -> all covered; confirmed live (V3-V9 no SIGSYS) |
+| systemd version | VM `systemctl --version` | systemd 259 (259.5-0ubuntu3.4) = G3's cited version |
+| install(1) -D -m -o -g | VM `install --version` | uutils coreutils 0.8.0; V1 shows -D created /usr/local/sbin path, -o root -g root -m 0640 honoured (Question (6) answered) |
+| Other G3 directive rows | systemd v259 man pages as cited | semantics hold; confirmed in the VM (V3 caps, V4 restart, V5 RestartPreventExitStatus, V6 RuntimeDirectory/UMask) |
+Compiler reading: no C changed. Shell: POSIX sh, quoted variables, set -eu, `|| true` only on `status`.
+
+§3 Hunt
+- Weakened tests: none (criterion 8 empty; no tests/ change).
+- Mutation (behaviour: no restart loop on bad config) = M1 below, red then green.
+- Error paths: install.sh aborts at the failing step, every step idempotent (V9 re-run); uninstall tolerates absent
+  unit/module (second uninstall exit 0); modprobe -r failure aborts before the .ko is removed.
+- Concurrency: n/a (no C). Single instance proven in V6.
+- Hostile inputs: non-root run (V1 exit 1), missing build outputs (guard at install.sh:26), bad config (V5).
+- Fail-safe: no path clears rules; fail-open at boot documented in the unit header and measured (V8: ~10 s).
+- Scope creep: none. install.sh's restart-on-rerun and final is-active check are beyond the literal step list,
+  raised by the implementer as Question (2) - accepted (V9 re-check shows Stopped/Started with the new binary).
+- Spec defects: (a) §3 says "the four variables of spec 05" and also "no FIREWALL_LOCK_FILE" -> three; implementer
+  correctly wrote three. (b) V6 uses `sudo VAR=... cmd`; run as `sudo env ...` (spec 05 resolution).
+  (c) V8 `sudo reboot` is inhibited by a logged-in GNOME session; `sudo systemctl reboot -i` needed (spec 08).
+- Requirements in prose: fail-open comment (§4) present; RestartPreventExitStatus comment present.
+- False claims: the log claims nothing compiled/run; G8 says `git status --short` was "pasted" but it is not in
+  the entry (🟢 Low, carried).
+
+§4 Security audit
+4a. Implementer's G6 present with evidence per touched row (Privilege, Fail-safe, Secrets, Network exposure,
+    Dependencies, Kernel boundary, Script safety; C rows n/a with criterion 8 as evidence). OK.
+4b. Reproduced, scoped to a7ede8d..HEAD:
+| Category | Evidence | Finding | Severity |
+|---|---|---|---|
+| Input validation | no C changed (criterion 8 empty); config validation unchanged, V5 rejects USER_ID=abc exit 2 | none | - |
+| Bounds & integer overflow | no C changed | none | - |
+| Memory safety | no C changed | none | - |
+| Concurrency | no C; one main process per unit + flock (V6 exit 3) | none | - |
+| Privilege | V3: user firewal+ (dynamic), CapPrm/Eff/Bnd/Amb = 0x1000 = cap_net_admin only; criterion 3 empty; V7 1.9 OK | optional tightening (~@privileged @resources, ProtectProc=invisible, ProcSubset=pid); PrivateUsers must stay off (GENL_ADMIN_PERM needs init-ns cap) | 🟢 Low, spec 08 audit |
+| Fail-safe behaviour | RestartPreventExitStatus=2 3 (V5, M1); stop keeps the ruleset (comment); fail-open at boot documented, measured 6.7 s load -> 16.7 s first sync | by design, documented | 🟢 Low (known) |
+| Error leakage | no C changed; scripts print step names/paths only | none | - |
+| Log injection & flooding | no C changed | none | - |
+| Secrets & config | criterion 6 empty; URL/user id only in the conf example; /etc conf 0640 root:root (V1 ls) | none | - |
+| Network exposure | RestrictAddressFamilies NETLINK/INET/INET6/UNIX; no listener; only EnvironmentFile + one Environment= reach the agent (no proxy vars); plain HTTP on host-only net | IPAddressAllow= could pin the API host (deployment config) | 🟢 Low, spec 08 README |
+| Dependencies | PKGS line unchanged (`git diff a7ede8d..HEAD -- firewall-agent/Makefile \| grep PKGS` -> none); runtime: systemd 259.5-0ubuntu3.4, uutils coreutils 0.8.0, kmod (VM) | none | - |
+| Kernel boundary | kernel/*.c *.h unchanged; kernel/Makefile gains install/uninstall only; Kbuild collision check clean | none | - |
+
+§5 Rules compliance (AGENT.md)
+| Rule | Evidence | OK |
+|---|---|---|
+| Kernel style / hook path / nla validation / no HTTP in kernel / v7.0 APIs | no kernel C changed (criterion 8) | yes (n/a) |
+| Agent C11 / -Werror / libs / pure rules.c / no CLEAR / log ids only | no agent C changed; V1 build: no warning/error from our files | yes (n/a) |
+| Nothing deployment-specific hardcoded | URL only in deploy/firewall-agent.conf.example (operator config) | yes |
+| protocol header single source | untouched | yes |
+| No magic numbers | exit codes 2 3 in the unit commented with meaning | yes |
+| Git: feature branch, Conventional Commits, no push | 45c97b0 feat(deploy), fb3ea89 docs(ralph) on feature/NetFilter; tree clean | yes |
+| AI log above END OF LOG | implementer entry + this entry | yes |
+| G1-G8 table present with evidence | present; G8 "pasted" claim without the paste (🟢 Low) | yes, 1 Low |
+
+§6 VM phase (user, Ubuntu 26.04 VM, kernel 7.0.0-30-generic; snapshot taken before block 2)
+Block 1 - V1 build:
+loaded-check=1
+warning: the compiler differs from the one used to build the kernel
+-rwxrwx--- 1 root vboxsf 732096 Dec  7 13:51 kernel/firewall_module.ko
+cc -I/usr/include/x86_64-linux-gnu ... -Werror ... -o build/firewall-agent -lcurl -lcjson -lnl-genl-3 -lnl-3
+-rwxrwx--- 1 root vboxsf 111752 Dec  7  2026 firewall-agent/build/firewall-agent
+install.sh: must run as root (sudo sh deploy/install.sh)
+exit=1
+systemd 259 (259.5-0ubuntu3.4)
+install (uutils coreutils) 0.8.0
+ls: cannot access '/etc/firewall-agent.conf': No such file or directory
+✅ (the cc line matched the grep only via "-Werror"; the compiler-differs line is Kbuild's toolchain notice, not our files)
+
+Block 2 - V1 install:
+==> 1. checking build outputs
+==> 2. kernel module -> /lib/modules/7.0.0-30-generic/extra, depmod, modprobe
+mkdir -p /lib/modules/7.0.0-30-generic/extra
+install -m 0644 firewall_module.ko /lib/modules/7.0.0-30-generic/extra/
+depmod -a 7.0.0-30-generic
+==> 3. boot-time load: /etc/modules-load.d/firewall.conf
+==> 4. agent -> /usr/local/sbin/firewall-agent
+install -D -m 0755 build/firewall-agent /usr/local/sbin/firewall-agent
+==> 5. configuration: /etc/firewall-agent.conf
+created /etc/firewall-agent.conf from the example - edit /etc/firewall-agent.conf, then: systemctl restart firewall-agent.service
+==> 6. systemd unit: /etc/systemd/system/firewall-agent.service
+Created symlink '/etc/systemd/system/multi-user.target.wants/firewall-agent.service' → '/etc/systemd/system/firewall-agent.service'.
+     Active: active (running) since Mon 2026-12-07 14:30:55 UTC; 35ms ago
+   Main PID: 15978 ((firewall-agen))
+Dec 07 14:30:56 Ubuntu1 firewall-agent[15978]: firewall-agent: info: started…10s
+Dec 07 14:30:56 Ubuntu1 firewall-agent[15978]: firewall-agent: info: sync ok…t=0
+==> done
+exit=0
+-rw-r----- 1 root root   1032 Dec  7 14:30 /etc/firewall-agent.conf
+-rw-r--r-- 1 root root     92 Dec  7 14:30 /etc/modules-load.d/firewall.conf
+-rw-r--r-- 1 root root   2381 Dec  7 14:30 /etc/systemd/system/firewall-agent.service
+-rw-r--r-- 1 root root 732096 Dec  7 14:30 /lib/modules/7.0.0-30-generic/extra/firewall_module.ko
+-rwxr-xr-x 1 root root 111752 Dec  7 14:30 /usr/local/sbin/firewall-agent
+FIREWALL_API_URL=http://192.168.56.1:3000/api/firewall/rules
+FIREWALL_USER_ID=1
+POLL_INTERVAL_SECONDS=10
+✅
+
+Block 3 - V2 modprobe path:
+filename:       /lib/modules/7.0.0-30-generic/extra/firewall_module.ko
+version:        0.5
+description:    IPv4 firewall enforcing a runtime ruleset (blocked IPs and destination ports)
+firewall_module        20480  0
+(journalctl without sudo: -- No entries --; re-read with sudo in block 5)
+[14491.874566] firewall_module: ruleset installed: generation 12, 3 ip, 0 port
+[14498.205779] firewall_module: unloaded
+[14498.296333] firewall_module: loaded
+[14501.128153] firewall_module: ruleset installed: generation 1, 3 ip, 0 port
+✅ (reload took 0.09 s between two polls, so no "module not loaded" poll; the next poll re-sent generation 1)
+
+Block 4 - V3 service health:
+active
+Dec 07 14:33:57 Ubuntu1 firewall-agent[15978]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 14:34:07 Ubuntu1 firewall-agent[15978]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+(8 lines, all sync ok every 10 s from 14:32:57)
+USER         PID CMD
+firewal+   15978 /usr/local/sbin/firewall-agent
+CapInh:	0000000000001000
+CapPrm:	0000000000001000
+CapEff:	0000000000001000
+CapBnd:	0000000000001000
+CapAmb:	0000000000001000
+0x0000000000001000=cap_net_admin   (x4: Prm, Eff, Bnd, Amb)
+✅
+
+Block 5 - V4 restart after kill -9:
+Dec 07 14:30:55 Ubuntu1 systemd[1]: Started firewall-agent.service - ...
+Dec 07 14:30:56 Ubuntu1 firewall-agent[15978]: firewall-agent: info: started: poll_interval=10s
+NRestarts=0
+15978
+NRestarts=1
+active
+16112
+Dec 07 14:34:46 Ubuntu1 systemd[1]: firewall-agent.service: Failed with result 'signal'.
+Dec 07 14:34:51 Ubuntu1 systemd[1]: firewall-agent.service: Scheduled restart job, restart counter is at 1.
+Dec 07 14:34:51 Ubuntu1 systemd[1]: Started firewall-agent.service - ...
+Dec 07 14:34:51 Ubuntu1 firewall-agent[16112]: firewall-agent: info: started: poll_interval=10s
+Dec 07 14:34:51 Ubuntu1 firewall-agent[16112]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+✅
+
+Block 6 - V5 no restart loop on bad config:
+failed
+NRestarts=0
+ExecMainStatus=2
+NRestarts=0
+Dec 07 14:35:29 Ubuntu1 firewall-agent[16149]: firewall-agent: error: config: FIREWALL_USER_ID is invalid
+Dec 07 14:35:29 Ubuntu1 systemd[1]: firewall-agent.service: Main process exited, code=exited, status=2/INVALIDARGUMENT
+Dec 07 14:35:29 Ubuntu1 systemd[1]: firewall-agent.service: Failed with result 'exit-code'.
+active   (after restoring the conf)
+✅
+
+Block 7 - Mutation M1 (installed unit only, repo untouched): delete RestartPreventExitStatus, bad config
+0               (directive gone)
+NRestarts=3     (after 16 s: one restart per 5 s)
+activating      -> RED as expected
+1               (restored)
+unit-identical  (cmp /etc/systemd/system/firewall-agent.service deploy/firewall-agent.service)
+active          -> GREEN
+✅
+
+Block 8 - V6 single instance (run as `sudo env ...`, spec defect (b)):
+16558
+-rw------- 1 firewall-agent firewall-agent 0 Dec  7 14:37 agent.lock
+firewall-agent: error: another firewall-agent is already running
+exit=3
+16558
+MainPID=16558
+NRestarts=0
+✅
+
+Block 9 - V7 hardening:
+✗ lines: SystemCallFilter=~@resources 0.2, ~@privileged 0.2, RootDirectory 0.1, AmbientCapabilities 0.1,
+RestrictAddressFamilies=~AF_NETLINK 0.1, ~AF_UNIX 0.1, ~AF_(INET|INET6) 0.3, CapabilityBoundingSet=~CAP_NET_ADMIN 0.2,
+ProtectProc 0.2, ProcSubset 0.1, PrivateNetwork 0.5, PrivateUsers 0.2, DeviceAllow (char-rtc:r) 0.1, IPAddressDeny 0.2
+→ Overall exposure level for firewall-agent.service: 1.9 OK 🙂
+✅ Judged: caps/families/PrivateNetwork required; PrivateUsers must stay off (GENL_ADMIN_PERM); RootDirectory,
+DeviceAllow n/a; ~@privileged/@resources, ProtectProc, ProcSubset, IPAddressAllow = optional (🟢 Low, spec 08).
+
+Block 10 - V8 reboot.
+Attempt 1: pre-reboot 8.8.8.8 3/0 100% loss, 8.8.4.4 3/3 0%; `sudo reboot` ->
+"Operation inhibited by "vboxuser" (PID 3181 "gnome-session-s", user vboxuser), reason is "user session inhibited"."
+The post-checks therefore ran on the same boot (journal from 14:30:55 PID 15978; dmesg uptime to 14900 s, ~250
+lines of history from specs 04-07 elided) - not judged.
+Attempt 2 (`sudo systemctl reboot -i`):
+2026-12-07 14:42:24
+firewall_module        20480  0
+active
+Dec 07 14:40:32 Ubuntu1 systemd[1]: Started firewall-agent.service - ...
+Dec 07 14:40:32 Ubuntu1 firewall-agent[1689]: firewall-agent: info: started: poll_interval=10s
+Dec 07 14:40:32 Ubuntu1 firewall-agent[1689]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 07 14:42:51 Ubuntu1 firewall-agent[1689]: firewall-agent: info: sync ok: sent=3 ...
+Dec 07 14:43:01 Ubuntu1 firewall-agent[1689]: firewall-agent: info: sync ok: sent=3 ...
+[   16.731972] Ubuntu1 firewall-agent[1689]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+[    6.683968] firewall_module: loaded
+[   16.795026] firewall_module: ruleset installed: generation 1, 3 ip, 0 port
+[   26.826539] firewall_module: ruleset installed: generation 2, 3 ip, 0 port
+[   36.858539] firewall_module: ruleset installed: generation 3, 3 ip, 0 port
+[   46.885249] firewall_module: ruleset installed: generation 4, 3 ip, 0 port
+3 packets transmitted, 0 received, 100% packet loss, time 2044ms
+3 packets transmitted, 3 received, 0% packet loss, time 2013ms
+✅ Module loaded at 6.7 s by modules-load.d, first sync 16.7 s after boot (fail-open window ~10 s, documented).
+Wall clock was stepped after boot (journal 14:40:32 < uptime -s 14:42:24); monotonic stamps are authoritative.
+
+Block 11 - V9 uninstall / reinstall:
+==> 1. stop and disable firewall-agent.service, remove the unit
+Removed '/etc/systemd/system/multi-user.target.wants/firewall-agent.service'.
+==> 2. remove /usr/local/sbin/firewall-agent
+==> 3. remove /etc/modules-load.d/firewall.conf
+==> 4. unload firewall_module
+==> 5. remove the module from /lib/modules/7.0.0-30-generic/extra, depmod
+kept /etc/firewall-agent.conf (operator data) - remove it by hand if no longer needed
+==> done
+exit=0
+Unit firewall-agent.service could not be found.
+0
+ls: cannot access (x4: .ko, /usr/local/sbin/firewall-agent, modules-load.d/firewall.conf, unit): No such file or directory
+-rw-r----- 1 root root 1032 Dec  7 14:37 /etc/firewall-agent.conf
+second-uninstall exit=0
+==> 1. .. ==> 6. ; kept existing /etc/firewall-agent.conf
+     Active: active (running) since Mon 2026-12-07 14:45:15 UTC; 22ms ago
+==> done
+exit=0   (note: grep's status in that pipeline; `==> done` proves install.sh succeeded)
+active
+(ps -o user= -C firewall-agent: empty - 22 ms after start, comm was still "(firewall-agent)")
+3 packets transmitted, 0 received, 100% packet loss, time 2069ms
+Block 12 - V9 re-check:
+install exit=0
+ActiveState=active
+MainPID=5633
+NRestarts=0
+firewal+    5633 firewall-agent   (both ps -C and ps -p MainPID)
+Dec 07 14:46:25 Ubuntu1 systemd[1]: Stopped firewall-agent.service - ...
+Dec 07 14:46:25 Ubuntu1 systemd[1]: Started firewall-agent.service - ...
+Dec 07 14:46:25 Ubuntu1 firewall-agent[5633]: firewall-agent: info: started: poll_interval=10s
+Dec 07 14:46:25 Ubuntu1 firewall-agent[5633]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+✅ (also confirms Question (2): a re-run restarts the active agent)
+
+Repo tree after the VM phase (Windows): `git status --short` -> clean (mutation was on /etc only).
+
+§7 Criteria vs brief Task 7
+| Criteria | Status | Evidence |
+|---|---|---|
+| Module installed under the running kernel's tree | ✅ Met | V1 install line; V2 modinfo filename .../extra/firewall_module.ko |
+| Module dependencies refreshed | ✅ Met | depmod -a 7.0.0-30-generic (V1, V9) |
+| Loadable with modprobe | ✅ Met | install.sh step 2; V2 modprobe -r / modprobe |
+| /etc/modules-load.d/firewall.conf containing firewall_module | ✅ Met | criterion 4; V1 ls; V8 loaded at 6.7 s with nobody running insmod |
+| Agent installed as a long-running systemd service | ✅ Met | V1 enabled + active; V3 sync every 10 s |
+| Starts after the network is online | ✅ Met | Wants/After=network-online.target (criterion 2); V8 first sync ok, no fetch failure at boot |
+| Restarts after unexpected failure | ✅ Met | V4 kill -9 -> restart 5 s later, NRestarts 1; M1 |
+| Begins with an immediate synchronization | ✅ Met | V4/V9: started + sync ok in the same second |
+| No second copy while one is running | ✅ Met | V6: exit 3 "already running"; systemctl start keeps one PID |
+| Recovers after reboot without manual insmod | ✅ Met | V8 attempt 2: 8.8.8.8 100% loss, 8.8.4.4 0% |
+| Fail-open at boot documented | ⚠️ Partial (by design) | unit header comment; README text is spec 08 |
+
+Carried forward (🟢 Low): (1) G8 claims a pasted `git status --short` that is not in the log; (2) re-running
+install.sh with an older module loaded copies the new .ko but does not reload it (modprobe is a no-op) - spec 08
+README/uninstall-first; (3) optional hardening: SystemCallFilter=~@privileged @resources, ProtectProc=invisible,
+ProcSubset=pid, IPAddressAllow= in config - spec 08 audit, VM-verify if added; (4) Documentation= points at a
+README nothing installs yet (Question (3)) - spec 08; (5) spec defects for the author: "four variables" wording;
+V6 needs `sudo env`; V8/Task 8 step 7 needs `systemctl reboot -i` with a desktop session open.
+
+Verdict: PASS.
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================
