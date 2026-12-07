@@ -1,6 +1,6 @@
 #ifndef AGENT_VERSION_H
 #define AGENT_VERSION_H
 
-#define FIREWALL_AGENT_VERSION "0.1.0"
+#define FIREWALL_AGENT_VERSION "1.0.0"
 
 #endif /* AGENT_VERSION_H */

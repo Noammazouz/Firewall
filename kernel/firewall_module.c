@@ -683,4 +683,4 @@ module_exit(firewall_module_exit);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Noam Mazouz");
 MODULE_DESCRIPTION("IPv4 firewall enforcing a runtime ruleset (blocked IPs and destination ports)");
-MODULE_VERSION("0.5");
+MODULE_VERSION("1.0.0");
