@@ -2830,6 +2830,151 @@ S8 VERDICT: SENT BACK (1 finding: #2 High). fix_plan.md: finding 2 added with
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 04 IMPLEMENTATION (pass 3)
+================================================================================
+<start> = 34462e2 (docs(ralph): review spec 03 - pass).
+Pass-3 code commit: e8011cc fix(agent): size attribute headers without the
+signed uapi NLA_HDRLEN. All of this is WRITTEN, NOT RUN (ruling 2): nothing
+was compiled, loaded or executed.
+
+WHAT / WHY
+- Review finding 2 (High): firewall-agent/src/netlink.c:50
+  `fw_nla_align((size_t)NLA_HDRLEN + payload)` fails -Werror=sign-conversion
+  in the VM because uapi NLA_HDRLEN expands ~(NLA_ALIGNTO - 1) with a signed
+  NLA_ALIGNTO (int -4 converted to size_t inside the macro; the outer cast
+  cannot reach it). Replaced with `sizeof(struct nlattr) + payload`, with a
+  comment saying why (struct nlattr = two __u16 = 4 bytes, already 4-aligned,
+  so it equals the old header length). No other change.
+- Correction of the pass-1/pass-2 logs: their "-Wconversion: clean on read"
+  claim was wrong. It is replaced by the macro scan in (c) below, classified
+  from the real v7.0 header text.
+
+REVIEW FINDING 2 - "Done when", checked this pass
+(a) grep -rn 'NLA_HDRLEN\|NLA_ALIGN(' firewall-agent/
+      (no output) rc=1                                           PASS
+(b) Header size from an expression with no signed->unsigned conversion:
+      netlink.c:55  return fw_nla_align(sizeof(struct nlattr) + payload);
+    sizeof yields size_t; payload is size_t; fw_nla_align takes and returns
+    size_t and uses (size_t)NLA_ALIGNTO (explicit cast of the positive int
+    constant 4, no ~ inside). Comment at :47-52 states the 4-byte alignment.
+                                                                  PASS
+    Header text (fetched this pass with `gh api ... contents/include/uapi/
+    linux/netlink.h?ref=v7.0`, torvalds/linux tag v7.0):
+      229 struct nlattr {
+      230 	__u16           nla_len;
+      231 	__u16           nla_type;
+    -> sizeof(struct nlattr) == 4 == old NLA_ALIGN(4) == 4.
+(c) Same values as before - worst case computed by hand:
+      one inner attr: ID u32 4+4 = 8; TYPE u8 4+1 = 5 -> aligned 8;
+        IPV4 u32 4+4 = 8 (PORT u16 4+2 = 6 -> 8, same)
+      rule nest = 4 + (8 + 8 + 8) = 28 (aligned 28)
+      payload  = GENL_HDRLEN 4 + RULE_COUNT (4+4 = 8)
+                 + RULES nest (4 + 1024 x 28 = 28,676, aligned 28,676)
+               = 28,688 (aligned 28,688)
+      total    = NLMSG_HDRLEN 16 + 28,688 = 28,704 bytes.
+    Header term: old (size_t)NLA_HDRLEN = 4, new sizeof(struct nlattr) = 4,
+    so fw_nl_replace_size(n) is unchanged for every n.            PASS
+(d) Scan of every uapi/libnl macro the agent, probe and tests use:
+    grep -rnE '\b(NLA|NLMSG|GENL)_[A-Z_]+' firewall-agent/src firewall-agent/probe firewall-agent/tests
+      firewall-agent/src/netlink.c:42:	const size_t a = (size_t)NLA_ALIGNTO;
+      firewall-agent/src/netlink.c:50: * expands ~(NLA_ALIGNTO - 1) with a signed NLA_ALIGNTO, an int -4 that
+      firewall-agent/src/netlink.c:67:	const size_t payload = (size_t)GENL_HDRLEN +
+      firewall-agent/src/netlink.c:71:	return (size_t)NLMSG_HDRLEN + fw_nla_align(payload);
+      firewall-agent/tests/test_protocol.c:13:	ASSERT_TRUE(sizeof(FIREWALL_GENL_FAMILY_NAME) <= GENL_NAMSIZ);
+    (fw_probe.c: no match.) Header text, v7.0 (fetched this pass, gh api):
+      netlink.h:98   #define NLMSG_ALIGNTO	4U
+      netlink.h:99   #define NLMSG_ALIGN(len) ( ((len)+NLMSG_ALIGNTO-1) & ~(NLMSG_ALIGNTO-1) )
+      netlink.h:100  #define NLMSG_HDRLEN	 ((int) NLMSG_ALIGN(sizeof(struct nlmsghdr)))
+      netlink.h:248  #define NLA_ALIGNTO		4
+      netlink.h:249  #define NLA_ALIGN(len)		(((len) + NLA_ALIGNTO - 1) & ~(NLA_ALIGNTO - 1))
+      netlink.h:250  #define NLA_HDRLEN		((int) NLA_ALIGN(sizeof(struct nlattr)))
+      genetlink.h:8  #define GENL_NAMSIZ	16	/* length of family name */
+      genetlink.h:19 #define GENL_HDRLEN	NLMSG_ALIGN(sizeof(struct genlmsghdr))
+    Classification:
+    | Use | Macro | Type from header text | Conversion at the use | Verdict |
+    | netlink.c:42 | NLA_ALIGNTO | signed int 4 (plain literal) | explicit (size_t) cast of a positive constant, no ~ inside | OK |
+    | netlink.c:50 | NLA_ALIGNTO | - | inside a comment only | n/a |
+    | netlink.c:67 | GENL_HDRLEN | unsigned: NLMSG_ALIGN on size_t with NLMSG_ALIGNTO 4U; ~(4U-1) is unsigned | size_t, cast is a no-op | OK |
+    | netlink.c:71 | NLMSG_HDRLEN | int, but the inner NLMSG_ALIGN is all-unsigned (4U); (int) of 16 then explicit (size_t) of a positive constant | no implicit sign change | OK |
+    | test_protocol.c:13 | GENL_NAMSIZ | signed int 16 (plain literal) | compared with size_t; a non-negative int constant converts without -Wsign-conversion/-Wsign-compare warnings; this line already built in spec 01 V4 | OK |
+    | (removed) netlink.c:50 old | NLA_HDRLEN | int containing ~(NLA_ALIGNTO - 1) = int -4 -> size_t inside the macro | implicit signed->unsigned, the VM error | removed |
+                                                                  PASS
+(e) "No other change": git show --stat HEAD~0 of e8011cc ->
+      firewall-agent/src/netlink.c | 9 +++++++--  (1 file, 7+, 2-)  PASS
+
+STATIC ACCEPTANCE CRITERIA (spec 04), re-run this pass (Git Bash).
+Spec boxes left unticked.
+1. grep -nE '\.cmd|\.doit|\.dumpit|GENL_ADMIN_PERM|GENL_UNS_ADMIN_PERM' kernel/firewall_module.c
+     468:		.cmd	= FIREWALL_CMD_REPLACE_RULES,
+     469:		.doit	= firewall_genl_replace_rules,
+     470:		.flags	= GENL_ADMIN_PERM,	/* CAP_NET_ADMIN in init_user_ns */   PASS
+2. grep -nE 'NLA_POLICY_(MAX|RANGE|MIN|NESTED_ARRAY)|NLA_BE32|NLA_U32' kernel/firewall_module.c
+     287 NLA_U32 / 288 NLA_POLICY_RANGE(NLA_U8, ...) / 290 NLA_BE32 /
+     291 NLA_POLICY_MIN(NLA_U16, FIREWALL_PORT_MIN) /
+     295 NLA_POLICY_MAX(NLA_U32, FIREWALL_MAX_RULES) /
+     296 NLA_POLICY_NESTED_ARRAY(firewall_rule_policy)                PASS
+3. Handler exits: kernel unchanged this pass
+     (git diff 6a23dd5..HEAD -- kernel | wc -l -> 0); pass-2 listing stands
+     (alloc at 411 after pass-1 checks end at 407).               PASS
+4. grep -n 'nla_type\|FIREWALL_RULES_ATTR_RULE\|rem' kernel/firewall_module.c
+     310 nla_type(entry) != FIREWALL_RULES_ATTR_RULE / 355 int rem, ret; /
+     380 nla_for_each_nested / 381 if (seen == count) / 396 if (rem != 0) /
+     421 nla_for_each_nested / 669 comment                            PASS
+5. grep -n 'nla_parse_nested\|_deprecated\|resv_start_op' kernel/firewall_module.c
+     318 nla_parse_nested(tb, FIREWALL_RULE_ATTR_MAX, entry, / 489 .resv_start_op = 0,   PASS
+6. grep -nE 'pr_(warn|err|info).*%' kernel/firewall_module.c
+     182 counts; 236/254 %pI4 drop lines; 450-462 replace rejected: %d;
+     502 selftest name; 607 count; 636/642 errno. No attribute values.  PASS
+7. exit order: kernel unchanged (0-line diff); hook -> family -> RCU -> free.  PASS
+8. grep -n 'printf\|fprintf\|exit(' firewall-agent/src/netlink.c -> (none) rc=1
+   grep -n '^LIB_SRCS' firewall-agent/Makefile -> 24:LIB_SRCS := src/rules.c src/netlink.c   PASS
+9. probe unchanged: git diff 6a23dd5..HEAD --stat -- firewall-agent/probe -> empty;
+   16 cases as in pass 2.                                         PASS
+10. grep -c 'static void test_' firewall-agent/tests/test_netlink.c -> 7;
+    tests diff since the review: git diff 6a23dd5..HEAD -- firewall-agent/tests | wc -l -> 0   PASS
+11. git diff --stat 34462e2..HEAD (before this log commit):
+     Docs/AI convertion.txt | 760 / firewall-agent/Makefile | 13 /
+     firewall-agent/probe/fw_probe.c | 482 / firewall-agent/src/netlink.c | 246 /
+     firewall-agent/src/netlink.h | 55 / tests/test_harness.h | 1 /
+     tests/test_main.c | 1 / tests/test_netlink.c | 285 /
+     kernel/firewall_module.c | 271 / ralph/fix_plan.md | 55
+     10 files - the spec's allowed set.                           PASS
+12. Gates below.
+
+GATES
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Files read | ralph/PROMPT.md - "Write for the compiler you cannot see ... matching signedness (-Wconversion is on)"; AGENT.md (Read tool) - agent builds clean under -Werror -Wconversion; Docs/plans/stage12-ralph-plan.md (Read tool) - ruling 2: static verification, API checked against real source; ralph/fix_plan.md - finding 2 and its "Done when"; spec 04 criteria (re-run above); pass-2 log and review entry. |
+| G2 | Criteria / finding this pass | finding 2 (a)-(e) and criteria 1-11 above with output from this pass. |
+| G3 | API citations | New this pass: `struct nlattr` (sizeof) - include/uapi/linux/netlink.h:229-231 v7.0 (`__u16 nla_len; __u16 nla_type;`), fetched via gh api torvalds/linux ref v7.0. Re-cited for the classification: NLMSG_ALIGNTO :98, NLMSG_ALIGN :99, NLMSG_HDRLEN :100, NLA_ALIGNTO :248, NLA_ALIGN :249, NLA_HDRLEN :250 (removed from use), genetlink.h GENL_NAMSIZ :8, GENL_HDRLEN :19. Ubuntu 26.04 linux-libc-dev for 7.0 ships the same uapi text (VM kernel 7.0.0-30). |
+| G4 | Error paths | fw_nla_total: pure arithmetic, no failure return, no allocation. Overflow: max argument is 1024 x 28 + small constants, far below SIZE_MAX. No other function changed. |
+| G5 | Tests | none added or changed (tests diff 0 lines); test_netlink.c's size/builder tests now compile with the fix; written, not run (ruling 2). VM V1 (`make -B test`, `make`, `make probe`) is the check. |
+| G6 | Security audit | below. |
+| G7 | Scope + questions | `git show --stat e8011cc` -> firewall-agent/src/netlink.c 1 file. Criterion 11 for the whole spec. No new question. |
+| G8 | Commits | e8011cc `fix(agent): ...` on feature/NetFilter; log + tick in a `docs(ralph):` commit; `git status --short` clean after (checked after committing). |
+
+SECURITY SELF-AUDIT (G6) - REVIEW.md section 4 rows
+| Row | Evidence | Finding |
+|---|---|---|
+| Input validation | n/a - kernel diff 0 lines; netlink.c change is size arithmetic only | none |
+| Bounds & integer overflow | message size unchanged (28,704 worst case, (c)); builder still allocates fw_nl_replace_size(FIREWALL_MAX_RULES) and rejects count > FIREWALL_MAX_RULES (netlink.c unchanged there) | none |
+| Memory safety | no pointer/alloc change in the diff | none |
+| Concurrency | n/a, no kernel change | n/a |
+| Privilege | unchanged: crit 1 :470 GENL_ADMIN_PERM | none |
+| Fail-safe | `grep -rn CLEAR firewall-agent/src/netlink.[ch]` rc=1 | none |
+| Error leakage / log injection | no output code changed (crit 8 rc=1) | none |
+| Secrets & config | diff has no URL/id/token | none |
+| Network exposure | n/a, AF_NETLINK only | n/a |
+| Dependencies | `grep -n PKGS firewall-agent/Makefile` -> 8:PKGS := libcurl libcjson libnl-3.0 libnl-genl-3.0 (Makefile not in pass-3 diff) | none |
+| Kernel boundary | kernel and firewall_protocol.h not in the pass-3 diff | none |
+Nothing found.
+
+QUESTIONS: none new.
+STATUS: finding 2 addressed; static criteria re-verified this pass. Ready for
+re-review (VM V1-V9 + the two carried mutations; checkpatch not yet run).
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
