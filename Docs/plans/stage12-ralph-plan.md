@@ -259,7 +259,7 @@ that ended in a review; "findings" are the numbered review findings that sent a 
 | 05 one-shot sync | 1 | 0 | 3 | Spec signatures must carry every output the spec's own log lines need (the 4th `fw_http_get` parameter) |
 | 06 polling + failures | 1 | 0 | 3 | Decide signal-wait semantics in the spec (`ppoll`/`sigtimedwait`) rather than leave a stop-latency Low |
 | 07 startup | 1 | 0 | 4 | VM steps must match the VM (`sudo env`, `systemctl reboot -i`); verify the reboot actually happened (`uptime -s`) |
-| 08 e2e + close-out | — | (review pending at the time of writing) | — | Cross-check a spec's VM steps against its own preconditions (V9 stops the agent, P0 requires it active — see Questions) |
+| 08 e2e + close-out | 1 | 0 | 2 | Cross-check a spec's VM steps against its own preconditions (V9 stopped the agent while P0 required it active — resolved with SIGSTOP/SIGCONT); budget the app's rate limit (agent + system test share 100 req / 15 min) in the VM steps |
 
 Totals for specs 01–07: 10 implementer passes for 7 specs; 4 findings sent a pass back (3 🟠, 1
 🟢), all fixed in the next pass; 3 of the 4 were found statically before any VM time (spec 04's
