@@ -130,7 +130,15 @@ Review spec NN per ralph/REVIEW.md.
 - **06** — Tasks 5 + 6 + Task 9 (failure tests): polling agent → `ralph/specs/06-task5-6-polling-failures.md`
   Promise: `<promise>SPEC06-POLLING-COMPLETE</promise>` · max iterations 15
   - [x] Implemented (Sonnet) — pass 1 (3a5c695, 1872ba5)
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 1, 2026-12-07: static clean (flock/sigaction/nanosleep/O_CLOEXEC guards confirmed
+    in glibc 2.42 headers; curl-8_18_0 `Curl_poll` and libnl3_12_0 `nl_recv` tolerate EINTR), VM V1–V10 ✅ (0 warnings,
+    A1–A9 green; first sync 0.94 s then 5 s cadence; Node down → generation frozen, 8.8.8.8 still dropped, recovered
+    after 18; rmmod/insmod → generation 1 resent; second copy exit 3; SIGTERM stop 0.15 s exit 0, rules kept; valid
+    empty → 0 ip/0 port; V10 send-on-failure + M2 counter-reset mutations red then green).
+    Carried forward (🟢 Low): (1) a SIGTERM between the loop's flag check and `nanosleep()` waits a full interval
+    (≤ 3600 s; commented in main.c) — spec 07 (`TimeoutStopSec`) / spec 08 audit (`sigtimedwait`/`ppoll` fix);
+    (2) lock file opened without `O_NOFOLLOW` — spec 08 audit; (3) G3 cites glibc 2.42 text, Ubuntu ships 2.43.
+    Questions Spec 06 (1)–(3): (1) keep `recovered_after`; (2) fine; (3) agreed, spec 08.
 
 - **07** — Task 7: load module and agent at startup → `ralph/specs/07-task7-startup.md`
   Promise: `<promise>SPEC07-STARTUP-COMPLETE</promise>` · max iterations 10

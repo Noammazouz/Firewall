@@ -4052,6 +4052,286 @@ G8 - see table; final `git status --short` is empty after the docs commit.
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 06 REVIEW: pass
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md. Pass reviewed: implementation pass 1
+(3a5c695 feat(agent), 1872ba5 test(agent), 6f51389 docs(ralph)). <start> = 4c1d8ee.
+
+§0 Preflight (read with the Read tool this session)
+| File | Rule applied in this review |
+|---|---|
+| AGENT.md | Agent: a failure never clears or replaces the kernel rules; there is no CLEAR command |
+| ralph/PROMPT.md | the implementer never claims anything was run - log checked: "written, not run" throughout |
+| ralph/REVIEW.md | §6: VM phase only after §2-§5 are free of red/orange findings; one block at a time |
+| Docs/plans/stage12-ralph-plan.md | ruling 9: flock lock file, SIGTERM clean exit, no CLEAR fallback, no hash-skip |
+| ralph/specs/06-task5-6-polling-failures.md | A1-A9, criteria 1-10, V1-V10 |
+| Brief (pdftotext -layout), Tasks 5-7 | Task 6: "Do not call CLEAR_RULES as a fallback for communication or parsing failures." |
+
+§1 Orient
+`git log -1 --format=%h --grep="review spec 05 - pass"` -> 4c1d8ee. Full diff read:
+agent.[ch] (new), main.c (+327/-53), test_agent.c (new), Makefile (LIB_SRCS), test_harness.h,
+test_main.c (wiring), fix_plan.md, Docs log. ralph/specs/05|06 changed in c52ffc2 = the user's own
+`sudo env` commit after the spec-05 review, not the implementer. Implementer log entry read. First
+review of this spec (no previous findings).
+
+§2 Static re-check (Git Bash, repo root; every criterion re-run, all reproduce)
+1. grep -rn '\->send(' firewall-agent/src -> firewall-agent/src/sync.c:63:	err = ops->send(ops->ctx, rs);
+   grep -rnE 'CLEAR|clear_rules|count *= *0' firewall-agent/src -> only sync.h:7 (comment stating
+   there is no CLEAR fallback).
+2. sigaction lines 285/295/297/302, sig_atomic_t :49, no SA_RESTART match (sa_flags = 0 at :292).
+3. Handler main.c:277-281: `(void)signo; stop_requested = 1;` - flag only.
+4. flock/LOCK_EX/LOCK_NB/O_CLOEXEC/EWOULDBLOCK at :252/:259/:263; EXIT_ALREADY_RUNNING 3 at :44.
+5. nanosleep only (:319), EINTR loop resumes unless stop_requested.
+6. hash/unchanged/skip_if/memcmp grep -> no output, exit=1.
+7. grep -c 'static void test_' -> 9; test_ names vs RUN_TEST names: set-equal; run_agent_tests at
+   test_agent.c:408, test_harness.h:44, test_main.c:14. Brief phrases quoted on A2-A7.
+8. Makefile:24 LIB_SRCS ... src/sync.c src/agent.c src/log.c.
+9. git diff --stat 4c1d8ee..HEAD -> 11 files, the spec's list + c52ffc2's two spec files. New files
+   i/lf w/lf (eol=lf). Odd-quote scan of the 4 new/changed C files: only a quote inside a comment
+   (test_agent.c:312-313).
+10. G1-G8 present with evidence.
+
+API verification (real source, not memory)
+| API | Source checked | Result |
+|---|---|---|
+| flock, LOCK_EX, LOCK_NB | glibc-2.42 misc/sys/file.h (2.43 tag not served; Ubuntu ships 2.43) | `extern int flock (int __fd, int __operation) __THROW;` with no feature guard; LOCK_* defined there unguarded -> visible under -D_POSIX_C_SOURCE=200809L |
+| sigaction, struct sigaction, sigemptyset | glibc-2.42 signal/signal.h | inside `#ifdef __USE_POSIX` (on with our macro) |
+| nanosleep | glibc-2.42 time/time.h | `#ifdef __USE_POSIX199309` (on); cancellation point, no __THROW |
+| O_CLOEXEC | glibc-2.42 sysdeps/unix/sysv/linux/bits/fcntl-linux.h | `#ifdef __USE_XOPEN2K8` (on with 200809L) |
+| EINTR during a fetch | curl-8_18_0 lib/select.c Curl_poll | EINTR from poll() -> r = 0 ("not a lethal error"), transfer continues; CURLOPT_NOSIGNAL set (http.c:177), CURLOPT_TIMEOUT 10 s -> a stop mid-fetch waits <= ~10 s |
+| EINTR during the ACK wait | libnl3_12_0 lib/nl.c nl_recv | `if (errno == EINTR) goto retry;` -> a signal never aborts a send half-way |
+| open/close/strerror/ULONG_MAX/sig_atomic_t | POSIX / C11 | as cited by the implementer |
+Every G3 row confirmed; no external call missing from the table.
+
+Compiler read: -Wconversion (time_t cast explicit; harness casts to long long), -Wshadow (no
+collisions), -Wmissing-prototypes (all file-local functions static), -Wswitch (all fw_sync_stage
+values handled), errno-name switch has no duplicate case (EWOULDBLOCK/EAGAIN not listed),
+snprintf tail 42 <= 64 bytes. Nothing that would fail -Werror. (Confirmed by V1.)
+
+§3 Hunt
+- Weakened tests: test diff is additions only (test_agent.c new; +1 line each in harness/main).
+- Tests that cannot fail: V10 mutation (fetch failure -> send empty) and M2 (drop the counter reset)
+  both turn the suite red (VM block 10).
+- Error paths: lock open fail -> nothing held; flock fail -> close(fd); signal/curl setup fail ->
+  close(lock_fd); every path after curl_global_init reaches curl_global_cleanup. No failure path
+  reaches ->send (single call in sync.c after fetch + parse succeed).
+- Concurrency: handler writes only a volatile sig_atomic_t; libcurl/libnl tolerate EINTR (above).
+- Hostile inputs: none new (API data enters only via fw_parse_rules, spec 02).
+- Fail-safe: failures change counters only (agent.c:58-63); VM V4/V6 prove the kernel is untouched.
+- Scope creep: no backoff, no hash-skip, no fork/PID file, no CLEAR, no systemd files.
+- Spec defects: none new. Requirements in prose: success-after-success logged at INFO with the
+  journald-rate comment (main.c:140-143) - done.
+- False claims: none (log says written, not run).
+- 🟢 Low L1 (carried forward to spec 07/08): a SIGTERM landing between the loop's flag check
+  (main.c:366) and nanosleep() (:319) is noticed only after the full interval (<= 3600 s by config;
+  systemd's TimeoutStopSec would SIGKILL first; kernel rules unaffected). Inherent in the spec's
+  nanosleep design and commented in the code (:309-310); a fix is sigtimedwait / ppoll with a
+  blocked mask. V8 measured 0.15 s in practice.
+- 🟢 Low L2: G3 cites glibc 2.42 header text instead of the shipped 2.43 (tag not served); the
+  reviewer confirmed the same lines at 2.42 and V1 compiled under 2.43.
+
+§4 Security audit
+4a. Implementer's G6 present, evidence per row (grep output / diff hunk). OK.
+4b. Reproduced for this spec's diff:
+| Category | Evidence | Finding | Severity |
+|---|---|---|---|
+| Input validation | `grep -n fw_parse_rules firewall-agent/src/*.c` -> rules.c (def), sync.c:51 only; agent.c/main.c never parse | none | - |
+| Bounds & integer overflow | counters saturate (agent.c:21 `if (*counter < ULONG_MAX)`); interval 1..3600 from config.h; `(time_t)seconds`; tail buffer 64 B | none | - |
+| Memory safety | no allocation in agent.c/main.c; sync.c frees body+ruleset at `out:`; A9 1000 polls under ASan, no report (V1) | none | - |
+| Concurrency | handler flag only; EINTR handled by curl/libnl; no threads | L1 (stop latency window) | 🟢 Low |
+| Privilege | lock 0600 + O_CLOEXEC (VM: `-rw------- root root`); no exec/setuid; GENL_ADMIN_PERM unchanged | O_NOFOLLOW absent (operator-config path) -> spec 08 audit, implementer Q(3) | 🟢 Low |
+| Fail-safe behaviour | single send after fetch+parse; V4 generation frozen at 77 with Node down; V6 module-not-loaded counted, not cleared | none | - |
+| Error leakage | user-space only; lock errors print errno name + strerror | none | - |
+| Log injection & flooding | lines carry stage/reason codes/counts; curl_easy_strerror is library text, not API data; one line per interval | none | - |
+| Secrets & config | `grep -n 'api_url\|user_id' firewall-agent/src/main.c` -> no output; config errors name the variable only | none | - |
+| Network exposure | no listener added; same configured URL only | none | - |
+| Dependencies | PKGS unchanged (libcurl libcjson libnl-3.0 libnl-genl-3.0); VM versions per AGENT.md | none | - |
+| Kernel boundary | no kernel change in this spec (`git diff --stat` has no kernel/ path) | none | - |
+
+§5 Rules compliance
+| Rule | Evidence | OK |
+|---|---|---|
+| C11, -Wall -Wextra -Werror -Wformat=2 -Wconversion clean | V1: build exit=0, no warning from our files | yes |
+| libcurl/cJSON/libnl only, no hand-rolled protocol | no new protocol code | yes |
+| Nothing deployment-specific hardcoded | interval/lock from env; default lock path is a systemd RuntimeDirectory path | yes |
+| rules.c pure | untouched; agent.c also pure (no I/O) | yes |
+| No CLEAR, failure never replaces rules | criterion 1; V4, V6, V10 | yes |
+| Logs: ids/counts/reason codes only | main.c log lines | yes |
+| Return values checked, malloc/free paired | open/flock/sigaction/sigemptyset/curl init checked; nanosleep loop checks; no new malloc in src | yes |
+| firewall_protocol.h single contract / no magic numbers | EXIT_* and FW_LOCK_FILE_MODE named | yes |
+| Git: Conventional Commits on feature/Netfilter, nothing pushed | 3a5c695 feat(agent), 1872ba5 test(agent), 6f51389 docs(ralph) | yes |
+| AI log above END OF LOG | implementer entry + this entry | yes |
+| G1-G8 table with evidence | present | yes |
+
+§6 VM phase (user ran, reviewer judged; outputs verbatim, long repeated "sync ok" runs elided with [...])
+V1 - builds and tests ✅
+  $ make -B 2>&1 | grep -E 'warning|error' ; echo "build exit=${PIPESTATUS[0]}"
+  cc ... -std=c11 -O2 -g -Wall -Wextra -Werror ... -o build/firewall-agent -lcurl -lcjson -lnl-genl-3 -lnl-3
+  build exit=0
+  $ make -B test 2>&1 | grep -E 'warning|error|test_a[0-9]|FAIL|failure\(s\)|Sanitizer|runtime error' ; echo "test exit=${PIPESTATUS[0]}"
+  cc ... -fsanitize=address,undefined ... -o build/test_runner ...
+  RUN  test_shape_errors / test_json_errors / test_outputs_untouched_on_error / test_strerror /
+       test_url_errors / test_user_id_errors / test_out_untouched_on_error / test_send_error_reported
+  RUN  test_a1_first_poll_applies
+  RUN  test_a2_http_error_keeps_state
+  RUN  test_a3_invalid_json_keeps_state
+  RUN  test_a4_invalid_rule_keeps_state
+  RUN  test_a5_netlink_error_keeps_state
+  RUN  test_a6_retry_after_netlink_error
+  RUN  test_a7_valid_empty_applied
+  RUN  test_a8_long_sequence
+  RUN  test_a9_many_fetch_failures
+  0 failure(s)
+  make: warning:  Clock skew detected.  Your build may be incomplete.
+  test exit=0
+  (cc lines matched only on "-Werror"; clock skew = shared folder, make itself.)
+
+V2 - immediate first sync, then every interval ✅ (snapshot taken before)
+  kernel make -B W=1: "warning: the compiler differs from the one used to build the kernel",
+  "make[4]: Warning: File 'modules.order' has modification time 49 s in the future", clock skew -
+  environment only, no warning from our files.
+  insmod: ERROR: could not insert module firewall_module.ko: File exists   (already loaded, earlier session)
+  [ 6894.378659] firewall_module: ruleset installed: generation 6, 3 ip, 0 port
+  13:51:32
+  13:51:32.805 firewall-agent: info: started: poll_interval=5s
+  13:51:33.745 firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  13:51:38.791 firewall-agent: info: sync ok: sent=3 ...
+  13:51:43.823 firewall-agent: info: sync ok: sent=3 ...
+  13:51:48.863 firewall-agent: info: sync ok: sent=3 ...
+  13:51:53.885 firewall-agent: info: sync ok: sent=3 ...  [...]
+  First sync 0.94 s after start; then 5.02-5.07 s apart.
+
+V3 - change propagates within one interval ✅
+  Rules: 467 203.0.113.24, 469 203.0.113.45, 30487 8.8.8.8 (all True).
+  VM: ping -> 100% packet loss (baseline)
+  Win: PATCH {"ids":[30487],"active":false} -> {"status":"accepted",...} 15:55:03.966
+  13:54:14.744 sync ok: sent=3 ...
+  13:54:19.761 firewall-agent: info: sync ok: sent=2 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+  VM 13:54:26: 3 packets transmitted, 3 received, 0% packet loss
+  Win: PATCH active:true -> accepted 15:55:28.572
+  13:54:39.840 firewall-agent: info: sync ok: sent=3 skipped_inactive=0 ...
+  VM 13:54:48: 3 packets transmitted, 0 received, 100% packet loss
+  dmesg: generation 45, 46, 47 (3 ip) - one install per poll (no hash-skip).
+  (VM clock ~2h00m49s behind Windows: ~4.8 s and ~0.3 s after each change.)
+
+V4 - Node stopped ✅
+  Win: docker compose ... stop backend -> Container firewall-noammazouz-dev-backend-1 Stopped 15:58:16.552
+  13:57:26.322 sync ok: sent=3 ...
+  13:57:31.380 firewall-agent: error: sync failed: stage=fetch reason=transport status=0 (Server returned nothing (no headers, no data)) consecutive_failures=1
+  13:57:41.815 ... (Timeout was reached) consecutive_failures=2
+  13:57:52.244 ... (Timeout was reached) consecutive_failures=3
+  13:58:02.672 ... (Timeout was reached) consecutive_failures=4
+  13:58:13.090 ... (Timeout was reached) consecutive_failures=5
+  VM: [12473.544039] firewall_module: ruleset installed: generation 77, 3 ip, 0 port  @13:58:12
+      3 packets transmitted, 0 received, 100% packet loss
+      [12473.544039] firewall_module: ruleset installed: generation 77, 3 ip, 0 port  @13:58:26 (unchanged)
+
+V5 - Node back ✅
+  Win: docker compose ... start backend -> Started 16:00:18.447
+  13:59:36.492 ... (Timeout was reached) consecutive_failures=13
+  13:59:43.704 ... (Server returned nothing (no headers, no data)) consecutive_failures=14
+  [... 15, 16, 17 ...]
+  14:00:03.775 ... (Server returned nothing (no headers, no data)) consecutive_failures=18
+  14:00:08.829 firewall-agent: info: sync recovered after 18 failed poll(s)
+  14:00:08.849 firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  Win: PATCH 30487 false -> accepted 16:00:55.891
+  14:00:29.037 firewall-agent: info: sync ok: sent=2 skipped_inactive=1 ...
+  VM 14:00:35: 3 packets transmitted, 3 received, 0% packet loss
+  Win: PATCH 30487 true -> accepted 16:01:16.262
+  14:00:49.139 firewall-agent: info: sync ok: sent=3 skipped_inactive=0 ...
+  (PATCH gap 20.37 s = transition gap 20.10 s; the guest clock had been re-synced since V3, so the
+  absolute cross-clock delay is not measurable; path is Node -> RabbitMQ -> Python -> DB -> next poll.)
+
+V6 - module reload while running ✅
+  VM: rmmod @14:03:06; insmod @14:03:18
+  14:03:04.998 sync ok: sent=3 ...
+  14:03:10.034 firewall-agent: error: sync failed: stage=send reason=module not loaded consecutive_failures=1
+  14:03:15.065 firewall-agent: error: sync failed: stage=send reason=module not loaded consecutive_failures=2
+  14:03:20.076 firewall-agent: info: sync recovered after 2 failed poll(s)
+  14:03:20.093 firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  [12787.284114] firewall_module: unloaded
+  [12798.544542] firewall_module: loaded
+  [12800.083179] firewall_module: ruleset installed: generation 1, 3 ip, 0 port
+  [12804.759531] firewall_module: ruleset installed: generation 2, 3 ip, 0 port
+  3 packets transmitted, 0 received, 100% packet loss
+
+V7 - second copy refused ✅
+  firewall-agent: error: another firewall-agent is already running
+  exit=3
+  -rw------- 1 root root 0 Dec  7 13:51 /tmp/fw-agent.lock
+  14168 /media/sf_kernel-Noammazouz/firewall-agent/build/firewall-agent
+
+V8 - clean stop ✅
+  14:05:24.381494951   (kill -TERM 14168)
+  14:05:24.535492981   (process gone: 0.15 s, ~3.3 s into a 5 s sleep)
+  14:05:21.106 sync ok: sent=3 ...
+  14:05:24.491 firewall-agent: info: stopping (signal)
+  agent exit=0
+  [12911.894725] firewall_module: ruleset installed: generation 25, 3 ip, 0 port   (before and 6 s after)
+  3 packets transmitted, 0 received, 100% packet loss   (rules kept after exit)
+
+V9 - valid empty clears on purpose ✅
+  Win: ports.blacklist -> (no rows); PATCH [467,469,30487] false -> accepted 16:07:17.584
+  14:07:05.710 firewall-agent: info: started: poll_interval=5s
+  14:07:05.762 sync ok: sent=3 ...
+  14:07:15.820 sync ok: sent=3 ...
+  14:07:20.882 firewall-agent: info: sync ok: sent=0 skipped_inactive=3 skipped_domain=0 skipped_whitelist=0
+  [...]
+  VM 14:07:29: [13023.342913] firewall_module: ruleset installed: generation 29, 0 ip, 0 port
+               [13028.387387] firewall_module: ruleset installed: generation 30, 0 ip, 0 port
+               3 packets transmitted, 3 received, 0% packet loss
+  Win: PATCH [467,469,30487] true -> accepted
+  14:07:41.038 sync ok: sent=3 skipped_inactive=0 ...   (restored)
+
+V10 - mutations ✅ (cp src/agent.c /tmp/agent.c.bak first)
+  M1 (spec V10): sed -i '62i if (stage == FW_SYNC_ERR_FETCH) { static struct fw_ruleset empty; (void)ops->send(ops->ctx, &empty); }' src/agent.c
+    RUN  test_a2_http_error_keeps_state
+      FAIL tests/test_agent.c:207: applied_equals(BODY_A)
+      FAIL tests/test_agent.c:208: w.send_calls == 1 (2 vs 1)
+      FAIL tests/test_agent.c:369: applied_equals(seq[i].holds)   (x3: A8 polls 2, 3, 7)
+      FAIL tests/test_agent.c:374: w.send_calls == 3 (6 vs 3)
+      FAIL tests/test_agent.c:401: w.send_calls == 0 (1000 vs 0)
+      FAIL tests/test_agent.c:405: !w.has_applied
+    8 failure(s)
+    test exit=2
+  M2: sed -i '/st->consecutive_failures = 0;/d' src/agent.c ; grep -c -> 0
+      FAIL tests/test_agent.c:305: st.consecutive_failures == 0 (1 vs 0)
+      FAIL tests/test_agent.c:370: st.consecutive_failures == seq[i].failures (3 vs 0)
+      FAIL tests/test_agent.c:370: st.consecutive_failures == seq[i].failures (3 vs 0)
+      FAIL tests/test_agent.c:371: st.recovered_after == recovered[i] (3 vs 0)
+      FAIL tests/test_agent.c:370: st.consecutive_failures == seq[i].failures (4 vs 1)
+    5 failure(s)
+    test exit=2
+  Restore: cp /tmp/agent.c.bak src/agent.c; cmp -> restored
+    0 failure(s)
+    test exit=0
+  Windows: `git status --short` -> (empty) - nothing mutated left in the tree.
+
+§7 Criteria self-check against the brief
+| Criteria | Status | Evidence |
+|---|---|---|
+| T5: long-running, sync immediately at start | ✅ Met | V2: first sync 0.94 s after start |
+| T5: repeat after a configurable interval | ✅ Met | POLL_INTERVAL_SECONDS=5 -> 5.0x s cadence (V2) |
+| T5: URL and interval configurable, nothing hardcoded | ✅ Met | env only (config.h); criterion/audit greps |
+| T5: optional hash-skip | ✅ Not done by ruling 9 | criterion 6; generation increments every poll (V3) |
+| T6: Node unavailable -> keep rules, log, wait, retry | ✅ Met | V4 (generation frozen, ping dropped), V5 recovery |
+| T6: malformed/invalid data -> keep rules | ✅ Met | A3, A4, A8 (unit); spec 05 V6 live |
+| T6: Netlink rejects -> keep rules, retry later | ✅ Met | A5, A6; V6 live (module not loaded -> recovered) |
+| T6: valid empty -> REPLACE with empty | ✅ Met | A7; V9 (0 ip, 0 port; ping passes) |
+| T6: no CLEAR fallback | ✅ Met | criterion 1; M1 mutation caught |
+| T9: invalid JSON / HTTP error / Netlink error keep last valid state | ✅ Met | A2, A3, A5, A8 + mutation M1 red |
+| T9: valid empty applied as empty | ✅ Met | A7, V9 |
+| T7 (prepared): no second copy | ✅ Met (agent side) | V7 exit 3; systemd unit is spec 07 |
+| Clean stop | ✅ Met | V8 0.15 s, exit 0, rules kept |
+Gaps: none unexplained. Carried forward: L1 (stop-latency window) -> spec 07/08; O_NOFOLLOW -> spec 08 audit.
+
+Questions answered (fix_plan.md Spec 06 (1)-(3)): (1) recovered_after in the state struct - keep
+(pure, unit-tested by A6/A8). (2) EXIT_ERROR == EXIT_SYNC_FAILED == 1 under two names - fine. (3)
+O_NOFOLLOW - agreed 🟢 Low for spec 08's audit.
+
+§8 Verdict: PASS. §2-§5 clean (2 🟢 Low carried forward), V1-V10 all ✅, §7 no gap.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
