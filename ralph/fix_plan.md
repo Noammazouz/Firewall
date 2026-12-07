@@ -74,7 +74,7 @@ Review spec NN per ralph/REVIEW.md.
 
 - **04** — Task 3: Generic Netlink `REPLACE_RULES` + agent client + probe → `ralph/specs/04-task3-genl-replace.md`
   Promise: `<promise>SPEC04-GENL-COMPLETE</promise>` · max iterations 15
-  - [ ] Implemented (Sonnet) — pass 1 (245cc2f, abc2935, b9cdcef) sent back by review
+  - [x] Implemented (Sonnet) — pass 2 (5394d69), finding 1 addressed; pass 1 (245cc2f, abc2935, b9cdcef) sent back by review
   - [ ] Reviewed (Opus)
   - **Review findings (pass 1, Opus, 2026-12-07) — 1 finding, VM phase skipped:**
     1. 🟠 High — `firewall-agent/probe/fw_probe.c:467-468` does not compile: the string literal

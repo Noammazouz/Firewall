@@ -2531,6 +2531,183 @@ when", Implemented unticked, Reviewed unticked.
 
 ================================================================================
 
+SESSION - 2026-12-07 - SPEC 04 IMPLEMENTATION (pass 2)
+================================================================================
+<start> = 34462e2 (docs(ralph): review spec 03 - pass).
+Pass-2 code commit: 5394d69 fix(agent): close the ERROR string literal in
+fw-probe. All of this is WRITTEN, NOT RUN (ruling 2): nothing was compiled,
+loaded or executed.
+
+WHAT / WHY
+- Review finding 1 (High): firewall-agent/probe/fw_probe.c:467-468 had a raw
+  line break (byte 0x0a) inside the string literal "ERROR %s (%d)\n", so gcc
+  stops with "missing terminating \" character" and `make probe` fails.
+  Fixed by joining the two lines into one with the `\n` escape. No other
+  change (the finding says "No other change"; git show --stat 5394d69 ->
+  1 file, 1 insertion, 2 deletions).
+- Cause (for the record): pass 1 wrote the escape through a tool that turned
+  `\n` into a real newline. This pass first tried a Python byte replacement,
+  which also did not apply (git diff was empty afterwards - checked), and
+  then made the change with the Edit tool; the committed bytes are verified
+  with od -c below.
+
+REVIEW FINDING 1 - "Done when", checked this pass
+(a) grep -n 'printf("ERROR' firewall-agent/probe/fw_probe.c
+      467:			printf("ERROR %s (%d)\n", fw_nl_strerror(err), err);
+    -> exactly one line, reading as required.  PASS
+(b) wc -l firewall-agent/probe/fw_probe.c
+      482 firewall-agent/probe/fw_probe.c
+    -> 482 (was 483, one line fewer).  PASS
+    Committed bytes: git show HEAD:firewall-agent/probe/fw_probe.c | sed -n '467p' | od -c
+      0000000  \t  \t  \t   p   r   i   n   t   f   (   "   E   R   R   O   R
+      0000020       %   s       (   %   d   )   \   n   "   ,       f   w   _
+      0000040   n   l   _   s   t   r   e   r   r   o   r   (   e   r   r   )
+      0000060   ,       e   r   r   )   ;  \n
+    -> `\` `n` (two bytes, the escape), quote closed on the same line.
+(c) Open-string scan of every spec-04 C file (the 7 C/H files in
+    `git diff --name-only 34462e2..HEAD -- '*.c' '*.h'`). Per line: drop
+    escaped characters (\\.), drop character literals ('...'), count `"`;
+    report odd counts.
+      for f in kernel/firewall_module.c firewall-agent/src/netlink.c \
+        firewall-agent/src/netlink.h firewall-agent/tests/test_harness.h \
+        firewall-agent/tests/test_main.c firewall-agent/tests/test_netlink.c \
+        firewall-agent/probe/fw_probe.c; do awk -v F="$f" '{ l=$0;
+        gsub(/\\./,"",l); gsub(/'"'"'[^'"'"']*'"'"'/,"",l); n=gsub(/"/,"",l);
+        if (n%2) print F":"NR": odd quotes: "$0 }' "$f"; echo "$f: scanned
+        $(wc -l < $f) lines"; done
+    Output:
+      kernel/firewall_module.c:483: odd quotes: 	/* include/net/genetlink.h (v7.0): "first operation for which reserved
+      kernel/firewall_module.c:485: odd quotes: 	 * new families should leave this field at zero". With 0 every command
+      kernel/firewall_module.c: scanned 686 lines
+      firewall-agent/src/netlink.c: scanned 241 lines
+      firewall-agent/src/netlink.h: scanned 55 lines
+      firewall-agent/tests/test_harness.h: scanned 43 lines
+      firewall-agent/tests/test_main.c: scanned 15 lines
+      firewall-agent/tests/test_netlink.c: scanned 285 lines
+      firewall-agent/probe/fw_probe.c: scanned 482 lines
+    Classification: kernel 483 and 485 open and close one quotation inside
+    the /* ... */ comment that spans 483-487 (the v7.0 resv_start_op quote)
+    - a comment, not a string literal; harmless. No string literal is left
+    open at end of line in any spec-04 C file.  PASS
+(d) "No other change": git diff --stat 3307dd0..5394d69 (the review commit to
+    the fix commit) -> firewall-agent/probe/fw_probe.c | 3 +--, 1 file.  PASS
+
+STATIC ACCEPTANCE CRITERIA (spec 04), all re-run this pass (Git Bash,
+LC_ALL=C.UTF-8). Spec boxes left unticked (the spec is the contract).
+1. grep -nE '\.cmd|\.doit|\.dumpit|GENL_ADMIN_PERM|GENL_UNS_ADMIN_PERM' kernel/firewall_module.c
+     468:		.cmd	= FIREWALL_CMD_REPLACE_RULES,
+     469:		.doit	= firewall_genl_replace_rules,
+     470:		.flags	= GENL_ADMIN_PERM,	/* CAP_NET_ADMIN in init_user_ns */
+   -> one .cmd, one .doit, no .dumpit, GENL_ADMIN_PERM.  PASS
+2. grep -nE 'NLA_POLICY_(MAX|RANGE|MIN|NESTED_ARRAY)|NLA_BE32|NLA_U32' kernel/firewall_module.c
+     287:	[FIREWALL_RULE_ATTR_ID]   = { .type = NLA_U32 },
+     288:	[FIREWALL_RULE_ATTR_TYPE] = NLA_POLICY_RANGE(NLA_U8, FIREWALL_RULE_TYPE_IP,
+     290:	[FIREWALL_RULE_ATTR_IPV4] = { .type = NLA_BE32 },
+     291:	[FIREWALL_RULE_ATTR_PORT] = NLA_POLICY_MIN(NLA_U16, FIREWALL_PORT_MIN),
+     295:	[FIREWALL_ATTR_RULE_COUNT] = NLA_POLICY_MAX(NLA_U32, FIREWALL_MAX_RULES),
+     296:	[FIREWALL_ATTR_RULES]      = NLA_POLICY_NESTED_ARRAY(firewall_rule_policy),
+   -> the six rows of section 1.  PASS
+3. Handler (firewall_genl_replace_rules, starts at 345), every exit
+   (sed -n '345,465p' | grep return/goto/alloc/finalize/install; file line =
+   344 + n):
+     361 goto reject_version          [pass 1] version
+     366 goto reject_count            [pass 1] RULE_COUNT missing
+     375 goto reject_rules            [pass 1] count > 0, RULES missing
+     380 nla_for_each_nested (pass 1 loop)
+     385 goto reject_rules            [pass 1] over-count stop
+     389 goto reject_rules            [pass 1] entry parse failed
+     400 goto reject_rules            [pass 1] rem != 0
+     407 goto reject_rules            [pass 1] n_ips + n_ports != count
+     411 rs = firewall_ruleset_alloc  [alloc]  first allocation, after pass 1
+     414 goto reject_alloc            [alloc]  -ENOMEM
+     421 nla_for_each_nested (pass 2 loop)
+     425/430/435/440 goto reject_fill [pass 2] (frees rs at 448)
+     443 firewall_ruleset_finalize; 444 firewall_ruleset_install  [install]
+     445 return 0                     [install]
+     451..463 return ret              reject labels (fill/alloc/rules/count/version)
+   -> no firewall_ruleset_alloc before the end of pass 1 (411 > 407).  PASS
+4. grep -n 'nla_type\|FIREWALL_RULES_ATTR_RULE\|rem' kernel/firewall_module.c
+     310:	if (nla_type(entry) != FIREWALL_RULES_ATTR_RULE) {
+     355:	int rem, ret;
+     380:		nla_for_each_nested(entry, rules, rem) {
+     381:			if (seen == count) {	/* an entry remains past count */
+     396:		if (rem != 0) {
+     421:		nla_for_each_nested(entry, rules, rem) {
+     669:	/* genl_unregister_family() removes the family while holding cb_lock
+   -> type check 310, over-count stop 381, rem check 396.  PASS
+5. grep -n 'nla_parse_nested\|_deprecated\|resv_start_op' kernel/firewall_module.c
+     318:	err = nla_parse_nested(tb, FIREWALL_RULE_ATTR_MAX, entry,
+     489:	.resv_start_op	= 0,
+   -> nla_parse_nested, no _deprecated; resv_start_op with its comment at
+      483-488 (shown in finding check (c)).  PASS
+6. grep -nE 'pr_(warn|err|info).*%' kernel/firewall_module.c
+     182 ruleset installed: generation %u, %u ip, %u port   - counts
+     236 dropped %pI4 -> %pI4 (ip rule)                     - hook drop line
+     254 dropped %pI4 -> %pI4 dport %u (port rule)          - hook drop line
+     450/453/456/459/462 replace rejected (<stage>): %d    - errno
+     502 selftest failed: %s                                - fixed selftest case name (string literal in source), not an attribute
+     607 selftest passed: %d cases                          - count
+     636 failed to register generic netlink family: %d     - errno
+     642 failed to register netfilter hook: %d             - errno
+   -> no attribute values logged.  PASS
+7. firewall_module_exit (awk extract): nf_unregister_net_hook ->
+   genl_unregister_family -> rcu_replace_pointer(NULL) -> synchronize_rcu ->
+   firewall_ruleset_free -> pr_info("unloaded"). Hook, family, RCU, free.  PASS
+8. grep -n 'printf\|fprintf\|exit(' firewall-agent/src/netlink.c -> no output (rc=1)
+   grep -n '^LIB_SRCS' firewall-agent/Makefile -> 24:LIB_SRCS := src/rules.c src/netlink.c  PASS
+9. grep -oE '"(valid|...|unknown-attr)"' firewall-agent/probe/fw_probe.c | sort -u | wc -l -> 16  PASS
+10. grep -c 'static void test_' firewall-agent/tests/test_netlink.c -> 7 (>= 6)
+    set-equality static test_* vs RUN_TEST(test_*) (diff of sorted lists) -> identical
+    run_netlink_tests: test_main.c:11 call, test_netlink.c:277 def, test_harness.h:41 decl.  PASS
+11. git diff --stat 34462e2..HEAD (before this log/tick commit):
+     Docs/AI convertion.txt              | 461 ++++++++++
+     firewall-agent/Makefile             |  13 +-
+     firewall-agent/probe/fw_probe.c     | 482 ++++++++++ (483 before the fix)
+     firewall-agent/src/netlink.c        | 241 ++++++++++
+     firewall-agent/src/netlink.h        |  55 ++++
+     firewall-agent/tests/test_harness.h |   1 +
+     firewall-agent/tests/test_main.c    |   1 +
+     firewall-agent/tests/test_netlink.c | 285 +++++++++
+     kernel/firewall_module.c            | 271 +++++++++++-
+     ralph/fix_plan.md                   |  36 ++-
+   -> exactly the files the spec allows.  PASS
+12. Gates G1-G8: below.
+
+GATES
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Files read this iteration | ralph/PROMPT.md (Bash cat) - "Never claim anything was compiled, run or tested"; AGENT.md (Read tool) - "Agent builds clean under -Wall -Wextra -Werror ..." (the finding was a hard compile error); Docs/plans/stage12-ralph-plan.md (Read tool) - ruling 2: static verification only, implementer writes the probe but does not run it; ralph/fix_plan.md - finding 1 with its "Done when"; ralph/specs/04-task3-genl-replace.md (criteria 1-12 section) - criteria re-run above. |
+| G2 | Every criterion / finding checked this pass | finding 1 (a)-(d) and criteria 1-11 above, each with the command and its output from this pass. |
+| G3 | API-citation table | No external function, macro, struct or flag is used for the first time in pass 2: the only change re-joins a printf (C11 <stdio.h>, already included and used) whose arguments (fw_nl_strerror, err) are unchanged. The pass-1 G3 table (this file, SPEC 04 IMPLEMENTATION pass 1) stays the citation for the spec; the reviewer's pass-1 entry confirms every row against v7.0 / libnl 3.12 source. |
+| G4 | Error-path self-review | No new function. The touched path in fw_probe.c main(): run() fails before the message reached the kernel (probe_sent false) -> prints ERROR text + code, returns EXIT_USAGE (2); nothing is allocated in main(), each case frees its own socket/message inside run() (unchanged, reviewed in pass 1). User space only; no atomic context. |
+| G5 | Tests | No new test; none weakened (git diff b9cf68c..HEAD -- firewall-agent/tests -> empty). The probe's 16 cases (criterion 9) are the spec's tests; written, not run (ruling 2). The fix makes `make probe` able to build them, which VM V1/V3-V9 need. |
+| G6 | Security self-audit | Own section below. |
+| G7 | Scope + questions | Pass 2 code diff: `git diff --stat 3307dd0..5394d69` -> `firewall-agent/probe/fw_probe.c | 3 +--` (1 file). Whole spec: criterion 11 above. No new interpretation needed -> no new Question. |
+| G8 | Committed correctly | 5394d69 `fix(agent): close the ERROR string literal in fw-probe` on feature/NetFilter; this log + Implemented tick in a `docs(ralph):` commit; `git status --short` clean after it (checked after committing, reported in the session). |
+
+SECURITY SELF-AUDIT (G6) - rows of ralph/REVIEW.md section 4 this pass touches
+| Row | Evidence | Finding |
+|---|---|---|
+| Input validation | n/a for pass 2: kernel and netlink.c unchanged (`git diff b9cf68c..HEAD -- kernel firewall-agent/src` -> empty). Criteria 2-5 above re-confirm the policies and hand checks. | none |
+| Bounds & integer overflow | unchanged; criterion 2 line 295 NLA_POLICY_MAX(NLA_U32, FIREWALL_MAX_RULES), criterion 4 over-count stop 381. | none |
+| Memory safety | the changed line allocates and frees nothing (printf of an existing string from fw_nl_strerror and an int). | none |
+| Concurrency | n/a - no kernel change; criterion 7 unload order unchanged. | none |
+| Privilege | unchanged: criterion 1 line 470 GENL_ADMIN_PERM. | none |
+| Fail-safe | the fixed line is the probe's local-failure exit (2), which keeps a REJECT case from "passing" with the module unloaded; `grep -rn CLEAR firewall-agent/src/netlink.[ch]` -> rc=1 (unchanged files). | none |
+| Error leakage | the ERROR line prints libnl's fixed error text + errno code, no pointer, no kernel data. | none |
+| Log injection & flooding | probe output is fixed format strings; no API string reaches it (probe uses spec test vectors). | none |
+| Secrets & config | no URL/user id/token in the diff (the diff is one printf line). | none |
+| Network exposure | n/a - no socket change. | n/a |
+| Dependencies | none added: `grep -n 'PKGS' firewall-agent/Makefile` unchanged since pass 1 (Makefile not in the pass-2 diff). | none |
+| Kernel boundary | kernel/firewall_module.c not in the pass-2 diff; firewall_protocol.h untouched (not in criterion 11's list). | none |
+Nothing found; no severity to assign.
+
+QUESTIONS: none new.
+STATUS: finding 1 addressed; static criteria 1-11 re-verified this pass.
+Ready for re-review (VM phase: V1-V9 + the reviewer's two mutations).
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
