@@ -174,6 +174,12 @@ Review spec NN per ralph/REVIEW.md.
     Questions Spec 08: (1) user chose SIGSTOP/SIGCONT for V9 (2026-12-07) — spec V9 text is the defect; (2) see Low (1);
     (3) accepted (value asserted absent in P0); (4) accepted for the next stage; (5)(6) fine.
 
+- **09** — Cleanup: the carried 🟢 Lows of specs 02–08 (stop latency, `O_NOFOLLOW`, `\u0000`, `CURLOPT_NOPROXY`,
+  `FW_PARSE_ERR_NOMEM`, module reload on re-install, installed README, unit hardening, rate-limit docs) → `ralph/specs/09-stage12-cleanup.md`
+  Promise: `<promise>SPEC09-CLEANUP-COMPLETE</promise>` · max iterations 10
+  - [ ] Implemented (Sonnet)
+  - [ ] Reviewed (Opus)
+
 ---
 
 ## Blocked

@@ -243,6 +243,14 @@ is only the user↔kernel boundary*); full security audit; version `1.0.0`; clos
 
 ---
 
+## Follow-up: spec 09 cleanup (added 2026-12-08)
+
+The 🟢 Lows that spec 08 could only record (its scope allowed version strings alone) are fixed in
+`ralph/specs/09-stage12-cleanup.md`, run with the same loop and review. Agent `1.0.0` → `1.0.1`;
+module `1.0.0` and protocol `1` unchanged. Rulings 1–13 apply unchanged.
+
+---
+
 ## How the loop went
 
 Appended at spec 08's implementation (2026-12-07). Counts come from `ralph/fix_plan.md` and
