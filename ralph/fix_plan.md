@@ -142,6 +142,12 @@ breaking `--force`); `pip-audit -r requirements.txt` **clean**.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
+- **Spec 28 criterion 5 blocked on Q5 (2026-12-08).** Dockerfile moved to `node:24-alpine` and committed; criteria
+  1-4 and 6-9 pass. `docker compose ... run --rm test` fails 4 suites with ENOENT on `/contracts/...` because the
+  compose `test` service mounts only `./node-service`. This is pre-existing: the same command on a `node:20-alpine`
+  image fails the same 4 suites. With `-v <repo>/contracts:/contracts:ro` added on the command line, Node 24 passes
+  488/488 (= host). Needs the user's ruling on Q5; then a re-run closes criterion 5. Implemented left unticked.
+
 ## Questions
 
 Append here when the plan is genuinely ambiguous and the reading changes the structure of the work.
@@ -166,6 +172,14 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   - **Reviewer (2026-12-08): confirmed inside the replacement.** "message → the constant" cannot be written without
     importing it; the import adds no assertion and changes no input (`.send('{"invalid": json}')` identical).
     Closed — no user ruling needed. **Q3 stays open for the user.**
+- **Q5 — spec 28 criterion 5: the compose `test` container cannot see `contracts/`.** Four Node suites read
+  `../contracts` (PublishWriteUseCases, writeRoutes, valueObjectContract, routingKeysContract), but
+  `docker-compose.dev.yml`'s `test` (and `test-debug`) service mounts only `./node-service:/app`. As a result,
+  `run --rm test` has never passed in full since those contract tests were added, on Node 20 or Node 24 (log "CLOSE-OUT
+  SPEC 28"). (A) Add `- ./contracts:/contracts:ro` to `test` and `test-debug` in spec 28, as a named extra change
+  (one line each, test-only, no runtime effect). (B) Leave compose alone and amend criterion 5 to accept the
+  `-v …/contracts:/contracts:ro` command-line run (488/488). Then carry the mount gap as a row for a later spec
+  (spec 29 already edits the compose files).
 
 ## Notes for the next iteration
 

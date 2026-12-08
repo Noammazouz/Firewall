@@ -20017,3 +20017,125 @@ SECURITY AUDIT (own step, rename-only change):
   Logging: no code, config or manifest touched (0 files above) -> no change; carried items unchanged (🟡 row 12 limiter
   order, 🟡 19 dev-only advisories, 🔴 prod blockers 1/1a).
   Sensitive Data: secret pattern in staged diff -> 0 (control sample -> 1). Dependencies: manifests untouched.
+
+================================================================================
+SESSION - 2026-12-08 - CLOSE-OUT SPEC 28: Node image to node:24-alpine (Sonnet 5.5, Ralph iteration 1)
+================================================================================
+RESULT: code change done and verified; criterion 5 NOT met as written -> Question Q5 + Blocked; Implemented NOT
+ticked; no completion promise. Start commit 390e985.
+
+WHAT: node-service/Dockerfile - both FROM lines node:20-alpine -> node:24-alpine (builder :2, production :15). Nothing
+else in the Dockerfile. "engines" NOT added (optional, ruling 14): host is `node --version` -> v22.21.0; leaving it out
+adds no new contract and no npm warning; can be added later as ">=22" if wanted.
+WHY: plan item 3 / ruling 14 - Node 20 is EOL (April 2026); course rule "use LTS". 24 is the current LTS.
+BEST PRACTICE: Yes - LTS base image, same alpine variant, non-root user unchanged (`id` -> uid=100(appuser)). Gap:
+`node:24-alpine` is a floating tag (not digest-pinned) - same as before; image scanning out of scope per spec.
+
+ACCEPTANCE CRITERIA (run this pass)
+1. [x] Spec 27 Reviewed - fix_plan: "- [x] Reviewed (Opus) — 2026-12-08 **pass** (log "SPEC 27 REVIEW: pass")"
+2. [x] grep -c "^FROM node:24-alpine" node-service/Dockerfile -> 2 ; grep -c "node:20" node-service/Dockerfile -> 0
+3. [x] docker compose --env-file .env.dev -f docker-compose.dev.yml build backend 2>&1 | tail -8 ->
+       "#14 DONE 16.8s ... Image firewall-noammazouz-dev-backend Built" ; exit=0
+4. [x] docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test node --version -> v24.23.0
+5. [ ] docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test -> NOT every test passed:
+       run 1: "Test Suites: 6 failed, 19 passed, 25 total / Tests: 2 failed, 278 passed, 280 total" (exit 1)
+       run 2: "Test Suites: 8 failed, 17 passed, 25 total / Tests: 4 failed, 276 passed, 280 total"
+       Two causes, both shown PRE-EXISTING (not Node 24):
+       (a) 4 suites "failed to run" with ENOENT: '/contracts/commands/valid', '/contracts/commands/invalid',
+           '/contracts/value-object-cases.json', '/contracts/routing-keys.json' (PublishWriteUseCases, writeRoutes,
+           valueObjectContract, routingKeysContract). The compose `test` service mounts only ./node-service:/app; the
+           tests read ../contracts (repo root). 208 tests never load (488 - 280).
+       (b) runs 1-2 also had 5 s jest timeouts (ipPublishing, writeRoutesRouting, negativeConfirm, unknownRoute) -
+           suites took 60-126 s each on the Windows bind mount; did not recur in runs 3-5 -> load flake.
+       Differential, identical command on both images (docker run -v <repo>/node-service:/app -v /app/node_modules
+       --env-file .env.dev --env-file node-service/.env.dev <image> npm test):
+         node:20-alpine builder (built from `git show HEAD:node-service/Dockerfile`, v20.20.2):
+           "Test Suites: 4 failed, 21 passed, 25 total / Tests: 280 passed, 280 total" - same 4 ENOENT suites
+         node:24-alpine (firewall-noammazouz-dev-test, v24.23.0):
+           "Test Suites: 4 failed, 21 passed, 25 total / Tests: 280 passed, 280 total" - same 4 ENOENT suites
+       With the missing mount supplied at run time only (no repo change):
+         docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm -v "<repo>/contracts:/contracts:ro" test
+           -> "Test Suites: 25 passed, 25 total / Tests: 488 passed, 488 total" exit=0
+       Host: cd node-service && npx jest -> "Test Suites: 25 passed, 25 total / Tests: 488 passed, 488 total"
+       => Node 24 passes 488/488 = host; the literal command fails on a compose mount gap that predates this spec.
+       Fixing it means a docker-compose.dev.yml change (`./contracts:/contracts:ro` on `test` and `test-debug`) that
+       spec 28 does not name -> Question Q5, not done silently. Scratch baseline image removed afterwards.
+6. [x] docker compose --env-file .env.prod -f docker-compose.prod.yml build backend -> "Image
+       firewall-noammazouz-prod-backend Built" exit=0 ; docker run --rm --entrypoint node firewall-noammazouz-prod-backend
+       --version -> v24.23.0 (prod stack not `up`).
+7. [x] docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build --renew-anon-volumes backend -> exit=0
+       ("Container firewall-noammazouz-dev-backend-1 Started"); curl -s http://localhost:3000/health -> {"status":"ok"};
+       exec backend node --version -> v24.23.0; logs | grep -ciE "deprecat|DEP0|ExperimentalWarning" -> 0.
+8. [x] Docs grep `grep -cE "node:20|Node 20|node 20|v20" README.md AGENT.md docs/*.md` before: all 0 except
+       docs/project9-migration-analysis.md:2 (both "(Node 202)" - an HTTP status, false positive); after: identical.
+       No current-tense doc names the Node runtime version (grep "Node\.?js? ?(v?[0-9]{2}|LTS)|node:[0-9]+" -> none),
+       so nothing to update. docs/plans + ralph/specs mentions are the problem statement (history), left.
+9. [x] G3 + audits below; EOL-runtime note in G6 Dependencies CLOSED (criterion 2 grep).
+
+GATES
+G1 Preflight - read with the tool this iteration: AGENT.md (Node: "npm test - expect 488/488 across 25 suites");
+   FIREWALL_RULES.md (Security Audit mandatory before any feature completes); preflight.mdc ("Verify by executing");
+   CLAUDE.local.md (audit proactive, every pass; Ralph gates in PROMPT/REVIEW); ralph/PROMPT.md, spec 28, plan rulings
+   14 + 29.
+G2 Every criterion run this pass - outputs above; #5 not met (Q5).
+G3 npx tsc --noEmit -> exit 0 ; npm run lint -> "✖ 4 problems (0 errors, 4 warnings)" (= baseline) ; npm test ->
+   "Tests: 488 passed, 488 total" 25 suites ; python -m mypy src -> "Success: no issues found in 45 source files" ;
+   pytest tests/unit -q -rw -> "575 passed in 9.45s" ; pytest -q -rw (db up, env sourced) -> "611 passed in 18.24s".
+   (A first full run without sourcing env gave "1 failed, 575 passed, 35 errors" - settings validation, not code;
+   re-run with `set -a; source ../.env.dev; source .env.dev; set +a` per AGENT.md -> 611.) No new warnings.
+G4 Nothing stubbed. The contracts mount was supplied only on a diagnostic run command line; the repo is unchanged.
+G5 git diff 390e985 -- '*test*' | wc -l -> 0 ; outcome-table diff | wc -l -> 0. No test touched.
+G6 SECURITY AUDIT (own step) - commands exactly as run, from the repo root, with
+   A() { git diff 390e985 -U0 -- . | grep -E '^\+[^+]'; }   (added lines of this pass)
+   npm audit (node-service) -> metadata {'moderate': 19, 'high': 0, 'critical': 0, 'total': 19} = baseline (dev-only)
+   npm audit --omit=dev -> "found 0 vulnerabilities" = baseline
+   venv/Scripts/python -m pip_audit -r requirements.txt -> "No known vulnerabilities found" = baseline
+   git diff 390e985 --stat -> "node-service/Dockerfile | 4 ++--  1 file changed, 2 insertions(+), 2 deletions(-)"
+   Per category (diff grep / same-pattern control):
+   1 Input Validation:
+     A | grep -cE "parse|safeParse|z\.|req\.(body|query|params)"  -> 0
+     grep -cE "safeParse|z\." node-service/src/adapters/in/http/controllers/IpController.ts  -> 1
+   2 ReDoS:
+     A | grep -cE "new RegExp|/[^ ]*[+*]\)[+*]"  -> 0
+     grep -rcE "new RegExp|/\^" node-service/src/domain/value-objects/Domain.ts  -> 1
+   3 Error Leakage:
+     A | grep -cE "stack|err\.message|res\.status"  -> 0
+     grep -cE "stack|err\.message|res\.status" node-service/src/adapters/in/http/middleware/errorHandler.ts  -> 16
+   4 Injection:
+     A | grep -cE "exec|spawn|sql|RUN "  -> 0
+     grep -cE "exec|spawn|sql|RUN " node-service/Dockerfile  -> 4
+   5 Path Traversal:
+     A | grep -cE "readFile|path\.join|sendFile|COPY|ADD "  -> 0
+     grep -cE "^COPY " node-service/Dockerfile  -> 5
+   6 XSS:
+     A | grep -cE "res\.send|innerHTML|\.json\("  -> 0
+     grep -cE "res\.send|innerHTML|\.json\(" node-service/src/adapters/in/http/middleware/errorHandler.ts  -> 6
+   7 Sensitive Data:
+     A | grep -ciE "password|secret|token|amqps://|postgres://|ENV |ARG "  -> 0
+     grep -ciE "ENV " node-service/Dockerfile  -> 1
+   8 Rate Limiting:
+     A | grep -cE "rateLimit|express-rate-limit"  -> 0
+     grep -rcE "rateLimit\(" node-service/src/adapters/in/http/server.ts  -> 1
+   9 CORS:
+     A | grep -cE "cors|CORS_ORIGIN"  -> 0
+     grep -cE "cors\(" node-service/src/adapters/in/http/server.ts  -> 1
+   10 Dependencies: audits above = baseline; Node runtime EOL finding CLOSED:
+     grep -c "^FROM node:24-alpine" node-service/Dockerfile -> 2 ; grep -c "node:20" node-service/Dockerfile -> 0
+     (lockfile untouched; same npm ci in both stages.)
+   11 Authentication:
+     A | grep -cE "X-User-Id|USER |auth"  -> 0
+     grep -cE "^USER appuser" node-service/Dockerfile  -> 1 ; prod image `id` -> uid=100(appuser) (still non-root)
+   12 Logging:
+     A | grep -cE "logger\.|console\."  -> 0
+     grep -rcE "logger\.(warn|error)" node-service/src/adapters/in/http/middleware/errorHandler.ts  -> 6
+   Findings: none new. Carried unchanged: 🟡 row 12 limiter order; 🟡 19 dev-only moderate advisories; 🔴 prod blockers
+   1 / 1a; 🟢 charset.unsupported echo (spec 26 review). New 🟢 Low (test infra, not runtime): compose `test` service
+   lacks the contracts mount (Q5).
+G7 Rules - no TS/Python source changed: boundaries/fences untouched (diff = Dockerfile only); no any/except/print added;
+   no new names; no duplication.
+G8 Docs - this entry; stale-doc grep in criterion 8 (before/after pasted); no count changed (488 / 575 / 611 measured
+   = AGENT.md 488 + 611 = 1099). CHANGELOG not touched (spec 37).
+G9 Questions - Q5 (contracts mount) written to fix_plan; "engines" choice stated above. No seam added to production code.
+G10 Commit `chore(docker): move node-service image to node:24-alpine` on feature/closeout-stages-1-12; status clean
+   after commit (pasted in chat).
+Mutation run: no new guard added (base image only), so none applies.
