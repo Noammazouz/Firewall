@@ -33,7 +33,10 @@ Review spec NN per ralph/REVIEW.md.
 - **26** — Item 1: JSON 400 for a malformed request body (+ phase baseline) → `ralph/specs/26-json-400-malformed-body.md`
 Promise: `<promise>JSON-400-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet) — 2026-12-08 iteration 1 sent back by review (2 findings below); code itself passed
+  - [x] Implemented (Sonnet) — 2026-12-08 iteration 1 sent back by review (2 findings below); code itself passed;
+    re-run 2026-12-08 addressed both (log "CLOSE-OUT SPEC 26 RE-RUN"): F1 both script comments now "Node: 480 tests"
+    (`npm test` 480 this pass; `\b454\b` grep → no output); F2 G6 rebuilt this pass, row 12 pastes all 6 lines,
+    56 marked the only new one.
   - [ ] Reviewed (Opus)
   - **Review findings (2026-12-08, Opus — `docs/AI convestion.txt` "SPEC 26 REVIEW: sent back"):**
     1. **Stale test count in both test-all scripts** (REVIEW §3 "Stale docs" names `scripts/test-all.*`; the G8 grep
