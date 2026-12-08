@@ -1,7 +1,8 @@
 # AGENT.md — how this repo is built, tested and changed
 
-Read this first, every session. Plan of record for stage 12:
-`Docs/plans/stage12-ralph-plan.md` (rulings 1–13).
+Read this first, every session. Plan of record for the Stage 1-12 close-out:
+`Docs/plans/closeout-ralph-plan.md` (rulings 1–26). Stage 12's plan, `Docs/plans/stage12-ralph-plan.md`
+(rulings 1–13), applies where the close-out plan says so.
 
 ## Layout
 
@@ -74,7 +75,7 @@ Kernel style check (reviewer supplies the exact fetch command for the running ke
 
 ## Git
 
-- Branch `feature/Netfilter`. Conventional Commits (`feat(kernel): …`, `feat(agent): …`, `test(agent): …`, `docs: …`, `docs(ralph): …`).
+- Branch `feature/closeout-stages-1-12` (cut from `feature/NetFilter`; close-out plan ruling 23). Conventional Commits (`feat(kernel): …`, `feat(agent): …`, `test(agent): …`, `docs: …`, `docs(ralph): …`).
 - Never push, never commit on `main`, never `git reset --hard` / `git clean` / `rm -rf`.
 
 ## Docs
