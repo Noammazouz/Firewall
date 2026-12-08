@@ -18871,3 +18871,50 @@ project9-ralph-plan closing table row 25 "2 + 1 so far" -> "2 + 2" with the re-r
 Implemented line no longer says the promise waits on yarl.
 
 §8 VERDICT: PASS. Spec 25 Reviewed ticked; Project 9's seven specs (19-25) are all Reviewed. Production stays blocked by post-P9 rows 1 and 1a.
+
+================================================================================
+SESSION - 2026-12-08 - STAGE 1-12 CLOSE-OUT: Ralph planning (Opus 5.5, VS Code; planning only, no production code)
+================================================================================
+USER REQUEST: turn docs/plans/firewall-repo-todo-stages-1-12.md (the plan of record; its decisions are final rulings)
+into Ralph files in the existing format: a father plan with numbered rulings, one spec per item (split where one item
+needs more than one focused change), manual/VM/human checks moved to REVIEW.md, P9 PROMPT/fix_plan archived and new
+ones written with the limits that block the rulings removed. No production code; stop and show the spec list.
+
+WHAT WAS WRITTEN:
+- docs/plans/closeout-ralph-plan.md - context verified against the code (2026-12-08), 29 rulings: 1-6 from the
+  "Decisions" line, 7-11 ordering (Python accepts `direction` before Node sends it; valid contract file lands with
+  the Node half; migrate before 0003; coverage after the code-adding items; top to bottom), 12-21 from the item
+  bodies, 22 item 11 undecided -> no spec, 23-29 process (tutor-mode suspension NEEDS USER CONFIRMATION at H2,
+  model split, branch feature/closeout-stages-1-12, numbering at 26, manual checks out of the loop, no new
+  dependency, security audit every pass).
+- ralph/specs/26-37 (12 specs): 26 JSON 400 body (+ phase baseline), 27 JSON 404, 28 node:24-alpine, 29 migrate
+  service, 30 read/write limiters, 31 direction alembic+Python, 32 direction Node+GET+contracts, 33 ConflictError +
+  seed.ts move, 34 coverage 100%, 35 system test, 36 Postman, 37 README + close-out.
+- ralph/archive/project9-{PROMPT,fix_plan,REVIEW}.md (copies of the P9 files); new ralph/PROMPT.md, fix_plan.md,
+  REVIEW.md (§7 = manual checklist M1 from-zero down -v run, M2 20-minute agent run, M3 VM agent + ping, M4 Postman
+  Runner, M5 newcomer README test).
+
+KEY FINDINGS WHILE PLANNING (verified in code):
+- node-service/tests/unit/application/use-cases/PublishWriteUseCases.test.ts:250-259 pins the exact valid/ contract
+  list -> a valid direction file in the Python half would turn a Node test red; moved to spec 32 (ruling 8).
+- api.test.ts:330 pins the 500 for malformed JSON -> named replacement in spec 26.
+- Four Node tests pin the exact IP payload -> named replacements in spec 32.
+- noRuleWrites.test.ts allows seed.ts by its src path -> named replacement in spec 33.
+- `docker compose config` expands env_file (prints passwords) -> spec 29 pipes it into a checker only.
+- testPathIgnorePatterns also filters an explicit CLI path -> spec 35's script adds an override.
+- `down -v` and alembic downgrade on the dev db stay forbidden; specs 29/31 use a probe database the loop creates
+  and drops.
+
+OPEN FOR THE USER: H1 branch; H2 approve each spec + confirm ruling 23; Q1 item 11 AI records; Q2 version number.
+Production stays blocked by carried rows 1 and 1a (not in this plan).
+SECURITY AUDIT: not run - no code, dependency or config changed in this session (planning documents only);
+every spec carries G6 on every pass.
+
+ADDENDUM (same session, 2026-12-08) - user decisions:
+- User asked about spec 30's read limit (is 1000 too much?). Explained: a limit is a ceiling, not traffic; only a
+  too-low limit is felt (agent 429s); 1000 applies to GET /rules only, writes stay 100, separate counters,
+  /health unlimited. User kept READ = 1000.
+- All specs 26-37 approved by the user (H2 ticked in ralph/fix_plan.md).
+- Ruling 23 confirmed by the user: tutor mode suspended for the Ralph loop only (implementer + reviewer);
+  normal chats stay in tutor mode.
+- Still open: H1 (commit + cut feature/closeout-stages-1-12), Q1 (item 11), Q2 (version) - Q1/Q2 before spec 37.
