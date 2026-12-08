@@ -5297,5 +5297,386 @@ fix_plan NUL byte (L2).
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-08 - SPEC 09 IMPLEMENTATION (pass 1)
+================================================================================
+Implementer: Sonnet 5.5 (Ralph loop, iteration 1). Spec: ralph/specs/09-stage12-cleanup.md.
+<start> = 27f728d (`git log -1 --format=%h --grep="docs(ralph): add spec 09"`). That commit did not
+exist when the loop started: spec 09, its fix_plan entry and the plan's "Follow-up" section were
+uncommitted spec-author files. I committed them unchanged as 27f728d, as spec 01 did (Questions
+Spec 09 (1)). Nothing in this entry was built, run or tested - written, not run (ruling 2).
+Commands run: git, grep, sed, awk, ls, curl (documentation/source fetches only), python (file
+edits and a static C tokenizer scan; nothing of the project was executed).
+Code commits: 144dafc fix(agent), d5ad6df test(agent), 130b4c3 fix(deploy), b6c7057 docs,
+b95d4e1 fix(deploy).
+
+What I did and why
+------------------
+A1 main.c - stop latency. fw_main_signals() now builds fw_main_stop_set {SIGTERM, SIGINT} and
+   blocks it with sigprocmask(SIG_BLOCK) at daemon step 3, before fw_main_curl_init() (process
+   still single-threaded; libcurl threads inherit the mask). SIGPIPE stays SIG_IGN via sigaction.
+   fw_main_sleep() is replaced by fw_main_wait(seconds): deadline = CLOCK_MONOTONIC now + seconds;
+   sigtimedwait(set, NULL, &left) -> SIGTERM/SIGINT returns the signal (stop); EAGAIN -> 0 (poll);
+   EINTR -> recompute left from the deadline (fw_main_time_left) and wait again; any other error
+   -> one log line with fw_main_errno_name() + strerror, then fw_main_nap(left) (nanosleep for the
+   time left, EINTR-safe) and poll - never a busy loop. A clock_gettime failure is handled the same
+   way. stop_requested and fw_main_on_signal() are removed; the loop is
+   poll -> log -> wait -> break on a signal; the stop line is "stopping (SIGTERM)" /
+   "stopping (SIGINT)". --once is unchanged. Comments updated: file header, the signals function,
+   the wait/nap functions (the old :287-289 and :307-311 text is gone).
+A2 main.c:262 - open(..., O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, ...) with a comment; ELOOP
+   already in fw_main_errno_name(); same EXIT_ERROR path and log line.
+A3 rules.c - static bool has_embedded_nul(json, len) (full text in criterion 3), called right after
+   the BOM check and before cJSON_ParseWithLengthOpts; returns FW_PARSE_ERR_JSON with outputs
+   untouched (nothing written before it). rules.h's ERR_JSON comment names the new case.
+A4 http.c:176 - CURLOPT_NOPROXY "*" in the rc == CURLE_OK chain, with the comment the spec asks.
+A5 FW_PARSE_ERR_NOMEM as the last enum value (comment as specified); rules.c scratch calloc returns
+   it; fw_parse_result_str -> "out-of-memory"; sync.c:48 reports it; sync.c:43 comment updated. The
+   other comment that said OOM -> invalid-json was rules.c:285's trailing comment, now
+   "/* reject, keep state */".
+A6 agent_version.h "1.0.1".
+B1 install.sh - was_active detection moved to the top (after the root check and cd); step 2 compares
+   /sys/module/firewall_module/srcversion with `modinfo -F srcversion kernel/firewall_module.ko`:
+   equal -> "module up to date (srcversion <x>), not reloaded"; different or either empty ->
+   "reloading firewall_module (<old> -> <new>); nothing is filtered until the agent's next sync",
+   stop the agent if was_active, modprobe -r, modprobe. Not loaded -> modprobe as before. Then the
+   existing lsmod check. Beyond the spec's list (error path found in G4, commit b95d4e1): if
+   `modprobe -r` fails (module in use), the script restarts the agent it stopped and exits 1 with a
+   message, instead of `set -e` leaving the host with the agent down (Questions Spec 09 (3)).
+B2 install.sh step 4: `install -D -m 0644 README.md "$DOC"` (DOC=/usr/local/share/doc/firewall-agent/
+   README.md); uninstall.sh step 2: rm -f "$DOC"; rmdir of its directory with `2>/dev/null || true`
+   and a comment saying why. Documentation= unchanged.
+B3 unit: SystemCallFilter=~@privileged @resources, ProtectProc=invisible, ProcSubset=pid, after
+   SystemCallFilter=@system-service, with the "subtracts" comment; "Not set, on purpose" comment
+   for IPAddressAllow= and PrivateUsers=; header stop comment rewritten for A1 (one poll in flight,
+   ~10 s, inside the default 90 s). Syscall check in G3.
+C1 README: version line (agent 1.0.1, module 1.0.0, protocol 1) and --version example; rate-limit
+   paragraph with the numbers and advice; Known limitations: rate-limit line (90 of 100), stop
+   latency reworded to "one poll in flight", Plain HTTP item says proxy variables are ignored; Install
+   paragraph describes the srcversion reload and the installed README (the old "copied but not
+   reloaded - uninstall first" text was now false); Uninstall mentions the doc directory; History
+   line for 1.0.1. The README had no hardening paragraph to extend, so I added a "Service hardening"
+   subsection under Install with the unit's directives, the three new ones, the PrivateUsers reason
+   and the optional, untested IPAddressDeny/IPAddressAllow drop-in (prose requirement; Questions
+   Spec 09 (2)).
+C2 conf example: proxy comment rewritten (ignored, CURLOPT_NOPROXY); two-line rate-limit comment
+   above POLL_INTERVAL_SECONDS; value stays 10.
+C3 CHANGELOG [1.0.1] - 2026-12-08 above [1.0.0]: Fixed (A1, A3, B1, B2), Security (A2, A3, A4, B3),
+   Changed (A5, README rate-limit advice); module 1.0.0 and protocol 1 stated unchanged.
+Tests: see G5.
+
+Spec defect found while citing B1 (not changed - spec VM text): V8 "append one comment line" does
+not change srcversion. scripts/mod/sumversion.c (v7.0) :273-285 skips whitespace and comments when
+it hashes the sources ("/* Ignore whitespace */", "/* Comments: ignore */"), so V8 would print
+"module up to date" instead of "reloading". Questions Spec 09 (4) proposes a code-token change.
+
+Static acceptance criteria (Git Bash, repo root, this pass; S=27f728d)
+---------------------------------------------------------------------
+[x] 1. A1
+$ grep -nE 'nanosleep|stop_requested|fw_main_on_signal' firewall-agent/src/main.c
+326:	while (nanosleep(&req, &rem) != 0) {
+   (inside fw_main_nap(), the unexpected-error fallback; called only from the three error branches
+   of fw_main_wait)
+$ grep -nE 'sigprocmask|sigtimedwait|CLOCK_MONOTONIC' firewall-agent/src/main.c
+8: *                   SIGINT are blocked and waited for with sigtimedwait()
+289: * still single-threaded (sigprocmask is only specified for that case);
+303:	if (sigprocmask(SIG_BLOCK, &fw_main_stop_set, NULL) != 0)
+317:/* Fallback for an unexpected clock or sigtimedwait error: sleep the time
+333:/* *left = deadline - now on CLOCK_MONOTONIC (never jumps with the wall
+342:	if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+371:	if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+381:		sig = sigtimedwait(&fw_main_stop_set, NULL, &left);
+390:			fw_log(FW_LOG_ERR, "wait: sigtimedwait failed: %s (%s)",
+
+[x] 2. A2
+$ grep -n 'O_NOFOLLOW' firewall-agent/src/main.c
+259:	 * O_NOFOLLOW: a symlink planted at the lock path fails with ELOOP
+262:	fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW,
+
+[x] 3. A3
+$ grep -nE 'memchr|u0000' firewall-agent/src/rules.c      (+ the parse call, for the order)
+241:/* cJSON decodes the escape \u0000 into a real NUL byte inside the string,
+243: * "8.8.8.8\u0000junk" would read as "8.8.8.8"). A genuine Node response
+246: * backslash the escaped byte is skipped, so "\\u0000" (an escaped backslash
+247: * followed by the text u0000) is not a match. A backslash outside a string
+254:	if (memchr(json, '\0', len) != NULL)
+$ grep -n "has_embedded_nul\|cJSON_ParseWithLengthOpts(" firewall-agent/src/rules.c
+250:static bool has_embedded_nul(const char *json, size_t len)
+287:	if (has_embedded_nul(json, len))
+294:	root = cJSON_ParseWithLengthOpts(json, len, &end, 0);
+The helper in full (rules.c:241-268, with JSON_U_ESCAPE_LEN 6u, JSON_U_DIGITS 4u at :30-32):
+/* cJSON decodes the escape \u0000 into a real NUL byte inside the string,
+ * after which every C string comparison sees only the prefix (a value
+ * "8.8.8.8\u0000junk" would read as "8.8.8.8"). A genuine Node response
+ * never contains a NUL, raw or escaped, so either makes the body malformed.
+ * One pass, bounded by len: nothing at or past json + len is read. After a
+ * backslash the escaped byte is skipped, so "\\u0000" (an escaped backslash
+ * followed by the text u0000) is not a match. A backslash outside a string
+ * is invalid JSON; cJSON rejects it after this scan.
+ */
+static bool has_embedded_nul(const char *json, size_t len)
+{
+	size_t i;
+
+	if (memchr(json, '\0', len) != NULL)
+		return true;
+	for (i = 0; i < len; i++) {
+		if (json[i] != '\\')
+			continue;
+		if (len - i < 2u)
+			break;          /* lone trailing backslash */
+		if (json[i + 1] == 'u' && len - i >= JSON_U_ESCAPE_LEN &&
+		    memcmp(&json[i + 2], "0000", JSON_U_DIGITS) == 0)
+			return true;
+		i++;                    /* skip the escaped byte */
+	}
+	return false;
+}
+Bounds: i < len so len - i >= 1 (no underflow). json[i + 1] is read only when len - i >= 2;
+json[i + 2 .. i + 5] only when len - i >= 6. "\\" then i++ skips the escaped byte, so "\\u0000"
+(bytes \ \ u 0 0 0 0) is scanned as: \ at 0 -> escaped \ skipped -> 'u' at 2 is not a backslash.
+
+[x] 4. A4
+$ grep -n 'CURLOPT_NOPROXY' firewall-agent/src/http.c
+176:		rc = curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
+   preceded at :174-175 by `if (rc == CURLE_OK)` after FOLLOWLOCATION, followed by CONNECTTIMEOUT
+   in the same chain (sed -n 166,186p checked).
+
+[x] 5. A5
+$ grep -rn 'FW_PARSE_ERR_NOMEM' firewall-agent/src firewall-agent/tests
+firewall-agent/src/rules.c:319:		return FW_PARSE_ERR_NOMEM;	/* reject, keep state */
+firewall-agent/src/rules.c:353:	case FW_PARSE_ERR_NOMEM:
+firewall-agent/src/rules.h:41:	FW_PARSE_ERR_NOMEM,     /* allocation failed; nothing parsed, outputs untouched */
+firewall-agent/src/sync.c:48:		report->detail = (int)FW_PARSE_ERR_NOMEM;
+firewall-agent/tests/test_rules.c:848:		FW_PARSE_ERR_NOMEM,
+$ grep -rn 'out of memory\|out-of-memory' firewall-agent/src
+firewall-agent/src/http.c:257:		return "out-of-memory";
+firewall-agent/src/rules.c:354:		return "out-of-memory";
+firewall-agent/src/sync.c:43:	 * rules.c's own (out-of-memory): the poll is rejected, nothing sent.
+   -> no comment still says OOM is reported as invalid-json.
+
+[x] 6. Versions
+$ grep -rn '"1\.0\.[01]"' firewall-agent/src kernel/*.c
+firewall-agent/src/agent_version.h:4:#define FIREWALL_AGENT_VERSION "1.0.1"
+kernel/firewall_module.c:686:MODULE_VERSION("1.0.0");
+
+[x] 7. Tests
+$ grep -c 'RUN_TEST(test_embedded_nul_rejected)\|RUN_TEST(test_escaped_backslash_u0000_allowed)' firewall-agent/tests/test_rules.c
+2
+$ git diff 27f728d..HEAD -- firewall-agent/tests/test_rules.c | grep -E '^-' | grep -v '^---'
+(no output - no removed lines)
+$ git diff -U0 27f728d..HEAD -- firewall-agent/tests/test_rules.c | grep '^@@'
+@@ -847,0 +848 @@ static void test_result_strings(void)          <- the one all[] line (FW_PARSE_ERR_NOMEM,)
+@@ -866,0 +868,151 @@ static void test_result_strings(void)      <- new helpers + the two tests
+@@ -914,0 +1067,2 @@ void run_rules_tests(void)                <- the two RUN_TEST lines
+
+[x] 8. B1
+$ grep -nE 'srcversion|modprobe -r|was_active' deploy/install.sh
+29:was_active=no
+31:	was_active=yes
+43:# the old code running. srcversion is modpost's checksum of the module's
+47:	old_src=$(cat /sys/module/firewall_module/srcversion 2>/dev/null || true)
+48:	new_src=$(modinfo -F srcversion kernel/firewall_module.ko 2>/dev/null || true)
+50:		echo "module up to date (srcversion $old_src), not reloaded"
+53:		if [ "$was_active" = yes ]; then
+59:		if ! modprobe -r firewall_module; then
+60:			if [ "$was_active" = yes ]; then
+94:# was running (was_active is set at the top of the script).
+98:if [ "$was_active" = yes ]; then
+   was_active set at :29-31, step 2 starts at :40.
+
+[x] 9. B2
+$ grep -n 'share/doc/firewall-agent' deploy/install.sh deploy/uninstall.sh deploy/firewall-agent.service
+deploy/install.sh:12:DOC=/usr/local/share/doc/firewall-agent/README.md
+deploy/uninstall.sh:9:DOC=/usr/local/share/doc/firewall-agent/README.md
+deploy/firewall-agent.service:19:Documentation=file:///usr/local/share/doc/firewall-agent/README.md
+
+[x] 10. B3
+$ grep -nE '^(SystemCallFilter|ProtectProc|ProcSubset)=' deploy/firewall-agent.service
+62:SystemCallFilter=@system-service
+66:SystemCallFilter=~@privileged @resources
+67:ProtectProc=invisible
+68:ProcSubset=pid
+$ grep -nE '^(IPAddressAllow|PrivateUsers|SystemCallErrorNumber|TimeoutStopSec)=' deploy/firewall-agent.service
+(no output, rc=1)
+
+[x] 11. C1/C2
+$ grep -n '90' README.md deploy/firewall-agent.conf.example
+README.md:171:**per client address**. At the default 10 s the agent alone makes 90 of them, so anything else
+README.md:259:- **The API rate limit is shared** (100 requests / 15 min per client address; the agent uses 90 at
+deploy/firewall-agent.conf.example:22:# alone uses 90, so use 30 or more if other clients share this address.
+$ grep -n 'one poll interval' README.md deploy/firewall-agent.service
+(no output, rc=1)
+
+[x] 12. C3
+$ grep -n '^## \[1.0.1\]\|^## \[1.0.0\]' CHANGELOG.md
+8:## [1.0.1] — 2026-12-08
+40:## [1.0.0] — 2026-12-07
+
+[x] 13. Compiler-eye pass
+(a) Odd-quote / open-literal scan. The one-line awk form of the spec 04 reviewer flags multi-line
+    comments with one quote per line (rules.c:5-6, :163-164, pre-existing comments) and misreads
+    `"{\"a\":\"\\u00"`, so I used a C tokenizer (scratchpad quotescan.py: tracks comments, string
+    and char literals and backslash escapes, reports any literal still open at a newline):
+$ python -I quotescan.py $(git diff --name-only 27f728d -- '*.c' '*.h')
+firewall-agent/src/agent_version.h: OK
+firewall-agent/src/http.c: OK
+firewall-agent/src/main.c: OK
+firewall-agent/src/rules.c: OK
+firewall-agent/src/rules.h: OK
+firewall-agent/src/sync.c: OK
+firewall-agent/tests/test_rules.c: OK
+rc=0
+    Control (the scan can fail): a file with printf("ERROR %s (%d)<raw newline>", 1) -> "OPEN
+    LITERAL at lines [3, 4]", rc=1; and spec 04's broken probe `git show b9cdcef:firewall-agent/
+    probe/fw_probe.c` -> "OPEN LITERAL at lines [467, 468]" - the exact spec 04 finding.
+    Also checked by hand: every backslash in the diff (`git diff 27f728d -- firewall-agent | grep
+    '^+' | grep -F '\'`): C literals use \\u0000 / \\\\u0000 / \\u0001 / '\\' / '\0' - no \u UCN
+    in any literal (a \u0000 UCN is a constraint violation, C11 6.4.3p2); \u0000 appears only in
+    comments, which the lexer discards.
+(b) New macros/constants and -Wconversion-sensitive expressions (glibc 2.43 x86_64, Linux v7.0 uapi):
+| Name | Defined | Type / signedness | Use and why no conversion warning |
+|---|---|---|---|
+| O_NOFOLLOW | bits/fcntl-linux.h:141-143 `# define O_NOFOLLOW __O_NOFOLLOW` (under __USE_XOPEN2K8), :82 `__O_NOFOLLOW 0400000` | int (octal constant fits int) | OR'ed with O_RDWR/O_CREAT/O_CLOEXEC (all int) -> int, open()'s int flags; -D_POSIX_C_SOURCE=200809L sets __USE_XOPEN2K8 |
+| SIG_BLOCK | sysdeps/unix/sysv/linux/bits/sigaction.h:79 `#define SIG_BLOCK 0` | int | sigprocmask(int __how, ...) |
+| SIGTERM / SIGINT | bits/signum-generic.h:53 / :48 (15 / 2) | int | sigaddset(sigset_t *, int); compared with sigtimedwait's int result |
+| CLOCK_MONOTONIC | sysdeps/unix/sysv/linux/bits/time.h:48 `1` | int -> clockid_t (__CLOCKID_T_TYPE = __S32_TYPE, int) | same type, no conversion |
+| EAGAIN / EINTR / ELOOP | Linux v7.0 include/uapi/asm-generic/errno-base.h:15 (11), :8 (4); errno.h:21 (40) | int | compared with int e = errno |
+| FW_NSEC_PER_SEC | main.c:51 `1000000000L` | long | added to tv_nsec (__syscall_slong_t = long on x86_64, typesizes.h:34 `__SLONGWORD_TYPE`) |
+| JSON_U_ESCAPE_LEN / JSON_U_DIGITS / 2u | rules.c:31-32 `6u`, `4u` | unsigned int | `len - i >= 6u` / `< 2u`: unsigned int promoted to size_t, no sign change; memcmp's size_t n from 4u |
+| CURLOPT_NOPROXY | curl 8.18.0 curl.h:1765 `CURLOPT(CURLOPT_NOPROXY, CURLOPTTYPE_STRINGPOINT, 177)` | enum CURLoption | "*" (char[2] -> char *) matches typecheck-gcc.h:440 string option |
+Expressions on struct timespec (tv_sec __time_t = long, typesizes.h:64 __TIME_T_TYPE =
+__SYSCALL_SLONG_TYPE = long; tv_nsec __syscall_slong_t = long; struct_timespec.h):
+- `left.tv_sec = (time_t)seconds;` unsigned int -> time_t, explicit cast (value <= 3600, config.c).
+- `deadline.tv_sec += (time_t)seconds;` long += long.
+- `left->tv_sec = deadline->tv_sec - now.tv_sec;` and the tv_nsec line: long - long -> long.
+- `left->tv_nsec += FW_NSEC_PER_SEC;` long += long. `left->tv_sec -= 1;` long -= int constant 1
+  (positive constant converted to long: no -Wconversion/-Wsign-conversion warning).
+- `memchr(json, '\0', len)`: '\0' is int (the parameter is int), len size_t. Result compared
+  with NULL.
+- `sig == SIGINT ? "SIGINT" : "SIGTERM"` - both const char *; `%s`.
+- test: `(size_t)n + 1` as in the existing helpers; `ASSERT_EQ_INT(st.skipped_domain, 1)` casts to
+  long long inside the macro (existing usage at test_rules.c:185).
+- `int sig = 0` in fw_main_daemon is initialised so -Wmaybe-uninitialized cannot fire on the
+  log line after the loop.
+
+[x] 14. Frozen
+$ git diff --stat 27f728d..HEAD -- kernel/ firewall-agent/src/agent.c firewall-agent/src/config.c firewall-agent/src/netlink.c
+(no output)
+
+[x] 15. Scope
+$ git diff --stat 27f728d..HEAD          (code commits; the docs(ralph) commit adds fix_plan + this log)
+ CHANGELOG.md                       |  32 ++++++++
+ README.md                          |  63 +++++++++++----
+ deploy/firewall-agent.conf.example |   8 +-
+ deploy/firewall-agent.service      |  18 ++++-
+ deploy/install.sh                  |  51 ++++++++++--
+ deploy/uninstall.sh                |   7 +-
+ firewall-agent/src/agent_version.h |   2 +-
+ firewall-agent/src/http.c          |   7 ++
+ firewall-agent/src/main.c          | 155 ++++++++++++++++++++++++++++---------
+ firewall-agent/src/rules.c         |  38 ++++++++-
+ firewall-agent/src/rules.h         |   4 +-
+ firewall-agent/src/sync.c          |   4 +-
+ firewall-agent/tests/test_rules.c  | 154 ++++++++++++++++++++++++++++++++++++
+ 13 files changed, 474 insertions(+), 69 deletions(-)
+All inside the allowed list.
+
+[x] 16. Gates G1-G8: below.
+
+Gate table
+----------
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Files read this iteration | ralph/PROMPT.md (rule: never build/run, evidence not claims); AGENT.md (rule: rules.c is pure, no I/O - the NUL scan is a pure helper); Docs/plans/stage12-ralph-plan.md (ruling 5: whole poll rejected, outputs untouched - A3/A5); ralph/fix_plan.md (rule: start only after spec 08 Reviewed - it is); ralph/specs/09-stage12-cleanup.md (rule: out of scope = kernel/, agent.c, config.c); ralph/REVIEW.md §4 (audit rows for G6); main.c, rules.c/h, http.c, sync.c, agent_version.h, test_rules.c, test_harness.h, Makefile, deploy/*, README.md, CHANGELOG.md |
+| G2 | Static criteria checked this pass | criteria 1-15 above, each with the command and its output |
+| G3 | API citations | table below |
+| G4 | Error paths | below |
+| G5 | Tests | below |
+| G6 | Security audit | own section below |
+| G7 | Scope + questions | criterion 15 stat; Questions Spec 09 (1)-(5) in fix_plan.md |
+| G8 | Committed | 144dafc, d5ad6df, 130b4c3, b6c7057, b95d4e1 + this docs(ralph) commit on feature/NetFilter; git status --short after it: below |
+
+G3 - API citations (first use in this spec)
+| Name | Declared / source | Signature / fact relied on |
+|---|---|---|
+| sigprocmask | glibc 2.43 signal/signal.h:232 (under __USE_POSIX) | int sigprocmask(int how, const sigset_t *restrict set, sigset_t *restrict oset) |
+| sigaddset | glibc 2.43 signal/signal.h:205 | int sigaddset(sigset_t *set, int signo) |
+| sigtimedwait | glibc 2.43 signal/signal.h:259-276 (under __USE_POSIX199309; _POSIX_C_SOURCE=200809L enables it) | int sigtimedwait(const sigset_t *restrict set, siginfo_t *restrict info, const struct timespec *restrict timeout); info may be NULL; returns the signal number, -1/EAGAIN on timeout, -1/EINTR when interrupted (POSIX) |
+| clock_gettime | glibc 2.43 time/time.h:284-298 (under __USE_POSIX199309) | int clock_gettime(clockid_t, struct timespec *) __nonnull((2)) |
+| CLOCK_MONOTONIC | glibc 2.43 sysdeps/unix/sysv/linux/bits/time.h:48 | 1 |
+| SIG_BLOCK | glibc 2.43 sysdeps/unix/sysv/linux/bits/sigaction.h:79 | 0 |
+| O_NOFOLLOW | glibc 2.43 sysdeps/unix/sysv/linux/bits/fcntl-linux.h:141-143, :82 | __O_NOFOLLOW 0400000, needs __USE_XOPEN2K8; open() of a symlink -> ELOOP (open(2)) |
+| memchr | glibc 2.43 string/string.h:92-115 | void *memchr(const void *s, int c, size_t n) (C11 7.24.5.1) |
+| nanosleep | glibc 2.43 time/time.h (already used since spec 06) | unchanged use, now only in the fallback |
+| CURLOPT_NOPROXY | curl 8.18.0 (Ubuntu 26.04 / VM) include/curl/curl.h:1765; docs/libcurl/opts/CURLOPT_NOPROXY.md | char *; "The only wildcard available is a single * character, which matches all hosts, and effectively disables the proxy"; string copied by libcurl; typecheck-gcc.h:440 string option |
+| SystemCallFilter= (second, ~ line) | systemd.exec(5), systemd v259 | a later ~ list removes from the allow-list built by earlier lines |
+| ProtectProc=invisible, ProcSubset=pid | systemd.exec(5) v259 (both since v247) | hide other users' processes in /proc; /proc only shows pid dirs |
+| @privileged | systemd v259 src/shared/seccomp-util.c SYSCALL_FILTER_SET_PRIVILEGED | @chown @clock @module @raw-io @reboot @swap _sysctl acct bpf capset chroot fanotify_init fanotify_mark nfsservctl open_by_handle_at pivot_root quotactl quotactl_fd setdomainname setfsuid(32) setgroups(32) sethostname setresuid(32) setreuid(32) setuid(32) vhangup; @chown = chown/fchown/fchownat/lchown(32); @clock = adjtimex clock_adjtime(64) clock_settime(64) settimeofday; @module = delete/finit/init_module; @raw-io = ioperm iopl pciconfig_* s390_pci_*; @reboot = kexec_file_load kexec_load reboot; @swap = swapon swapoff |
+| @resources | same file, SYSCALL_FILTER_SET_RESOURCES | ioprio_set mbind migrate_pages move_pages nice sched_setaffinity sched_setattr sched_setparam sched_setscheduler set_mempolicy set_mempolicy_home_node setpriority setrlimit |
+| srcversion (B1) | Linux v7.0 scripts/mod/modpost.c:1633-1636 (get_src_version when the module has a "version" modinfo, i.e. MODULE_VERSION, or CONFIG_MODULE_SRCVERSION_ALL), :2010-2015 add_srcversion -> MODULE_INFO(srcversion, ...); include/linux/module.h:273-277 (MODULE_VERSION "automatically adds a checksum ... in srcversion"); kernel/module/main.c:580-608 MODINFO_ATTR(srcversion) -> /sys/module/<m>/srcversion, mode 0444; scripts/mod/sumversion.c:273-285 hash skips whitespace and comments | firewall_module.c:686 has MODULE_VERSION("1.0.0"), so both the .ko (modinfo -F srcversion) and sysfs carry it |
+Syscall check for B3: the agent's calls - openat, flock, read/write, close, fstat/newfstatat,
+socket/connect/bind/setsockopt/getsockopt/getsockname/sendto/sendmsg/recvfrom/recvmsg, poll/ppoll,
+mmap/munmap/mprotect/brk, futex, clone3/clone (libcurl's resolver thread), set_robust_list, rseq,
+getrandom, rt_sigaction, rt_sigprocmask, rt_sigtimedwait, clock_gettime, nanosleep/clock_nanosleep,
+getpid, exit_group - none is in either list above. rt_sigprocmask and rt_sigtimedwait are in
+@signal (seccomp-util.c:918, :920), clock_gettime/clock_nanosleep/nanosleep in @default (:378,
+:380, :419); both are inside @system-service. No group was left out.
+
+G4 - error paths (new functions)
+- fw_main_signals: returns -1 on any sigemptyset/sigaddset/sigprocmask/sigaction failure; it
+  allocates nothing. A failure after the mask is blocked leaves SIGTERM/SIGINT blocked, but the
+  caller then closes the lock fd and exits EXIT_ERROR (1) - nothing to undo.
+- fw_main_nap: void; nanosleep EINTR -> retry with rem; any other error -> return. No allocation.
+- fw_main_time_left: -1 if clock_gettime fails (errno kept for the caller), else 0/1. No allocation.
+- fw_main_wait: no allocation; every failure returns 0 (poll) after one log line and a nap of the
+  time left, so no failure can spin. Returns a signal number only for SIGTERM/SIGINT.
+- fw_main_daemon (changed): stop path unchanged - curl_global_cleanup, close(lock_fd), return 0.
+- has_embedded_nul: pure, no allocation, reads only json[0..len).
+- fw_parse_rules (changed): the new rejection returns before root/scratch exist, so nothing to free;
+  the NOMEM path is the existing one (cJSON_Delete(root) then return).
+- Tests: body_with_domain returns malloc'd text or NULL (caller frees); check_untouched_len frees
+  its exact copy on every path (returns before malloc use only when malloc failed); both tests free
+  every allocation at `out:` (free(NULL) is safe).
+- install.sh: modprobe -r failure -> restart the stopped agent, exit 1 (old module and rules stay);
+  any other failure aborts under set -e as before. uninstall.sh: rmdir failure tolerated.
+- No kernel code (atomic context n/a).
+
+G5 - tests (written, not run - ruling 2)
+- test_embedded_nul_rejected: \u0000 inside a rule's value; \u0000 inside an object key
+  ("ips\u0000x", which cJSON would otherwise match as "ips"); a raw 0x00 byte inside a string with
+  len covering it; a body ending in a lone backslash; a body ending in \u00. Each expects
+  FW_PARSE_ERR_JSON and untouched (poisoned) *out/*stats, on an exact-size heap copy so ASan
+  reports any read past len. M2 (helper always false) turns the value, key and raw-NUL cases red
+  (they would parse OK).
+- test_escaped_backslash_u0000_allowed: domain value "\\u0000" (escaped backslash + text u0000) and
+  "\u0001", each in an otherwise valid response -> FW_PARSE_OK, skipped_domain == 1.
+- test_result_strings: FW_PARSE_ERR_NOMEM added to all[] (the named change) - its string is checked
+  non-NULL, non-empty and distinct.
+- Not unit-tested (no harness, per spec): A1, A2, A4, B1-B3 - VM V2-V9.
+
+G6 - Security self-audit (REVIEW.md §4 rows this spec touches)
+| Row | Evidence | Finding |
+|---|---|---|
+| Input validation | rules.c:287 `if (has_embedded_nul(json, len)) return FW_PARSE_ERR_JSON;` before parse (criterion 3) | closes spec 02 Low (1); none |
+| Bounds & integer overflow | helper: index reads guarded by `len - i < 2u` / `>= JSON_U_ESCAPE_LEN`, i < len (criterion 3); fw_main_time_left: long arithmetic on values <= monotonic seconds + 3600 | none |
+| Memory safety | `git diff 27f728d..HEAD -- firewall-agent/src | grep -E '^\+.*(malloc|calloc|free)\('` -> no new allocation in src | none |
+| Concurrency | signals blocked before curl_global_init (main.c:303, step 3 before step 4); no handler, no shared flag | none |
+| Privilege | unit :66-68 `SystemCallFilter=~@privileged @resources`, `ProtectProc=invisible`, `ProcSubset=pid`; no PrivateUsers=/IPAddressAllow= (criterion 10) | narrower; none |
+| Fail-safe behaviour | parse rejection/NOMEM leave outputs untouched (ruling 5, tests); install.sh reload failure keeps old module and restarts agent | none |
+| Error leakage | new log lines: "wait: clock_gettime failed: %s (%s)", "wait: sigtimedwait failed: %s (%s)", "stopping (%s)" - errno name/text and a fixed string only | none |
+| Log injection & flooding | no API string logged (same grep as above); a wait error logs once per interval at most | none |
+| Secrets & config | `grep -rn "getenv\|192.168\|http://" firewall-agent/src/main.c firewall-agent/src/rules.c firewall-agent/src/http.c` -> only main.c:65-67 fw_main_getenv / :167 (unchanged) | none |
+| Network exposure | http.c:176 CURLOPT_NOPROXY "*": the agent connects only to FIREWALL_API_URL even with proxy variables set (closes spec 05 Low (1)) | none |
+| Dependencies | no new library; Makefile untouched (criterion 15) | none |
+| Kernel boundary | `git diff --stat 27f728d..HEAD -- kernel/` -> empty (criterion 14) | none |
+| (file system) | main.c:262 O_NOFOLLOW on the lock file (closes spec 06 Low (2)) | none |
+No 🔴/🟠/🟡 found. 🟢 note: V8's comment-line mutation cannot change srcversion (spec text,
+Questions Spec 09 (4)).
+
+Final state check: see the line appended after the docs(ralph) commit.
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================

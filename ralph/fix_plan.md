@@ -177,7 +177,7 @@ Review spec NN per ralph/REVIEW.md.
 - **09** — Cleanup: the carried 🟢 Lows of specs 02–08 (stop latency, `O_NOFOLLOW`, `\u0000`, `CURLOPT_NOPROXY`,
   `FW_PARSE_ERR_NOMEM`, module reload on re-install, installed README, unit hardening, rate-limit docs) → `ralph/specs/09-stage12-cleanup.md`
   Promise: `<promise>SPEC09-CLEANUP-COMPLETE</promise>` · max iterations 10
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1 (144dafc, d5ad6df, 130b4c3, b6c7057, b95d4e1)
   - [ ] Reviewed (Opus)
 
 ---
@@ -320,6 +320,24 @@ Review spec NN per ralph/REVIEW.md.
   (spec author) landed after `<start>` = 1dd3e88. Not my change.
 - Spec 08 (6) — `Docs/stage12_verification.md` has 10 output blocks (§0 builds + Task 8 steps in 6 sections + system
   test + can-fail + Why), ≥ 9 as required; Task 8 steps 2–3 and 5–6 share a section each, as the spec's V3/V5 do.
+
+- Spec 09 (1): the spec's `<start>` (`git log --grep="docs(ralph): add spec 09"`) did not exist — spec 09, its fix_plan
+  entry and the plan's "Follow-up: spec 09" section were uncommitted. I committed them unchanged as 27f728d
+  (`docs(ralph): add spec 09 - stage 12 cleanup of carried lows`) and used it as `<start>`, as in spec 01. Please confirm.
+- Spec 09 (2): C1 says "the hardening paragraph or list, wherever the README describes the unit" — the README had none
+  (only the layout line "hardened systemd unit"). I added a short "Service hardening" subsection under Install (the unit's
+  directives, the three new ones, why no `PrivateUsers=`, the optional untested `IPAddressDeny`/`IPAddressAllow` drop-in).
+  The Install paragraph's old "a newer module ... is copied but not reloaded — uninstall first" became false with B1, so it
+  now describes the srcversion reload.
+- Spec 09 (3): beyond B1's list — if `modprobe -r firewall_module` fails (module in use), `set -e` would have aborted with the
+  agent already stopped. install.sh now restarts the agent it stopped and exits 1 ("could not unload firewall_module; the
+  old module stays loaded"). Commit b95d4e1.
+- Spec 09 (4) — **spec defect (VM V8):** appending a comment line to `firewall_module.c` does **not** change `srcversion`:
+  Linux v7.0 `scripts/mod/sumversion.c:273-285` skips whitespace and comments when it hashes the sources. V8 as written
+  would print `module up to date …, not reloaded`. Suggest a token change with no behaviour, e.g. append
+  `MODULE_INFO(spec09_v8, "x");` (then `modinfo -F srcversion` differs), restored from `/tmp` as written.
+- Spec 09 (5): A1 — if `clock_gettime(CLOCK_MONOTONIC)` fails at the start of a wait, the time left is unknown, so the fallback
+  naps the full interval (signals stay pending and stop the agent at the next wait). Unreachable on Linux in practice.
 
 ## Notes for the next iteration
 
