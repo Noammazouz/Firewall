@@ -14,11 +14,14 @@ MODDIR := /lib/modules/$(KVER)/extra
 
 .PHONY: all clean install uninstall
 
+# CURDIR is the directory make works in after every -C option, so a build
+# started from the repo root with -C and one started inside kernel/ both
+# build here; the shell's working-directory variable names the caller's.
 all:
-	make -C /lib/modules/$(shell uname -r)/build M=$(PWD) modules
+	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
 
 clean:
-	make -C /lib/modules/$(shell uname -r)/build M=$(PWD) clean
+	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean
 
 install:
 	@test -f firewall_module.ko || { echo "firewall_module.ko is missing - build first as your user: make -C kernel" >&2; exit 1; }

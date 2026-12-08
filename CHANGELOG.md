@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The Generic Netlink protocol
 has its own version, `FIREWALL_GENL_VERSION` (currently `1`).
 
+## [Unreleased]
+
+### Fixed
+
+- `make -C kernel` from the repo root now builds the module: `kernel/Makefile` passed the caller's
+  `PWD` to kbuild as `M=` (the repo root) instead of make's own directory (`CURDIR`), and now calls
+  the sub-make as `$(MAKE)`. The module (`1.0.0`), agent (`1.0.1`) and Generic Netlink protocol
+  (`1`) are unchanged.
+
 ## [1.0.1] — 2026-12-08
 
 Stage 12 cleanup: the low-severity items carried by the stage 12 reviews. Agent `1.0.1`; the
