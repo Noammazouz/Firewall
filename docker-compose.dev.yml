@@ -146,6 +146,8 @@ services:
     volumes:
       - ./node-service:/app
       - /app/node_modules
+      # Shared Node/Python contract files: the tests read ../contracts (spec 28, Q5 ruling A).
+      - ./contracts:/contracts:ro
     env_file:
       - .env.dev
       - node-service/.env.dev
@@ -166,6 +168,8 @@ services:
     volumes:
       - ./node-service:/app
       - /app/node_modules
+      # Shared Node/Python contract files: the tests read ../contracts (spec 28, Q5 ruling A).
+      - ./contracts:/contracts:ro
     ports:
       - "127.0.0.1:9230:9230"
     env_file:

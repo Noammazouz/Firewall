@@ -65,7 +65,9 @@ Promise: `<promise>JSON-404-COMPLETE</promise>` · max iterations 10
 - **28** — Item 3: Node image to `node:24-alpine` → `ralph/specs/28-node-lts-image.md`
 Promise: `<promise>NODE-LTS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-08 (log "CLOSE-OUT SPEC 28" + "SPEC 28 RE-RUN"): both Dockerfile stages
+    `node:24-alpine` (v24.23.0); Q5 ruling A: `./contracts:/contracts:ro` on compose `test` + `test-debug` ->
+    `run --rm test` 488/488 = host. Gates and audits = baseline.
   - [ ] Reviewed (Opus)
 - **29** — Item 4: one-shot `migrate` service + dev db healthcheck → `ralph/specs/29-migrate-service.md`
 Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · **needs H4; manual M1**
@@ -147,6 +149,7 @@ needed. Then stop **without** emitting a completion promise.
   compose `test` service mounts only `./node-service`. This is pre-existing: the same command on a `node:20-alpine`
   image fails the same 4 suites. With `-v <repo>/contracts:/contracts:ro` added on the command line, Node 24 passes
   488/488 (= host). Needs the user's ruling on Q5; then a re-run closes criterion 5. Implemented left unticked.
+  - **Resolved 2026-12-08:** the user ruled Q5 → (A); criterion 5 now passes (488/488). No longer blocking.
 
 ## Questions
 
@@ -180,6 +183,7 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   (one line each, test-only, no runtime effect). (B) Leave compose alone and amend criterion 5 to accept the
   `-v …/contracts:/contracts:ro` command-line run (488/488). Then carry the mount gap as a row for a later spec
   (spec 29 already edits the compose files).
+  - **User ruling (2026-12-08): (A).** Done in the spec 28 re-run (log "SPEC 28 RE-RUN"). Closed.
 
 ## Notes for the next iteration
 
