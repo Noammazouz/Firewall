@@ -33,10 +33,12 @@ struct fw_parse_stats {
 
 enum fw_parse_result {
 	FW_PARSE_OK = 0,
-	FW_PARSE_ERR_JSON,      /* not JSON, truncated, trailing bytes, too deep, empty */
+	FW_PARSE_ERR_JSON,      /* not JSON, truncated, trailing bytes, too deep, empty,
+				 * or a NUL byte (raw or escaped) in the body */
 	FW_PARSE_ERR_SHAPE,     /* top level / group / list missing, duplicated or wrong type */
 	FW_PARSE_ERR_RULE,      /* a supported-group entry is invalid */
 	FW_PARSE_ERR_TOO_MANY,  /* more than FIREWALL_MAX_RULES active supported rules */
+	FW_PARSE_ERR_NOMEM,     /* allocation failed; nothing parsed, outputs untouched */
 };
 
 /* Parse exactly len bytes at json (NOT necessarily NUL-terminated).

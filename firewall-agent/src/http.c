@@ -167,6 +167,13 @@ enum fw_http_result fw_http_get(const struct fw_config *cfg, struct fw_buf *out,
 		rc = curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 	if (rc == CURLE_OK)
 		rc = curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+	/* The agent talks to one configured URL: a stray http_proxy or
+	 * ALL_PROXY in a manual run's environment must not redirect it ("*"
+	 * bypasses the proxy for every host). The unit sets no proxy
+	 * variables; this makes manual runs behave the same.
+	 */
+	if (rc == CURLE_OK)
+		rc = curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
 	if (rc == CURLE_OK)
 		rc = curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT,
 				      FW_HTTP_CONNECT_TIMEOUT_S);

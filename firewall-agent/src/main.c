@@ -4,7 +4,10 @@
  *                   every POLL_INTERVAL_SECONDS until SIGTERM/SIGINT. A
  *                   failed poll is logged and retried on the next one; it
  *                   never touches the kernel's rules. A lock file keeps a
- *                   second copy from starting (brief Task 7).
+ *                   second copy from starting (brief Task 7). SIGTERM and
+ *                   SIGINT are blocked and waited for with sigtimedwait()
+ *                   between polls, so a stop takes at most the one poll in
+ *                   flight, whatever the interval.
  *   --once          one complete synchronization (brief Task 4): fetch the
  *                   rules from the Node API, validate and convert them, send
  *                   them to the kernel with REPLACE_RULES and wait for the
@@ -45,8 +48,12 @@
 
 #define FW_LOCK_FILE_MODE 0600
 
-/* Set by the SIGTERM/SIGINT handler, read by the loop. */
-static volatile sig_atomic_t stop_requested;
+#define FW_NSEC_PER_SEC 1000000000L
+
+/* SIGTERM + SIGINT: blocked in fw_main_signals(), received synchronously
+ * by fw_main_wait(). No handler runs, so there is no flag to race on.
+ */
+static sigset_t fw_main_stop_set;
 
 /* State shared by the real fetch op and the log line after the sync. */
 struct fw_main_ctx {
@@ -248,8 +255,12 @@ static int fw_main_lock(const char *path, int *fd_out)
 	int fd;
 	int e;
 
-	/* O_CLOEXEC: no child process may inherit (and so hold) the lock. */
-	fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, FW_LOCK_FILE_MODE);
+	/* O_CLOEXEC: no child process may inherit (and so hold) the lock.
+	 * O_NOFOLLOW: a symlink planted at the lock path fails with ELOOP
+	 * instead of making the agent create or open the file it points to.
+	 */
+	fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW,
+		  FW_LOCK_FILE_MODE);
 	if (fd < 0) {
 		e = errno;
 		fw_log(FW_LOG_ERR, "lock file: open failed: %s (%s)",
@@ -273,53 +284,125 @@ static int fw_main_lock(const char *path, int *fd_out)
 	return 0;
 }
 
-/* Async-signal-safe: it only assigns the flag. */
-static void fw_main_on_signal(int signo)
-{
-	(void)signo;
-	stop_requested = 1;
-}
-
+/* Block SIGTERM and SIGINT so they stay pending until fw_main_wait()
+ * collects them. Called before curl_global_init(), while the process is
+ * still single-threaded (sigprocmask is only specified for that case);
+ * threads libcurl starts later inherit the blocked mask, so the signals
+ * are never delivered to one of them.
+ */
 static int fw_main_signals(void)
 {
 	struct sigaction sa;
 
-	/* sa_flags = 0: no automatic restart, so a signal interrupts the
-	 * sleep (nanosleep returns EINTR) and the loop sees stop_requested.
-	 */
-	memset(&sa, 0, sizeof(sa));
-	sa.sa_handler = fw_main_on_signal;
-	sa.sa_flags = 0;
-	if (sigemptyset(&sa.sa_mask) != 0)
+	if (sigemptyset(&fw_main_stop_set) != 0)
 		return -1;
-	if (sigaction(SIGTERM, &sa, NULL) != 0)
+	if (sigaddset(&fw_main_stop_set, SIGTERM) != 0)
 		return -1;
-	if (sigaction(SIGINT, &sa, NULL) != 0)
+	if (sigaddset(&fw_main_stop_set, SIGINT) != 0)
+		return -1;
+	if (sigprocmask(SIG_BLOCK, &fw_main_stop_set, NULL) != 0)
 		return -1;
 
 	/* A closed peer socket must give EPIPE, not kill the agent. */
+	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = SIG_IGN;
+	sa.sa_flags = 0;
+	if (sigemptyset(&sa.sa_mask) != 0)
+		return -1;
 	if (sigaction(SIGPIPE, &sa, NULL) != 0)
 		return -1;
 	return 0;
 }
 
-/* Sleep the poll interval. A signal ends it early only when it asked us to
- * stop; any other interruption resumes with the time remaining. A signal
- * that lands between the loop's flag check and nanosleep() is noticed at
- * the end of this sleep at the latest (one interval).
+/* Fallback for an unexpected clock or sigtimedwait error: sleep the time
+ * left so the loop never spins. The stop signals are blocked, so they do
+ * not interrupt this sleep; one that arrives stays pending and the next
+ * wait returns at once.
  */
-static void fw_main_sleep(unsigned int seconds)
+static void fw_main_nap(struct timespec req)
 {
-	struct timespec req;
 	struct timespec rem;
 
-	req.tv_sec = (time_t)seconds;
-	req.tv_nsec = 0;
 	while (nanosleep(&req, &rem) != 0) {
-		if (errno != EINTR || stop_requested)
+		if (errno != EINTR)
 			return;
 		req = rem;
+	}
+}
+
+/* *left = deadline - now on CLOCK_MONOTONIC (never jumps with the wall
+ * clock). Returns 1 if time is left, 0 if the deadline has passed, -1 if
+ * clock_gettime failed (errno set).
+ */
+static int fw_main_time_left(const struct timespec *deadline,
+			     struct timespec *left)
+{
+	struct timespec now;
+
+	if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+		return -1;
+	left->tv_sec = deadline->tv_sec - now.tv_sec;
+	left->tv_nsec = deadline->tv_nsec - now.tv_nsec;
+	if (left->tv_nsec < 0) {
+		left->tv_nsec += FW_NSEC_PER_SEC;
+		left->tv_sec -= 1;
+	}
+	if (left->tv_sec < 0 || (left->tv_sec == 0 && left->tv_nsec == 0))
+		return 0;
+	return 1;
+}
+
+/* Wait up to the poll interval for SIGTERM/SIGINT. Returns the signal
+ * number when one asked the agent to stop (a signal that arrived during
+ * the previous poll is pending and returns at once), 0 when it is time to
+ * poll again. An EINTR retry waits only the time left to the monotonic
+ * deadline, never the full interval again.
+ */
+static int fw_main_wait(unsigned int seconds)
+{
+	struct timespec deadline;
+	struct timespec left;
+	int sig;
+	int e;
+	int rc;
+
+	left.tv_sec = (time_t)seconds;
+	left.tv_nsec = 0;
+	if (clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+		e = errno;
+		fw_log(FW_LOG_ERR, "wait: clock_gettime failed: %s (%s)",
+		       fw_main_errno_name(e), strerror(e));
+		fw_main_nap(left);
+		return 0;
+	}
+	deadline.tv_sec += (time_t)seconds;
+
+	for (;;) {
+		sig = sigtimedwait(&fw_main_stop_set, NULL, &left);
+		if (sig == SIGTERM || sig == SIGINT)
+			return sig;
+		if (sig >= 0)
+			return 0;       /* not in the set: cannot happen */
+		e = errno;
+		if (e == EAGAIN)
+			return 0;       /* the interval passed: poll */
+		if (e != EINTR) {
+			fw_log(FW_LOG_ERR, "wait: sigtimedwait failed: %s (%s)",
+			       fw_main_errno_name(e), strerror(e));
+			fw_main_nap(left);
+			return 0;
+		}
+		rc = fw_main_time_left(&deadline, &left);
+		if (rc == 0)
+			return 0;
+		if (rc < 0) {
+			e = errno;
+			fw_log(FW_LOG_ERR,
+			       "wait: clock_gettime failed: %s (%s)",
+			       fw_main_errno_name(e), strerror(e));
+			fw_main_nap(left);
+			return 0;
+		}
 	}
 }
 
@@ -331,6 +414,7 @@ static int fw_main_daemon(void)
 	struct fw_sync_report report;
 	struct fw_agent_state st;
 	int lock_fd = -1;
+	int sig = 0;
 	int rc;
 
 	/* 1. Configuration. */
@@ -342,7 +426,7 @@ static int fw_main_daemon(void)
 	if (rc != 0)
 		return rc;
 
-	/* 3. Signals. */
+	/* 3. Signals: blocked before libcurl can start a thread. */
 	if (fw_main_signals() != 0) {
 		fw_log(FW_LOG_ERR, "signal setup failed: %s",
 		       fw_main_errno_name(errno));
@@ -360,16 +444,17 @@ static int fw_main_daemon(void)
 	fw_agent_init(&st);
 	fw_log(FW_LOG_INFO, "started: poll_interval=%us", cfg.poll_interval_s);
 
-	while (!stop_requested) {
+	for (;;) {
 		(void)fw_agent_poll(&st, &ops, &report);
 		fw_main_log_poll(&st, &report, &ctx);
-		if (stop_requested)
+		sig = fw_main_wait(cfg.poll_interval_s);
+		if (sig != 0)
 			break;
-		fw_main_sleep(cfg.poll_interval_s);
 	}
 
 	/* 5. Stop. The kernel keeps the last ruleset it ACKed. */
-	fw_log(FW_LOG_INFO, "stopping (signal)");
+	fw_log(FW_LOG_INFO, "stopping (%s)",
+	       sig == SIGINT ? "SIGINT" : "SIGTERM");
 	curl_global_cleanup();
 	(void)close(lock_fd);       /* releases the lock; exit would too */
 	return 0;

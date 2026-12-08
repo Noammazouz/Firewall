@@ -40,12 +40,12 @@ enum fw_sync_stage fw_sync_once(const struct fw_sync_ops *ops,
 
 	/* 3-4. Parse, validate, convert. The ruleset is about 12 KiB, so it
 	 * lives on the heap. An allocation failure is reported like
-	 * rules.c's own (invalid-json): the poll is rejected, nothing sent.
+	 * rules.c's own (out-of-memory): the poll is rejected, nothing sent.
 	 */
 	rs = calloc(1, sizeof(*rs));
 	if (rs == NULL) {
 		report->stage = FW_SYNC_ERR_PARSE;
-		report->detail = (int)FW_PARSE_ERR_JSON;
+		report->detail = (int)FW_PARSE_ERR_NOMEM;
 		goto out;
 	}
 	pres = fw_parse_rules(body.data, body.len, rs, &stats, &bad_index);

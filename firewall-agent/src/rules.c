@@ -27,6 +27,10 @@
  */
 #define BOM_LEN			3
 
+/* The JSON escape \uXXXX: backslash, 'u', then four hex digits. */
+#define JSON_U_ESCAPE_LEN	6u
+#define JSON_U_DIGITS		4u
+
 /* The one key lookup the parser uses. Returns the member only if the key
  * appears exactly once (case-sensitive); zero or duplicate -> NULL, because
  * a duplicated key is ambiguous input and must never be resolved by
@@ -234,6 +238,34 @@ static bool is_json_space(char c)
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
+/* cJSON decodes the escape \u0000 into a real NUL byte inside the string,
+ * after which every C string comparison sees only the prefix (a value
+ * "8.8.8.8\u0000junk" would read as "8.8.8.8"). A genuine Node response
+ * never contains a NUL, raw or escaped, so either makes the body malformed.
+ * One pass, bounded by len: nothing at or past json + len is read. After a
+ * backslash the escaped byte is skipped, so "\\u0000" (an escaped backslash
+ * followed by the text u0000) is not a match. A backslash outside a string
+ * is invalid JSON; cJSON rejects it after this scan.
+ */
+static bool has_embedded_nul(const char *json, size_t len)
+{
+	size_t i;
+
+	if (memchr(json, '\0', len) != NULL)
+		return true;
+	for (i = 0; i < len; i++) {
+		if (json[i] != '\\')
+			continue;
+		if (len - i < 2u)
+			break;          /* lone trailing backslash */
+		if (json[i + 1] == 'u' && len - i >= JSON_U_ESCAPE_LEN &&
+		    memcmp(&json[i + 2], "0000", JSON_U_DIGITS) == 0)
+			return true;
+		i++;                    /* skip the escaped byte */
+	}
+	return false;
+}
+
 enum fw_parse_result fw_parse_rules(const char *json, size_t len,
 				    struct fw_ruleset *out,
 				    struct fw_parse_stats *stats,
@@ -251,6 +283,8 @@ enum fw_parse_result fw_parse_rules(const char *json, size_t len,
 	if (json == NULL || len == 0 || out == NULL || stats == NULL)
 		return FW_PARSE_ERR_JSON;
 	if (len >= BOM_LEN && memcmp(json, bom, BOM_LEN) == 0)
+		return FW_PARSE_ERR_JSON;
+	if (has_embedded_nul(json, len))
 		return FW_PARSE_ERR_JSON;
 
 	/* Length-bounded: the buffer is not NUL-terminated. With
@@ -282,7 +316,7 @@ enum fw_parse_result fw_parse_rules(const char *json, size_t len,
 	scratch = calloc(1, sizeof(*scratch));
 	if (scratch == NULL) {
 		cJSON_Delete(root);
-		return FW_PARSE_ERR_JSON;	/* out of memory: reject, keep state */
+		return FW_PARSE_ERR_NOMEM;	/* reject, keep state */
 	}
 	memset(&local, 0, sizeof(local));
 
@@ -316,6 +350,8 @@ const char *fw_parse_result_str(enum fw_parse_result result)
 		return "invalid-rule";
 	case FW_PARSE_ERR_TOO_MANY:
 		return "too-many-rules";
+	case FW_PARSE_ERR_NOMEM:
+		return "out-of-memory";
 	}
 	return "unknown";
 }
