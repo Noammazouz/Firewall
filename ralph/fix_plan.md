@@ -178,7 +178,18 @@ Review spec NN per ralph/REVIEW.md.
   `FW_PARSE_ERR_NOMEM`, module reload on re-install, installed README, unit hardening, rate-limit docs) → `ralph/specs/09-stage12-cleanup.md`
   Promise: `<promise>SPEC09-CLEANUP-COMPLETE</promise>` · max iterations 10
   - [x] Implemented (Sonnet) — pass 1 (144dafc, d5ad6df, 130b4c3, b6c7057, b95d4e1)
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 1, 2026-12-08: static clean (criteria 1–15 reproduce; own open-literal scan OK with
+    a red control; seccomp groups checked in systemd v259 seccomp-util.c, srcversion in Linux v7.0 modpost.c /
+    module/main.c, CURLOPT_NOPROXY in curl-8_18_0 docs), VM V1–V10 ✅ (-Werror 0 warnings, make test 0 failures;
+    install over 1.0.0 → "module up to date", README installed; no SIGSYS, exposure 1.9 → 1.5; 10/10 stops
+    48–105 ms at a 3600 s interval, stop with a poll in flight 4.8 s; ELOOP on a symlinked lock, SIGINT control
+    exit 0; proxy ignored, M1 red/green; M2 9 failures then 0; reload E290… → B46F… → E290… then "up to date";
+    uninstall/reinstall clean; system test P0–P5 exit 0).
+    Carried forward: 🟡 (pre-existing, kernel/ out of scope) `kernel/Makefile:18` uses `M=$(PWD)`, so
+    `make -C kernel` from the repo root (install.sh's hint, README) builds `M=<repo root>` and fails — use
+    `$(CURDIR)` next stage. 🟢 spec text: V8 needs a code-token change (sumversion.c:273-286 skips comments).
+    Questions Spec 09 (1)–(5): (1) 27f728d accepted; (2) accepted; (3) accepted (fail-safe); (4) confirmed,
+    V8 ran with `MODULE_INFO(spec09_v8, "x")`; (5) fine.
 
 ---
 

@@ -5682,6 +5682,249 @@ Only this paste follows, in its own docs(ralph) commit.
 
 ================================================================================
 
+SESSION - 2026-12-08 - SPEC 09 REVIEW: pass
+================================================================================
+Reviewer: Opus 5.5 (fresh session), per ralph/REVIEW.md. Spec: ralph/specs/09-stage12-cleanup.md,
+implementation pass 1 (144dafc, d5ad6df, 130b4c3, b6c7057, b95d4e1; log 4835a9d, 8dbbf21).
+<start> = 27f728d. Static phase clean -> VM phase V1-V10 run with the user, all ✅.
+
+§0 Preflight (read this session with the Read tool)
+| File | Rule applied in this review |
+|---|---|
+| AGENT.md | agent builds clean under -Wall -Wextra -Werror -Wformat=2 -Wconversion; rules.c pure (the NUL scan is a pure helper) |
+| ralph/PROMPT.md | implementer never compiles -> every API re-checked against source; "never weaken a test" (only the named all[] line may change) |
+| ralph/REVIEW.md | VM phase only after §2-§5 clean; mutations restored from /tmp, tree clean checked from Windows |
+| Docs/plans/stage12-ralph-plan.md | rulings 5/9: rejection/NOMEM leave outputs untouched, no CLEAR |
+| ralph/specs/09-stage12-cleanup.md | out of scope: kernel/, agent.c, config.c, netlink.c (criterion 14 empty) |
+| Instraction/Firewall task 12 - NetFilter Integration.pdf (pdftotext -layout) | Task 6: a failure must never disable filtering; Task 7: startup, single copy |
+
+§1 Orient
+git log 27f728d..HEAD: 144dafc fix(agent), d5ad6df test(agent), 130b4c3 fix(deploy), b6c7057 docs,
+b95d4e1 fix(deploy), 4835a9d + 8dbbf21 docs(ralph). Full diff read (15 files, +879/-70). Implementer
+entry read (SPEC 09 IMPLEMENTATION pass 1). First review of this spec (no earlier findings).
+
+§2 Static re-check (Git Bash, repo root, re-run by the reviewer)
+Criteria 1-12, 14, 15 re-run exactly as logged; every output reproduces line for line:
+ 1: nanosleep only at main.c:326 (fw_main_nap fallback); sigprocmask :303, sigtimedwait :381,
+    CLOCK_MONOTONIC :342/:371.   2: main.c:262 open(... | O_NOFOLLOW,.   3: rules.c:250 helper,
+    :254 memchr, :287 call, :294 cJSON_ParseWithLengthOpts (scan before parse).
+ 4: http.c:176, inside the `if (rc == CURLE_OK)` chain (:175 / :177).
+ 5: NOMEM in rules.h:41, rules.c:319/:353, sync.c:48, test_rules.c:848; no comment still says OOM
+    is invalid-json.   6: agent "1.0.1", kernel MODULE_VERSION("1.0.0").
+ 7: count 2; no removed lines (rc=1); hunks @@ -847,0 +848, @@ -866,0 +868,151, @@ -914,0 +1067,2.
+ 8: was_active :29/:31 before step 2 (:40); srcversion :47/:48; modprobe -r :59.
+ 9: install.sh:12, uninstall.sh:9, service:19.   10: @system-service :62, ~@privileged @resources
+    :66, invisible :67, pid :68; forbidden directives: no output (rc=1).
+ 11: README:171, :259, conf.example:22; "one poll interval": no output (rc=1).
+ 12: [1.0.1] :8 above [1.0.0] :40.   14: empty.   15: only allowed files (+ the log, fix_plan.md).
+13a (own scan, scratchpad openlit.py: C tokenizer, reports a literal open at a newline):
+    agent_version.h, http.c, main.c, rules.c, rules.h, sync.c, test_rules.c: OK (rc=0);
+    control `git show b9cdcef:firewall-agent/probe/fw_probe.c` -> OPEN LITERAL at lines [467, 468] (rc=1).
+13b: implementer's signedness table checked by hand: no signed->unsigned conversion; timespec
+    arithmetic is long/long; 2u/6u/4u promote to size_t. Feature macros: -D_POSIX_C_SOURCE=200809L
+    covers O_NOFOLLOW (__USE_XOPEN2K8, same block as O_CLOEXEC, compiled since spec 06) and
+    sigtimedwait/clock_gettime (__USE_POSIX199309, as nanosleep since spec 06).
+
+API verification (against source)
+| Item | Source checked | Result |
+|---|---|---|
+| sigprocmask, sigaddset, sigtimedwait, clock_gettime, O_NOFOLLOW, memchr | glibc feature guards above; VM libc6 2.43-2ubuntu2.3 | ✅ (V1 -Werror build clean) |
+| CURLOPT_NOPROXY "*" | curl-8_18_0 docs/libcurl/opts/CURLOPT_NOPROXY.md: "a single * character, which matches all hosts, and effectively disables the proxy" | ✅ (V6 + M1) |
+| @privileged / @resources | systemd v259 src/shared/seccomp-util.c (lists as in the implementer's G3) | ✅ rt_sigprocmask, rt_sigtimedwait in @signal; clock_gettime, nanosleep, clock_nanosleep, getrlimit, prlimit64 in @default; none in a removed group. @system-service itself includes @resources, so the ~ line really narrows it |
+| srcversion | Linux v7.0 scripts/mod/modpost.c:1631-1636 (when modinfo "version" exists or all_versions), :2010-2015 add_srcversion; kernel/module/main.c:608 MODINFO_ATTR(srcversion), mode 0444 | ✅ |
+| sumversion hash | Linux v7.0 scripts/mod/sumversion.c:273-286 skips whitespace and /* */ comments | ✅ confirms Question Spec 09 (4): the spec's V8 comment-line mutation cannot change srcversion |
+| SystemCallFilter= ~ line | systemd.exec(5) v259: a later "~" list removes from the allow-list | ✅ (V3: no SIGSYS) |
+Compiler-eye: includes present (time.h, signal.h, fcntl.h, string.h); no unused variable or
+parameter; every new file-local function static; format strings match (%s only).
+
+§3 Hunt
+- Weakened tests: none (criterion 7: additions only + the named all[] line).
+- Can-fail: M1 (NOPROXY removed) and M2 (NUL scan disabled), run in V6/V7, red then green.
+- Error paths: fw_main_wait returns 0 (poll) after one log line and a nap of the time left on any
+  clock/sigtimedwait error - no spin, no CLEAR; has_embedded_nul rejects before anything is
+  allocated; install.sh modprobe -r failure restarts the stopped agent and exits 1 (Question (3),
+  accepted: fail-safe beyond the spec's list).
+- Concurrency: signals blocked at daemon step 3, before curl_global_init (step 4); no handler.
+- Hostile inputs: raw NUL, \u0000 in value and key, lone trailing backslash, truncated \u00, on an
+  exact-size heap copy (ASan); \\u0000 and \u0001 not over-rejected.
+- Fail-safe: V4b rules kept with Node down and the agent stopped; the reload gap (~2 s unfiltered)
+  is printed by install.sh and documented in the README.
+- Scope creep: none beyond Question (3) and the README "Service hardening" subsection that C1 asks
+  for (Question (2), accepted).
+- Spec defect: V8 comment-line mutation (confirmed; run with MODULE_INFO(spec09_v8, "x")).
+- Pre-existing defect surfaced at V8 (not spec 09's code): kernel/Makefile:18 uses M=$(PWD), so
+  `make -C kernel` from the repo root builds M=/media/sf_kernel-Noammazouz and fails (Error 2);
+  install.sh's error hint and the README tell users to build with `make -C kernel`. 🟡 carried
+  (kernel/ is out of spec 09's scope): use $(CURDIR).
+- False claims: none ("written, not run" throughout the implementer's log).
+
+§4 Security audit
+4a: implementer's G6 present, evidence on every row (12 rows + file system).
+4b (scoped to this diff):
+| Category | Evidence | Finding | Severity |
+|---|---|---|---|
+| Input validation | rules.c:287 NUL scan before parse; V7 M2 red/green | none | - |
+| Bounds & integer overflow | json[i+1] read only if len-i>=2, json[i+2..i+5] only if len-i>=6; ASan exact-size cases green | none | - |
+| Memory safety | no new malloc/calloc/free in src (diff); tests free at out: | none | - |
+| Concurrency | sigprocmask before curl threads; V4a 10/10 stops 48-105 ms | none | - |
+| Privilege | ~@privileged @resources, ProtectProc=invisible, ProcSubset=pid; V3 exposure 1.9 -> 1.5, 0 SIGSYS | none | - |
+| Fail-safe behaviour | V4b rules kept; failed unload keeps the old module and restarts the agent | none | - |
+| Error leakage | new lines: errno name + strerror, fixed signal names | none | - |
+| Log injection & flooding | no API string logged; a wait error logs at most once per interval | none | - |
+| Secrets & config | no address in C (criterion 15, G6 grep); the conf holds the URL | none | - |
+| Network exposure | CURLOPT_NOPROXY "*": V6 dead proxy ignored; M1 shows the line does it | none | - |
+| Dependencies | no new library; VM: gcc 15.2.0-16ubuntu1, libc6 2.43-2ubuntu2.3, libcjson-dev 1.7.19-2, libcurl4-openssl-dev 8.18.0-1ubuntu2.8, libnl-3-dev/libnl-genl-3-dev 3.12.0-2, systemd 259.5-0ubuntu3.4 | none | - |
+| Kernel boundary | kernel/ diff empty (criterion 14) | none | - |
+| (build, pre-existing) | kernel/Makefile:18 M=$(PWD) breaks `make -C kernel` | carried | 🟡 |
+
+§5 Rules compliance
+Agent: C11, -Werror clean (V1, V6, V7 builds); libcurl/cJSON/libnl only; nothing deployment-
+specific in C; rules.c pure; no failure clears rules (V4b); logs carry codes/counts only; every
+return value checked (sigemptyset, sigaddset, sigprocmask, sigaction, clock_gettime, sigtimedwait).
+Kernel: untouched. Both: protocol header untouched. Git: Conventional Commits on feature/NetFilter,
+no push, no main. Docs: entry above END OF LOG; README changed as spec 09 C1 allows. G1-G8 present
+with evidence (G8 pasted git status).
+
+§6 VM phase (user, 2026-12-08; snapshot advised before V2/V8) - all ✅. Outputs verbatim:
+V1 builds + unit tests
+  make -B | grep -ciE 'warning|error'  -> 1   (the cc line's "-Werror": reviewer's pattern)
+  make -B test: "RUN  test_result_strings", "RUN  test_embedded_nul_rejected",
+  "RUN  test_escaped_backslash_u0000_allowed" among the RUN lines; "0 failure(s)"
+  make -B probe ... -> 1 (same cause)
+  gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+  libc6:amd64 2.43-2ubuntu2.3 / libcjson-dev:amd64 1.7.19-2 / libcurl4-openssl-dev:amd64 8.18.0-1ubuntu2.8
+  libnl-3-dev:amd64 3.12.0-2 / libnl-genl-3-dev:amd64 3.12.0-2 / systemd 259.5-0ubuntu3.4
+  re-check excluding "-Werror": 0 / 0
+  -rwxrwx--- 1 root vboxsf 118856 Dec  8 10:43 build/firewall-agent
+  -rwxrwx--- 1 root vboxsf  48888 Dec  8  2026 build/fw-probe
+  firewall-agent 1.0.1 (protocol 1)                                                        ✅
+V2 install over the running 1.0.0
+  active / firewall-agent 1.0.0 (protocol 1)
+  E2906577518EECDF631F150 / E2906577518EECDF631F150
+  ==> 1. checking build outputs
+  ==> 2. kernel module -> /lib/modules/7.0.0-30-generic/extra, depmod, modprobe
+  module up to date (srcversion E2906577518EECDF631F150), not reloaded
+  ==> 3. boot-time load: /etc/modules-load.d/firewall.conf
+  ==> 4. agent -> /usr/local/sbin/firewall-agent, README -> /usr/local/share/doc/firewall-agent/README.md
+  ==> 5. configuration: /etc/firewall-agent.conf
+  ==> 6. systemd unit: /etc/systemd/system/firewall-agent.service
+       Active: active (running) since Tue 2026-12-08 10:49:36 UTC; 35ms ago
+  ==> done
+  firewall-agent 1.0.1 (protocol 1)
+  -rw-r--r-- 1 root root 15502 Dec  8 10:49 /usr/local/share/doc/firewall-agent/README.md
+  active
+  journalctl without sudo: "-- No entries --" (reviewer's command; the journal is shown in V3)
+  [1607.658788] firewall_module: ruleset installed: generation 157, 3 ip, 0 port
+  [1616.891217] ... generation 158, 3 ip, 0 port / [1629.142510] ... generation 159, 3 ip, 0 port
+  8.8.8.8: 3 packets transmitted, 0 received, 100% packet loss
+  8.8.4.4: 3 packets transmitted, 3 received, 0% packet loss                               ✅
+V3 no SIGSYS under the tighter filter
+  10:55:16 .. 10:56:21 firewall-agent[5644]: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0 (6 lines)
+  NRestarts=0
+  [restart, 35 s] journal sigsys|core-dump|code=killed: 0
+  dmesg audit.*seccomp|SIGSYS: 2 = "systemd[1]: systemd 259.5-0ubuntu3.4 running in system mode
+  (... +SECCOMP ...)" at 10:22:43 and 10:22:50 (feature banner, not a kill)
+  10:56:27 firewall-agent[6216]: started: poll_interval=10s; sync ok at :27 :37 :47 :57
+  NRestarts=0
+  → Overall exposure level for firewall-agent.service: 1.5 OK 🙂   (spec 07: 1.9)
+  10:49:35 firewall-agent[1884]: info: stopping (signal)          <- 1.0.0
+  10:56:27 firewall-agent[5644]: info: stopping (SIGTERM)         <- 1.0.1
+  10:56:27 Stopping / Stopped / Started firewall-agent.service; no Killing / timed out    ✅
+V4a stop latency at POLL_INTERVAL_SECONDS=3600
+  11:12:29 firewall-agent[6495]: started: poll_interval=3600s / sync ok: sent=3 ...
+  stop 1: 69 ms  2: 70  3: 56  4: 95  5: 67  6: 48  7: 56  8: 56  9: 105  10: 76 ms
+  stopping (SIGTERM): 10   Killing|timed out|stop-sigterm|code=killed: 0   sync ok: 10
+  conf restored: 11:13:04 firewall-agent[6725]: started: poll_interval=10s / sync ok
+  ("grep: /etc/firewall-agent.conf: Permission denied" = conf mode 0640, reviewer's command) ✅
+V4b stop with Node down (docker compose ... stop backend)
+  11:26:57 sync failed: stage=fetch reason=transport status=0 (Server returned nothing (no headers, no data)) consecutive_failures=1
+  11:27:12 ... (Timeout was reached) consecutive_failures=2 / 11:27:27 ... =3
+  stop (between polls): 150 ms
+  stop (first poll in flight): 4799 ms
+  11:27:34 firewall-agent[6964]: started / systemd: Stopping ...
+  11:27:39 sync failed: stage=fetch reason=transport status=0 (Timeout was reached) consecutive_failures=1
+  11:27:39 stopping (SIGTERM) / Deactivated successfully / Stopped
+  8.8.8.8: 100% packet loss (agent stopped, rules kept)
+  backend started; 11:28:13 still "Server returned nothing" (backend starting);
+  11:29:03, 11:29:13 sync ok: sent=3                                                     ✅
+V5 symlinked lock file (A2)
+  drwxrwxr-x vboxuser /tmp/fwlk (not sticky); agent.lock -> /tmp/fwlk/target
+  firewall-agent: error: lock file: open failed: ELOOP (Too many levels of symbolic links)
+  exit 1
+  ls: cannot access '/tmp/fwlk/target': No such file or directory
+  control (link removed; timeout --preserve-status -s INT 15):
+  started: poll_interval=10s / sync ok: sent=3 (x2) / stopping (SIGINT) / exit 0
+  -rw------- 1 root root 0 Dec  8 11:29 agent.lock                                        ✅
+V6 proxy variables ignored (A4) + M1
+  http_proxy=ALL_PROXY=http://127.0.0.1:9, installed binary: sync ok: sent=3 ... / installed: exit 0
+  M1 (http.c:176 -> "rc = CURLE_OK;"): sync failed: stage=fetch reason=transport status=0
+  (Could not connect to server) / M1: exit 1
+  restored (176: rc = curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");): sync ok / restored: exit 0
+  build counts 2 / 2 = make clock-skew lines after cp on the shared folder (V7's unfiltered
+  re-check printed nothing). Windows `git status --short`: clean                          ✅
+V7 M2 (rules.c:287 -> "if (false && has_embedded_nul(json, len))")
+  RUN  test_embedded_nul_rejected
+    value_u0000: got ok
+    FAIL tests/test_rules.c:913: res == expected (0 vs 1)
+    value_u0000: *out was modified / FAIL tests/test_rules.c:916: memcmp(&out, &out_before, sizeof(out)) == 0
+    value_u0000: *stats was modified / FAIL tests/test_rules.c:919: memcmp(&st, &st_before, sizeof(st)) == 0
+    (the same three for key_u0000 and raw_nul)
+  RUN  test_escaped_backslash_u0000_allowed
+  9 failure(s)
+  restored (287: if (has_embedded_nul(json, len))): 0 failure(s); Windows git status clean ✅
+V8 module reload (B1), with MODULE_INFO(spec09_v8, "x") instead of the spec's comment line
+  first try `make -C kernel -B`: "make -C /lib/modules/7.0.0-30-generic/build
+  M=/media/sf_kernel-Noammazouz modules" ... "make: *** [Makefile:18: all] Error 2" (pre-existing
+  M=$(PWD), §3); install.sh then correctly printed "module up to date" for the unchanged .ko.
+  `cd kernel && make -B`: only "compiler differs" and make clock-skew lines
+  loaded: E2906577518EECDF631F150  built: B46F4D71281F4B6675E9888
+  reloading firewall_module (E2906577518EECDF631F150 -> B46F4D71281F4B6675E9888); nothing is filtered until the agent's next sync
+  ==> 3 .. ==> 6, Active: active (running) since Tue 2026-12-08 11:37:06 UTC; 22ms ago, ==> done
+  loaded: B46F4D71281F4B6675E9888  built: B46F4D71281F4B6675E9888; spec09_v8: x
+  [4465.145768] firewall_module: unloaded / [4465.235899] loaded /
+  [4467.432813] ruleset installed: generation 1, 3 ip, 0 port
+  active; started + sync ok: sent=3; 8.8.8.8 100% packet loss
+  restored from /tmp (tail: MODULE_VERSION("1.0.0");), rebuilt (no output)
+  loaded: B46F4D71281F4B6675E9888  built: E2906577518EECDF631F150
+  reloading firewall_module (B46F4D71281F4B6675E9888 -> E2906577518EECDF631F150); ... / ==> done
+  loaded: E2906577518EECDF631F150  built: E2906577518EECDF631F150; spec09_v8 lines: 0
+  module up to date (srcversion E2906577518EECDF631F150), not reloaded / ==> done
+  [4560.695452] unloaded / [4560.750031] loaded / [4562.370796] generation 1 / [4566.834140] generation 2
+  active; 8.8.8.8 100% packet loss; Windows git status --short: clean                     ✅
+V9 uninstall / reinstall
+  ==> 1. stop and disable ... ==> 5. remove the module ..., depmod / ==> done
+  ls: cannot access '/usr/local/share/doc/firewall-agent': No such file or directory
+  -rw-r----- 1 root root 1032 Dec  8 11:13 /etc/firewall-agent.conf
+  lsmod count 0; ls: cannot access '/usr/local/sbin/firewall-agent'; inactive
+  install ==> 1 .. ==> 6 (no srcversion line: module not loaded); kept existing /etc/firewall-agent.conf
+  Active: active (running) since Tue 2026-12-08 11:40:25 UTC; ==> done
+  -rw-r--r-- 1 root root 15502 Dec  8 11:40 .../README.md; firewall-agent 1.0.1 (protocol 1)
+  started: poll_interval=10s / sync ok: sent=3
+  [4659.054609] unloaded / [4664.796441] loaded / [4666.162612] generation 1, 3 ip, 0 port
+  8.8.8.8 100% packet loss; 8.8.4.4 3/3 received                                          ✅
+V10 system test (after `docker compose ... restart backend`)
+  11:41:46 sync ok: sent=3 ...
+  PASS P0 preflight / PASS P1 create ip blacklist rule / PASS P2 ip rule enforced /
+  PASS P3 port rule enforced / PASS P4 deactivate ip rule / PASS P5 cleanup / exit 0     ✅
+
+§7 Criteria vs the brief (tasks this spec touches)
+| Criteria | Status | Evidence |
+|---|---|---|
+| Task 5: long-running agent, configurable interval | ✅ | V4a: 3600 s then 10 s from the conf |
+| Task 6: Node down -> rules kept, failure logged, retry | ✅ | V4b transport failures, 8.8.8.8 dropped with the agent stopped, recovery |
+| Task 6: malformed data keeps the rules | ✅ | A3 rejection, outputs untouched; V7 M2 red/green |
+| Task 7: module + service at startup, restart, no second copy | ✅ | V2/V9 install, V8 reload, V3 NRestarts 0, V5 lock behaviour |
+| Task 8/9: end-to-end still holds | ✅ | V10 P0-P5 exit 0 |
+| Task 9: unit tests without a kernel | ✅ | V1 make test 0 failure(s), two new tests |
+| Documented build command `make -C kernel` | ⚠️ | pre-existing Makefile M=$(PWD); carried to the next stage (kernel/ out of scope here) |
+
+§8 Verdict: PASS. Reviewed ticked in ralph/fix_plan.md. Carried forward: 🟡 kernel/Makefile:18
+M=$(PWD) (next stage: $(CURDIR)); 🟢 spec text: V8 needs a code-token change (sumversion skips
+comments). Reviewer-side slips with no effect on results: the V1 grep matched "-Werror"; V2/V4a
+ran journalctl/grep without sudo. Questions Spec 09 (1)-(5) answered in fix_plan.md.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
