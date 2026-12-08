@@ -5673,7 +5673,12 @@ G6 - Security self-audit (REVIEW.md §4 rows this spec touches)
 No 🔴/🟠/🟡 found. 🟢 note: V8's comment-line mutation cannot change srcversion (spec text,
 Questions Spec 09 (4)).
 
-Final state check: see the line appended after the docs(ralph) commit.
+Final state check (after the docs(ralph) commit):
+$ git branch --show-current; git log --oneline -1; git status --short   (after 4835a9d)
+feature/NetFilter
+4835a9d docs(ralph): log spec 09 implementation pass 1 and tick Implemented
+(git status --short: no output - clean)
+Only this paste follows, in its own docs(ralph) commit.
 
 ================================================================================
 
