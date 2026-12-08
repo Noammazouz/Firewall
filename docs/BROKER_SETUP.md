@@ -11,7 +11,7 @@ it. Written 2026-11-22 (Project 9, prerequisite H4) from the CloudAMQP managemen
 ## 1. What must exist
 
 One CloudAMQP instance and one virtual host, shared by dev and production. Dev and production are kept
-apart **only** by different queue names and routing-key prefixes (see `ralph/specs/06-task0-broker-config.md`
+apart **only** by different queue names and routing-key prefixes (see `ralph/archive/specs/06-task0-broker-config.md`
 for why: on a direct exchange, two queues bound with the same key would each get a copy).
 
 | Object | Dev | Production | Settings |

@@ -6,6 +6,8 @@ reviewer's box (`ralph/REVIEW.md`).
 
 Plan of record: `docs/plans/closeout-ralph-plan.md` (source: `docs/plans/firewall-repo-todo-stages-1-12.md`).
 Project 9's queue is archived at `ralph/archive/project9-fix_plan.md` (its PROMPT and REVIEW beside it).
+Specs 06–25 (Projects 6–9) are archived at `ralph/archive/specs/` (moved 2026-12-08); older log entries and
+archived fix_plans cite them by their former path `ralph/specs/NN-*.md`.
 
 Order: the plan's item order, top to bottom (plan ruling 11) — item 6 split into 31 (alembic + Python)
 and 32 (Node + GET + contracts) because Python must accept `direction` before Node sends it (ruling 7);

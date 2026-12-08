@@ -19987,3 +19987,33 @@ Looked for and did not find: a changed or removed existing test, a status other 
 path or method in any response, a new log line carrying client input, a matched route that changed, a URIError on bad
 percent-encoding, a new dependency, a secret in the diff or log, a stale 480/1091/24-suite count, a subtotal that does
 not re-add, scope beyond the one middleware.
+
+================================================================================
+SESSION - 2026-12-08 - CHORE: archive Ralph specs 06-25 (Opus 5.5, VS Code; user invoked implement mode)
+================================================================================
+USER REQUEST: "do I still need the old specs? 25 and below" -> "implement mode, move them to the archive".
+Done between specs (27 Reviewed, 28 not started; tree clean) so no loop was mid-iteration.
+
+WHAT:
+- git mv ralph/specs/06-*.md ... 25-*.md -> ralph/archive/specs/ (20 files, all R100 - content unchanged).
+  ralph/specs/ now holds only this phase's specs 26-37.
+- docs/BROKER_SETUP.md:14 - the one live link updated to ralph/archive/specs/06-task0-broker-config.md.
+- ralph/fix_plan.md header - one note: specs 06-25 archived; older log entries and archived fix_plans cite the old path.
+NOT changed on purpose: this log and ralph/archive/project{7,8,9}-fix_plan.md keep `ralph/specs/NN-*.md` (history is
+not rewritten); PROMPT.md:31 and preflight.mdc:16 use the generic `ralph/specs/` / `NN-*.md` and stay correct.
+WHY: the current loop reads only the spec fix_plan names (26-37); the old specs are review contracts for Projects 6-9,
+so they are kept, beside the already-archived project6-9 PROMPT/REVIEW/fix_plan files, not deleted.
+BEST PRACTICE: Yes - follows the repo's existing archive pattern; no reference left dangling in a live doc. Gap: the
+historical paths in the log/archived fix_plans resolve via the fix_plan note or git history, not directly.
+
+Reference check: `git grep -nE "specs/(0[6-9]|1[0-9]|2[0-5])-" -- . ':!docs/AI convestion.txt' ':!ralph/archive'`
+  -> only BROKER_SETUP.md:14 (now the archive path).
+
+SECURITY AUDIT (own step, rename-only change):
+  npm audit -> 19 moderate (dev-only) = baseline; npm audit --omit=dev -> 0 = baseline; pip-audit -> clean = baseline.
+  `git diff --cached -M --name-status`: 20 x R100 + M BROKER_SETUP.md + M fix_plan.md;
+  `git diff --cached --name-only -- node-service python-rule-service | wc -l` -> 0.
+  Input Validation / ReDoS / Error Leakage / Injection / Path Traversal / XSS / Rate Limiting / CORS / Authentication /
+  Logging: no code, config or manifest touched (0 files above) -> no change; carried items unchanged (🟡 row 12 limiter
+  order, 🟡 19 dev-only advisories, 🔴 prod blockers 1/1a).
+  Sensitive Data: secret pattern in staged diff -> 0 (control sample -> 1). Dependencies: manifests untouched.
