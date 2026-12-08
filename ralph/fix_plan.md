@@ -37,8 +37,9 @@ Promise: `<promise>JSON-400-COMPLETE</promise>` · max iterations 15
     re-run 2026-12-08 addressed both (log "CLOSE-OUT SPEC 26 RE-RUN"): F1 both script comments now "Node: 480 tests"
     (`npm test` 480 this pass; `\b454\b` grep → no output); F2 G6 rebuilt this pass, row 12 pastes all 6 lines,
     56 marked the only new one.
-  - [ ] Reviewed (Opus)
-  - **Review findings (2026-12-08, Opus — `docs/AI convestion.txt` "SPEC 26 REVIEW: sent back"):**
+  - [x] Reviewed (Opus) — 2026-12-08 re-review **pass** (log "SPEC 26 RE-REVIEW: pass"): both findings reproduced
+    closed as written; gates = baseline; new mutation M3 (guard's known-type check) red then green.
+  - **Review findings (2026-12-08, Opus — `docs/AI convestion.txt` "SPEC 26 REVIEW: sent back") — both closed:**
     1. **Stale test count in both test-all scripts** (REVIEW §3 "Stale docs" names `scripts/test-all.*`; the G8 grep
        covered only README / docs / AGENT.md). Evidence:
        `grep -nE "[0-9]{3,4} (tests|Node|Python)" scripts/test-all.sh scripts/test-all.ps1` →
