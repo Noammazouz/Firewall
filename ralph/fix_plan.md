@@ -194,7 +194,7 @@ Review spec NN per ralph/REVIEW.md.
 - **10** — Kernel Makefile: `M=$(CURDIR)` and `$(MAKE)`, so `make -C kernel` builds from the repo root (spec 09
   review carried 🟡) → `ralph/specs/10-kernel-makefile-curdir.md`
   Promise: `<promise>SPEC10-MAKEFILE-COMPLETE</promise>` · max iterations 5
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — pass 1 (2000c71)
   - [ ] Reviewed (Opus)
 
 ---
@@ -364,3 +364,6 @@ Review spec NN per ralph/REVIEW.md.
   fetches with `wget`; app-side writes are done from Windows (`curl.exe`). (d) The nested-array note is
   built into spec 04 §1 (entry type and count checked by hand).
 - From spec 02 on, `<start>` is defined in each spec's header (`git log … --grep="review spec NN - pass"`).
+
+- Spec 10 (1): criterion 5 and the spec's "Why" name the install hint as `kernel/Makefile:24`; the A3 comment
+  above `all:` (required) moves it to `:27`. Its text is unchanged (the criterion 4 diff has no -/+ on it).

@@ -5926,5 +5926,125 @@ ran journalctl/grep without sudo. Questions Spec 09 (1)-(5) answered in fix_plan
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-08 - SPEC 10 IMPLEMENTATION (pass 1)
+================================================================================
+
+Implementer: Sonnet (Ralph loop, iteration 1). Start of spec <start> = dd2bd7b
+("docs(ralph): add spec 10 - kernel makefile curdir"). Code commit: 2000c71.
+
+What was done and why
+- kernel/Makefile (A1, A2): the `all` and `clean` recipes now call
+  `$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules|clean`.
+  $(PWD) is the shell's environment variable and stays the caller's directory
+  under `make -C kernel`, so kbuild was pointed at the repo root (Error 2,
+  spec 09 review V8). CURDIR is set by make after every -C. $(MAKE) passes
+  make's flags and jobserver to kbuild; command-line variables (W=1,
+  SELFTEST=1) still reach it through MAKEFLAGS.
+- kernel/Makefile (A3): a 3-line comment above `all:`. First draft said
+  "make -C kernel" and "PWD" literally; that tripped criteria 1 and 5, so it
+  was reworded ("the shell's working-directory variable") before committing.
+- Nothing else in the Makefile changed: obj-m, SELFTEST block, KVER, MODDIR,
+  .PHONY, install/uninstall and the hint text are byte for byte the same
+  ($(shell uname -r) kept in both recipes, as the spec says).
+- CHANGELOG.md (B1): `## [Unreleased]` / `### Fixed` above `## [1.0.1]`.
+- B2: no README / AGENT.md change (their `cd kernel && make` stays correct).
+- Prose without a box: none beyond the above.
+- Nothing was built or run (ruling 2). The VM steps V1-V4 are the reviewer's.
+
+Static checklist (Git Bash, repo root, LC_ALL=C.UTF-8, run this pass)
+
+1. grep -n 'PWD' kernel/Makefile -> no output                         [PASS]
+   (no output)
+2. grep -nE '^\s+\$\(MAKE\) -C ... M=\$\(CURDIR\) (modules|clean)$' -> 2 lines  [PASS]
+   21:	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
+   24:	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean
+3. grep -nE '^\s+make ' kernel/Makefile -> no output                   [PASS]
+   (no output)
+4. git diff dd2bd7b..HEAD -- kernel/Makefile                           [PASS]
+   @@ -14,11 +14,14 @@ MODDIR := /lib/modules/$(KVER)/extra
+    .PHONY: all clean install uninstall
+   +# CURDIR is the directory make works in after every -C option, so a build
+   +# started from the repo root with -C and one started inside kernel/ both
+   +# build here; the shell's working-directory variable names the caller's.
+    all:
+   -	make -C /lib/modules/$(shell uname -r)/build M=$(PWD) modules
+   +	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
+    clean:
+   -	make -C /lib/modules/$(shell uname -r)/build M=$(PWD) clean
+   +	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean
+   Only the two recipe lines and the A3 comment.
+5. grep -n 'make -C kernel' deploy/install.sh kernel/Makefile          [PASS, see Q]
+   deploy/install.sh:7:#   make -C kernel && make -C firewall-agent
+   deploy/install.sh:36:	echo "install.sh: build first as your user: make -C kernel && make -C firewall-agent" >&2
+   deploy/install.sh:41:make -C kernel install
+   kernel/Makefile:27:	@test -f firewall_module.ko || { echo "... build first as your user: make -C kernel" >&2; exit 1; }
+   git diff dd2bd7b..HEAD -- deploy/ -> (empty)
+   The hint is unchanged in text; it is now line 27, not 24, because the
+   A3 comment (3 lines) sits above it. Recorded under Questions.
+6. grep -nP '^ +\S' kernel/Makefile -> no output                       [PASS]
+   (no output)
+7. grep -n '^## \[Unreleased\]' CHANGELOG.md -> one line above [1.0.1] [PASS]
+   8:## [Unreleased]
+   17:## [1.0.1] — 2026-12-08
+8. git diff --stat dd2bd7b..HEAD -- kernel/firewall_module.c kernel/firewall_protocol.h firewall-agent/ deploy/ README.md AGENT.md
+   -> (empty)                                                          [PASS]
+9. git diff --stat dd2bd7b..HEAD -> see G7                             [PASS]
+10. Gates below.                                                       [PASS]
+
+Gate table
+
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Preflight | AGENT.md (Read tool): "Every kernel API used must exist in Linux v7.0 - cite it"; Docs/plans/stage12-ralph-plan.md (Read tool): ruling 2 "the implementer never builds"; spec 10 follow-up section "No compiled code changes; no version changes"; ralph/fix_plan.md: spec 09 Reviewed [x], spec 10 first unchecked; ralph/specs/10-kernel-makefile-curdir.md; ralph/REVIEW.md §4 |
+| G2 | Criteria this pass | 1-10 above, output pasted under each |
+| G3 | API citations | table below |
+| G4 | Error paths | no new function; no C code changed. Make-level: if kbuild fails, $(MAKE) returns non-zero and the recipe fails as before. No atomic-context code touched |
+| G5 | Tests | none written: the spec says the Makefile has no harness; VM V1-V4 (incl. mutation M1) cover it. Nothing run (ruling 2) |
+| G6 | Security self-audit | section below |
+| G7 | Scope + questions | diff --stat below; one Question added to fix_plan.md |
+| G8 | Committed | 2000c71 fix(kernel) on feature/Netfilter; this log + fix_plan tick in a docs(ralph) commit; git status --short clean after each (below) |
+
+G3 - API citations (first use in this spec)
+
+| Name | Where declared / documented | What was relied on |
+|---|---|---|
+| GNU make version | packages.ubuntu.com/resolute/make: "Package: make (4.4.1-3)", resolute (26.04LTS) | the manual below is for 4.4.1 ("This is Edition 0.77, last updated 26 February 2023, of The GNU Make Manual, for GNU make version 4.4.1", gnu.org/software/make/manual/make.html) |
+| CURDIR | GNU make 4.4.1 manual, 5.7 Recursive Use of make (html_node/Recursion.html) | "when GNU make starts (after it has processed any -C options) it sets the variable CURDIR to the pathname of the current working directory" |
+| $(MAKE) | same manual, 5.7.1 How the MAKE Variable Works (html_node/MAKE-Variable.html) | "Recursive make commands should always use the variable MAKE, not the explicit command name 'make'" |
+| MAKEFLAGS | same manual, 5.7.3 Communicating Options to a Sub-make (html_node/Options_002fRecursion.html) | "Likewise variables defined on the command line are passed to the sub-make through MAKEFLAGS" (so W=1 / SELFTEST=1 still reach kbuild) |
+| make -C <kdir> M=<dir> | Linux v7.0 Documentation/kbuild/modules.rst:48 ("$ make -C <path_to_kernel_dir> M=$PWD"), :55, :86-90 (git.kernel.org plain, h=v7.0) | "The value given to "M" is the absolute path of the directory where the external module (kbuild file) is located." CURDIR is absolute |
+
+G6 - Security self-audit (REVIEW.md §4 rows this spec touches)
+
+| Category | Evidence | Finding | Severity |
+|---|---|---|---|
+| Input validation / Bounds / Memory / Concurrency | criterion 8: firewall_module.c, firewall_protocol.h, firewall-agent/ diff empty | no change | - |
+| Privilege | `install`/`uninstall` recipes untouched (criterion 4 diff shows only all/clean); build still as the user, install as root | no change | - |
+| Fail-safe | no runtime code changed (criterion 8) | no change | - |
+| Error leakage / Log injection | no C or log change (criterion 8) | no change | - |
+| Secrets & config | grep shows no path/URL added; only CURDIR (make built-in) and $(shell uname -r) (unchanged) | none | - |
+| Network exposure / Dependencies | no new tool or library; make 4.4.1 already required | none | - |
+| Kernel boundary | kernel/ change is build tooling only; protocol header diff empty | none | - |
+| Build integrity (spec-specific) | M= now names kernel/ from either directory, so kbuild cannot pick up a different directory's Kbuild file; $(MAKE) keeps -n dry runs from executing the sub-make | improvement | - |
+
+G7 - git diff --stat dd2bd7b..HEAD (before this docs commit)
+ CHANGELOG.md    | 9 +++++++++
+ kernel/Makefile | 7 +++++--
+ 2 files changed, 14 insertions(+), 2 deletions(-)
+Plus, in the docs(ralph) commit: ralph/fix_plan.md, Docs/AI convertion.txt - the
+four files criterion 9 allows.
+
+G8 - git status --short after 2000c71: (empty)
+
+Questions (also in fix_plan.md)
+- Spec 10 (1): criterion 5 and the "Why" text name the install hint as
+  kernel/Makefile:24. A3's required comment above `all:` moves it to :27; its
+  text is byte for byte unchanged (criterion 4 diff shows no -/+ on it).
+
+Not compiled, not run (ruling 2). Written, not run.
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================
