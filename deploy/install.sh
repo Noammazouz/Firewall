@@ -53,7 +53,16 @@ if lsmod | grep -q '^firewall_module '; then
 		if [ "$was_active" = yes ]; then
 			systemctl stop "$UNIT"
 		fi
-		modprobe -r firewall_module
+		# A failed unload (module in use) keeps the old module and its
+		# rules: restart the agent we stopped and report, never leave
+		# the host with the agent down.
+		if ! modprobe -r firewall_module; then
+			if [ "$was_active" = yes ]; then
+				systemctl start "$UNIT"
+			fi
+			echo "install.sh: could not unload firewall_module; the old module stays loaded" >&2
+			exit 1
+		fi
 		modprobe firewall_module
 	fi
 else
