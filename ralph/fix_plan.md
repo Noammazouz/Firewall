@@ -37,14 +37,14 @@ Review spec NN per ralph/REVIEW.md.
 - **11** — Item 1a + 1b: protocol v2, `direction` attribute, the module's three IP sets, self-test and raw
   probe cases → `ralph/specs/11-protocol-v2-kernel-direction.md`
   Promise: `<promise>SPEC11-KERNEL-DIRECTION-COMPLETE</promise>` · max iterations 15 · **needs firewall spec 32 Reviewed; manual M11**
-  - [ ] Approved (user, H2)
+  - [x] Approved (user, H2 — 2026-12-08)
   - [ ] Implemented (Sonnet)
   - [ ] Manual M11 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
 - **12** — Item 1b: the second Netfilter hook at `LOCAL_OUT` → `ralph/specs/12-kernel-local-out-hook.md`
   Promise: `<promise>SPEC12-LOCAL-OUT-COMPLETE</promise>` · max iterations 8 · **manual M12**
-  - [ ] Approved (user, H2)
+  - [x] Approved (user, H2 — 2026-12-08)
   - [ ] Implemented (Sonnet)
   - [ ] Manual M12 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
@@ -52,7 +52,7 @@ Review spec NN per ralph/REVIEW.md.
 - **13** — Item 1c (first half): the agent parses and validates `direction`; fixture; `test_rules.c` →
   `ralph/specs/13-agent-parse-direction.md`
   Promise: `<promise>SPEC13-AGENT-PARSE-COMPLETE</promise>` · max iterations 12 · **needs H4; manual M13**
-  - [ ] Approved (user, H2)
+  - [x] Approved (user, H2 — 2026-12-08)
   - [ ] Implemented (Sonnet)
   - [ ] Manual M13 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
@@ -60,14 +60,14 @@ Review spec NN per ralph/REVIEW.md.
 - **14** — Item 1c (second half): the agent sends `direction`; `fw_nl_replace_size`; `test_netlink.c`; probe
   builder cases → `ralph/specs/14-agent-send-direction.md`
   Promise: `<promise>SPEC14-AGENT-SEND-COMPLETE</promise>` · max iterations 12 · **needs H4; manual M14**
-  - [ ] Approved (user, H2)
+  - [x] Approved (user, H2 — 2026-12-08)
   - [ ] Implemented (Sonnet)
   - [ ] Manual M14 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
 - **15** — Item 2: `tests/system_test.py` P3a / P3b / P3c → `ralph/specs/15-system-test-direction.md`
   Promise: `<promise>SPEC15-SYSTEM-TEST-COMPLETE</promise>` · max iterations 10 · **needs Q4; H4; manual M15**
-  - [ ] Approved (user, H2)
+  - [x] Approved (user, H2 — 2026-12-08)
   - [ ] Implemented (Sonnet)
   - [ ] Manual M15 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
@@ -75,7 +75,7 @@ Review spec NN per ralph/REVIEW.md.
 - **16** — Item 3 + item 1's lock-out warning + item 4's rule table: README, versions, CHANGELOG →
   `ralph/specs/16-readme-versions-changelog.md`
   Promise: `<promise>SPEC16-README-COMPLETE</promise>` · max iterations 8 · **needs Q2, Q5 (H6); manual M16**
-  - [ ] Approved (user, H2)
+  - [x] Approved (user, H2 — 2026-12-08)
   - [ ] Implemented (Sonnet)
   - [ ] Manual M16 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
@@ -83,7 +83,7 @@ Review spec NN per ralph/REVIEW.md.
 - **17** — Item 4: the re-verification record (`Docs/stage12_verification.md` §10) and the plan's closing
   section → `ralph/specs/17-reverification-record.md`
   Promise: `<promise>SPEC17-REVERIFY-COMPLETE</promise>` · max iterations 8 · **manual M17 (uninstall, install, Task 8 + reboot + direction)**
-  - [ ] Approved (user, H2)
+  - [x] Approved (user, H2 — 2026-12-08)
   - [ ] Implemented (Sonnet)
   - [ ] Manual M17 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
@@ -97,8 +97,8 @@ Review spec NN per ralph/REVIEW.md.
 
 | # | Step | Status |
 |---|---|---|
-| H1 | Commit this session's files (plan, specs 11–17, PROMPT / REVIEW / fix_plan, `ralph/archive/stage12-*`); cut `feature/closeout-stages-1-12` from the tip of `feature/NetFilter` | ⏳ |
-| H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan rulings 19 (tutor mode off) and 23 (branch)** | ✅ rulings 19 and 23 confirmed by the user 2026-12-08 · specs ⏳ approval one at a time |
+| H1 | Commit this session's files (plan, specs 11–17, PROMPT / REVIEW / fix_plan, `ralph/archive/stage12-*`); cut `feature/closeout-stages-1-12` from the tip of `feature/NetFilter` | ✅ files committed (8cb1553); branch cut by the user 2026-12-08 |
+| H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan rulings 19 (tutor mode off) and 23 (branch)** | ✅ rulings 19 and 23 confirmed by the user 2026-12-08 · specs 11–17 all approved by the user 2026-12-08 |
 | H3 | VM snapshot before each manual item that loads a module or reboots | ⏳ M11–M17 |
 | H4 | App stack up with firewall spec 32 deployed (`GET /rules` returns `direction`) | ⏳ M13–M17 |
 | H5 | REVIEW §6 manual items M11–M17, each observed before its spec is Reviewed | ⏳ |
