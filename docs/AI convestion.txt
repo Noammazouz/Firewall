@@ -19117,3 +19117,151 @@ N=src/adapters/in/http/middleware/bodyParserErrors.ts  E=src/adapters/in/http/mi
 | 12 | Logging | `grep -n "logger\.\(warn\|error\)" $E` -> 56: logger.warn('Rejected request body', { code }) - code only; test "logs once at warn..." asserts no `stack`, no body text, error not called; mutation (d) red | ✅ (previously logged err.message quoting the body + stack at error) |
 
 New findings: none. Severity of carried items unchanged.
+
+================================================================================
+SESSION - 2026-12-08 - SPEC 26 REVIEW: sent back (2 findings)
+(Opus 5.5, fresh VS Code chat; reviewer per ralph/REVIEW.md §0-§8)
+================================================================================
+USER REQUEST: "Review spec 26 per ralph/REVIEW.md."
+Commits reviewed: 5d24296..2cd74ef (one commit: fix(http): answer malformed and oversized JSON bodies with 400/413, not 500).
+Tutor mode suspended for this review: fix_plan H2 records ruling 23 confirmed by the user 2026-12-08.
+
+--------------------------------------------------------------------------------
+§0 PREFLIGHT - read this session with the Read tool
+--------------------------------------------------------------------------------
+- AGENT.md - "npm test - expect 480/480 across 24 suites" is a measured count; must match the run.
+- .cursor/rules/FIREWALL_RULES.md - errors as {status, code, message}; never expose internal details.
+- .cursor/rules/preflight.mdc - "Counts in docs are measured, never copied; ... grep every doc for the old one."
+- CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode mandatory unless implement mode; suspended here only
+  because H2 confirms ruling 23. Security Audit as its own explicit step.
+- ralph/PROMPT.md - spec 26's named replacement: api.test.ts:330, input `{"invalid": json}` identical.
+- ralph/REVIEW.md - §3 "Stale docs" names scripts/test-all.*; §4a a pasted row must reproduce as written.
+- docs/plans/closeout-ralph-plan.md ruling 12; docs/plans/firewall-repo-todo-stages-1-12.md item 1 "Done when";
+  ralph/specs/26-json-400-malformed-body.md.
+
+--------------------------------------------------------------------------------
+§1 ORIENT
+--------------------------------------------------------------------------------
+Full diff read: bodyParserErrors.ts (new, 65 lines), errorHandler.ts (+14: import + one branch before the 500),
+api.test.ts (named replacement), malformedBody.test.ts (new, 14 tests), bodyParserErrors.test.ts (new, 12 tests),
+README / API_EXAMPLES / TESTING / AGENT docs, fix_plan. Implementer log "CLOSE-OUT SPEC 26" read in full. Not a re-review.
+
+--------------------------------------------------------------------------------
+§2 RE-RUN (commands as written)
+--------------------------------------------------------------------------------
+node-service:
+  npx tsc --noEmit                       -> clean
+  npm run lint                           -> ✖ 4 problems (0 errors, 4 warnings)   = baseline (seed.ts x3, PostgresRuleRepository any)
+  npx jest / npm test                    -> Test Suites: 24 passed, 24 total; Tests: 480 passed, 480 total
+  npx jest --coverage | grep "All files" -> All files | 85.94 | 82.56 | 84.21 | 85.9  (bodyParserErrors.ts 100; errorHandler.ts 80.64, 23-29,33-39)
+  npm audit                              -> 19 moderate severity vulnerabilities    = baseline (dev-only)
+  npm audit --omit=dev                   -> found 0 vulnerabilities                  = baseline
+python-rule-service (env sourced):
+  python -m mypy src                     -> Success: no issues found in 45 source files
+  pytest tests/unit -q -rw               -> 575 passed in 8.87s (no warnings section)
+  pytest -q -rw                          -> 611 passed in 18.70s
+  pip-audit -r requirements.txt          -> No known vulnerabilities found
+  alembic current                        -> 0002_processed_operations (head)   (0003 only from spec 31)
+Criterion 0 baseline: numbers consistent with the above at HEAD (454+14+12=480; 22+2=24 suites). Accepted as the phase baseline.
+Criterion 1: npx jest tests/integration/adapters/in/http/malformedBody.test.ts -> Tests: 14 passed, 14 total;
+  per-test via --json: all 14 "passed" (5 routes x {400 INVALID_JSON, 202 control}, 413, no-echo, warn-only log, 500 unchanged).
+Criterion 2 (reviewer's own probe, scratchpad diff26.ts, not committed; buildTestApp + FakeCommandPublisher):
+  start (5d24296 errorHandler.ts restored, then `git checkout --`): POST /api/firewall/ips malformed: 500 INTERNAL_SERVER_ERROR pubs=0 logs=[error:STACK]
+  HEAD:                                                             POST /api/firewall/ips malformed: 400 INVALID_JSON pubs=0 logs=[warn:]
+Criterion 3: grep -n "err.message\|error.message" errorHandler.ts -> 13,17,23,27,33,37,43,47 (frozen), 53 (comment), 65 (frozen 500);
+  sed -n 52,63p -> the new branch uses BODY_PARSER_ERROR_RESPONSES[err.type] only. Reproduces.
+Criterion 4: implementer's mutations (a)-(g) recorded; reviewer's own in §3.
+Criterion 5: git diff 5d24296..HEAD -- '*test*' | grep -E '^-' | grep -v '^---' -> exactly the 5 lines of the named
+  replacement (title, comment, .expect(500), code, message). Input `.send('{"invalid": json}')` unchanged. Reproduces.
+Criterion 6: gates green, lint = baseline, audits = baseline. G1-G10 present in the log.
+
+--------------------------------------------------------------------------------
+§3 HUNT
+--------------------------------------------------------------------------------
+- Weakened tests: only the named replacement (+ one import line, Q4 - confirmed inside the replacement). No skip/only/xfail.
+- Differential run (frozen code): probe at start vs HEAD, 7 routes (5 writes + GET /rules + GET /health) x 11 inputs
+  (malformed, <script>+newline echo, 101 KB, 40 000-deep nested valid JSON, 40 000-deep unterminated, `null`, empty,
+  charset=utf-7, bogus Content-Encoding, text/plain, valid). `diff` -> 27 lines changed, ALL entity.parse.failed /
+  entity.too.large cases (500 -> 400 INVALID_JSON / 413 PAYLOAD_TOO_LARGE, error:STACK -> warn). Every other case
+  identical (deep valid nesting -> 400 VALIDATION_ERROR both; empty -> 400 VALIDATION_ERROR both; bogus encoding -> 500
+  both; text/plain -> 400 both; valid -> 202 both). Start commit logged the echo body at error (`error:ECHOSTACK`); HEAD
+  does not. echo=false in every response at both commits.
+- Tests that cannot fail - reviewer mutations (not done by the implementer), each reverted, git status clean, 39/39 green:
+  M1 res.status(err.status) -> res.status(400): 1 failed - RED "answers a body over the default limit with 413 ...".
+  M2 logger.warn(..., { code }) -> { code, detail: err.message }: 1 failed - RED "logs once at warn with the code only ...".
+- Hostile inputs: 40 000-deep JSON parsed without crash; 101 KB -> 413; <script>/newline never echoed. No new regex.
+- Echo and logging: new branch logs { code } only. Pre-existing: the frozen 500 logs err.message, and
+  charset.unsupported's message quotes the client's charset (read.js:79/95/140) -> Note, 🟢 Low, carried.
+- Scope creep: none - no dependency, no server.ts change (body-parser order intact), no Python change, no new endpoint.
+- Stale docs: grep -rnE "\b454\b|\b1065\b|22 suites|\b480\b|\b1091\b|24 suites" README.md docs/*.md AGENT.md scripts/test-all.*
+  -> README/AGENT/TESTING updated (480, 1091, 24 suites; 480+611=1091 ✓; 575+36=611 ✓); TESTING.md:294 dated historical line.
+  BUT scripts/test-all.sh:32 and scripts/test-all.ps1:107 still "Node: 454 tests" -> FINDING 1.
+  Error-code grep: README 496/497/615/616, API_EXAMPLES 268/278, TESTING 69 updated; BUG_REPORT / SECURITY_AUDIT historical.
+- Requirements in prose: all done (type guard, fixed text, warn, adapter layer, constants, 500 test choice named: publisher fake).
+- Unrecorded notes: GET routes with a malformed body now also 400 (express.json() runs for every method) -> Note.
+
+--------------------------------------------------------------------------------
+§4 SECURITY AUDIT (own step)
+--------------------------------------------------------------------------------
+4a. Implementer's G6 present, 12 rows, controls given. Re-running every row as written from node-service/:
+  rows 2-11 reproduce exactly (0/0 + controls Domain.ts:1 IPv4Address.ts:1; 0 vs 10; 0,0; 0,0 + env.ts; 0,0; 1,0 vs 39;
+  0 lines + order 47/48/49; 0 lines). Row 12 `grep -n "logger\.\(warn\|error\)" $E` prints 6 lines (13,23,33,43,56,65),
+  the log pasted only 56 -> FINDING 2 (🟢 Low; conclusion unaffected).
+4b. Reviewer audit (N=bodyParserErrors.ts, E=errorHandler.ts):
+| Category | Finding | Severity |
+|---|---|---|
+| Input Validation | new boundary = body-parser's own error; guard checks object, `type` in the 2 known values, numeric `status`; unit 12 + differential | ✅ |
+| ReDoS | `grep -cE "new RegExp\|\.test\(\|\.match\(" $N $E` -> 0,0 (control Domain.ts:1, IPv4Address.ts:1); 40 000-deep / 101 KB inputs handled | ✅ |
+| Error Leakage | fixed messages; err.message count in $N 0 (control $E 10); differential: no stack/driver text in any response | ✅ |
+| Injection | `grep -cE "exec\(\|spawn\(\|sql\`\|\.raw\(\|eval\(" $N $E` -> 0,0; no SQL touched | ✅ |
+| Path Traversal | `grep -cE "fs\.\|readFile\|path\.(join\|resolve)" $N $E` -> 0,0 (control: src/main/env.ts) | ✅ |
+| XSS | `.send(` 0,0 - .json only; probe echo=false for <script>+newline on all 7 routes | ✅ |
+| Sensitive Data | `grep -ciE "password\|secret\|token\|CLOUDAMQP_URL" $N $E` -> 1 ("Unexpected token" doc comment), 0; control env.ts 39; no secret printed this review | ✅ |
+| Rate Limiting | server.ts diff 0 lines; order 47 express.json / 48 requestLogger / 49 limiter - malformed bodies still not counted | 🟡 carried row 12 (out of scope) |
+| CORS | server.ts diff 0 lines | ✅ unchanged |
+| Dependencies | npm audit 19 moderate dev-only, --omit=dev 0, pip-audit clean = baseline; package*.json / requirements.txt diff empty | ✅ (🟡 19 dev-only carried) |
+| Authentication | utils/controllers/routes diff 0 lines; X-User-Id unauthenticated, identity-before-format | 🔴 carried prod blockers 1/1a, unchanged |
+| Logging | new line warn { code } only (M2 proves the test); pre-existing 500 path logs charset.unsupported's message quoting the client charset | ✅ new; 🟢 Low pre-existing, carried (Note) |
+No Critical/High introduced by this spec.
+
+--------------------------------------------------------------------------------
+§5 RULES COMPLIANCE
+--------------------------------------------------------------------------------
+| Rule | Result |
+|---|---|
+| Hexagonal | both src files in adapters/in/http/middleware; bodyParserErrors.ts imports nothing; no domain/application diff ✅ |
+| Coding standards | explicit return types (guard `err is BodyParserError`, test helpers), no `any`, lint = baseline ✅ |
+| Type precision | BodyParserErrorType / BodyParserErrorCode enums; Record keyed by the enum ✅ |
+| Naming | constants UPPER_SNAKE; no error class by design (spec) ✅ |
+| Error handling | central handler, {status, code, message} ✅ |
+| Duplication | one map, one guard, one branch ✅ |
+| Don'ts | no Express in domain; no silent catch; codes/messages constants ✅ |
+| Dependencies | none new ✅ |
+| Ambiguity | Q3 (branch cut) and Q4 (import) written under Questions, not decided silently ✅ |
+| Docs part of done | log entry present; docs committed with code; CHANGELOG untouched ✅ - except finding 1 |
+| Git | Conventional; feature/closeout-stages-1-12; not main; not pushed ✅ |
+| G1-G10 | present with evidence ✅ - G8 grep incomplete (finding 1), G6 row 12 (finding 2) |
+
+--------------------------------------------------------------------------------
+§6 CRITERIA vs PLAN OF RECORD (item 1 "Done when")
+--------------------------------------------------------------------------------
+| Criteria | Status | Evidence |
+|---|---|---|
+| supertest `{"values": [` + application/json -> 400 {status:"error", code:"INVALID_JSON", ...} | ✅ Met | malformedBody.test.ts 5 routes; probe 400 INVALID_JSON |
+| Log line is warn, not "Unexpected error" with stack | ✅ Met | log-level test + mutation M2/(d); probe logs=[warn:] |
+| (ruling 12) entity.too.large -> 413 own code | ✅ Met | 413 test + M1 |
+
+--------------------------------------------------------------------------------
+§7 MANUAL CHECK
+--------------------------------------------------------------------------------
+None for spec 26 (M1-M5 belong to specs 29, 30, 32, 36, 37).
+
+--------------------------------------------------------------------------------
+§8 VERDICT: SENT BACK (2 findings, both 🟢 Low; the code change itself passes)
+--------------------------------------------------------------------------------
+1. Stale "Node: 454 tests" in scripts/test-all.sh:32 and scripts/test-all.ps1:107 (should be 480).
+2. G6 row 12's pasted output is an excerpt (1 of 6 lines) - must be the command's real output.
+Full evidence + "Done when" under spec 26 "Review findings" in ralph/fix_plan.md. Implemented unticked. Q4 closed
+(confirmed inside the replacement); Q3 (branch cut by the implementer) still for the user.
+Looked for and did not find: weakened tests, re-aimed inputs, echo in any response, stack in any response, new
+warnings, new dependency, layer violations, scope creep, a frozen-branch behaviour change.

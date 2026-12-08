@@ -33,8 +33,23 @@ Review spec NN per ralph/REVIEW.md.
 - **26** — Item 1: JSON 400 for a malformed request body (+ phase baseline) → `ralph/specs/26-json-400-malformed-body.md`
 Promise: `<promise>JSON-400-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, H2)
-  - [x] Implemented (Sonnet) — 2026-12-08, iteration 1; evidence in `docs/AI convestion.txt` "CLOSE-OUT SPEC 26"
+  - [ ] Implemented (Sonnet) — 2026-12-08 iteration 1 sent back by review (2 findings below); code itself passed
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-12-08, Opus — `docs/AI convestion.txt` "SPEC 26 REVIEW: sent back"):**
+    1. **Stale test count in both test-all scripts** (REVIEW §3 "Stale docs" names `scripts/test-all.*`; the G8 grep
+       covered only README / docs / AGENT.md). Evidence:
+       `grep -nE "[0-9]{3,4} (tests|Node|Python)" scripts/test-all.sh scripts/test-all.ps1` →
+       `scripts/test-all.sh:32:# ---- Node: 454 tests, needs no database` and
+       `scripts/test-all.ps1:107:    # ---- Node: 454 tests, needs no database` — measured Node count is 480.
+       **Done when:** both lines say 480 (measured this pass with `npx jest 2>&1 | tail -5`);
+       `grep -nE "\b454\b" scripts/test-all.sh scripts/test-all.ps1` → no output; the re-run log's G8 stale-doc
+       grep includes `scripts/test-all.*` and is pasted with its output.
+    2. **G6 row 12 pasted output does not match its command** (REVIEW §4a). The log gives
+       `grep -n "logger\.\(warn\|error\)" $E -> 56: logger.warn(...)`; run as written from `node-service/` it prints
+       **6** lines: 13, 23, 33, 43 (the four frozen domain branches), 56 (new), 65 (frozen generic 500). The
+       conclusion stands, but a pasted result must be the command's real output.
+       **Done when:** the re-run's G6 table (all 12 rows, re-run this pass, plus the three audits) pastes row 12's
+       full output and marks 56 as the only new line, the others frozen.
 - **27** — Item 2: JSON 404 for unknown routes → `ralph/specs/27-json-404-unknown-routes.md`
 Promise: `<promise>JSON-404-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, H2)
@@ -141,6 +156,9 @@ spec 37 (H6).
 - **Q4 — spec 26 named replacement also adds one import line** to `api.test.ts`
 (`INVALID_JSON_MESSAGE` from `bodyParserErrors`): the spec says "message → the constant", which needs the import.
 It is an addition, not a removed/changed assertion or input; the reviewer should confirm it is inside the replacement.
+  - **Reviewer (2026-12-08): confirmed inside the replacement.** "message → the constant" cannot be written without
+    importing it; the import adds no assertion and changes no input (`.send('{"invalid": json}')` identical).
+    Closed — no user ruling needed. **Q3 stays open for the user.**
 
 ## Notes for the next iteration
 
@@ -166,5 +184,13 @@ and Conflict branches uncovered (lines 23-29, 33-39) — specs 27 / 33 / 34.
 need `-P tsconfig.json` (TS5109 otherwise).
 - **From spec 26:** body-parser also raises `charset.unsupported` / `encoding.unsupported` (415) — still answered
 by the generic 500. Not in ruling 12; a candidate for a later row, not added silently.
+- **From the spec 26 review:** that generic-500 path also **logs client input**: `charset.unsupported`'s message is
+`unsupported charset "<client value>"` (`body-parser/lib/read.js:79,95,140`) and the frozen 500 branch logs
+`err.message` + stack at `error`. 🟢 Low (header value only, upper-cased; no response echo — the body is fixed
+text). Pre-existing, frozen by spec 26; carry with the 415 row above, never fix silently. (`encoding.unsupported`'s
+message is fixed text — no echo.)
+- **From the spec 26 review:** a malformed body on `GET /health` and `GET /rules` now answers 400 `INVALID_JSON`
+(was 500) — express.json() runs for every method. Covered by ruling 12's intent; spec 27's catch-all and spec 30's
+limiter differentials should expect it.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
