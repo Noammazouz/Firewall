@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**1091 tests across two services.** They are separate toolchains with different rules about
+**1099 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **480** across 24 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **488** across 25 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **575** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **36** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 480 tests, 24 suites
+## Node service — 488 tests, 25 suites
 
 ### Test Structure
 
@@ -67,6 +67,7 @@ node-service/tests/
 └── integration/adapters/in/http/
     ├── api.test.ts                  # Full request/response cycle via supertest
     ├── malformedBody.test.ts        # Spec 26: malformed JSON -> 400 INVALID_JSON, >100 KB -> 413, no echo, warn-only log, 500 still generic
+    ├── unknownRoute.test.ts         # Spec 27: any unmatched path or method -> JSON 404 ROUTE_NOT_FOUND, path never echoed
     ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
     ├── writeRoutes.test.ts          # All five write routes: 202 / 400 + nothing published / 503, the 100-item bound
     ├── writeRoutesRouting.test.ts   # Real adapter: one routing key per command family; unroutable return -> 503

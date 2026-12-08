@@ -57,7 +57,7 @@ Promise: `<promise>JSON-400-COMPLETE</promise>` · max iterations 15
 - **27** — Item 2: JSON 404 for unknown routes → `ralph/specs/27-json-404-unknown-routes.md`
 Promise: `<promise>JSON-404-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-08 (log "CLOSE-OUT SPEC 27"): `routeNotFound` middleware + 8 tests; Node 488 / 25 suites.
   - [ ] Reviewed (Opus)
 - **28** — Item 3: Node image to `node:24-alpine` → `ralph/specs/28-node-lts-image.md`
 Promise: `<promise>NODE-LTS-COMPLETE</promise>` · max iterations 10
@@ -196,5 +196,13 @@ message is fixed text — no echo.)
 - **From the spec 26 review:** a malformed body on `GET /health` and `GET /rules` now answers 400 `INVALID_JSON`
 (was 500) — express.json() runs for every method. Covered by ruling 12's intent; spec 27's catch-all and spec 30's
 limiter differentials should expect it.
+- **From spec 27 (2026-12-08):** README "HTTP Status Codes" table (Validation & Error Handling) still has no **413**
+row - spec 26 documented 413 in the write-route table and API_EXAMPLES only. Spec 37 (README) should add it.
+- **From spec 27:** README's per-layer Testing breakdown summed to 454 after spec 26 (its 14 + 12 tests were never
+added); fixed in spec 27 with measured per-suite counts (Integration 182, new "HTTP adapter: 12" line). Re-add it
+whenever a suite changes.
+- **From spec 27:** `requestLogger` logs `req.path` (raw, percent-encoded) at `info` for every request incl. unknown
+routes - pre-existing, frozen; 🟢 Low, the carried rows 15/17 shape. `OPTIONS` on an unknown path is answered 204 by
+`cors()` before the catch-all (unchanged) - spec 30's per-method limiter differential should expect it.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.

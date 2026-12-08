@@ -3,6 +3,7 @@ import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { requestLogger } from './middleware/requestLogger';
 import { errorHandler } from './middleware/errorHandler';
+import { routeNotFound } from './middleware/routeNotFound';
 import { CONSTANTS } from '../../../main/env';
 
 export function createServer(firewallRoutes: Router): Express {
@@ -53,6 +54,9 @@ export function createServer(firewallRoutes: Router): Express {
   });
 
   app.use('/api/firewall', firewallRoutes);
+
+  // Catch-all: any request no route above matched -> JSON 404 via errorHandler (spec 27).
+  app.use(routeNotFound);
 
   app.use(errorHandler);
 

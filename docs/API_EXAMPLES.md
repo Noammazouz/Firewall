@@ -280,6 +280,21 @@ A body over Express's default 100 KB limit answers **413**, nothing is published
 }
 ```
 
+### Unknown Route
+```bash
+curl -i http://localhost:3000/api/firewall/nope
+```
+Response: **404** JSON (not Express's HTML page) for any path no route matches - inside or outside `/api/firewall`,
+any method, including a known path with a method it does not have (`PUT /api/firewall/rules`). The message is fixed
+text - the path is never echoed back:
+```json
+{
+  "status": "error",
+  "code": "ROUTE_NOT_FOUND",
+  "message": "Route not found"
+}
+```
+
 ### Broker Cannot Route the Command
 If no queue is bound for the command's routing key (for example a CloudAMQP binding expired), the broker returns the
 message and the API answers **503** instead of 202:
