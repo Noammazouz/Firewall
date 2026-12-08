@@ -18918,3 +18918,202 @@ ADDENDUM (same session, 2026-12-08) - user decisions:
 - Ruling 23 confirmed by the user: tutor mode suspended for the Ralph loop only (implementer + reviewer);
   normal chats stay in tutor mode.
 - Still open: H1 (commit + cut feature/closeout-stages-1-12), Q1 (item 11), Q2 (version) - Q1/Q2 before spec 37.
+
+================================================================================
+SESSION - 2026-12-08 - CLOSE-OUT SPEC 26: JSON 400 for a malformed request body (+ phase baseline)
+(Sonnet 5.5, Ralph loop iteration 1; implementer)
+================================================================================
+USER REQUEST: /ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise JSON-400-COMPLETE.
+First unchecked Implemented item in ralph/fix_plan.md = spec 26 (Approved; no prior item to await review).
+H2 ruling 23 confirmed -> tutor mode suspended for this loop.
+
+WHAT (files):
+- NEW node-service/src/adapters/in/http/middleware/bodyParserErrors.ts - enums BodyParserErrorType
+  ('entity.parse.failed' | 'entity.too.large') and BodyParserErrorCode (INVALID_JSON | PAYLOAD_TOO_LARGE), fixed
+  messages INVALID_JSON_MESSAGE / PAYLOAD_TOO_LARGE_MESSAGE, BODY_PARSER_ERROR_RESPONSES map, and the type guard
+  isBodyParserError(err: unknown): err is BodyParserError (reads `type` and `status` only; no `any`, no cast).
+- node-service/src/adapters/in/http/middleware/errorHandler.ts - one new branch BEFORE the generic 500: answers
+  err.status with the mapped code + fixed message, logs logger.warn('Rejected request body', { code }) only.
+  Every other branch untouched (frozen: ValidationError, NotFoundError, ConflictError, ServiceUnavailableError, 500).
+- NEW tests/integration/adapters/in/http/malformedBody.test.ts (14 tests) and NEW
+  tests/unit/adapters/in/http/bodyParserErrors.test.ts (12 tests - the guard's branches, added because every new
+  guard gets a mutation run and the integration tests cannot reach the non-object branch).
+- api.test.ts: the named replacement only (below).
+- Docs: README (counts 454->480 / 1065->1091; two status tables gain INVALID_JSON + 413 PAYLOAD_TOO_LARGE),
+  docs/API_EXAMPLES.md (two new error examples), docs/TESTING.md (counts, tree), AGENT.md (counts).
+WHY: plan ruling 12 / item 1 - a malformed body is a client mistake; it returned 500 and logged "Unexpected error"
+with a stack. Closes the "500" half of carried row 10/12; the "skips the limiter" half stays carried (express.json()
+still runs before the limiter - not reordered, out of scope).
+BEST PRACTICE: Yes - Express concern kept in the HTTP adapter, no domain error class; type guard instead of `any`;
+fixed message (body-parser's message quotes the input -> echo/log-injection shape). Gap: malformed bodies are still
+not rate-limited (carried row 12); identity-before-format (carried row 1a, prod blocker) unchanged - body-parser
+still runs before the X-User-Id check, as before this spec.
+
+Branch: H1 was ⏳ and feature/closeout-stages-1-12 did not exist; the working tree was clean with the Ralph files
+already committed (5d24296), so the implementer cut it from the tip of feature/complete-commands
+(`git checkout -b feature/closeout-stages-1-12` -> "Switched to a new branch"). Listed under Questions for the user.
+
+Body-parser check ("If blocked" clause): node_modules/body-parser 2.4.0, lib/read.js:198
+`type: err.type || 'entity.parse.failed'`; raw-body index.js:163-167 `createError(413, ..., { type: 'entity.too.large' })`.
+Not blocked.
+
+--------------------------------------------------------------------------------
+ACCEPTANCE CHECKLIST (spec 26), filled in
+--------------------------------------------------------------------------------
+0. ✅ PHASE BASELINE 2026-12-08, measured at start commit 5d24296 before any change:
+   $ npx jest 2>&1 | tail -5
+     Test Suites: 22 passed, 22 total
+     Tests:       454 passed, 454 total
+   $ npm run lint 2>&1 | tail -3
+     ✖ 4 problems (0 errors, 4 warnings)        (seed.ts x3, PostgresRuleRepository.ts x1 any)
+   $ npx jest --coverage 2>&1 | grep "All files"
+     All files | 85.47 | 81.09 | 83.92 | 85.42 |
+   $ venv/Scripts/python -m pytest tests/unit --collect-only -q | tail -1   ->  575 tests collected
+   $ venv/Scripts/python -m pytest --collect-only -q | tail -1              ->  611 tests collected
+   $ npm audit 2>&1 | grep vulnerabilit       ->  19 moderate severity vulnerabilities   (dev-only, as 2026-12-02)
+   $ npm audit --omit=dev 2>&1 | tail -1      ->  found 0 vulnerabilities
+   $ venv/Scripts/pip-audit -r requirements.txt  ->  No known vulnerabilities found
+
+1. ✅ $ npx jest tests/integration/adapters/in/http/malformedBody.test.ts
+     Test Suites: 1 passed, 1 total
+     Tests:       14 passed, 14 total
+   Per-test table (--json reporter; --verbose lines are swallowed by this console):
+     passed  post /api/firewall/ips answers malformed JSON with 400 INVALID_JSON and publishes nothing
+     passed  post /api/firewall/ips positive control: the same route with a valid body answers 202 and publishes once
+     passed  post /api/firewall/domains answers malformed JSON with 400 INVALID_JSON and publishes nothing
+     passed  post /api/firewall/domains positive control: ... answers 202 and publishes once
+     passed  post /api/firewall/ports answers malformed JSON with 400 INVALID_JSON and publishes nothing
+     passed  post /api/firewall/ports positive control: ... answers 202 and publishes once
+     passed  delete /api/firewall/rules answers malformed JSON with 400 INVALID_JSON and publishes nothing
+     passed  delete /api/firewall/rules positive control: ... answers 202 and publishes once
+     passed  patch /api/firewall/rules/status answers malformed JSON with 400 INVALID_JSON and publishes nothing
+     passed  patch /api/firewall/rules/status positive control: ... answers 202 and publishes once
+     passed  answers a body over the default limit with 413 PAYLOAD_TOO_LARGE and publishes nothing
+     passed  never echoes the malformed body back in the response
+     passed  logs once at warn with the code only - no error log, no stack, no body text
+     passed  still answers a non-body-parser error with the unchanged generic 500
+   500-branch input chosen: a publisher fake (ThrowingPlainErrorPublisher, local to the test) that throws a plain
+   Error - no test-only route, so no seam in production code.
+
+2. ✅ Probe (scratchpad probe26.ts, not committed; buildTestApp + FakeCommandPublisher, POST /api/firewall/ips,
+   body `{"values": [`), run with `npx ts-node -T -P tsconfig.json <probe>`:
+     at 5d24296 (start): PROBE 500 INTERNAL_SERVER_ERROR publishes=0
+     at HEAD (working tree of this commit): PROBE 400 INVALID_JSON publishes=0
+
+3. ✅ $ grep -n "err.message\|error.message" src/adapters/in/http/middleware/errorHandler.ts
+     13/17/23/27/33/37/43/47 (the four frozen domain branches), 53 (the new branch's COMMENT "no err.message"),
+     65 (frozen generic 500 log)
+   $ sed -n 52,63p errorHandler.ts  -> the new branch:
+     if (isBodyParserError(err)) {
+       // A client mistake, not a server fault: warn, code only - no stack, no err.message
+       // (it quotes the body), no body.
+       const { code, message } = BODY_PARSER_ERROR_RESPONSES[err.type];
+       logger.warn('Rejected request body', { code });
+       res.status(err.status).json({ status: 'error', code, message, });
+       return;
+     }
+   -> uses no err.message (line 53 is the comment only).
+
+4. ✅ MUTATIONS (malformedBody.test.ts + api.test.ts, 39 tests; each restored with cp from a backup, then
+   `cmp` -> IDENTICAL-TO-PRE-MUTATION, 39/39 green again, `git diff --stat` shows only the intended change):
+   (a) new branch deleted (awk, `grep -c "isBodyParserError(err)"` -> 0): Tests: 9 failed, 30 passed, 39 total -
+       RED x5 "answers malformed JSON with 400 INVALID_JSON...", RED 413, RED no-echo, RED log-level,
+       RED api.test "should answer malformed JSON with 400 INVALID_JSON".
+       (First attempt `if (false && ...)` did not compile -> "0 total"; redone as a real deletion.)
+   (b) res.status(err.status) -> res.status(500): 9 failed, 30 passed (same nine).
+   (c) `message,` -> `message: err.message,`: 8 failed, 31 passed - incl. RED "never echoes the malformed body back".
+   (d) logger.warn -> logger.error: 1 failed, 38 passed - RED "logs once at warn with the code only".
+   Guard mutations (tests/unit/adapters/in/http/bodyParserErrors.test.ts, 12 tests):
+   (e) object/null check -> `if (false)`: does not compile - tsc: "bodyParserErrors.ts(59,19): error TS18046: 'err'
+       is of type 'unknown'." (the compiler enforces it).
+   (f) drop KNOWN_TYPES.includes: 1 failed - RED "rejects another body-parser type".
+   (g) drop typeof status === 'number': 1 failed - RED "rejects a non-number status".
+   Restored: cmp IDENTICAL, 12/12 green.
+
+5. ✅ $ git diff 5d24296 -- node-service/tests/integration/adapters/in/http/api.test.ts
+     + import { INVALID_JSON_MESSAGE } from '.../middleware/bodyParserErrors';         (needed for "message -> the constant")
+     - it('should handle unexpected errors with 500', ...      + it('should answer malformed JSON with 400 INVALID_JSON', ...
+     - // Send invalid JSON to trigger unexpected error         + // Send invalid JSON - a client mistake, answered 400 since spec 26
+     - .expect(500); // Express catches JSON parse error...     + .expect(400); // body-parser's entity.parse.failed, ...
+     - expect(response.body.code).toBe('INTERNAL_SERVER_ERROR');  + .toBe('INVALID_JSON');
+     - expect(response.body.message).toBe('An unexpected error occurred');  + .toBe(INVALID_JSON_MESSAGE);
+     INPUT unchanged: .send('{"invalid": json}'). "should not leak stack traces" untouched and green.
+   $ git diff 5d24296 -- '*test*' | grep -E '^-' | grep -v '^---'
+     -    it('should handle unexpected errors with 500', async () => {
+     -      // Send invalid JSON to trigger unexpected error
+     -        .expect(500); // Express catches JSON parse error, returns 500
+     -      expect(response.body.code).toBe('INTERNAL_SERVER_ERROR');
+     -      expect(response.body.message).toBe('An unexpected error occurred');
+     -> nothing outside the named replacement.
+
+6. ✅ Full gates G3 (below), lint 4 warnings = baseline, audits = baseline, G1-G10 below, G6 with 12 rows.
+
+Docs grep (spec §4):
+   $ grep -rn "INTERNAL_SERVER_ERROR\|entity.parse\|INVALID_JSON" README.md docs/*.md AGENT.md
+     README.md:496, README.md:615 (INVALID_JSON in both status tables), docs/API_EXAMPLES.md:268,
+     docs/TESTING.md:69, docs/BUG_REPORT.md:295,314 and docs/SECURITY_AUDIT.md:130 (historical reports quoting the
+     generic 500 branch - that branch still exists unchanged, so left as is).
+
+--------------------------------------------------------------------------------
+GATES G1-G10
+--------------------------------------------------------------------------------
+G1 ✅ Read this iteration with the Read tool: AGENT.md (Node gates tsc/test/lint/audit), FIREWALL_RULES.md ({status,
+   code,message} via central handler, no internal details), preflight.mdc (verify by executing), CLAUDE.local.md
+   (audit every pass; tutor mode suspended for Ralph per ruling 23), ralph/PROMPT.md + spec 26 (only named replacement).
+G2 ✅ Criteria 0-6 run this pass, output above.
+G3 ✅ $ npx tsc --noEmit -> clean (TSC-CLEAN)
+      $ npm run lint -> ✖ 4 problems (0 errors, 4 warnings)  (= baseline; one prettier error in the new file found
+        and fixed during the pass)
+      $ npm test (npx jest --coverage) -> Test Suites: 24 passed, 24 total; Tests: 480 passed, 480 total
+        (454 + 14 + 12 = 480 ✓; 22 + 2 = 24 ✓). All files 85.94 | 82.56 | 84.21 | 85.9 (baseline 85.47);
+        bodyParserErrors.ts 100/100/100/100; errorHandler.ts 80.64 (uncovered 23-29, 33-39: NotFound/Conflict
+        branches - specs 27/33).
+      $ venv/Scripts/python -m mypy src -> Success: no issues found in 45 source files
+      $ venv/Scripts/python -m pytest tests/unit -q -rw -> 575 passed in 8.72s (no warnings section)
+      $ set -a; source ../.env.dev; source .env.dev; set +a; venv/Scripts/python -m pytest -q -rw -> 611 passed in 17.77s
+        (first run without the env sourced: 1 failed/35 errors "Please set the required environment variables" -
+        an operator mistake, rerun correctly per AGENT.md; db container Up)
+G4 ✅ Nothing stubbed past a failure. FakeCommandPublisher / ThrowingPlainErrorPublisher are the test doubles the
+   spec asks for (buildTestApp). Nothing Blocked.
+G5 ✅ Criterion 5 above: only the named replacement; input identical. Outcome-table diff:
+   $ git diff 5d24296 -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l -> 0
+G6 SECURITY AUDIT (own section) - below.
+G7 ✅ Hexagonal: both changed src files are in adapters/in/http/middleware; bodyParserErrors.ts imports nothing;
+   errorHandler.ts adds one sibling import. No domain/application change ($ git diff --stat 5d24296 -- src ->
+   errorHandler.ts only + new bodyParserErrors.ts). Explicit return types: isBodyParserError(): err is
+   BodyParserError, test helpers send(): request.Test, publish(): Promise<void>. No `any` (lint 0 new). Enums over
+   strings: BodyParserErrorType / BodyParserErrorCode. Naming: <Type>Error-style not applicable (no error class, per
+   spec); constants UPPER_SNAKE. Duplication: one map, one guard, one branch - no copy.
+G8 ✅ This entry. Stale-doc grep:
+   $ grep -rn "\b454\b\|\b1065\b\|22 suites" README.md docs/*.md AGENT.md
+     docs/TESTING.md:294 only - the dated "Measured 2026-12-03 (spec 24 re-run)" line, historical, kept.
+   Subtotals: 480 + 611 = 1091 ✓ (README:24, TESTING:5, AGENT:19); Python 575 + 36 = 611 ✓. CHANGELOG: not touched
+   (spec 37 only).
+G9 ✅ Interpretations listed under fix_plan "Questions" (Q3 branch cut, Q4 api.test import line). Production seams
+   added for tests: none (the 500 test uses a publisher double, not a test-only route).
+G10 ✅ Conventional Commit on feature/closeout-stages-1-12; git status --short clean after commit (checked below the commit).
+
+--------------------------------------------------------------------------------
+G6 SECURITY AUDIT (spec 26, every pass)
+--------------------------------------------------------------------------------
+$ npm audit 2>&1 | grep -E "severity vulnerabilit"   ->  19 moderate severity vulnerabilities   (= baseline, dev-only)
+$ npm audit --omit=dev 2>&1 | tail -1                 ->  found 0 vulnerabilities                (= baseline)
+$ venv/Scripts/pip-audit -r requirements.txt 2>&1 | tail -1  ->  No known vulnerabilities found (= baseline)
+N=src/adapters/in/http/middleware/bodyParserErrors.ts  E=src/adapters/in/http/middleware/errorHandler.ts (from node-service/)
+
+| # | Category | Evidence | Result |
+|---|---|---|---|
+| 1 | Input Validation | `git diff --stat 5d24296 -- src` -> errorHandler.ts 14 insertions + new bodyParserErrors.ts; schemas.ts / controllers untouched. The new branch only classifies body-parser's own error; the guard is unit-tested (12) incl. wrong type / non-number status | ✅ improved (malformed body now 400) |
+| 2 | ReDoS | `grep -cE "new RegExp\|\.test\(\|\.match\(" $N $E` -> 0, 0; control same pattern on src/domain/value-objects/*.ts -> Domain.ts:1, IPv4Address.ts:1 | ✅ no regex added |
+| 3 | Error Leakage | `grep -cE "err\.message\|err\.stack\|\.message\b" $N` -> 0; control same pattern on $E -> 10; new branch returns fixed text (criterion 3); mutation (c) proves the no-echo test catches err.message | ✅ |
+| 4 | Injection | `grep -cE "exec\(\|spawn\(\|sql\`\|\.raw\(\|eval\(" $N $E` -> 0, 0; control: `printf 'child.exec(cmd)\nconst q = sql\`x\`\n' \| grep -cE <same>` -> 2 (no src file matches at all) | ✅ |
+| 5 | Path Traversal | `grep -cE "fs\.\|readFile\|path\.(join\|resolve)" $N $E` -> 0, 0; control `grep -rlE <same> src` -> src/main/env.ts | ✅ |
+| 6 | XSS | `grep -cE "\.send\(" $N $E` -> 0, 0 (responses via .json only); control <same> on malformedBody.test.ts -> 3. Test "never echoes the malformed body back" asserts no `<script>` and no injected line in response.text | ✅ (carried row 17's echo shape closed for body-parser errors) |
+| 7 | Sensitive Data | `grep -ciE "password\|secret\|token\|CLOUDAMQP_URL" $N $E` -> 1, 0 - the 1 is bodyParserErrors.ts:9, the doc comment "Unexpected token j in JSON"; control on src/main/env.ts -> 39 | ✅ no secret |
+| 8 | Rate Limiting | `git diff 5d24296 -- src/adapters/in/http/server.ts package.json package-lock.json \| wc -l` -> 0 (control <same> on $E -> 32). `grep -nE "app.use\((express.json\|requestLogger\|limiter)" server.ts` -> 47 express.json, 48 requestLogger, 49 limiter | 🟡 MEDIUM carried row 12: malformed/oversized bodies are rejected before the limiter (not counted). Not reordered - out of scope |
+| 9 | CORS | same diff of server.ts -> 0 lines | ✅ unchanged (foreign-Origin 500 is spec 34's note) |
+| 10 | Dependencies | 3 audits above = baseline; package.json / package-lock.json diff 0 lines; requirements.txt untouched | ✅ 🟡 19 moderate dev-only carried (glob/minimatch, breaking --force fix) |
+| 11 | Authentication | X-User-Id handling untouched: `git diff 5d24296 -- src/adapters/in/http/utils src/adapters/in/http/controllers src/adapters/in/http/routes \| wc -l` -> 0; control <same> on $E -> 32. body-parser still answers before the X-User-Id check | 🔴 carried prod blockers rows 1 / 1a, unchanged, not this spec |
+| 12 | Logging | `grep -n "logger\.\(warn\|error\)" $E` -> 56: logger.warn('Rejected request body', { code }) - code only; test "logs once at warn..." asserts no `stack`, no body text, error not called; mutation (d) red | ✅ (previously logged err.message quoting the body + stack at error) |
+
+New findings: none. Severity of carried items unchanged.

@@ -256,6 +256,30 @@ Response:
 }
 ```
 
+### Malformed JSON Body
+```bash
+curl -X POST http://localhost:3000/api/firewall/ips   -H "x-user-id: 1"   -H "Content-Type: application/json"   -d '{"values": ['
+```
+Response: **400** (any of the five write routes; nothing is published). The message is fixed text - the body is never
+echoed back:
+```json
+{
+  "status": "error",
+  "code": "INVALID_JSON",
+  "message": "Request body is not valid JSON"
+}
+```
+
+### Body Too Large
+A body over Express's default 100 KB limit answers **413**, nothing is published:
+```json
+{
+  "status": "error",
+  "code": "PAYLOAD_TOO_LARGE",
+  "message": "Request body exceeds the maximum allowed size"
+}
+```
+
 ### Broker Cannot Route the Command
 If no queue is bound for the command's routing key (for example a CloudAMQP binding expired), the broker returns the
 message and the API answers **503** instead of 202:

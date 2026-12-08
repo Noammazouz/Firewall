@@ -4,6 +4,7 @@ import { NotFoundError } from '../../../../domain/errors/NotFoundError';
 import { ConflictError } from '../../../../domain/errors/ConflictError';
 import { ServiceUnavailableError } from '../../../../domain/errors/ServiceUnavailableError';
 import { Logger } from '../../../../main/Logger';
+import { BODY_PARSER_ERROR_RESPONSES, isBodyParserError } from './bodyParserErrors';
 
 const logger = Logger.getInstance();
 
@@ -44,6 +45,19 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
       status: 'error',
       code: err.code,
       message: err.message,
+    });
+    return;
+  }
+
+  if (isBodyParserError(err)) {
+    // A client mistake, not a server fault: warn, code only - no stack, no err.message
+    // (it quotes the body), no body.
+    const { code, message } = BODY_PARSER_ERROR_RESPONSES[err.type];
+    logger.warn('Rejected request body', { code });
+    res.status(err.status).json({
+      status: 'error',
+      code,
+      message,
     });
     return;
   }

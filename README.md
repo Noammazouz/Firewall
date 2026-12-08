@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting (100 req/15min per IP, configurable)
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (454 Node + 611 Python = 1065 tests)
+- ✅ Comprehensive test suite (480 Node + 611 Python = 1091 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -308,7 +308,7 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 ⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them. An *unreachable* broker is different: Node logs `Message broker unavailable at startup - starting degraded`, starts anyway, answers `POST /api/firewall/ips` with **503** `MESSAGE_BROKER_UNAVAILABLE`, and reconnects on the next publish (one attempt per request, 5 s timeout, no backoff).
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 454 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 480 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
@@ -493,7 +493,8 @@ Queue IPv4 addresses for the blacklist or whitelist. The request is validated, p
 | Status | Meaning |
 | ------ | ------- |
 | 202 | Validated and confirmed by the broker; body carries `operation_id` |
-| 400 | Bad request shape, bad `mode`, a malformed IPv4, or more than 100 `values` - **nothing is published** |
+| 400 | Bad request shape, bad `mode`, a malformed IPv4, or more than 100 `values` - **nothing is published**. A body that is not valid JSON answers `INVALID_JSON` |
+| 413 | Request body over the 100 KB limit (`PAYLOAD_TOO_LARGE`) - nothing is published |
 | 503 | The broker is unreachable, did not confirm the publish, or returned it as unroutable (`MESSAGE_BROKER_UNAVAILABLE`) |
 
 
@@ -611,7 +612,8 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 | Status | Meaning |
 | ------ | ------- |
 | 202 | Validated, published, **confirmed and routed to the queue** by the broker; body carries `operation_id`. Not yet written. |
-| 400 | Malformed request - bad shape, bad `mode`, an invalid IPv4 / domain / port, an id outside 1..2 147 483 647, more than **100** `values` / `ids`, missing `X-User-Id` - **nothing is published** |
+| 400 | Malformed request - bad shape, bad `mode`, an invalid IPv4 / domain / port, an id outside 1..2 147 483 647, more than **100** `values` / `ids`, missing `X-User-Id` - **nothing is published**. A body that is not valid JSON answers `INVALID_JSON` (fixed message, the body is never echoed) |
+| 413 | Request body over Express's default 100 KB limit - `PAYLOAD_TOO_LARGE`, nothing is published |
 | 503 | The broker is unreachable, did not confirm, or returned the message as unroutable (no queue bound for its routing key) - `MESSAGE_BROKER_UNAVAILABLE` |
 
 
@@ -662,7 +664,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **454 Node tests** covering all layers (plus 611 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **480 Node tests** covering all layers (plus 611 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
 - **Application layer**: 43 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)

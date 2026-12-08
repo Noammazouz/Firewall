@@ -33,7 +33,7 @@ Review spec NN per ralph/REVIEW.md.
 - **26** — Item 1: JSON 400 for a malformed request body (+ phase baseline) → `ralph/specs/26-json-400-malformed-body.md`
 Promise: `<promise>JSON-400-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-08, iteration 1; evidence in `docs/AI convestion.txt` "CLOSE-OUT SPEC 26"
   - [ ] Reviewed (Opus)
 - **27** — Item 2: JSON 404 for unknown routes → `ralph/specs/27-json-404-unknown-routes.md`
 Promise: `<promise>JSON-404-COMPLETE</promise>` · max iterations 10
@@ -104,7 +104,7 @@ of record). See Questions.
 
 | # | Step | Status |
 |---|---|---|
-| H1 | Commit or stash the todo file and this session's Ralph files; cut `feature/closeout-stages-1-12` from the tip of `feature/complete-commands` | ⏳ |
+| H1 | Commit or stash the todo file and this session's Ralph files; cut `feature/closeout-stages-1-12` from the tip of `feature/complete-commands` | ✅ files were committed (5d24296); branch cut by the spec 26 implementer from that tip, 2026-12-08 — see Q3 |
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
@@ -135,6 +135,13 @@ error responses and a limiter; no response that a correct client relied on chang
 bodies (500 → 400) and unknown routes (HTML → JSON). (A) `5.1.0` (additive); (B) `6.0.0`. Needed before
 spec 37 (H6).
 
+- **Q3 — H1 done by the implementer (spec 26).** H1 was ⏳ and the branch did not exist, but its precondition held
+(clean tree, Ralph files committed in 5d24296). Rather than block the phase on a mechanical step, the implementer ran
+`git checkout -b feature/closeout-stages-1-12` at 5d24296. Nothing pushed. Confirm, or rename/re-cut before spec 27.
+- **Q4 — spec 26 named replacement also adds one import line** to `api.test.ts`
+(`INVALID_JSON_MESSAGE` from `bodyParserErrors`): the spec says "message → the constant", which needs the import.
+It is an addition, not a removed/changed assertion or input; the reviewer should confirm it is inside the replacement.
+
 ## Notes for the next iteration
 
 ### From the planning session (2026-12-08)
@@ -150,5 +157,14 @@ would find 0 tests because `testPathIgnorePatterns` also applies to a CLI path; 
 `--testPathIgnorePatterns=/node_modules/`. Same intent.
 - **Spec 31/32 split of the contract files** (ruling 8): the two `invalid/` files land in 31, the `valid/`
 file and the `create_ip.json` update in 32 — Node's exact-list contract test is the reason.
+- **From spec 26 (2026-12-08):** phase baseline measured at 5d24296 — Node 454 / 22 suites, lint 4 warnings,
+coverage All files 85.47 stmts, Python 575 unit / 611 full, `npm audit` 19 moderate (dev-only), `--omit=dev` 0,
+pip-audit clean. After spec 26: Node 480 / 24 suites, coverage 85.94; `errorHandler.ts` still has the NotFound
+and Conflict branches uncovered (lines 23-29, 33-39) — specs 27 / 33 / 34.
+- **From spec 26:** jest `--verbose` per-test lines do not reach a piped console here; use
+`--json --outputFile=<scratch>` and print `assertionResults` for per-test tables. ts-node probes outside the repo
+need `-P tsconfig.json` (TS5109 otherwise).
+- **From spec 26:** body-parser also raises `charset.unsupported` / `encoding.unsupported` (415) — still answered
+by the generic 500. Not in ruling 12; a candidate for a later row, not added silently.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.

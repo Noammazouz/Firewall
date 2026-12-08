@@ -5,6 +5,7 @@ import { RuleMode } from '../../../../../src/domain/enums/RuleMode';
 import { FakeCommandPublisher } from '../../../../fixtures/FakeCommandPublisher';
 import { SeedableRuleRepository } from '../../../../fixtures/SeedableRuleRepository';
 import { buildTestApp } from '../../../../fixtures/buildTestApp';
+import { INVALID_JSON_MESSAGE } from '../../../../../src/adapters/in/http/middleware/bodyParserErrors';
 
 const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -327,18 +328,18 @@ describe('Firewall API E2E Tests', () => {
   });
 
   describe('Error Handling', () => {
-    it('should handle unexpected errors with 500', async () => {
-      // Send invalid JSON to trigger unexpected error
+    it('should answer malformed JSON with 400 INVALID_JSON', async () => {
+      // Send invalid JSON - a client mistake, answered 400 since spec 26 (plan ruling 12)
       const response = await request(app)
         .post('/api/firewall/ips')
         .set('Content-Type', 'application/json')
         .set('X-User-Id', '1')
         .send('{"invalid": json}') // Malformed JSON
-        .expect(500); // Express catches JSON parse error, returns 500
+        .expect(400); // body-parser's entity.parse.failed, recognised by errorHandler
 
       expect(response.body.status).toBe('error');
-      expect(response.body.code).toBe('INTERNAL_SERVER_ERROR');
-      expect(response.body.message).toBe('An unexpected error occurred');
+      expect(response.body.code).toBe('INVALID_JSON');
+      expect(response.body.message).toBe(INVALID_JSON_MESSAGE);
     });
 
     it('should not leak stack traces in errors', async () => {
