@@ -5,6 +5,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The Generic Netlink protocol
 has its own version, `FIREWALL_GENL_VERSION` (currently `1`).
 
+## [1.0.1] — 2026-12-08
+
+Stage 12 cleanup: the low-severity items carried by the stage 12 reviews. Agent `1.0.1`; the
+kernel module (`1.0.0`) and the Generic Netlink protocol (`1`) are unchanged.
+
+### Fixed
+
+- Agent stop latency: `SIGTERM`/`SIGINT` are blocked and waited for with `sigtimedwait()` against a
+  monotonic deadline, so a stop takes at most the one poll in flight instead of up to one poll
+  interval. The stop line names the signal (`stopping (SIGTERM)` / `stopping (SIGINT)`).
+- A JSON body containing a NUL byte, raw or as the escape `\u0000`, is rejected as `invalid-json`
+  (cJSON would otherwise truncate the string at the NUL).
+- `deploy/install.sh` reloads the module when the installed `.ko`'s `srcversion` differs from the
+  loaded one (stopping and restarting the agent around it); an identical module is left loaded.
+- `deploy/install.sh` installs the README at `/usr/local/share/doc/firewall-agent/README.md`, the
+  path the unit's `Documentation=` names; `deploy/uninstall.sh` removes it.
+
+### Security
+
+- The lock file is opened with `O_NOFOLLOW`: a symlink at `FIREWALL_LOCK_FILE` fails with `ELOOP`.
+- Embedded NUL rejection (above) closes a parsing gap between cJSON and the C string checks.
+- libcurl ignores proxy environment variables (`CURLOPT_NOPROXY` `"*"`).
+- `firewall-agent.service`: `SystemCallFilter=~@privileged @resources`, `ProtectProc=invisible`,
+  `ProcSubset=pid`.
+
+### Changed
+
+- An allocation failure while parsing is logged with its own reason, `out-of-memory`
+  (`FW_PARSE_ERR_NOMEM`), instead of `invalid-json`.
+- README and `firewall-agent.conf.example`: the shared API rate limit is explained with its numbers
+  (the agent uses 90 of 100 requests / 15 min at 10 s) and advice for shared addresses.
+
 ## [1.0.0] — 2026-12-07
 
 Stage 12 — Netfilter Integration. Module `1.0.0`, agent `1.0.0`, protocol `1`.

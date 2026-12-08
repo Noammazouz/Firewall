@@ -3,7 +3,7 @@
 A stateless IPv4 packet-filtering firewall: an out-of-tree Linux kernel module that enforces a
 ruleset, and a small user-space agent that keeps that ruleset in step with the firewall
 application. Built across stages 10–12 of the Cyber Security project; this is stage 12,
-**Netfilter Integration**, version `1.0.0`.
+**Netfilter Integration**: agent version `1.0.1`, kernel module `1.0.0`, protocol `1`.
 
 The rules live in the firewall application (`../firewall-Noammazouz`): users create, activate and
 delete them through its Node.js API, a Python service is the single writer into PostgreSQL, and
@@ -121,10 +121,36 @@ sudo sh deploy/install.sh
 
 It installs the module into `/lib/modules/$(uname -r)/extra` (`depmod`, `modprobe`), adds
 `/etc/modules-load.d/firewall.conf` so the module loads at every boot, installs the agent as
-`/usr/local/sbin/firewall-agent`, creates `/etc/firewall-agent.conf` from the example **only if it
-does not exist** (mode `0640`, root), and enables and starts `firewall-agent.service`. A re-run
-restarts the agent so a new binary takes effect; a newer module over an already-loaded one is
-copied but not reloaded — run `sudo sh deploy/uninstall.sh` first when the module changed.
+`/usr/local/sbin/firewall-agent` and this README as
+`/usr/local/share/doc/firewall-agent/README.md` (the unit's `Documentation=`), creates
+`/etc/firewall-agent.conf` from the example **only if it does not exist** (mode `0640`, root), and
+enables and starts `firewall-agent.service`. A re-run restarts the agent so a new binary takes
+effect. If the module is already loaded, the script compares its `srcversion` (sysfs) with the
+built `.ko`'s (`modinfo`): equal → `module up to date …, not reloaded`; different → the agent is
+stopped, the module is reloaded (nothing is filtered until the agent's next sync, seconds later)
+and the agent is started again.
+
+### Service hardening
+
+`firewall-agent.service` runs the agent as a `DynamicUser` with only `CAP_NET_ADMIN`
+(`AmbientCapabilities=` / `CapabilityBoundingSet=`), `NoNewPrivileges=`, a read-only system
+(`ProtectSystem=strict`, `ProtectHome=`, `PrivateTmp=`, `PrivateDevices=`, the `ProtectKernel*=`
+set), `RestrictAddressFamilies=AF_NETLINK AF_INET AF_INET6 AF_UNIX`, and a system call allow-list,
+`SystemCallFilter=@system-service`, narrowed by `SystemCallFilter=~@privileged @resources`.
+`ProtectProc=invisible` and `ProcSubset=pid` hide other processes and the non-process parts of
+`/proc`. `PrivateUsers=` is deliberately not set: it would drop `CAP_NET_ADMIN` in the initial
+user namespace and `REPLACE_RULES` would fail.
+
+Optional, **not tested in this stage**: restrict the agent's IP traffic to the API with a drop-in
+(the address is deployment data, so it is not in the shipped unit):
+
+```bash
+sudo systemctl edit firewall-agent
+# [Service]
+# IPAddressDeny=any
+# IPAddressAllow=192.168.56.1        # the API's address
+sudo systemctl restart firewall-agent
+```
 
 ## Configuration
 
@@ -141,8 +167,12 @@ The agent reads a fourth variable, `FIREWALL_LOCK_FILE`; the unit already sets i
 After editing: `sudo systemctl restart firewall-agent`. An invalid configuration makes the agent
 exit `2`, which systemd does not restart (fix the file, then restart).
 
-Keep `POLL_INTERVAL_SECONDS` at `10` or more against the stock application: its API rate limiter
-allows 100 requests per 15 minutes per client address, and the agent's polls count against it.
+**The API rate limit is shared.** The application's limiter allows 100 requests per 15 minutes
+**per client address**. At the default 10 s the agent alone makes 90 of them, so anything else
+from the same address — the system test, a manual `wget` from the VM — can push the agent's polls
+to `429`. The kernel keeps its rules, but changes stall until the window passes. Use `30` s or
+more when other clients share the address; before running the system test, wait out the window or
+restart the backend (as in `Docs/stage12_verification.md` §7).
 
 ## Run and observe
 
@@ -152,7 +182,7 @@ journalctl -u firewall-agent -f        # "sync ok: sent=N skipped_inactive=…",
                                        # "sync recovered after N failed poll(s)"
 sudo dmesg | grep firewall_module      # "loaded", "ruleset installed: generation G, I ip, P port",
                                        # ratelimited "dropped A -> B (ip rule)" / "… dport N (port rule)"
-firewall-agent --version               # firewall-agent 1.0.0 (protocol 1)
+firewall-agent --version               # firewall-agent 1.0.1 (protocol 1)
 ```
 
 One sync by hand (another copy may not run while the service holds the lock, so give it its own):
@@ -183,8 +213,9 @@ is `Docs/stage12_verification.md`.
 sudo sh deploy/uninstall.sh
 ```
 
-Stops and disables the service, unloads the module, removes the installed files and the
-`modules-load.d` entry. `/etc/firewall-agent.conf` is kept.
+Stops and disables the service, unloads the module, removes the installed files (the README
+under `/usr/local/share/doc/firewall-agent` included) and the `modules-load.d` entry.
+`/etc/firewall-agent.conf` is kept.
 
 ## Rule semantics
 
@@ -221,13 +252,14 @@ These are properties of the design, recorded rather than hidden:
 - **`X-User-Id` is unauthenticated** — inherited from the application: whoever can reach the API
   can read any user's rules by id.
 - **Plain HTTP** on the host-only network in this deployment; `https` URLs are accepted and
-  verified by libcurl. libcurl would also honour proxy variables, so the unit passes none.
+  verified by libcurl. Proxy variables (`http_proxy`, `ALL_PROXY`, …) are ignored
+  (`CURLOPT_NOPROXY` `"*"`): the agent always connects to `FIREWALL_API_URL` directly.
 - **One user's rules per firewall host** (`FIREWALL_USER_ID`). An unknown user id returns a valid
   empty ruleset, which clears the kernel rules.
-- **The API rate limit is shared** (100 requests / 15 min per client address): a short poll
-  interval or heavy manual use makes polls fail with `status=429`; the kernel keeps its rules.
-- **Stop latency.** `SIGTERM` is honoured at the next wake-up, so a stop can take up to one poll
-  interval (systemd kills after 90 s); the kernel keeps its ruleset either way.
+- **The API rate limit is shared** (100 requests / 15 min per client address; the agent uses 90 at
+  10 s), so other clients on the same address can make polls fail with `status=429`; the kernel keeps its rules.
+- **Stop latency.** A stop waits for the one poll in flight at most (HTTP timeout 10 s plus the
+  Netlink ACK), whatever the interval; the kernel keeps its ruleset.
 
 ## History
 
@@ -235,3 +267,4 @@ These are properties of the design, recorded rather than hidden:
 - Stage 11 (`0.3`) — two compile-time blocklists in the module (`Docs/task9_verification.md`).
 - Stage 12 (`1.0.0`) — runtime rules from the application through `firewall-agent` and Generic
   Netlink (`Docs/stage12_verification.md`, `CHANGELOG.md`).
+- Stage 12 cleanup (agent `1.0.1`, module `1.0.0`) — the carried low-severity items (`CHANGELOG.md`).
