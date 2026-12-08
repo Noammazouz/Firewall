@@ -19796,3 +19796,194 @@ N=src/adapters/in/http/middleware/routeNotFound.ts  S=src/adapters/in/http/serve
 
 New findings: none. Carried: 🟡 row 12 (limiter order), 🟡 19 dev-only advisories, 🔴 prod blockers 1/1a, 🟢 requestLogger
 path at info, 🟢 charset.unsupported message logged by the frozen 500 path. No severity changed.
+
+================================================================================
+SESSION - 2026-12-08 - SPEC 27 REVIEW: pass
+(Opus 5.5, reviewer, fresh VS Code chat; ralph/REVIEW.md §0-§8)
+================================================================================
+USER REQUEST: "Review spec 27 per ralph/REVIEW.md."
+Spec range: 71e3018 (docs(ralph): review spec 26 - pass) .. 93c87d6 (feat(http): answer unknown routes with JSON 404
+ROUTE_NOT_FOUND). One commit, 11 files, +352 / -13.
+
+--------------------------------------------------------------------------------
+§0 PREFLIGHT - read with the Read tool this session
+--------------------------------------------------------------------------------
+- AGENT.md - "npm test - expect 488/488 across 25 suites": re-measured below, not copied.
+- .cursor/rules/FIREWALL_RULES.md - "Never expose internal implementation details in error messages" + utility
+  placement adapters/in/http/ -> checked the catch-all's fixed text and its file location.
+- .cursor/rules/preflight.mdc - "Verify by executing, paste real output": every criterion re-run below.
+- CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode is mandatory unless suspended; suspended for this loop only
+  because H2 confirms ruling 23 (fix_plan H2 ✅ 2026-12-08). Reviewer may write this entry, edit fix_plan, commit.
+- ralph/PROMPT.md - G5 "No test weakened or re-aimed": spec 27 has no named replacement, so the test diff must be
+  additions only.
+- ralph/REVIEW.md - §3 hostile inputs for spec 27: `<script>`, `%00`, `..`, a 10 KB path; §3 differential on every route.
+- docs/plans/closeout-ralph-plan.md ruling 13 (catch-all after the firewall router, before errorHandler,
+  NotFoundError(..., 'ROUTE_NOT_FOUND')) and ruling 29 (audit every pass).
+- docs/plans/firewall-repo-todo-stages-1-12.md item 2 "Done when": supertest GET /api/firewall/nope -> 404,
+  content-type application/json, code ROUTE_NOT_FOUND.
+- ralph/specs/27-json-404-unknown-routes.md (criteria 1-8).
+
+--------------------------------------------------------------------------------
+§1 ORIENT
+--------------------------------------------------------------------------------
+$ git log --oneline -8 -> 93c87d6 feat(http)... / 71e3018 docs(ralph): review spec 26 - pass / ...
+$ git diff 71e3018..HEAD read in full. Code: routeNotFound.ts (new, 20 lines), server.ts (+4: import + app.use).
+Tests: unknownRoute.test.ts (new, 8 tests). Docs: README, AGENT.md, TESTING.md, API_EXAMPLES.md, test-all.sh/.ps1,
+fix_plan, this log. Implementer entry "CLOSE-OUT SPEC 27" read. First review of 27 - no prior findings.
+
+--------------------------------------------------------------------------------
+§2 RE-RUN (from node-service/ unless noted)
+--------------------------------------------------------------------------------
+Criterion 1: fix_plan line 40 "  - [x] Reviewed (Opus) — 2026-12-08 re-review **pass** ..." ✅
+Criterion 2: $ npx jest tests/integration/adapters/in/http/unknownRoute.test.ts --verbose -> Tests: 8 passed, 8 total
+  (per-test lines do not reach a piped console, spec 26 note; the implementer's --json variant was used for titles).
+Criterion 3: reviewer probe (scratchpad rev27probe.ts: buildTestApp on an ephemeral port, raw http.request, 23
+  requests) at 71e3018's server.ts (swapped in, then restored; `git diff --stat` empty after) vs HEAD:
+    start: GET /api/firewall/nope -> 404 text/html - echo=false len=156
+    HEAD:  GET /api/firewall/nope -> 404 application/json ROUTE_NOT_FOUND echo=false len=71
+Criterion 4: $ cat -n src/adapters/in/http/server.ts | sed -n 54,64p -> 56 app.use('/api/firewall', firewallRoutes);
+  58 comment; 59 app.use(routeNotFound); 61 app.use(errorHandler); ✅ order
+Criterion 5: implementer's (a)(b)(c) accepted from the log; reviewer's own mutations in §3.
+Criterion 6: $ grep -rn "ROUTE_NOT_FOUND" src -> routeNotFound.ts:14 (CODE def), :16 (MESSAGE def), :19 (use) ✅
+Criterion 7: README.md:646 404 row ROUTE_NOT_FOUND; docs/API_EXAMPLES.md "Unknown Route" section ✅
+Criterion 8 / full gates:
+  $ npx tsc --noEmit && echo TSC-CLEAN -> TSC-CLEAN
+  $ npm run lint 2>&1 | tail -3 -> ✖ 4 problems (0 errors, 4 warnings)  (= baseline: same 4 - return type :5,
+    console :6 :26, any :29 - none in a spec 27 file)
+  $ npx jest -> Test Suites: 25 passed, 25 total / Tests: 488 passed, 488 total
+  $ npm audit -> 19 moderate severity vulnerabilities (= baseline, dev-only)
+  $ npm audit --omit=dev -> found 0 vulnerabilities (= baseline)
+  $ npx jest --coverage | grep "All files" -> All files | 87.08 | 83.02 | 84.88 | 87.09 (100 gate from spec 34);
+    routeNotFound.ts 100 x4; errorHandler.ts 90.32 uncovered 33-39 (Conflict branch, spec 33) - NotFound branch now
+    covered; server.ts 96.15 uncovered 26 (CORS reject, spec 34).
+  python-rule-service/ (db: firewall-noammazouz-dev-db-1 running):
+  $ venv/Scripts/python.exe -m mypy src -> Success: no issues found in 45 source files
+  $ venv/Scripts/python.exe -m pytest tests/unit -q -rw -> 575 passed in 7.70s (no warnings section)
+  $ (env sourced) venv/Scripts/python.exe -m pytest -q -rw -> 611 passed in 17.68s (no warnings section)
+  $ venv/Scripts/python.exe -m alembic current -> 0002_processed_operations (head)  (0003 from spec 31)
+  $ venv/Scripts/pip-audit -r requirements.txt -> No known vulnerabilities found (= baseline)
+
+--------------------------------------------------------------------------------
+§3 HUNT
+--------------------------------------------------------------------------------
+Weakened tests: `git diff 71e3018..HEAD --stat -- '*test*'` -> only unknownRoute.test.ts | 102 +++ (new file);
+  `git diff 71e3018..HEAD -- '*test*' | grep -E '^-[^-]'` -> no output. (The implementer's G5 also listed the two
+  test-all count comments; the reviewer's glob run from node-service/ does not reach scripts/ - both are comments.)
+  Outcome table diff `| wc -l` -> 0.
+Differential (frozen code), 23 requests, start vs HEAD, `diff start.txt head.txt`:
+  UNCHANGED: GET /health 200; GET /rules 200 (with X-User-Id) / 400 VALIDATION_ERROR (without); POST /ips 202 and
+    400 INVALID_IPV4; POST /api/firewall/nope malformed body 400 INVALID_JSON (express.json runs first - expected per
+    the spec 26 note); OPTIONS /nope 204 (cors preflight); foreign Origin GET /nope 500 INTERNAL_SERVER_ERROR
+    (pre-existing, spec 34 note); publishes=1 (the one valid POST /ips) in both.
+  CHANGED (only unmatched rows, status stays 404): GET+POST /api/firewall/nope (with and without X-User-Id), GET /nope,
+    GET /, PUT /api/firewall/rules, DELETE /health, HEAD /nope, PROPFIND /api/firewall/rules -> text/html ->
+    application/json ROUTE_NOT_FOUND (HEAD: json, len 0).
+Hostile inputs (start -> HEAD): raw `/api/firewall/<script>alert(1)</script>` echo=true len=185 -> echo=false len=71;
+  %3Cscript%3E echo=true -> false; %00 true -> false; ..%2F..%2Fetc%2Fpasswd true -> false; 10 KB path len=10392
+  echo=true -> len=71 false; malformed percent-encoding %E0%A4%A true -> false (404 JSON, no URIError 400/500).
+Tests that cannot fail - reviewer mutations (none of these was the implementer's):
+  M4 routeNotFound `next(new NotFoundError(...))` -> `next();` (falls to Express's default): Tests: 6 failed, 2 passed
+  M5 drop the code argument (NotFoundError default 'NOT_FOUND'): Tests: 6 failed, 2 passed
+  M6 log-only echo, response untouched: `Logger.getInstance().warn("unmatched", { path: _req.originalUrl })` before
+     next(...): Tests: 1 failed, 7 passed - failed = "logs once at warn with the fixed code and message only - no path"
+  Restored: `cmp` -> IDENTICAL; Tests: 8 passed, 8 total; `git status --short` clean.
+Spec defects: none found. Plan "Done when" needs no VM/human; spec 27 has no §7 item.
+Two implementations of one rule: n/a (no Python change; `git diff 71e3018..HEAD -- python-rule-service | wc -l` = 0
+  by the r10 row below).
+Echo and logging: response is fixed text (differential). errorHandler's NotFound branch logs {code, message} - both
+  constants. requestLogger (frozen) still logs req.path at info - observed this pass with the raw `<script>alert(1)
+  </script>` path and the full 10 KB path in the info line. Pre-existing, already carried 🟢 by the implementer.
+Compose and secrets: no compose change. `git diff 71e3018..HEAD | grep -cE "amqps://"` -> 0;
+  `git log 71e3018..HEAD -p | grep -cE "amqps://[A-Za-z0-9]+:[^@ ]+@"` -> 0; control
+  `grep -c "amqps://" ../.env.example` -> 1; `git ls-files | grep -E "(^|/)\.env(\.dev|\.prod)?$" | wc -l` -> 0.
+Scope creep: none - one middleware, no new endpoint, no limiter/body-parser/auth change, no dependency
+  (`git diff 71e3018 -- package.json package-lock.json ../python-rule-service/requirements.txt | wc -l` -> 0).
+  README Testing breakdown rewrite is a stale-doc correction the implementer recorded, not scope.
+Stale docs: `grep -rnE "\b480\b|\b1091\b|24 suites|\b454\b" README.md AGENT.md docs/TESTING.md docs/API_EXAMPLES.md
+  docs/QUICK_START.md docs/ARCHITECTURE.md scripts/test-all.*` -> only docs/TESTING.md:295 (dated 2026-12-03
+  historical measurement line, accepted in the spec 26 review). Per-suite measurement (`npx jest --json`):
+  integration api 25 + ipPublishing 32 + malformedBody 14 + negativeConfirm 1 + unknownRoute 8 + writeRoutes 92 +
+  writeRoutesRouting 10 = 182 ✓ (+ brokerUnavailable 1 under "Broker startup"); README re-added
+  136 + 43 + 182 + 12 + 11 + 39 + 6 + 1 + 41 + 6 + 11 = 488 ✓; domain 2+21+20+11+82 = 136 ✓; application
+  2+8+5+28 = 43 ✓; persistence 4+7 = 11 ✓; 488 + 611 = 1099 ✓.
+Requirements in prose: "FakeCommandPublisher sees zero publishes" -> afterEach asserts calls length 0 ✓; "Read
+  NotFoundError's constructor, its order" -> (message, code) ✓; "nothing client-supplied is logged" -> extra log
+  test, proven by M6 ✓.
+Unrecorded notes (-> fix_plan Notes):
+  (1) G6 grep commands are written inside table cells with `\|` for `|`. Run literally as pasted, the controls of
+      rows 2, 3, 4, 5, 7 do not match (r2 control -> no output, r3 -> 0 not 2, r4 -> 0 not 2, r5 -> no output, r7 ->
+      0 not 39); with `|` they reproduce exactly. Same convention as the spec 26 log (lines 19107, 19448) that its
+      review passed, so not a send-back here; from spec 28 on, put each grep on its own line outside the table.
+  (2) routeNotFound.ts: the module JSDoc block floats above the constants instead of the exported function, and
+      ROUTE_NOT_FOUND_MESSAGE has no doc comment while ROUTE_NOT_FOUND_CODE does. Style nit, no behaviour.
+
+--------------------------------------------------------------------------------
+§4 SECURITY AUDIT (own step)
+--------------------------------------------------------------------------------
+4a. Implementer's G6: present, 3 audits + 12 rows, exact commands with counts and a control per grep, severities.
+  Reproduced (with `|` unescaped - see note 1): r1 `git diff --stat 71e3018 -- src` -> routeNotFound.ts 20,
+  server.ts 4; r2 0/0, control Domain.ts:1 IPv4Address.ts:1; r3 0, control 2; r4 0/0, control 2; r5 0/0, control
+  src/main/env.ts; r6 0/0, control 3; r7 0/0, control 39; r8 app.use order 13/48/49/50/56/59/61, diff hunk 0,
+  control 2; r10 0, control 22; r11 0; r12 the 7 lines pasted in full (errorHandler 13/23/33/43/56/65,
+  requestLogger 7), diff 0, `grep -c "logger" $N` -> 0. ✅
+4b. Reviewer's audit, scoped to 71e3018..HEAD:
+| # | Category | Evidence (this pass) | Finding | Severity |
+|---|---|---|---|---|
+| 1 | Input Validation | catch-all reads nothing from req (`grep -cE "originalUrl|req\.path|req\.url" routeNotFound.ts` -> 0; control requestLogger.ts -> 2); malformed body to an unknown route still 400 INVALID_JSON first | none new | - |
+| 2 | ReDoS | no regex in routeNotFound.ts/server.ts (0/0; control Domain.ts:1, IPv4Address.ts:1); 10 KB path answered in the same run, len 71 | none | - |
+| 3 | Error Leakage | 23-request differential: every 404 is the 71-byte fixed body; HTML page that echoed the path is gone; M4/M5 prove the tests pin it | improved | - |
+| 4 | Injection | `grep -cE 'exec\(|spawn\(|sql`|\.raw\(|eval\('` -> 0/0, control 2; no SQL touched | none | - |
+| 5 | Path Traversal | no fs/path use (0/0, control env.ts); `..%2F..%2Fetc%2Fpasswd` -> 404 JSON echo=false | none | - |
+| 6 | XSS | raw `<script>alert(1)</script>` and %3Cscript%3E: echo=true at start -> false at HEAD, content-type json; test "never echoes" + implementer mutation (c) | improved | - |
+| 7 | Sensitive Data | `password|secret|token|CLOUDAMQP_URL` in new code 0/0 (control 39); amqps creds in diff/history range 0 (control .env.example 1); no tracked .env | none | - |
+| 8 | Rate Limiting | limiter (50) before catch-all (59): unknown routes are rate-limited as before; body-parser order unchanged (48) | unchanged; carried row 12 | 🟡 carried |
+| 9 | CORS | `git diff 71e3018 -- server.ts | grep -cE "^[-+].*(cors|rateLimit|limiter)"` -> 0; OPTIONS /nope 204 and foreign-Origin 500 identical start/HEAD | unchanged; foreign-Origin 500 pre-existing (spec 34 note) | 🟢 carried |
+| 10 | Dependencies | 19 moderate dev-only / 0 --omit=dev / pip-audit clean = baseline; no package change (0) | unchanged | 🟡 carried |
+| 11 | Authentication | catch-all needs no X-User-Id and does not change auth (GET /api/firewall/nope 404 with or without it; GET /rules without it still 400); controllers/routes/utils diff 0 | nothing worse; rows 1/1a stay open | 🔴 carried prod blockers |
+| 12 | Logging | new path logs one warn {code: ROUTE_NOT_FOUND, message: "Route not found"}, no error, no stack (test + M6); frozen requestLogger logs the raw path at info (observed with `<script>` and 10 KB) | no new finding | 🟢 carried |
+No Critical/High. Nothing new to send back.
+
+--------------------------------------------------------------------------------
+§5 RULES COMPLIANCE
+--------------------------------------------------------------------------------
+| Rule | Result |
+|---|---|
+| Hexagonal | routeNotFound.ts in adapters/in/http/middleware, imports express types + domain/errors only; `grep -rn "routeNotFound\|ROUTE_NOT_FOUND" src/domain src/application | wc -l` -> 0; fence grep -> only commandHelpers.ts (doc comment, pre-existing) ✅ |
+| Coding standards | `: void` return type, no `any`, no console; lint = baseline ✅ |
+| Type precision | code/message are exported consts; test `Method` union type; no sentinel ✅ |
+| Naming | constants UPPER_SNAKE, middleware camelCase like requestLogger/errorHandler ✅ |
+| Error handling | domain NotFoundError via the central errorHandler, body {status, code, message} ✅ |
+| Duplication | errorHandler's existing NotFound branch reused; constants imported by the tests, no repeated literal ✅ |
+| Don'ts | no Express in domain/application; no silent catch; no hardcoded literal repeated ✅ (nit: doc comment placement, note 2) |
+| Dependencies | none new ✅ |
+| Ambiguity | extraction to its own file is allowed by the spec; nothing decided silently ✅ |
+| Docs part of done | implementer entry present; CHANGELOG untouched ✅ |
+| Git | 93c87d6 `feat(http): ...` Conventional, on feature/closeout-stages-1-12, nothing pushed, tree clean ✅ |
+| G1-G10 | all ten in the implementer entry with evidence ✅ (G6 command formatting: note 1) |
+
+--------------------------------------------------------------------------------
+§6 CRITERIA SELF-CHECK (plan of record, item 2)
+--------------------------------------------------------------------------------
+| Criteria | Status | Evidence |
+|---|---|---|
+| supertest GET /api/firewall/nope -> 404, content-type application/json, code ROUTE_NOT_FOUND | ✅ Met | unknownRoute.test.ts green (8/8); probe at HEAD 404 application/json ROUTE_NOT_FOUND |
+| (spec) catch-all after firewall router, before errorHandler | ✅ Met | server.ts 56 / 59 / 61; implementer mutation (b) |
+| (spec) fixed message, no path/method echo, response or log | ✅ Met | differential echo=false on 7 hostile paths; M6 + mutation (c) |
+| (spec) every unmatched request, any method, inside/outside prefix | ✅ Met | GET/POST/PUT/DELETE/HEAD/PROPFIND, /, /nope, /health DELETE all JSON 404 |
+| (spec) errorHandler NotFound branch unchanged | ✅ Met | `git diff 71e3018 -- errorHandler.ts | wc -l` -> 0 |
+| (spec) docs list ROUTE_NOT_FOUND | ✅ Met | README:646, API_EXAMPLES "Unknown Route" |
+
+--------------------------------------------------------------------------------
+§7 MANUAL CHECK
+--------------------------------------------------------------------------------
+None for spec 27 (REVIEW §7 has M1-M5 for specs 29, 30, 32, 36, 37 only).
+
+--------------------------------------------------------------------------------
+VERDICT: PASS
+--------------------------------------------------------------------------------
+Every criterion reproduced; differential shows only the named rows changed; three new mutations red then green; audits =
+baseline; no Critical/High. Reviewed ticked in fix_plan; two notes added for the next iteration.
+Looked for and did not find: a changed or removed existing test, a status other than 404 for any unmatched request, a
+path or method in any response, a new log line carrying client input, a matched route that changed, a URIError on bad
+percent-encoding, a new dependency, a secret in the diff or log, a stale 480/1091/24-suite count, a subtotal that does
+not re-add, scope beyond the one middleware.

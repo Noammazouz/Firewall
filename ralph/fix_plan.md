@@ -58,7 +58,8 @@ Promise: `<promise>JSON-400-COMPLETE</promise>` · max iterations 15
 Promise: `<promise>JSON-404-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, H2)
   - [x] Implemented (Sonnet) — 2026-12-08 (log "CLOSE-OUT SPEC 27"): `routeNotFound` middleware + 8 tests; Node 488 / 25 suites.
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — 2026-12-08 **pass** (log "SPEC 27 REVIEW: pass"): 23-request differential start vs HEAD, only
+    unmatched rows changed (HTML -> JSON, still 404); reviewer mutations M4/M5/M6 red then green; gates and audits = baseline.
 - **28** — Item 3: Node image to `node:24-alpine` → `ralph/specs/28-node-lts-image.md`
 Promise: `<promise>NODE-LTS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, H2)
@@ -204,5 +205,12 @@ whenever a suite changes.
 - **From spec 27:** `requestLogger` logs `req.path` (raw, percent-encoded) at `info` for every request incl. unknown
 routes - pre-existing, frozen; 🟢 Low, the carried rows 15/17 shape. `OPTIONS` on an unknown path is answered 204 by
 `cors()` before the catch-all (unchanged) - spec 30's per-method limiter differential should expect it.
+- **From the spec 27 review (2026-12-08):** G6 grep commands are written in table cells with `\|` for `|`. Pasted
+literally, the controls of rows 2, 3, 4, 5, 7 do not match (e.g. r7 -> 0, not 39); with `|` they reproduce. Same as
+spec 26's log, so not a send-back yet — **from spec 28 on, write each G6 grep on its own line outside the table, exactly
+as run**, or a reviewer must treat it as "does not reproduce as written" (REVIEW §4a).
+- **From the spec 27 review:** `routeNotFound.ts` style nit — the module JSDoc block sits above the constants rather than
+the exported function, and `ROUTE_NOT_FOUND_MESSAGE` has no doc comment. Spec 34 (which touches coverage) or spec 37 may
+tidy it; no behaviour change.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
