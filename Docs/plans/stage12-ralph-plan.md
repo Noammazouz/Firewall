@@ -249,6 +249,13 @@ The 🟢 Lows that spec 08 could only record (its scope allowed version strings 
 `ralph/specs/09-stage12-cleanup.md`, run with the same loop and review. Agent `1.0.0` → `1.0.1`;
 module `1.0.0` and protocol `1` unchanged. Rulings 1–13 apply unchanged.
 
+## Follow-up: spec 10 kernel Makefile (added 2026-12-08)
+
+Spec 09's review found `kernel/Makefile` passing `M=$(PWD)` to kbuild, so `make -C kernel` from the
+repo root (the command `deploy/install.sh` and the Makefile's own hint give) builds the wrong
+directory. `ralph/specs/10-kernel-makefile-curdir.md` switches to `M=$(CURDIR)` and `$(MAKE)`.
+No compiled code changes; no version changes. Rulings 1–13 apply unchanged.
+
 ---
 
 ## How the loop went

@@ -186,10 +186,16 @@ Review spec NN per ralph/REVIEW.md.
     exit 0; proxy ignored, M1 red/green; M2 9 failures then 0; reload E290… → B46F… → E290… then "up to date";
     uninstall/reinstall clean; system test P0–P5 exit 0).
     Carried forward: 🟡 (pre-existing, kernel/ out of scope) `kernel/Makefile:18` uses `M=$(PWD)`, so
-    `make -C kernel` from the repo root (install.sh's hint, README) builds `M=<repo root>` and fails — use
-    `$(CURDIR)` next stage. 🟢 spec text: V8 needs a code-token change (sumversion.c:273-286 skips comments).
+    `make -C kernel` from the repo root (install.sh:7/:36 and kernel/Makefile:24 hints; README/AGENT.md use
+    `cd kernel && make`, which works) builds `M=<repo root>` and fails — use `$(CURDIR)`: spec 10. 🟢 spec text: V8 needs a code-token change (sumversion.c:273-286 skips comments).
     Questions Spec 09 (1)–(5): (1) 27f728d accepted; (2) accepted; (3) accepted (fail-safe); (4) confirmed,
     V8 ran with `MODULE_INFO(spec09_v8, "x")`; (5) fine.
+
+- **10** — Kernel Makefile: `M=$(CURDIR)` and `$(MAKE)`, so `make -C kernel` builds from the repo root (spec 09
+  review carried 🟡) → `ralph/specs/10-kernel-makefile-curdir.md`
+  Promise: `<promise>SPEC10-MAKEFILE-COMPLETE</promise>` · max iterations 5
+  - [ ] Implemented (Sonnet)
+  - [ ] Reviewed (Opus)
 
 ---
 
