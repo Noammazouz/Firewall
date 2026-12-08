@@ -5,9 +5,9 @@
 # FIREWALL_LOCK_FILE is not set here: the unit sets it to
 # /run/firewall-agent/agent.lock (its RuntimeDirectory=).
 #
-# Only these variables are passed to the agent. In particular no
-# http_proxy / ALL_PROXY: libcurl would honour them, so leave them out
-# unless the API really sits behind a proxy.
+# Only these variables are passed to the agent. Proxy variables
+# (http_proxy / ALL_PROXY / ...) are ignored: the agent sets libcurl's
+# CURLOPT_NOPROXY to "*" and always connects to FIREWALL_API_URL directly.
 
 # Required. The Node.js read API (GET, X-User-Id header). This address is
 # the host-only VirtualBox layout of this project (host 192.168.56.1, Node
@@ -18,5 +18,7 @@ FIREWALL_API_URL=http://192.168.56.1:3000/api/firewall/rules
 # An unknown id returns an empty ruleset, which clears the kernel rules.
 FIREWALL_USER_ID=1
 
+# The API allows 100 requests / 15 min per client address; at 10 s the agent
+# alone uses 90, so use 30 or more if other clients share this address.
 # Optional. Seconds between polls, 1..3600. Default 10.
 POLL_INTERVAL_SECONDS=10

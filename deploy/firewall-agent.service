@@ -9,8 +9,9 @@
 # Single instance: one unit has one main process; a copy started by hand is
 # refused by the agent's flock on FIREWALL_LOCK_FILE (exit 3).
 #
-# Stop: SIGTERM ends the agent within one poll interval at most; past
-# systemd's default TimeoutStopSec (90 s) it is killed. Either way the
+# Stop: the agent waits for SIGTERM with sigtimedwait() between polls, so a
+# stop takes at most the one poll in flight (HTTP timeout 10 s plus the
+# Netlink ACK), well inside systemd's default TimeoutStopSec (90 s). The
 # kernel keeps the last ruleset it accepted.
 
 [Unit]
@@ -59,7 +60,20 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
+# A second SystemCallFilter= line with ~ subtracts from the allow-list above
+# (systemd.exec(5)). The agent makes no call in either group (checked
+# against systemd v259 seccomp-util.c, spec 09 G3).
+SystemCallFilter=~@privileged @resources
+ProtectProc=invisible
+ProcSubset=pid
 UMask=0077
+# Not set, on purpose:
+# - IPAddressAllow=: the API's address is deployment data and belongs with
+#   /etc/firewall-agent.conf; add it in a drop-in (systemctl edit
+#   firewall-agent: IPAddressDeny=any + IPAddressAllow=<API address>), see
+#   the README.
+# - PrivateUsers=: it would drop CAP_NET_ADMIN in the initial user namespace,
+#   and REPLACE_RULES (GENL_ADMIN_PERM) would fail with EPERM.
 
 [Install]
 WantedBy=multi-user.target
