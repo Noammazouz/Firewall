@@ -68,7 +68,9 @@ Promise: `<promise>NODE-LTS-COMPLETE</promise>` · max iterations 10
   - [x] Implemented (Sonnet) — 2026-12-08 (log "CLOSE-OUT SPEC 28" + "SPEC 28 RE-RUN"): both Dockerfile stages
     `node:24-alpine` (v24.23.0); Q5 ruling A: `./contracts:/contracts:ro` on compose `test` + `test-debug` ->
     `run --rm test` 488/488 = host. Gates and audits = baseline.
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — 2026-12-08 **pass** (log "SPEC 28 REVIEW: pass"): all 9 criteria reproduced; Node 20 vs 24
+    16-request differential identical; reviewer mutations M7 (prod-stage FROM) / M8 (contracts mount) red then green;
+    G6 rows and controls reproduce as written; gates and audits = baseline. No manual item.
 - **29** — Item 4: one-shot `migrate` service + dev db healthcheck → `ralph/specs/29-migrate-service.md`
 Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · **needs H4; manual M1**
   - [x] Approved (user, H2)
@@ -232,5 +234,12 @@ as run**, or a reviewer must treat it as "does not reproduce as written" (REVIEW
 - **From the spec 27 review:** `routeNotFound.ts` style nit — the module JSDoc block sits above the constants rather than
 the exported function, and `ROUTE_NOT_FOUND_MESSAGE` has no doc comment. Spec 34 (which touches coverage) or spec 37 may
 tidy it; no behaviour change.
+- **From the spec 28 review (2026-12-08):** N1 — `docker compose … run --rm test` can fail one test on jest's 5 s
+  default timeout when the host is busy (reviewer: `negativeConfirm.test.ts:53`, 1 of 2 runs; implementer: 2 of 5);
+  suites take 60–240 s on the Windows bind mount; alone it is 488/488. 🟢 test infra; spec 29/35 runs of the container
+  suite should run it alone. N2 — Node 24 is **maintenance** LTS since Oct 2026 (Node 26 Active LTS): still supported,
+  ruling 14 stands; spec 37's README should say "Node 24 LTS", not "current". N3 — `@types/node ^26` types a newer
+  runtime than the image (pre-existing). N4 — `origin/feature/closeout-stages-1-12` exists (push of 71e3018 at
+  2026-12-08 17:13); the loop may not push — **user to confirm it was theirs.**
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.

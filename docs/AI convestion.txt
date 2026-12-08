@@ -20233,3 +20233,150 @@ G9 Q5 ruled by the user (A) and recorded in fix_plan; the compose change is the 
 G10 Commit `fix(compose): mount contracts/ read-only into the Node test containers` on feature/closeout-stages-1-12;
    status clean after commit. Mutation run: no new code guard; criterion 5 itself is the check (without the mount ->
    4 suites ENOENT, first pass; with it -> 488/488, this pass).
+
+================================================================================
+SESSION - 2026-12-08 - SPEC 28 REVIEW: pass
+(Opus 5.5, reviewer, fresh VS Code chat; ralph/REVIEW.md §0-§8)
+================================================================================
+USER REQUEST: "Review spec 28 per ralph/REVIEW.md."
+Spec range: 390e985 (chore(ralph): archive specs 06-25) .. d030ca0. Two commits:
+  cf774ed chore(docker): move node-service image to node:24-alpine   (Dockerfile 2 lines)
+  d030ca0 fix(compose): mount contracts/ read-only into the Node test containers (dev compose +4; Q5 ruling A)
+git diff 390e985..HEAD --stat -> docker-compose.dev.yml +4, docs/AI convestion.txt +216, node-service/Dockerfile 2/2,
+ralph/fix_plan.md +20/-1. First review of 28 - no prior findings.
+
+§0 PREFLIGHT (read with the Read tool this session)
+- AGENT.md - "npm test - expect 488/488 across 25 suites" (the count criterion 5 is compared against).
+- .cursor/rules/FIREWALL_RULES.md - Security Audit mandatory, Dependencies row = npm audit + pip-audit.
+- .cursor/rules/preflight.mdc - "Verify by executing, paste real output. A tick is a claim."
+- CLAUDE.local.md - audit as its own step on every pass however small (a 2-line Dockerfile change included); tutor
+  mode suspended here only because fix_plan H2 records ruling 23 confirmed (it does: "✅ ruling 23 confirmed").
+- ralph/PROMPT.md - G1-G10; "write each G6 grep on its own line" (spec 27 review note) - checked in §4a.
+- ralph/REVIEW.md - §2 run every criterion exactly as the log wrote it.
+- docs/plans/closeout-ralph-plan.md ruling 14 (node:24-alpine; 22 only via a Question), 29; todo item 3 "Done when"
+  (build backend succeeds; run --rm test green); ralph/specs/28-node-lts-image.md.
+
+§1 ORIENT - full diff read (above); implementer entries "CLOSE-OUT SPEC 28" (iteration 1, blocked on Q5) and
+"SPEC 28 RE-RUN" (Q5 ruling A) read; fix_plan Q5 + Blocked entries read (Blocked marked resolved).
+
+§2 RE-RUN (exactly as written)
+C1 fix_plan spec 27 line -> "- [x] Reviewed (Opus) — 2026-12-08 **pass** (log "SPEC 27 REVIEW: pass")..."
+C2 grep -c "^FROM node:24-alpine" node-service/Dockerfile -> 2 ; grep -c "node:20" node-service/Dockerfile -> 0
+C3 docker compose --env-file .env.dev -f docker-compose.dev.yml build backend -> "Image firewall-noammazouz-dev-backend
+   Built" exit=0
+C4 ... run --rm test node --version -> v24.23.0
+C5 ... run --rm test:
+   run A (concurrently with my host jest/coverage runs): "Tests: 1 failed, 487 passed, 488 total" exit=1 - the one
+     failure is negativeConfirm.test.ts:53 "Exceeded timeout of 5000 ms" (suites took 67-240 s on the bind mount).
+   run B (alone): "Test Suites: 25 passed, 25 total / Tests: 488 passed, 488 total / Time: 108.126 s" exit=0.
+   Host npx jest -> 488 / 25 suites. => reproduces; the run-A timeout is the same load flake the implementer saw in
+   iteration 1 runs 1-2 (logged there, not carried to fix_plan Notes) -> reviewer Note N1 below, not a send-back:
+   it is not Node-24-specific and the suite's 5 s default is outside spec 28's scope.
+C6 docker compose --env-file .env.prod -f docker-compose.prod.yml build backend -> "Built" exit=0 ;
+   docker run --rm --entrypoint node firewall-noammazouz-prod-backend --version -> v24.23.0 ; `id` -> uid=100(appuser);
+   image env NODE_VERSION=24.23.0 NODE_ENV=production, User appuser. Prod stack not `up`.
+C7 ... up -d --build --renew-anon-volumes backend -> "Container firewall-noammazouz-dev-backend-1 Started" exit=0 ;
+   curl -s http://localhost:3000/health -> {"status":"ok"} (empty on the first try at +6 s while nodemon/ts-node
+   started; answered on the next 3 s poll) ; exec backend node --version -> v24.23.0 ; logs grep
+   deprecat|DEP0|ExperimentalWarning -> 0.
+C8 grep -cE "node:20|Node 20|node 20|v20" README.md AGENT.md docs/*.md -> only docs/project9-migration-analysis.md:2
+   ("Node 202", HTTP status - false positive) = log. Wider grep node:[0-9]+|Node\.?js ?v?[0-9]{2}|nvm over README,
+   AGENT.md, docs/*.md, scripts/ -> none. No .github/workflows. "engines" absent (implementer's stated choice).
+C9 gates:
+   node-service: npx tsc --noEmit -> exit 0 ; npm run lint -> "✖ 4 problems (0 errors, 4 warnings)" (= baseline) ;
+   npm test -> "Test Suites: 25 passed / Tests: 488 passed, 488 total" ; npm audit -> "19 moderate severity
+   vulnerabilities" (= baseline, dev-only) ; npm audit --omit=dev -> "found 0 vulnerabilities" ;
+   npx jest --coverage | grep "All files" -> 87.08 stmts (100 not required before spec 34).
+   python-rule-service (env sourced): mypy src -> "Success: no issues found in 45 source files" (5 `type: ignore`,
+   all pre-existing, none in the diff) ; pytest tests/unit -q -rw -> "575 passed in 9.57s" ; pytest -q -rw ->
+   "611 passed in 16.88s" ; pip-audit -r requirements.txt -> "No known vulnerabilities found" ;
+   alembic current -> 0002_processed_operations (head). No new warnings.
+
+§3 HUNT
+- Weakened tests: git diff 390e985..HEAD -- '*test*' | wc -l -> 0 ; outcome table diff -> 0.
+- Differential (frozen code, Express app on both runtimes): built the pre-spec builder image from
+  `git show 390e985:node-service/Dockerfile` (v20.20.2), ran it as a second backend on 127.0.0.1:3001 on the dev
+  network with the same bind mount and env files; sent 16 requests to it and to HEAD's Node 24 backend (:3000):
+  GET /health, /rules, /rules?type=ip, /nope, /%3Cscript%3E; POST /ips malformed JSON, invalid IP, empty values;
+  POST /domains bad; POST /ports 70000; DELETE /rules bad ids; PATCH /rules/status bad; OPTIONS, HEAD /rules; PUT
+  /rules -> status | content-type | body hash: `diff d20.txt d24.txt` -> IDENTICAL. Plus 200 KB raw and 300 KB JSON
+  bodies -> 413 PAYLOAD_TOO_LARGE on both. No valid write sent (nothing published). Scratch container and image
+  removed afterwards.
+- Spec defects: criterion 5 could not pass as the spec was written (compose `test` had no contracts mount) - the
+  implementer handled it correctly as Q5 + Blocked, not by editing tests; resolved by the user's ruling A. None open.
+- Tests that cannot fail (reviewer mutations, not done by the implementer):
+  M7 production stage only back to `FROM node:20-alpine` -> C2 "1 / 1" (red); C6 prod image node -> v20.20.2 (red);
+     C4 test service node -> v24.23.0 (stays green: the `test` service builds the `builder` stage) - so C6 is the
+     only check guarding the shipped stage, and it works. Reverted (git checkout), git diff --stat empty, C2 2/0,
+     prod image v24.23.0.
+  M8 removed the `test` service's ./contracts:/contracts:ro line -> run --rm test npx jest routingKeysContract
+     valueObjectContract -> ENOENT /contracts/... "Test Suites: 2 failed" (red). Reverted -> "2 passed, 88 passed"
+     (green); git status --short empty.
+- Hostile inputs: no new boundary (Dockerfile + test-only mount); runtime differential above covers the existing ones.
+- Two implementations of one rule: none in this spec.
+- Echo and logging: no new error path or log line (diff has no TS/Python).
+- Compose and secrets: no `docker compose config` output anywhere: git diff 390e985..HEAD | grep -cE
+  'CLOUDAMQP_URL: |POSTGRES_PASSWORD: ' -> 0. Credential-URL pattern in diff -> 0 (control: .env.example:1). The
+  real POSTGRES_PASSWORD value: in diff -> 0, in tracked tree (git grep -cF) -> 0 files; real broker host in diff -> 0.
+  `docker compose ... --profile test config --quiet` -> exit 0 (nothing printed).
+- Scope creep: the compose mount is outside the spec's text but is the user's Q5 ruling A, recorded in fix_plan and
+  the re-run log; prod compose untouched; no dependency, no engines field.
+- Stale docs: counts 488 / 575 / 611 / 1099 consistent in README, AGENT.md, docs/TESTING.md, scripts/test-all.*
+  (TESTING.md:295 "Node 454" is a dated measurement, history). 488 + 611 = 1099 ✓.
+- Requirements in prose: item 2 "say which you chose and why" (engines) - done (not added; host v22.21.0); item 3
+  --renew-anon-volumes - used; item 5 before/after counts - pasted. None missing.
+- Unrecorded notes -> N1-N3 below.
+
+§4 SECURITY AUDIT (own step)
+4a Implementer: both passes carry a G6 section with all 12 rows + 3 audits. Re-run pass writes every grep on its own
+   line outside a table (spec 27 review note honoured). Reproduced exactly as written with
+   A() { git diff 390e985 -U0 -- node-service python-rule-service docker-compose.dev.yml docker-compose.prod.yml | grep -E '^\+[^+]'; }
+   -> A has 6 lines; rows 1-12 -> 0,0,0,0,0,(mount 4),0,(r7 0),0,0,(ports 0),0,0 and all 13 controls -> 1,1,16,4,5,6,6,
+   1,1,1,4,1,6 - every value identical to the log. No finding against 4a.
+4b Reviewer table (scoped to this diff):
+| Category | Finding | Severity |
+| Input Validation | no boundary touched (A: 0); runtime differential identical on 16 + 2 inputs | none |
+| ReDoS | no regex in diff (A: 0); Domain.ReDoS.test.ts passes on Node 24 in the container | none |
+| Error Leakage | 400/404/413 bodies identical on 20 vs 24 (differential); no stack text | none |
+| Injection | Dockerfile RUN lines unchanged (only FROM changed); no SQL | none |
+| Path Traversal | new bind mount is a fixed repo path, `:ro` (M8 + implementer's touch -> Read-only), test profile only | none |
+| XSS | GET /%3Cscript%3E -> fixed JSON 404 text on both runtimes | none |
+| Sensitive Data | secret counts above all 0; no config output printed | none |
+| Rate Limiting | unchanged (A: 0); carried 🟡 row 12 (express.json before limiters) stays open | carried 🟡 |
+| CORS | unchanged (A: 0); OPTIONS -> 204 on both runtimes | none |
+| Dependencies | npm audit 19 moderate dev-only / --omit=dev 0 / pip-audit clean = baseline; Node 20 EOL finding CLOSED (C2 2/0, prod image v24.23.0). New 🟢 N2: Node 24 is the *maintenance* LTS since Oct 2026 (Node 26 Active LTS) - still security-supported, ruling 14 stands. 🟢 N3: @types/node ^26 vs runtime 24 (pre-existing, was 26-vs-20). Floating tag, no image scan (out of scope per spec). | 🟢 carried |
+| Authentication | unchanged; still non-root appuser (uid 100); 🔴 carried rows 1 / 1a untouched, nothing worse | carried 🔴 |
+| Logging | no new log line (A: 0); backend logs on 24 show 0 deprecation / experimental warnings | none |
+No Critical/High. Every Medium/Low is pre-existing and carried with its reason.
+
+§5 RULES COMPLIANCE
+| Hexagonal boundaries | no TS/Python source in the diff - untouched | ✅ |
+| Coding standards / type precision / naming | n/a - no code; no any/except/print added | ✅ |
+| Error handling | unchanged; differential identical | ✅ |
+| Duplication | the two identical mount lines sit in two sibling services that already duplicate their volume lists | ✅ |
+| Don'ts / Dependencies | none new; no engines field | ✅ |
+| PDF / plan ambiguity | the one ambiguity (criterion 5 vs missing mount) went to Q5 + Blocked, ruled by the user | ✅ |
+| Docs part of done | two log entries; CHANGELOG untouched (spec 37) | ✅ |
+| Git | both commits Conventional, on feature/closeout-stages-1-12, nothing on main. NOTE: the branch has an upstream: `git reflog origin/feature/closeout-stages-1-12` -> 71e3018 "update by push" 2026-12-08 17:13 (the spec 26 review commit, before this spec); spec 28's commits are not pushed (ahead 5). Not this spec's act -> question for the user, N4 | ✅ for 28 |
+| Implementer's G1-G10 | present in both entries with evidence | ✅ |
+
+§6 CRITERIA vs PLAN OF RECORD (todo item 3 "Done when")
+| `docker compose ... build backend` succeeds | ✅ Met | C3 exit 0 (and prod C6) |
+| `docker compose ... run --rm test` is green | ✅ Met | C5 run B 488/488 exit 0; ⚠️ follow-up N1: 5 s timeouts under host load |
+| Ruling 14: node:24-alpine both stages | ✅ Met | C2 2/0, M7 |
+
+§7 MANUAL - spec 28 has no manual item (M1-M5 belong to 29, 30, 32, 36, 37). Nothing to observe.
+
+NOTES FOR THE NEXT ITERATION (added to fix_plan)
+N1 Node jest suite in the compose `test` container times out at jest's 5 s default when the host is busy (1 of 2
+   reviewer runs; 2 of 5 implementer runs): suites take 60-240 s on the Windows bind mount. Pass alone. 🟢 test infra.
+N2 Node 24 is maintenance LTS since Oct 2026; Node 26 is Active LTS. Fine under ruling 14 (LTS, supported); spec 37's
+   README should say "Node 24 LTS", not "current LTS"; moving to 26 would be a new ruling.
+N3 @types/node ^26.1.2 types a newer runtime than the image (24) - TS would accept a Node-26-only API. Pre-existing.
+N4 origin/feature/closeout-stages-1-12 exists (pushed at 71e3018, 2026-12-08 17:13). PROMPT forbids the loop pushing;
+   user to confirm it was their push.
+
+LOOKED FOR AND DID NOT FIND: any change to a test; any runtime behaviour difference between Node 20 and 24 on the
+16-request set; a secret or config dump in the diff; a native-module failure on 24; deprecation warnings at start.
+
+VERDICT: pass. Reviewed ticked in fix_plan.
