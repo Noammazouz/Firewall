@@ -845,6 +845,7 @@ static void test_result_strings(void)
 	static const enum fw_parse_result all[] = {
 		FW_PARSE_OK, FW_PARSE_ERR_JSON, FW_PARSE_ERR_SHAPE,
 		FW_PARSE_ERR_RULE, FW_PARSE_ERR_TOO_MANY,
+		FW_PARSE_ERR_NOMEM,
 	};
 	size_t n = sizeof(all) / sizeof(all[0]);
 	size_t i, j;
@@ -862,6 +863,157 @@ static void test_result_strings(void)
 			ASSERT_TRUE(b != NULL && strcmp(a, b) != 0);
 		}
 	}
+}
+
+/* --- spec 09 A3: an embedded NUL (raw or \u0000) rejects the body ------ */
+
+#define BODY_DOMAIN_FMT "{\"ips\":" EMPTY_GROUP "," \
+			"\"domains\":{\"blacklist\":[%s],\"whitelist\":[]}," \
+			"\"ports\":" EMPTY_GROUP "}"
+
+/* A full response with one entry in domains.blacklist (unsupported, so
+ * only counted).
+ */
+static char *body_with_domain(const char *entry)
+{
+	int n = snprintf(NULL, 0, BODY_DOMAIN_FMT, entry);
+	char *p;
+
+	if (n < 0)
+		return NULL;
+	p = malloc((size_t)n + 1);
+	if (p != NULL)
+		snprintf(p, (size_t)n + 1, BODY_DOMAIN_FMT, entry);
+	return p;
+}
+
+/* Like check_untouched_on(), but for exactly len bytes copied into an
+ * exact-size heap buffer: any read at or past len is an ASan report.
+ */
+static void check_untouched_len(const char *label, const char *bytes,
+				size_t len, enum fw_parse_result expected)
+{
+	struct fw_ruleset out, out_before;
+	struct fw_parse_stats st, st_before;
+	enum fw_parse_result res;
+	char *exact = malloc(len);
+
+	ASSERT_TRUE(exact != NULL);
+	if (exact == NULL)
+		return;
+	memcpy(exact, bytes, len);
+	memset(&out, POISON, sizeof(out));
+	memset(&st, POISON, sizeof(st));
+	memcpy(&out_before, &out, sizeof(out));
+	memcpy(&st_before, &st, sizeof(st));
+
+	res = fw_parse_rules(exact, len, &out, &st, NULL);
+	if (res != expected)
+		printf("  %s: got %s\n", label, fw_parse_result_str(res));
+	ASSERT_EQ_INT(res, expected);
+	if (memcmp(&out, &out_before, sizeof(out)) != 0)
+		printf("  %s: *out was modified\n", label);
+	ASSERT_TRUE(memcmp(&out, &out_before, sizeof(out)) == 0);
+	if (memcmp(&st, &st_before, sizeof(st)) != 0)
+		printf("  %s: *stats was modified\n", label);
+	ASSERT_TRUE(memcmp(&st, &st_before, sizeof(st)) == 0);
+	free(exact);
+}
+
+static void test_embedded_nul_rejected(void)
+{
+	/* the key "ips\u0000x" would otherwise match the group "ips" */
+	static const char key_nul[] =
+		"{\"ips\\u0000x\":" EMPTY_GROUP ","
+		"\"domains\":" EMPTY_GROUP ","
+		"\"ports\":" EMPTY_GROUP "}";
+	static const char lone_backslash[] = "{\"ips\":\\";
+	static const char short_escape[] = "{\"a\":\"\\u00";
+	char *esc_rule = ip_rule("\"8.8.8.8\\u0000x\"");
+	char *raw_rule = ip_rule("\"8.8.8.8#x\"");
+	char *body;
+	char *hash;
+	size_t len;
+
+	ASSERT_TRUE(esc_rule != NULL && raw_rule != NULL);
+	if (esc_rule == NULL || raw_rule == NULL)
+		goto out;
+
+	/* \u0000 inside a rule's value: cJSON would read "8.8.8.8" */
+	body = body_with(esc_rule, "");
+	ASSERT_TRUE(body != NULL);
+	if (body != NULL) {
+		check_untouched_len("value_u0000", body, strlen(body),
+				    FW_PARSE_ERR_JSON);
+		free(body);
+	}
+
+	/* \u0000 inside an object key */
+	check_untouched_len("key_u0000", key_nul, strlen(key_nul),
+			    FW_PARSE_ERR_JSON);
+
+	/* a raw 0x00 byte inside a string; len includes it and the rest */
+	body = body_with(raw_rule, "");
+	ASSERT_TRUE(body != NULL);
+	if (body != NULL) {
+		len = strlen(body);
+		hash = strchr(body, '#');
+		ASSERT_TRUE(hash != NULL);
+		if (hash != NULL) {
+			*hash = '\0';
+			check_untouched_len("raw_nul", body, len,
+					    FW_PARSE_ERR_JSON);
+		}
+		free(body);
+	}
+
+	/* truncated escapes at the very end: no read past len */
+	check_untouched_len("lone_backslash", lone_backslash,
+			    strlen(lone_backslash), FW_PARSE_ERR_JSON);
+	check_untouched_len("short_u00", short_escape, strlen(short_escape),
+			    FW_PARSE_ERR_JSON);
+out:
+	free(esc_rule);
+	free(raw_rule);
+}
+
+/* The scan must not over-reject: an escaped backslash followed by the text
+ * u0000, and a non-zero \u escape, are ordinary strings.
+ */
+static void test_escaped_backslash_u0000_allowed(void)
+{
+	struct fw_ruleset out;
+	struct fw_parse_stats st;
+	char *dom_bs = mk_rule("20", "\"domain\"", "\"blacklist\"", "true",
+			       "\"\\\\u0000\"");
+	char *dom_one = mk_rule("21", "\"domain\"", "\"blacklist\"", "true",
+				"\"\\u0001\"");
+	char *body;
+
+	ASSERT_TRUE(dom_bs != NULL && dom_one != NULL);
+	if (dom_bs == NULL || dom_one == NULL)
+		goto out;
+
+	body = body_with_domain(dom_bs);
+	ASSERT_TRUE(body != NULL);
+	if (body != NULL) {
+		memset(&st, 0, sizeof(st));
+		ASSERT_EQ_INT(run_str(body, &out, &st, NULL), FW_PARSE_OK);
+		ASSERT_EQ_INT(st.skipped_domain, 1);
+		free(body);
+	}
+
+	body = body_with_domain(dom_one);
+	ASSERT_TRUE(body != NULL);
+	if (body != NULL) {
+		memset(&st, 0, sizeof(st));
+		ASSERT_EQ_INT(run_str(body, &out, &st, NULL), FW_PARSE_OK);
+		ASSERT_EQ_INT(st.skipped_domain, 1);
+		free(body);
+	}
+out:
+	free(dom_bs);
+	free(dom_one);
 }
 
 /* --- T18: opt-in check against a real API response ---------------------- */
@@ -912,4 +1064,6 @@ void run_rules_tests(void)
 	RUN_TEST(test_bad_index_reported);
 	RUN_TEST(test_result_strings);
 	RUN_TEST(test_real_response);
+	RUN_TEST(test_embedded_nul_rejected);
+	RUN_TEST(test_escaped_backslash_u0000_allowed);
 }
