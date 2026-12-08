@@ -6046,5 +6046,211 @@ Not compiled, not run (ruling 2). Written, not run.
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-08 - SPEC 10 REVIEW: pass
+================================================================================
+
+Reviewer: Opus, fresh session, per ralph/REVIEW.md. Spec: ralph/specs/10-kernel-makefile-curdir.md.
+<start> = dd2bd7b. Commits reviewed: 2000c71 (fix(kernel)), bbe56b6 (docs(ralph) log + tick).
+
+§0 Preflight (Read tool, this session)
+| File | Rule applied to this review |
+|---|---|
+| AGENT.md | "0 warnings from our files is the bar"; VM has no git/curl -> mutation restored from /tmp |
+| ralph/PROMPT.md | G7: interpretations go under "Questions" in fix_plan.md (see Low 2) |
+| ralph/REVIEW.md | VM phase only after §2-§5 clean; one block at a time; outputs verbatim |
+| Docs/plans/stage12-ralph-plan.md | ruling 2; follow-up spec 10: "No compiled code changes; no version changes" |
+| ralph/specs/10-kernel-makefile-curdir.md | A1-A3, B1, criteria 1-10, V1-V4 |
+| Instraction/...task 12...pdf (pdftotext -layout) | Task 0: kernel/Makefile next to firewall-agent/; Task 7: install, depmod, modprobe |
+
+§1 Orient
+git log dd2bd7b..HEAD: 2000c71, bbe56b6. Full diff read: kernel/Makefile (+3 comment lines, 2
+recipe lines changed), CHANGELOG.md (+[Unreleased]/Fixed), Docs/AI convertion.txt (implementer
+entry), ralph/fix_plan.md (Implemented tick + one note). First review of spec 10 (no prior findings).
+
+§2 Static re-check (Git Bash, LC_ALL=C.UTF-8, repo root) - every criterion reproduces
+1. grep -n 'PWD' kernel/Makefile -> (no output)                                   OK
+2. grep -nE '^\s+\$\(MAKE\) ... M=\$\(CURDIR\) (modules|clean)$' kernel/Makefile    OK
+   21:	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
+   24:	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean
+3. grep -nE '^\s+make ' kernel/Makefile -> (no output)                            OK
+4. git diff dd2bd7b..HEAD -- kernel/Makefile -> identical to the implementer's paste: +3 comment
+   lines above all:, the two recipe lines -/+, nothing else                       OK
+5. grep -n 'make -C kernel' deploy/install.sh kernel/Makefile                      OK (line moved)
+   deploy/install.sh:7, :36, :41; kernel/Makefile:27 (was :24 - Low 1); git diff -- deploy/ empty
+6. grep -nP '^ +\S' kernel/Makefile -> (no output); recipes start with ^I (cat -A)  OK
+7. 8:## [Unreleased] above 17:## [1.0.1] — 2026-12-08                               OK
+8. git diff --stat dd2bd7b..HEAD -- firewall_module.c firewall_protocol.h firewall-agent/ deploy/
+   README.md AGENT.md -> (empty)                                                   OK
+9. git diff --stat dd2bd7b..HEAD -> CHANGELOG.md, Docs/AI convertion.txt, kernel/Makefile,
+   ralph/fix_plan.md only                                                          OK
+10. G1-G8 present with evidence                                                    OK
+Extra: git ls-files --eol kernel/Makefile -> i/lf w/lf attr/text eol=lf.
+
+API verification (G3 rows, re-checked against source)
+| Item | Source checked | Result |
+|---|---|---|
+| make 4.4.1 on 26.04 | packages.ubuntu.com/resolute/make: "Package: make (4.4.1-3)" | confirmed |
+| CURDIR after -C | gnu.org Recursion.html timed out (3 tries); verified empirically with local GNU make 3.82.90: `make -C sub` -> CURDIR=.../t/sub, PWD=.../t | confirmed (behaviour); VM V1/V2a confirm on 4.4.1 |
+| $(MAKE) in recursive recipes | gnu.org MAKE-Variable.html: "Recursive make commands should always use the variable MAKE" | confirmed; also: $(MAKE) lines run under -n (seen locally and in V1) |
+| MAKEFLAGS carries cmd-line vars | gnu.org Options_002fRecursion.html: "Likewise variables defined on the command line are passed to the sub-make through MAKEFLAGS" | confirmed; local test (W=1 seen in sub-make) and V2c |
+| make -C <kdir> M=<dir> | Linux v7.0 Documentation/kbuild/modules.rst (kernel.googlesource tag v7.0): :48 "$ make -C <path_to_kernel_dir> M=$PWD", :88 "The value given to "M" is the absolute path..." | confirmed; CURDIR is absolute |
+No external call missing from the table. Compiler-style read: no C changed; Makefile syntax
+(tabs, $(MAKE), CURDIR built-in) valid.
+
+§3 Hunt
+| Check | Result |
+|---|---|
+| Weakened tests | git diff dd2bd7b..HEAD -- '*test*' -> empty |
+| Test that cannot fail | mutation M1 (M=$(CURDIR) -> M=$(PWD) on the modules line) -> root build red; run in V4 |
+| Error paths | make: a kbuild failure still fails the recipe (V4 red shows Error 2 propagating) |
+| Concurrency / Fail-safe | no runtime code changed (criterion 8) |
+| Hostile inputs | n/a - no new input boundary |
+| Scope creep | none; install/uninstall, obj-m, SELFTEST, KVER byte for byte (criterion 4) |
+| Spec defects | Low 1 below |
+| Requirements in prose | A3 comment present; B2 (no README/AGENT change) honoured |
+| False claims | log says "Not compiled, not run (ruling 2)" - correct |
+
+§4 Security audit
+4a. Implementer's G6 section present, evidence per row (criterion 8 diff, criterion 4 diff).
+4b. Reproduced, scoped to this diff:
+| Category | Evidence | Finding | Severity |
+|---|---|---|---|
+| Input validation | criterion 8: no C / agent change | none | - |
+| Bounds & integer overflow | criterion 8 | none | - |
+| Memory safety | criterion 8 | none | - |
+| Concurrency | criterion 8 | none | - |
+| Privilege | install/uninstall recipes untouched (criterion 4 diff); build as user, install as root (V3) | none | - |
+| Fail-safe behaviour | V3: module not reloaded, srcversion unchanged, rules still enforced | none | - |
+| Error leakage | no C change | none | - |
+| Log injection & flooding | no log change | none | - |
+| Secrets & config | diff adds only CURDIR / $(MAKE) built-ins; no path, URL, id | none | - |
+| Network exposure | no agent change (criterion 8) | none | - |
+| Dependencies | none new; make 4.4.1-3 already required | none | - |
+| Kernel boundary | kernel/ change is build tooling; firewall_protocol.h diff empty | none | - |
+
+§5 Rules compliance
+| Rule | Evidence | OK |
+|---|---|---|
+| Kernel style / pr_fmt / hook path / nla checks / allocations | no kernel C changed (criterion 8) | yes |
+| No HTTP/JSON/file/DB in kernel | Makefile only | yes |
+| Kernel APIs cited in v7.0 | kbuild M= form cited (modules.rst v7.0) | yes |
+| Agent rules (C11, -Werror, pure rules.c, no CLEAR, logs) | firewall-agent/ diff empty | yes |
+| Protocol header single source, <linux/types.h> only | diff empty | yes |
+| No magic numbers | n/a (no code) | yes |
+| Git: branch feature/NetFilter, Conventional Commits | 2000c71 fix(kernel):, bbe56b6 docs(ralph): | yes |
+| Never push / main / reset --hard / clean | none in history | yes |
+| Docs: entry above END OF LOG; README untouched | implementer entry placed correctly; README diff empty | yes |
+| G1-G8 table present with evidence | yes (G6 merges rows, all 12 categories covered) | yes |
+
+Findings (none send back)
+- Low 1 (spec defect, 🟢): A3 asks the comment to explain in terms of `make -C kernel` and `PWD`,
+  while criteria 1/5 forbid those tokens and criterion 5 pins the install hint at :24 (A3 moves it
+  to :27). Implementer reworded the comment ("the shell's working-directory variable") and
+  recorded the line move. Accepted; comment still says why.
+- Low 2 (process, 🟢): the implementer's question went under "Notes for the next iteration"
+  instead of "Questions" (PROMPT G7). Moved and answered by the reviewer in fix_plan.md.
+
+§6 VM phase (user ran, 2026-12-08; snapshot taken before V3). Outputs verbatim.
+
+V1 - dry run, both places  ✅
+== from repo root
+make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz/kernel modules
+Skipping BTF generation for firewall_module.ko due to unavailability of vmlinux
+make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz/kernel clean
+== from kernel/
+make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz/kernel modules
+Skipping BTF generation for firewall_module.ko due to unavailability of vmlinux
+make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz/kernel clean
+(BTF line: kbuild stderr, not grep-filtered; appears because $(MAKE) runs under -n. Not ours.)
+
+V2 - builds  ✅
+== V2a root W=1
+-rwxrwx--- 1 root vboxsf 732128 Dec  8  2026 kernel/firewall_module.ko
+1.0.0
+== V2b kernel/ W=1
+== V2c SELFTEST reaches kbuild
+1
+== V2d plain rebuild
+make[2]: Leaving directory '/media/sf_kernel-Noammazouz/kernel'
+make[1]: Leaving directory '/usr/src/linux-headers-7.0.0-30-generic'
+make: Leaving directory '/media/sf_kernel-Noammazouz/kernel'
+-rwxrwx--- 1 root vboxsf 732128 Dec  8  2026 kernel/firewall_module.ko
+(ls shows a year because host mtimes lead the VM clock; V3 stat confirms freshness.)
+
+V3 - same module, nothing reloaded  ✅
+2026-12-08 12:25:16.253621400 +0000
+Tue Dec  8 12:25:40 PM UTC 2026
+== srcversion built / loaded
+E2906577518EECDF631F150
+E2906577518EECDF631F150
+== install
+[sudo: authenticate] Password:
+      Tasks: 1 (limit: 1853)
+     Memory: 1.8M (peak: 2.1M)
+        CPU: 30ms
+     CGroup: /system.slice/firewall-agent.service
+             └─12347 "(firewall-agent)"
+
+Dec 08 12:25:56 Ubuntu1 systemd[1]: Started firewall-agent.service - Firewall agent - syncs the Node.js rules API into firewall_module.
+==> done
+active
+Dec 08 12:25:56 Ubuntu1 systemd[1]: Started firewall-agent.service - Firewall agent - syncs the Node.js rules API into firewall_module.
+Dec 08 12:25:56 Ubuntu1 firewall-agent[12347]: firewall-agent: info: started: poll_interval=10s
+Dec 08 12:25:56 Ubuntu1 firewall-agent[12347]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 08 12:26:06 Ubuntu1 firewall-agent[12347]: firewall-agent: info: sync ok: sent=3 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+== traffic
+3 packets transmitted, 0 received, 100% packet loss, time 2076ms
+
+3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+rtt min/avg/max/mdev = 11.248/13.064/15.773/1.952 ms
+(srcversion = spec 09's final E290...; the "not reloaded" line was cut by tail -8, confirmed in V4.)
+
+V4 - install line + mutation M1  ✅
+== V3 install line
+==> 2. kernel module -> /lib/modules/7.0.0-30-generic/extra, depmod, modprobe
+module up to date (srcversion E2906577518EECDF631F150), not reloaded
+[ 7437.482097] firewall_module: ruleset installed: generation 274, 3 ip, 0 port
+[ 7447.504815] firewall_module: ruleset installed: generation 275, 3 ip, 0 port
+[ 7457.525283] firewall_module: ruleset installed: generation 276, 3 ip, 0 port
+== M1 apply
+21:	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(PWD) modules
+24:	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean
+== M1 red (root)
+make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz modules
+make[3]: *** [/usr/src/linux-headers-7.0.0-30-generic/Makefile:2115: .] Error 2
+make[2]: *** [/usr/src/linux-headers-7.0.0-30-generic/Makefile:248: __sub-make] Error 2
+make[1]: *** [Makefile:248: __sub-make] Error 2
+== M1 kernel/ still builds
+make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz/kernel modules
+  LD [M]  firewall_module.ko
+  BTF [M] firewall_module.ko
+Skipping BTF generation for firewall_module.ko due to unavailability of vmlinux
+== restore
+21:	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) modules
+24:	$(MAKE) -C /lib/modules/$(shell uname -r)/build M=$(CURDIR) clean
+== green (root)
+make -C /lib/modules/7.0.0-30-generic/build M=/media/sf_kernel-Noammazouz/kernel modules
+  LD [M]  firewall_module.ko
+  BTF [M] firewall_module.ko
+Skipping BTF generation for firewall_module.ko due to unavailability of vmlinux
+E2906577518EECDF631F150
+(Generation counter continues 274->276: no reload, which would restart it. Red/green as expected;
+the kernel/ build under the mutation shows why the bug hid.)
+Windows after V4: git status --short -> (empty).
+
+§7 Criteria vs the brief
+| Criteria | Status | Evidence |
+|---|---|---|
+| Task 0: kernel/ with its Makefile next to firewall-agent/ | ✅ Met | layout unchanged; Makefile builds from either directory (V1, V2) |
+| Task 7: install the built module, depmod, modprobe | ✅ Met | install.sh -> make -C kernel install, "module up to date ... not reloaded" (V4); its build hint `make -C kernel` now true (V2a) |
+| Task 7: module + agent survive / agent long-running | ✅ Met (unchanged) | agent active, sync ok every 10 s (V3) |
+| Spec: no compiled change, no version change | ✅ Met | srcversion E290... before and after; modinfo version 1.0.0 |
+| Spec: $(MAKE) passes variables to kbuild | ✅ Met | V2c count 1 (-DFIREWALL_SELFTEST) |
+
+§8 Verdict: PASS. Reviewed box ticked; Low 2's question moved to Questions and answered.
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================

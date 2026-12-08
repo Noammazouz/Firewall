@@ -195,7 +195,13 @@ Review spec NN per ralph/REVIEW.md.
   review carried 🟡) → `ralph/specs/10-kernel-makefile-curdir.md`
   Promise: `<promise>SPEC10-MAKEFILE-COMPLETE</promise>` · max iterations 5
   - [x] Implemented (Sonnet) — pass 1 (2000c71)
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — pass 1, 2026-12-08: static clean (criteria 1–9 reproduce; make 4.4.1-3 on resolute,
+    MAKE/MAKEFLAGS in the GNU make manual, CURDIR tested with local GNU make, M= in v7.0 modules.rst:48/:88),
+    VM V1–V4 ✅ (M=…/kernel from root and kernel/; W=1 0 warnings both ways; SELFTEST reaches kbuild;
+    srcversion E290… unchanged, "module up to date … not reloaded", generation counter continuous; M1 red
+    `M=/media/sf_kernel-Noammazouz … Error 2` / kernel/ still builds / green after restore).
+    Carried: 🟢 spec text: A3's wording vs criteria 1/5 and the `:24` line number (implementer reworded,
+    accepted). 🟢 process: the question was filed under Notes, moved to Questions by the reviewer.
 
 ---
 
@@ -355,6 +361,10 @@ Review spec NN per ralph/REVIEW.md.
   `MODULE_INFO(spec09_v8, "x");` (then `modinfo -F srcversion` differs), restored from `/tmp` as written.
 - Spec 09 (5): A1 — if `clock_gettime(CLOCK_MONOTONIC)` fails at the start of a wait, the time left is unknown, so the fallback
   naps the full interval (signals stay pending and stop the agent at the next wait). Unreachable on Linux in practice.
+- Spec 10 (1) (moved here from "Notes" by the reviewer): criterion 5 and the spec's "Why" name the install hint as
+  `kernel/Makefile:24`; the A3 comment above `all:` (required) moves it to `:27`. Its text is unchanged (the criterion 4
+  diff has no -/+ on it). **Reviewer (2026-12-08):** accepted — spec text defect, 🟢; likewise A3's wording vs criteria 1/5
+  (the comment avoids the literal `PWD` / `make -C kernel` tokens and still says why).
 
 ## Notes for the next iteration
 
@@ -364,6 +374,3 @@ Review spec NN per ralph/REVIEW.md.
   fetches with `wget`; app-side writes are done from Windows (`curl.exe`). (d) The nested-array note is
   built into spec 04 §1 (entry type and count checked by hand).
 - From spec 02 on, `<start>` is defined in each spec's header (`git log … --grep="review spec NN - pass"`).
-
-- Spec 10 (1): criterion 5 and the spec's "Why" name the install hint as `kernel/Makefile:24`; the A3 comment
-  above `all:` (required) moves it to `:27`. Its text is unchanged (the criterion 4 diff has no -/+ on it).
