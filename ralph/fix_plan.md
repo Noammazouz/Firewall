@@ -259,6 +259,9 @@ needed. Then stop **without** emitting a completion promise.
   promise while a test change outside the permitted list stands. Rule on Q12, then a re-run (or the reviewer) closes it.
   - **Resolved 2026-12-09:** user ruled Q12 (A); PROMPT.md's permitted list carries the addendum. No longer blocking.
 
+- Awaiting review of spec 31 (spec 32 is next; its Implemented box is unchecked and spec 31's Reviewed box is unticked after
+  the 2026-12-09 re-run closed finding 1).
+
 ## Questions
 
 Append here when the plan is genuinely ambiguous and the reading changes the structure of the work.
