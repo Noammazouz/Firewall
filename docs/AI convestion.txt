@@ -21005,3 +21005,176 @@ G8 Stale-comment grep for the phrase I changed: "unlike dev" -> 0 across compose
    changed (488 / 575 / 611). CHANGELOG: spec 37.
 G9 No interpretation needed; no seam added for a test.
 G10 Commit on feature/closeout-stages-1-12 below; git status --short clean after it. Nothing pushed.
+
+================================================================================
+SESSION - 2026-12-09 - SPEC 29 RE-REVIEW: pass (Opus 5.5, reviewer, fresh session)
+================================================================================
+USER: "Review spec 29 per ralph/REVIEW.md." Re-review after "SPEC 29 REVIEW: sent back (2 findings)" (c67b3a9).
+Range: c67b3a9..5365ab5 (8a12290 docs(ralph) REVIEW §7 hard stop; 5365ab5 fix(compose) prod comment + re-run 2 log).
+Whole-spec range for the audit: 9268e81..HEAD. Tree clean at start. Tutor mode suspended: H2 confirms ruling 23.
+M1 was deferred to this re-review by the user ("for spec 29 we will do the M1 in the re-review"); done below, §7.
+
+§0 PREFLIGHT (Read tool, this session)
+  AGENT.md - "down -v ... db_data holds the seeded users row" -> the user ran M1's down -v, not the reviewer.
+  .cursor/rules/FIREWALL_RULES.md - Security Audit, all 12 categories, own step -> §4.
+  .cursor/rules/preflight.mdc - verify by executing -> criteria 2-8 re-run, not taken from "comment-only".
+  CLAUDE.local.md + tutor.mdc - tutor mode suspended by ruling 23 (H2) for the reviewer: entry, fix_plan, commit only.
+  ralph/PROMPT.md - never print `docker compose config` -> every config read went through a checker (names/counts).
+  ralph/REVIEW.md - §7 "This is a stop, not a step" -> the turn ended at M1 step 1; nothing written until M1 answered.
+  docs/plans/closeout-ralph-plan.md ruling 15; todo item 4 "Done when"; ralph/specs/29-migrate-service.md;
+  ralph/fix_plan.md (findings 1-2, Q6-Q8, Notes).
+
+§1 ORIENT
+  git show --stat 5365ab5 -> docker-compose.prod.yml 4, AI log 106, fix_plan 5. Non-log diff c67b3a9..HEAD: the prod
+  python-rule-service comment (2 lines) + fix_plan. Implementer entry "CLOSE-OUT SPEC 29 RE-RUN 2" read in full;
+  previous review's findings read in fix_plan.
+
+§2 RE-RUN (this session, commands as written)
+  node-service: npx tsc --noEmit -> exit 0 ; npm run lint -> "4 problems (0 errors, 4 warnings)" ; npm test ->
+    "Test Suites: 25 passed, 25 total / Tests: 488 passed, 488 total" ; npm audit -> "19 moderate severity
+    vulnerabilities" ; npm audit --omit=dev -> "found 0 vulnerabilities" ; jest --coverage All files -> 87.08 stmts.
+  python-rule-service (env sourced): mypy src -> "Success: no issues found in 45 source files" ; pytest tests/unit
+    -q -rw -> "575 passed" ; pytest -q -rw -> "611 passed" ; pip_audit -r requirements.txt -> "No known
+    vulnerabilities found" ; alembic current -> "0002_processed_operations (head)" ; type: ignore count 5 (unchanged).
+  All = phase baseline; no new warning. docker compose version -> v5.8.1 ; queue_status.py -> messages=0 consumers=1.
+  F1 grep -n "unlike dev" docker-compose.prod.yml -> no output (count 0); dev/README/QUICK_START/AGENT -> 0 each;
+     control at c67b3a9 -> 1. New comment checked true: migrate at prod:55 is "above" python-rule-service :86; prod
+     python depends_on.db.condition -> service_healthy.
+  F2 every G6 row of re-run 2 pasted as written: r1 8 / ctl 92 ; r2 0 / 3 ; r3 0 / 1 ; r4 0 / 2 ; r6 0 / 2 ; r7 0 / 2,
+     logs pw 0, image user appuser ; r10 0 / 3 ; r11 0 / 2 ; r12 0 / 2, masked-uri 1 ; G5 0 / 0. All reproduce.
+     Rows 5 and 8 call svc_keys.py, which lived in a previous session's scratch and is gone. Rebuilt from its fix_plan
+     description (Note "From spec 29" (e)) -> dev: migrate ports 0 volumes 0 json-file no / backend 2 2 / python 1 1;
+     prod: migrate 0 0 json-file no / backend 1 0 unless-stopped = the logged values. Note N6.
+  C2 (--profile debug, Q7) -> ['python', '-m', 'alembic', 'upgrade', 'head'] no service_healthy
+     service_completed_successfully service_completed_successfully service_completed_successfully True
+  C3 prod -> ['python', '-m', 'alembic', 'upgrade', 'head'] no service_healthy service_completed_successfully
+     service_completed_successfully True
+  C4 probe closeout_migrate_probe: pre count 0 ; CREATE DATABASE ; current before -> Context impl / Will assume, no
+     revision ; migrate -> "Running upgrade  -> 0001_baseline, ..." / "Running upgrade 0001_baseline ->
+     0002_processed_operations, ..." exit 0 ; current after -> 0002_processed_operations (head) ; re-run -> "Running
+     upgrade" count 0, exit 0 ; DROP DATABASE ; post count 0.
+  C5 up -d --build exit 0 ; ps -a -> backend running 0 / db running 0 / migrate exited 0 / python-rule-service running 0 ;
+     logs migrate "Context impl PostgresqlImpl" -> 2 (two runs in the log) ; db health -> healthy ; service.ready -> 2.
+  C6 (backup in scratch) migrate command -> python -c "raise SystemExit(3)" (line 89) ; stop backend python ; up -d
+     exit 1: 'service "migrate" didn't complete successfully: exit 3' / backend-1 and python-rule-service-1 "not
+     started: condition "service_completed_successfully" of service "migrate" not met" ; ps -a -> backend exited 143 /
+     migrate exited 3 / python-rule-service exited 137 ; restored (cmp identical) ; up -d exit 0, all running, migrate
+     exited 0 ; git diff --stat / status --short -> 0 / 0. (python exited 137 on stop this time - Note N7.)
+  C7 python-test block vs 9268e81 -> 0-line diff ; run --rm python-test -> exit 2, FileNotFoundError at collection
+     (pre-existing, Q8 ruled for a later spec).
+  C8 grep -n "alembic upgrade" README.md docs/QUICK_START.md AGENT.md -> README:414 (migrate paragraph), :428
+     (host-only table), QUICK_START:19 (migrate runs it), AGENT:62 (host-only, labelled). Unchanged since review 1.
+  C9 sed -n "20904,$p" AI log | grep -c "POSTGRES_PASSWORD\|amqps://" -> 0 ; control .env.example -> 2.
+
+§3 HUNT
+  Weakened tests: git diff 9268e81 -- '*test*' | wc -l -> 0 ; outcome table -> 0.
+  Differential: c67b3a9..HEAD changes one YAML comment (+ docs); node-service/src, python src, contracts -> 0 lines.
+  Spec defects: none new.
+  Tests that cannot fail: reviewer mutation M10 (not tried before): dev migrate's db condition service_healthy ->
+    service_started -> criterion 2 printed "... no service_started ..." = RED ; restored -> "service_healthy" = GREEN ;
+    git diff --stat / status -> 0 / 0. C6 reproduced above (gate holds).
+  Hostile inputs: no new request boundary (node-service diff 0).
+  Echo and logging: migrate logs only database.connect (masked) + alembic revision lines (M1 step 3 below).
+  Compose and secrets: config output never printed; counts in §4 row 7.
+  Scope creep: none (comment-only fix).
+  Stale docs: "unlike dev" gone. Pre-existing, not this spec's: "consumes create_rules commands" in
+    docker-compose.dev.yml:101 and docker-compose.prod.yml:83 is out of date since spec 22 (three commands) - Note N8
+    for spec 37 with N3.
+  Requirements in prose: both findings' "Done when" met as written.
+  Unrecorded notes: N6-N8; M1 surfaced Q9 (seed runner) and Q10 (seed as a compose step), below.
+
+§4 SECURITY AUDIT (own step)
+  4a implementer: re-run 2 has its own G6 section, all 12 rows, each command on its own line with count and control;
+    all reproduce as written (F2 above). Rows 5/8 depend on a scratch script (N6) - outputs reproduced from its
+    documented behaviour; not a send-back.
+  4b reviewer, scope 9268e81..HEAD (whole spec) with focus on c67b3a9..HEAD:
+  | Category | Finding (command -> count) | Severity |
+  | Input Validation | git diff 9268e81 -- '*.ts' '*.py' | grep -c '^[+-][^+-]' -> 8, all migrations/env.py (Q6 A, CLI only); node-service/src diff 0 | none |
+  | ReDoS | git diff 9268e81 -- . ':!docs/AI convestion.txt' | grep -c -E 'RegExp|re\.compile|new RegExp' -> 0 (ctl 3) | none |
+  | Error Leakage | logs migrate | grep -c -F "$PW" -> 0 (ctl .env.dev 1); uri masked 'postgres:****@' -> 1 | none |
+  | Injection | migrate block '\${' -> 0 (ctl db block 2); command a fixed list (C2/C3) | none |
+  | Path Traversal | migrate ports 0 volumes 0 (rebuilt svc_keys) | none |
+  | XSS | git diff 9268e81 --stat -- node-service/src | wc -l -> 0 (ctl 2) | none |
+  | Sensitive Data | c67b3a9..HEAD diff: dev db pw 0, broker URL 0; commit messages pw 0; tracked files with either -> 0/0 (ctl .env.dev 1); range diff excl. log amqps/password= -> 0 (ctl 2); config never printed; M1 outputs pasted below carry only the masked uri. seed.ts hard-codes the dev test user's password and logs only paramCount (M1 step 4) - pre-existing, dev seed | 🟢 pre-existing |
+  | Rate Limiting | migrate ports 0; limiter untouched; carried row 12 open | carried 🟡 |
+  | CORS | node-service diff 0 | none |
+  | Dependencies | npm audit 19 moderate dev-only = baseline; --omit=dev 0; pip-audit clean; package/requirements/Dockerfile diff -> 0. Q9 (A) adds none | carried 🟡 |
+  | Authentication | x-user-id in diff -> 0 (ctl 2); 🚫 carried rows 1 / 1a unchanged | carried 🔴 (not this phase) |
+  | Logging | logs migrate SQL/engine lines -> 0 (ctl 2); restart "no"; json-file 10m x 3 | none |
+
+§5 RULES COMPLIANCE
+  Hexagonal / fences / coding standards / types / naming / errors: no source change in c67b3a9..HEAD (YAML comment).
+  Duplication: unchanged from review 1 (acceptable). Don'ts: none. Dependencies: none new.
+  Ambiguity: none decided silently. Docs part of done: re-run 2 entry exists; CHANGELOG spec 37.
+  Git: 5365ab5 "fix(compose): ..." Conventional; branch feature/closeout-stages-1-12; origin tip still 71e3018 (nothing
+    pushed). G1-G10 present in re-run 2 with evidence.
+
+§6 CRITERIA vs PLAN (todo item 4 "Done when")
+  | Criteria | Status | Evidence |
+  | down -v then up -d --build starts everything with no manual step | ✅ Met | M1 steps 1-3 (user, below): fresh volume, db Healthy -> migrate Exited 0 -> backend + python running |
+  | logs migrate shows the upgrade, and the container exited 0 | ✅ Met | M1 step 3: both "Running upgrade" lines on the empty volume; migrate exited 0 |
+  | (ruling 15) Change block, both files | ✅ Met | C2/C3 |
+  The users seed is outside "Done when" (spec 29 out of scope: seeding); it needed a workaround -> Q9 (ruled A), Q10 (open).
+
+§7 MANUAL M1 - OBSERVED (user, 2026-12-09). Verbatim:
+  Step 1 - user ran:
+    PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> docker compose --env-file .env.dev -f docker-compose.dev.yml down -v
+    [+] down 6/6
+     ✔ Container firewall-noammazouz-dev-backend-1             Removed  3.3s
+     ✔ Container firewall-noammazouz-dev-python-rule-service-1 Removed  2.3s
+     ✔ Container firewall-noammazouz-dev-migrate-1             Removed  0.1s
+     ✔ Container firewall-noammazouz-dev-db-1                  Removed  0.6s
+     ✔ Volume firewall-noammazouz-dev_db_data                  Removed  0.2s
+     ✔ Network firewall-noammazouz-dev_default                 Removed  0.4s
+  Step 2 - user ran `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`. BuildKit progress lines
+    (41 steps, all CACHED / exporting, no error) not repeated here; the result block verbatim (padding spaces trimmed):
+    [+] up 9/9
+     ✔ Image firewall-noammazouz-dev-backend             Built    3.0s
+     ✔ Image firewall-noammazouz-dev-migrate             Built    3.1s
+     ✔ Image firewall-noammazouz-dev-python-rule-service Built    3.0s
+     ✔ Network firewall-noammazouz-dev_default           Created  0.1s
+     ✔ Volume firewall-noammazouz-dev_db_data            Created  0.0s
+     ✔ Container firewall-noammazouz-dev-db-1            Healthy 12.2s
+     ✔ Container firewall-noammazouz-dev-migrate-1       Exited  13.9s
+     ... 2 more
+  Step 3 - user ran:
+    > docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a --format "{{.Service}} {{.State}} {{.ExitCode}}"
+    backend running 0
+    db running 0
+    migrate exited 0
+    python-rule-service running 0
+    > docker compose --env-file .env.dev -f docker-compose.dev.yml logs migrate
+    migrate-1  | 2026-12-09 11:51:41 [info     ] database.connect               uri=postgresql+psycopg://postgres:****@db:5432/firewall_dev
+    migrate-1  | INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+    migrate-1  | INFO  [alembic.runtime.migration] Will assume transactional DDL.
+    migrate-1  | INFO  [alembic.runtime.migration] Running upgrade  -> 0001_baseline, baseline: the schema drizzle built, statement for statement
+    migrate-1  | INFO  [alembic.runtime.migration] Running upgrade 0001_baseline -> 0002_processed_operations, processed_operations: the idempotency ledger (plan ruling 5)
+  Step 4 - seed. The README's compose form, user ran:
+    > docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm run db:seed
+    > firewall-noammazouz@5.0.0 db:seed
+    > tsx src/adapters/database/seed.ts
+    sh: line 0: tsx: not found
+  Cause (reviewer): `tsx` is in no package.json; it came transitively via `drizzle-kit` (lock file at 0af42cc~1:
+    "node_modules/drizzle-kit" requires "tsx": "^4.21.0"), removed in 0af42cc (2026-11-01, P8: alembic owns the
+    schema). `npm run db:seed` and `npm run test:connection` are broken on any fresh install since then (host
+    node_modules/.bin tsx -> 0 too). Hidden because the old db_data kept the seeded row. Pre-existing, not spec 29's.
+  Workaround (same script, the container's existing devDependency runner), user ran:
+    > docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npx ts-node src/adapters/database/seed.ts
+    2026-12-09 11:55:28 [info] : Seeding database...
+    2026-12-09 11:55:28 [info] : Attempting database connection (attempt 1/10)...
+    2026-12-09 11:55:28 [info] : ✓ Database connected successfully on attempt 1
+    2026-12-09 11:55:28 [debug] : Query: insert into "users" ("id", "name", "password", "created_at", "usersRoles") values (default, $1, $2, default, $3) returning "id", "name", "usersRoles" {"paramCount":3}
+    2026-12-09 11:55:28 [info] : Created user: {"id":1,"name":"Test User","role":"admin"}
+  Then reviewer, env sourced: python -m pytest -q -rw -> "611 passed in 14.40s" ; alembic current ->
+    "0002_processed_operations (head)".
+  Steps needed from zero (for spec 37's README): (1) down -v (2) up -d --build - nothing else for the stack ;
+    (3) seed users (today: the npx ts-node line above, until Q9 lands) ; (4) tests green.
+  Discussion with the user: Q9 explained (transitive dependency); why drizzle-kit was removed (P8 plan :60-70, one
+    schema owner); web check of seeding best practice (Docker docs: one-shot init service with
+    service_completed_successfully; idempotent seed; dev/test data out of migrations; initdb.d runs before migrate so
+    cannot insert users here) -> Q10. User: "yes, Q9 = A, go ahead with the writes".
+
+§8 VERDICT: PASS. Implemented stays ticked; Manual M1 observed + Reviewed ticked in fix_plan. Q9 recorded with the
+  user's ruling A (for spec 33); Q10 open; Notes N6-N8.
+  Looked for and did not find: a printed config or secret; a test change; a source change in the re-run; a leftover
+  probe database or mutation; a migrate that restarts or exposes a port; a service started past a failed migrate.

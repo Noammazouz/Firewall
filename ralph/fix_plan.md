@@ -79,11 +79,14 @@ Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · *
     Q7: criterion 2 with `--profile debug`. All 9 criteria pass; gates and audits = baseline.
     Unticked by the 2026-12-09 review (2 findings below); both closed in re-run 2: F1 prod comment now true
     (`grep -n "unlike dev" docker-compose.prod.yml` -> no output), F2 G6 restated for all 12 rows with real counts.
-  - [ ] Manual M1 observed (user — REVIEW §7) — **deferred by the user 2026-12-09: "for spec 29 we will do the M1 in
-    the re-review"**. The re-reviewer walks the user through M1 at §7 before writing anything.
-  - [ ] Reviewed (Opus) — 2026-12-09 **sent back** (log "SPEC 29 REVIEW: sent back"). All 9 criteria and every gate
-    reproduced; compose behaviour is correct (reviewer mutation M9 red then green). Findings are a stale comment and a
-    G6 paste; neither touches behaviour.
+  - [x] Manual M1 observed (user — REVIEW §7) — deferred by the user 2026-12-09 ("for spec 29 we will do the M1 in
+    the re-review"); **observed 2026-12-09 in the re-review** (log "SPEC 29 RE-REVIEW: pass", §7 verbatim): `down -v`
+    -> `up -d --build` -> db Healthy, migrate exited 0 with both `Running upgrade` lines, backend + python running, no
+    manual step. Seed: `npm run db:seed` -> `tsx: not found` (pre-existing, Q9); `npx ts-node` workaround -> user id 1;
+    pytest 611 passed.
+  - [x] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 29 REVIEW: sent back"); 2026-12-09
+    re-review **pass** (log "SPEC 29 RE-REVIEW: pass"): both findings closed as written; every re-run 2 G6 row
+    reproduces; criteria 2-8 re-run; reviewer mutation M10 (migrate db condition -> service_started) red then green.
   - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 29 REVIEW: sent back"):**
     1. **Stale comment made false by this spec** (REVIEW §3 "Stale docs"). `docker-compose.prod.yml:84-85` says
        python-rule-service is "Gated on the db healthcheck rather than a retry loop, unlike dev, because prod has one to
@@ -161,7 +164,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
-| H5 | REVIEW §7 manual checks M1–M5, each observed before its spec is Reviewed | ⏳ |
+| H5 | REVIEW §7 manual checks M1–M5, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2–M5 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -251,6 +254,20 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   document `run --rm python-test` as needing the extra `-v`.
   - **User ruling (2026-12-09): (A), in a later spec** — not spec 29. Carried as an open row (spec 37 or a spec
     that already edits compose).
+- **Q9 — `npm run db:seed` (and `test:connection`) fail on any fresh install: `tsx: not found`** (found by M1, spec 29
+  re-review). `tsx` is in no `package.json`; it came transitively via `drizzle-kit`, removed in 0af42cc (2026-11-01, P8:
+  alembic owns the schema). Hidden since then because `db_data` kept the seeded row. (A) point both scripts at
+  `ts-node` (already a devDependency; no new package); (B) add `tsx` as a direct devDependency (new package, ruling 28).
+  - **User ruling (2026-12-09): (A)**, in **spec 33** (it already moves `seed.ts` and edits `db:seed`):
+    `"db:seed": "ts-node <seed path>"`, `"test:connection": "ts-node scripts/test-connection.ts"`. The command people
+    type does not change. Done when: from a fresh volume, `docker compose … exec backend npm run db:seed` creates user
+    id 1, and `npm run test:connection` runs. Spec 37's README may then say `npm run db:seed`.
+- **Q10 — seed as a compose step (open).** M1's only manual step left is the users seed. Docker's docs
+  ([init containers](https://docs.docker.com/compose/how-tos/init-containers/)) model it as a one-shot service with
+  `service_completed_successfully`, like `migrate`. Proposal: a **dev-only** `seed` service after `migrate`, `backend`
+  waiting on it; prod gets none (the row is test data with a fixed password - never in a migration). Needs `seed.ts` to
+  be idempotent first (today a second run inserts another user) and Q9 (A). New scope: spec 29 and the plan leave
+  seeding to the README run order. (A) add it in spec 33 or a later spec; (B) keep the seed a documented manual step.
 
 ## Notes for the next iteration
 
@@ -323,5 +340,12 @@ tidy it; no behaviour change.
   pre-existing. N5 — `python-test` keeps short `depends_on: - db`, gated on neither the healthcheck nor `migrate`.
   The spec puts a migrate step in test profiles out of scope; on a fresh volume it needs the stack `up` first. Carry
   with the Q8 row.
+- **From the spec 29 re-review (2026-12-09):** N6 — G6 checkers that live in a session scratch folder (`svc_keys.py`)
+  vanish; the reviewer had to rebuild one from its description. From spec 30 on, write the checker inline (`python -c`)
+  or paste its source in the log. 🟢 process. N7 — `python-rule-service` exited **137** on `docker compose stop` in C6
+  (review 1 saw 0); AGENT.md says "exits 0 in ~2 s". Same shape as spec 29 note (a) for backend. 🟢 dev only.
+  N8 — "consumes create_rules commands" in `docker-compose.dev.yml:101` / `docker-compose.prod.yml:83` is stale since
+  spec 22 (three commands); spec 37 with N3. M1 steps from zero, for spec 37's README: `down -v` -> `up -d --build`
+  (nothing else for the stack) -> seed users (Q9/Q10) -> tests.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
