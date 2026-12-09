@@ -36,14 +36,47 @@ services:
       DB_HOST: db
       DB_PORT: 5432
     logging: *default-logging
+    # Starts only after `migrate` has exited 0 (schema at alembic head). A failed migration
+    # keeps the backend down. See docker-compose.dev.yml for the full rationale.
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  # One-shot schema migration (closeout spec 29): runs `alembic upgrade head` on every `up`
+  # - on the first deploy's empty volume and after every new migration - then exits.
+  # Idempotent on a database already at head. See docker-compose.dev.yml for the rationale.
+  migrate:
+    build:
+      context: ./python-rule-service
+      target: production
+    env_file:
+      - .env.prod
+      - python-rule-service/.env.prod
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    command: python -m alembic upgrade head
+    # "no", unlike every other service here: a one-shot job. unless-stopped would restart
+    # it forever after success, and retry a failing migration instead of leaving it visible.
+    restart: "no"
+    logging: *default-logging
     depends_on:
       db:
         condition: service_healthy
     deploy:
       resources:
         limits:
-          cpus: "1.0"
-          memory: 512M
+          # Same allowance as python-rule-service: same image and interpreter, and it holds
+          # one database connection for the length of a migration.
+          cpus: "0.5"
+          memory: 256M
 
   # The Python rule-processing service. No ports: it listens on nothing and is not a
   # public surface - Node remains the only one. It validates config, confirms
@@ -64,9 +97,12 @@ services:
       DB_HOST: db
       DB_PORT: 5432
     logging: *default-logging
+    # Also gated on `migrate`: main/__main__.py refuses to start below alembic head.
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     deploy:
       resources:
         limits:

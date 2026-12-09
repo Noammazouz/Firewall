@@ -14,8 +14,10 @@ Both flags are required every time: `-f` because the compose files are not named
 
 Server starts on `http://localhost:3000`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, tests, logs, and the faster host-side dev loop).
 
-That command brings up **three** containers: `backend` (the API), `db` (Postgres), and
-`python-rule-service`. The Python service publishes no ports and serves no traffic — it validates
+That command brings up **three** long-running containers: `backend` (the API), `db` (Postgres), and
+`python-rule-service`. A fourth, `migrate`, is one-shot. Once `db` is healthy it runs
+`alembic upgrade head` and exits 0, and only then do `backend` and `python-rule-service` start, so
+there is no manual schema step. `ps -a` lists it as `exited 0`, which is expected. The Python service publishes no ports and serves no traffic — it validates
 its configuration, confirms Postgres is reachable, logs `service.ready`, then connects to RabbitMQ
 (CloudAMQP, via `CLOUDAMQP_URL` in the root `.env.dev`) and consumes `create_rules` commands. It
 needs real broker credentials, and it writes a row for each valid message it receives. A quiet log

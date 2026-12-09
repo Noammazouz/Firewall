@@ -404,13 +404,23 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build   #
 docker compose --env-file .env.prod -f docker-compose.prod.yml down            # stop and remove, including the db_data volume
 ```
 
-`docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly.
+`docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, runs the one-shot `migrate` service before `backend` and `python-rule-service` start (see "Database schema" below), applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly.
 
 ### Database schema (alembic)
 
-The Python service owns the schema. Run from `python-rule-service/` with the env vars sourced
-(`set -a; source ../.env.dev; source .env.dev; set +a`); `ENV` selects the database, so check the
-target first:
+The Python service owns the schema.
+
+**With Docker Compose (dev and prod) there is no manual step.** Both compose files have a one-shot
+`migrate` service (the Python `production` image running `python -m alembic upgrade head`). Every
+`up` starts it once `db` passes its `pg_isready` healthcheck. `backend` and `python-rule-service` start
+only after it exits 0 (`service_completed_successfully`), so a failed migration keeps them down instead
+of letting them start on an old schema. On a volume already at head it applies nothing and exits 0.
+Check it with `docker compose … ps -a` (`migrate exited 0`). Its log shows only the `database.connect`
+line, because alembic's own INFO lines are not configured by `migrations/env.py`.
+
+**Host-only (no compose), e.g. against the dev database on port 5433:** run from `python-rule-service/`
+with the env vars sourced (`set -a; source ../.env.dev; source .env.dev; set +a`). `ENV` selects the
+database, so check the target first:
 
 | Command | What it does |
 |---|---|

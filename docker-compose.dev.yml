@@ -57,8 +57,43 @@ services:
       DB_HOST: db
       DB_PORT: 5432
     logging: *default-logging
+    # Long syntax: the backend starts only after `migrate` has exited 0, i.e. once the
+    # schema is at alembic head. service_completed_successfully, not service_started - a
+    # one-shot job is "ready" when it has finished, and a failed migration (non-zero exit)
+    # must keep the backend down rather than let it read from a half-built schema.
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # One-shot schema migration (closeout spec 29). Python owns the schema, and
+  # python-rule-service refuses to start until the database is at alembic head - so on an
+  # empty volume, or after a new migration, someone had to run `alembic upgrade head` by
+  # hand. This service does it on every `up`: it runs, applies whatever is missing (nothing,
+  # on a volume already at head - alembic upgrade is idempotent), and exits.
+  # The production target, not development: it already ships alembic.ini and migrations/
+  # (python-rule-service/Dockerfile), and a migration has no use for debugpy.
+  migrate:
+    build:
+      context: ./python-rule-service
+      target: production
+    # Same split as python-rule-service: root .env.dev for the POSTGRES_* credentials,
+    # the service file for ENV and the database selection rules settings.py enforces.
+    env_file:
+      - .env.dev
+      - python-rule-service/.env.dev
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    command: python -m alembic upgrade head
+    # "no": a one-shot job. Restarting it on exit would loop it forever after success, and
+    # re-run a failing migration on a timer instead of leaving the failure visible.
+    restart: "no"
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
 
   # The Python rule-processing service. It serves no HTTP traffic - it validates its config,
   # proves Postgres is reachable from inside this network, logs "service.ready", then
@@ -101,8 +136,15 @@ services:
       # who can reach it. "5678:5678" would bind 0.0.0.0 and expose it to the whole LAN.
       - "127.0.0.1:5678:5678"
     logging: *default-logging
+    # Same gate as the backend: start only once `migrate` has exited 0. main/__main__.py
+    # would refuse to start below head anyway; this makes compose order it instead of
+    # letting the consumer crash and wait for someone. The -debug variant below inherits
+    # this block through the anchor.
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   # Startup-path debugging. --wait-for-client blocks before main() executes a single line,
   # so bootstrap(), settings validation and wait_for_database() are all reachable with a
@@ -130,6 +172,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB_DEV}
     ports:
       - "5433:5432"
+    # Same healthcheck as docker-compose.prod.yml. `migrate` waits on service_healthy - a
+    # started-but-not-accepting Postgres would fail the migration on first boot of a volume,
+    # while initdb is still running.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     logging: *default-logging
     volumes:
       - db_data:/var/lib/postgresql

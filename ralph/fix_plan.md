@@ -152,6 +152,14 @@ needed. Then stop **without** emitting a completion promise.
   image fails the same 4 suites. With `-v <repo>/contracts:/contracts:ro` added on the command line, Node 24 passes
   488/488 (= host). Needs the user's ruling on Q5; then a re-run closes criterion 5. Implemented left unticked.
   - **Resolved 2026-12-08:** the user ruled Q5 → (A); criterion 5 now passes (488/488). No longer blocking.
+- **Spec 29 blocked on Q6 and Q7 (2026-12-09).** The compose change is implemented, and the changes to compose and
+  docs are committed (log "CLOSE-OUT SPEC 29"). Criteria 1, 3, 6, 7 and 8 pass, and so does 9 (gates and audits
+  are at baseline; the config-output check gives 0). Criteria 4 and 5 expect alembic's own `Running upgrade` and
+  `Context impl PostgresqlImpl` lines, which alembic never prints in this repo (Q6). Criterion 2's literal command
+  raises KeyError, because the `-debug` service is profiled; with `--profile debug` it prints the expected line
+  (Q7). The behaviour itself is proven: probe `current` goes from empty to `0002 (head)`, the diagnostic run prints
+  both upgrade lines, the run is idempotent, and the probe is dropped (count 0). The exit-3 mutation leaves backend
+  and python both "not started". Implemented is left unticked. A re-run closes the block once both are ruled.
 
 ## Questions
 
@@ -186,6 +194,30 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   `-v …/contracts:/contracts:ro` command-line run (488/488). Then carry the mount gap as a row for a later spec
   (spec 29 already edits the compose files).
   - **User ruling (2026-12-08): (A).** Done in the spec 28 re-run (log "SPEC 28 RE-RUN"). Closed.
+- **Q6 — spec 29 criteria 4/5: alembic prints no log lines.** `python-rule-service/migrations/env.py` never calls
+  `logging.config.fileConfig(config.config_file_name)`, so alembic.ini's `[loggers]` section is never applied, and
+  `alembic upgrade head` prints nothing beyond our own `database.connect` line, on the host and in the container.
+  `grep -n "Running upgrade\|Context impl" "docs/AI convestion.txt"` found no earlier occurrence. The spec rules out
+  "any Python code change". Options:
+  (A) A named extra in spec 29: add the standard alembic preamble to `env.py`
+      (`if config.config_file_name is not None: fileConfig(config.config_file_name, disable_existing_loggers=False)`).
+      It is two lines plus an import, with no schema effect. Then `logs migrate` shows the upgrade, as the plan's
+      "Done when" asks.
+  (B) Amend criteria 4/5 to accept the evidence already gathered: `alembic current` before (empty) and after
+      (`0002 (head)`), the table list, and the labelled diagnostic run that shows both `Running upgrade` lines.
+      Carry the missing log lines as a row (the plan's "logs migrate shows the upgrade" then stays partial until fixed).
+  Recommendation: (A). Without it, the `logs migrate` line in the plan's own "Done when" can never be met, on prod
+  either.
+- **Q7 — spec 29 criterion 2's command cannot pass as written.** `python-rule-service-debug` has `profiles: [debug]`,
+  and `docker compose config` omits profiled services, so `c['python-rule-service-debug']` raises KeyError whatever
+  the YAML says. With `--profile debug` added, the output is exactly the expected line (log, criterion 2). Ruling
+  needed: accept the `--profile debug` form as criterion 2.
+- **Q8 — `python-test` cannot run in a container (pre-existing, spec 29 criterion 7).** Its image dated from
+  2026-08-19 (`ModuleNotFoundError: option`). After `build python-test` it fails on
+  `/contracts/value-object-cases.json`, because the service mounts only `./python-rule-service`, the same gap as Q5.
+  With `-v <repo>/contracts:/contracts:ro` on the command line: 611 passed. Spec 29 says not to change it here.
+  (A) Add `- ./contracts:/contracts:ro` to `python-test` in a later spec (as Q5 did for Node); (B) leave it and
+  document `run --rm python-test` as needing the extra `-v`.
 
 ## Notes for the next iteration
 
@@ -241,5 +273,12 @@ tidy it; no behaviour change.
   ruling 14 stands; spec 37's README should say "Node 24 LTS", not "current". N3 — `@types/node ^26` types a newer
   runtime than the image (pre-existing). N4 — `origin/feature/closeout-stages-1-12` exists (push of 71e3018 at
   2026-12-08 17:13); the loop may not push — **user to confirm it was theirs.**
+- **From spec 29 (2026-12-09):** (a) `backend` exits 137 on `docker compose stop`: SIGKILL after the 10 s grace,
+  because nodemon/node does not end on SIGTERM in time. Pre-existing, dev only 🟢. (b) README "Production":
+  `down  # stop and remove, including the db_data volume` is wrong, since only `down -v` removes volumes. Spec 37
+  should fix it. (c) `up -d --build` does not recreate a running service whose only change is `depends_on`, so the
+  new gate first applies to `backend` on its next recreate or M1's from-zero run. (d) migrations use the runtime
+  services' db role (single-role design) 🟢. (e) The spec 29 G6 checker `svc_keys.py` lives in scratch. It prints
+  len(ports), len(volumes), logging.driver and restart per named service, from `config --format json` on stdin.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
