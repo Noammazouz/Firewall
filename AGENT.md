@@ -17,7 +17,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 ## Run every test in the repo
 
 One command for all 1149 (500 Node + 649 Python). Starts the dev database if it is not already
-up — 36 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
+up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
 ```bash

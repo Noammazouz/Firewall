@@ -22061,3 +22061,91 @@ delete/status; unique key change; string-built SQL; a new dependency or advisory
 
 VERDICT: SENT BACK (1 finding, docs-only). fix_plan: item 31 Implemented unticked, Review findings added, Reviewed unticked;
 the implementer's three notes and this review's notes carried to "Notes for the next iteration"; Blocked Q12 line resolved.
+
+SESSION - 2026-12-09 - CLOSE-OUT SPEC 31 RE-RUN (review finding 1) (Sonnet 5.5, implementer)
+=====================================================================================================
+Spec: ralph/specs/31-direction-alembic-python.md. Scope: the one docs-only finding from "SPEC 31 REVIEW: sent back". Code, tests and
+migrations are unchanged since 380ec37 (git diff 49eea8f..HEAD --stat -- node-service -> 0 files).
+Tutor mode suspended for this loop (H2, ruling 23, confirmed 2026-12-08).
+
+PREFLIGHT (read with the Read tool this iteration)
+- AGENT.md: build/test commands; "counts in docs are measured" - the file this finding is in.
+- .cursor/rules/FIREWALL_RULES.md: Security Audit is its own step (12 categories + npm audit / pip-audit); docs are part of done.
+- .cursor/rules/preflight.mdc: "after changing a test count grep every doc for the old one" - the rule the finding broke.
+- CLAUDE.local.md: tutor mode (suspended here by ruling 23); Security Audit never deferred.
+- ralph/PROMPT.md, ralph/fix_plan.md (spec 31 Review findings), ralph/specs/31-*.md, the "SPEC 31 REVIEW: sent back" entry.
+
+FINDING 1 - stale integration-test count in AGENT.md:20
+Measured this pass:
+  $ (cd python-rule-service; python -m pytest tests/unit --collect-only -q | tail -1) -> 609 tests collected
+  $ (cd python-rule-service; python -m pytest --collect-only -q | tail -1)           -> 649 tests collected   => 649 - 609 = 40 integration
+Fix: AGENT.md:20 "36 of the Python tests need it" -> "40 of the Python tests need it" (one word, that line only).
+Done-when greps (run this pass, from the repo root):
+  $ grep -rnE "\b36\b" README.md AGENT.md docs/TESTING.md docs/QUICK_START.md scripts/test-all.sh scripts/test-all.ps1
+    -> docs/TESTING.md:301 only (the dated "Measured 2026-12-03 (spec 24 re-run)" history line, intentionally kept)
+  Bare-number stale grep over every doc and script (the audited log excluded, as it is history):
+  $ grep -rnE "\b(575|611|1111|36)\b" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | grep -v "docs/AI convestion"
+    -> docs/BUG_REPORT.md:101 ("Lines: 29-36" - a line range)
+       docs/IMPLEMENTATION_SUMMARY.md:211 ("Source Code (36 files)" - a file count)
+       docs/SECURITY_AUDIT.md:19 and :192 ("575 total dependencies", labelled v2.0.1 history in the file's own line 19)
+       docs/TESTING.md:301 (dated history line)
+    None is a current Python test count; every one is a different quantity or dated history.
+  AGENT.md's other counts re-added: "1149 (500 Node + 649 Python)": 500 + 649 = 1149; Python 609 unit + 40 integration = 649.
+
+GATES G1-G10
+G1 Preflight: above (AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, PROMPT.md, fix_plan.md, spec 31, the review entry).
+G2 Done-when of finding 1, run this pass: AGENT.md:20 says 40 (measured); the \b36\b grep prints only TESTING.md:301; bare-number grep
+   pasted above; G1-G10 and G6 (all 12 rows) restated below.
+G3 Full gates (this pass):
+   $ (cd node-service; npx tsc --noEmit) -> no output, rc 0
+   $ (cd node-service; npm run lint) -> 4 problems (0 errors, 4 warnings) = baseline
+   $ (cd node-service; npm test) -> Test Suites: 27 passed, 27 total / Tests: 500 passed, 500 total
+   $ (cd python-rule-service; python -m mypy src) -> Success: no issues found in 45 source files
+   $ pytest tests/unit -q -rw -> 609 passed ; $ pytest -q -rw (db up) -> 649 passed ; no warnings summary
+   $ python -m alembic current -> 0003_rule_direction (head)
+G4 Nothing stubbed or mocked: the db was the real dev db; no broker used; no test double added.
+G5 No test weakened. $ git diff 49eea8f -- '*test*' | grep -c "^-[^-]" -> 6, the same six lines the review already audited and
+   the user ruled (Q12 (A): test_main_entrypoint head 0002 -> 0003; test_rabbitmq_handler import + _SpyUseCase.execute signature and
+   its super() call; the two scripts/test-all.* comment lines). Nothing new this pass.
+   $ git diff 49eea8f..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | grep -c "^-[^-]" -> 0 (additions only)
+G6 SECURITY AUDIT (own section, re-run this pass; diff = working tree vs 49eea8f, i.e. the whole spec plus this re-run's AGENT.md edit;
+   `D` below is: git diff 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts' ':!ralph'  - ralph/ is excluded because the
+   reviewer's notes there quote the greps' own patterns and would match themselves, the same class as spec 29 finding 2)
+   $ (cd node-service; npm audit --omit=dev) -> found 0 vulnerabilities
+   $ (cd node-service; npm audit) -> 19 moderate severity vulnerabilities (= baseline, dev-only)
+   $ (cd python-rule-service; venv/Scripts/pip-audit -r requirements.txt) -> No known vulnerabilities found
+   1 Input validation - field is a strict Literal at the boundary; invariant in the domain; unchanged since review, whose 13 hostile
+     values were rejected; tests green in the 609/649 above. PASS.
+   2 ReDoS:   $ D | grep -c -E '^\+[^+].*(re\.(compile|match|search|fullmatch)|RegExp|regex)'  -> 0
+     control: $ grep -c -E 're\.(compile|match|search|fullmatch)' python-rule-service/src/domain/value_objects/domain.py -> 1
+   3 Error leakage: $ D | grep -n -E '^\+[^+].*raise '
+       -> 416:+ raise ValueError("Only an IP create command may carry a direction other than 'any'.")  and 829:+ raise AssertionError(...) (a test)
+     control: $ git grep -c -E 'raise ' 49eea8f -- python-rule-service/src/domain/value_objects/port.py -> ...port.py:1
+   4 Injection: $ grep -n 'execute(' python-rule-service/migrations/versions/0003_rule_direction.py -> lines 20, 21, 26, 27 (constant DDL)
+     $ grep -c 'op.execute("' python-rule-service/migrations/versions/0003_rule_direction.py -> 4
+     $ D | grep -c -i -E '^\+[^+].*(f"[^"]*(select|insert|update|delete|drop|alter) |os\.system|subprocess|eval\(|exec\()' -> 0
+     control: $ grep -c -i -E 'text\(|execute\(' python-rule-service/migrations/versions/0002_processed_operations.py -> 2
+   5 Path traversal (read_bytes/read_text added to the pattern, review note N3):
+     $ D | grep -n -i -E '^\+[^+].*(open\(|readFile|path\.join|sendFile|read_bytes|read_text)' -> 841:+ body = path.read_bytes()
+       (the test reads a fixed contracts/ path; no user input)
+     control: $ git grep -c -i -E 'Path\(__file__\)' 49eea8f -- python-rule-service/tests/unit/test_handler_outcome_table.py -> ...:1
+   6 XSS: $ git diff 49eea8f --name-only -- node-service | wc -l -> 0
+   7 Sensitive data: $ D | grep -c -i -E '^\+[^+].*(password|secret|token|api.?key|amqps?://)' -> 0
+     control: $ grep -c -i -E 'password|secret|token|api.?key|amqps?://' node-service/src/main/env.ts -> 26
+   8 Rate limiting - Node untouched (row 6: 0 files). 9 CORS - same.
+   10 Dependencies: audits above = baseline; $ git diff 49eea8f --name-only | grep -c -E 'package(-lock)?\.json|requirements' -> 0
+   11 Authentication - not touched (X-User-Id unchanged; carried production blocker).
+   12 Logging: $ D | grep -c -E '^\+[^+].*(logger\.|log\.|structlog|print\()' -> 0
+     control: $ git grep -c -E 'log\.(info|warning|error)' 49eea8f -- python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> ...handler.py:8
+   Severity: nothing found. (Without the ':!ralph' exclusion rows 2, 5 and 7 read 1, 3 and 1: fix_plan.md quoting the patterns and a
+   placeholder broker URL from the review's notes - self-matches, not code.)
+G7 Rules compliance (this pass):
+   $ grep -rn --include=*.py -E "^(from|import) (adapters|application|main|sqlalchemy|psycopg|aio_pika|alembic)" python-rule-service/src/domain | wc -l -> 0
+   $ grep -rn --include=*.py -E "^(from|import) (adapters|main|sqlalchemy|psycopg|aio_pika|alembic)" python-rule-service/src/application | wc -l -> 0
+   control: $ grep -rn --include=*.py -E "^(from|import) (sqlalchemy|psycopg)" python-rule-service/src/adapters | wc -l -> 15
+   Type hints (mypy strict green), no any/bare except/print added, enum + Literal, names, duplication: unchanged since review.
+G8 Docs: this entry; the finding's greps pasted above; every subtotal re-added; CHANGELOG untouched (spec 37 only).
+G9 Questions: none new (Q12 ruled A). No seam added to production code.
+G10 Committed: docs(ralph) commit below; `git status --short` clean after it.
+
+Notes for the next iteration: none new.

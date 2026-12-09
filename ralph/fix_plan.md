@@ -160,7 +160,9 @@ Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **man
 - **31** — Item 6 (first half): `direction` — alembic `0003` + Python → `ralph/specs/31-direction-alembic-python.md`
 Promise: `<promise>DIRECTION-PYTHON-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet) — 2026-12-09 iteration 1 (log "CLOSE-OUT SPEC 31", commit 380ec37); Q12 ruled (A) by the user, iteration 4: all 12 criteria pass
+  - [x] Implemented (Sonnet) — re-run 2026-12-09 (log "CLOSE-OUT SPEC 31 RE-RUN"): finding 1 closed (`AGENT.md:20` now says 40,
+    measured 609 unit / 649 full; `\b36\b` grep -> `docs/TESTING.md:301` only; bare-number grep pasted; G1-G10 and G6 restated).
+    First pass: 2026-12-09 iteration 1 (log "CLOSE-OUT SPEC 31", commit 380ec37); Q12 ruled (A) by the user, iteration 4: all 12 criteria pass
     (Python 609 unit / 649 full, mypy clean, probe round trip, dev db at 0003, mutations a-f red then green, audits = baseline).
     Q12 (two forced test-setup edits) was the only open point; ruled (A) below.
     **Unticked by the 2026-12-09 review (1 finding below, docs-only).** The code passed review: pre-spec differential 40/40,
