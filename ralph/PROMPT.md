@@ -186,6 +186,8 @@ they name) and empty everywhere else.
 > **spec 31 addendum** (Q12, user ruling 2026-12-09): `test_main_entrypoint.py` expects head `0003_rule_direction`;
 > `test_rabbitmq_handler.py`'s `_SpyUseCase.execute` gains a defaulted `direction` parameter it forwards. Nothing else.
 >
+> **spec 32 addendum** (Q13, user ruling 2026-12-09): `GetRulesUseCase.test.ts` and `api.test.ts` seed fixtures gain `direction: RuleDirection.ANY` (additions only); `PublishIpRulesUseCase.test.ts`'s five `execute` calls gain the 4th argument; `ipPublishing.test.ts:89`'s key list gains `'direction'`; Python `test_rule_direction.py`'s create_ip.json test strips `direction` before sending. Nothing else.
+>
 > Nothing else may be deleted or changed.
 
 **Never mock or stub your way past a real failure.** Database down → start it

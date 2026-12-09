@@ -22335,3 +22335,13 @@ G8 docs above; CHANGELOG untouched (spec 37). G9 Q13 below; seams added to produ
 G10 commits 4edfb55 (feat) + docs commit on feature/closeout-stages-1-12; git status --short -> clean after this entry's commit.
 
 NOTES: toDomain needed `as RuleType`/`as RuleMode` casts once typed ($inferSelect gives plain string unions). A running Python container started before 0003 was recreated by up -d --build.
+
+
+=====================================================================================================
+SPEC 32 Q13 CLOSURE (2026-12-09, Sonnet 5.5)
+=====================================================================================================
+User ruled Q13 (A): the four forced test edits are inside spec 32's named change. PROMPT.md permitted list gained the "spec 32 addendum"; fix_plan Q13 closed,
+Blocked line resolved, Implemented ticked. Code unchanged since 4edfb55 (git diff 4edfb55 HEAD --stat -- node-service python-rule-service contracts | wc -l -> 0).
+G5 now passes: every changed existing-test line is either named in spec 32 s6 or in the addendum (list in "CLOSE-OUT SPEC 32" criterion 2).
+Re-checked this pass: npx tsc --noEmit -> 0; npm audit --omit=dev -> found 0 vulnerabilities; full gates and the 12-category G6 table are those of the
+CLOSE-OUT SPEC 32 entry (identical code). git status --short -> clean after commit.
