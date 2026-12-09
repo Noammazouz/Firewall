@@ -183,9 +183,46 @@ Promise: `<promise>DIRECTION-PYTHON-COMPLETE</promise>` · max iterations 30
 - **32** — Item 6 (second half): `direction` — Node, `GET /rules`, contracts → `ralph/specs/32-direction-node-get-contracts.md`
 Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **needs H4; manual M3**
   - [x] Approved (user, H2)
-  - [x] Implemented (Sonnet) - 2026-12-09 (log "CLOSE-OUT SPEC 32" + "SPEC 32 Q13 CLOSURE"): Q13 ruled (A); all 11 criteria pass; Node 521 / 30 suites, Python 613 unit / 653 full.
-  - [ ] Manual M3 observed (user — REVIEW §7)
-  - [ ] Reviewed (Opus)
+  - [ ] Implemented (Sonnet) - 2026-12-09 (log "CLOSE-OUT SPEC 32" + "SPEC 32 Q13 CLOSURE"): Q13 ruled (A); all 11 criteria pass; Node 521 / 30 suites, Python 613 unit / 653 full.
+    **Unticked by the 2026-12-09 review (3 findings below, evidence/docs only).** The code passed review: criteria 1-9 reproduce
+    (live run ids 730/731), reviewer mutations R5/R6 red then green, 11 hostile `direction` values -> 400 with no publish and no echo,
+    Node/Python/schema.ts/live column identical, gates and audits = baseline. Finding 3 waits on Q14.
+  - [x] Manual M3 observed (user — REVIEW §7) — **observed 2026-12-09 in the first review** (log "SPEC 32 REVIEW: sent back", §7
+    verbatim): agent active; 1.1.1.1 pinged before; rule 732 (`direction` `any`) POSTed 17:18:17 UTC -> agent `sent=1` + dmesg
+    `generation 1463, 1 ip` at 17:18:27, ping 100% loss, no `direction` error in the journal; rule deleted 17:19:10 -> `generation
+    1470, 0 ip`, ping replies again. The code M3 exercises is final (the findings are evidence-only), so it need not be repeated.
+  - [ ] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 32 REVIEW: sent back (3 findings)").
+  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 32 REVIEW: sent back"):**
+    1. **G6 incomplete and the Q13 pass deferred it** (REVIEW §4a; `CLAUDE.local.md`: a deferred audit is an automatic send-back).
+       (a) Only rows 7 and 12 have a same-pattern control; rows 2-6, 8, 9, 11 cite the `'^\+.*direction'` grep (a different
+       pattern) as their control. Rows 4 and 6's patterns match nothing anywhere: `git log -p --format= -U0 -- node-service/src |
+       grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\()'` -> 0 and the same with `'^\+.*(innerHTML|res\.send\(|\.html\()'` -> 0, so
+       their 0 proves nothing. (b) Scope is `node-service/src` only. The spec's diff also reads a file in Python
+       (`test_rule_direction.py`: `json.loads(path.read_bytes())`), and row 5's regex lacks `read_bytes`/`read_text`, which the
+       spec 31 review N3 carried "from spec 32 on". Row 7 has no whole-tree + history count. (c) "SPEC 32 Q13 CLOSURE" re-ran only
+       `tsc` and `npm audit --omit=dev`; full `npm audit`, `pip-audit` and the 12 rows were "those of the CLOSE-OUT SPEC 32 entry",
+       with no G1-G10 table.
+       **Done when:** the re-run's G6 restates all 12 rows for `056536c..HEAD` over **every** path of the diff (node-service,
+       python-rule-service, contracts, docs, ralph), each command and each **same-pattern control** on its own line, exactly as run,
+       with its real count. A control is the same regex run on a path or range where it must match (e.g. `git log -p` of the repo).
+       Row 5 includes `read_bytes\(|read_text\(|readdirSync`. Row 7 gives a whole-tree and all-history count of the real secrets
+       (counted, never printed). All three audits are re-run this pass, and G1-G10 are restated with evidence.
+    2. **Criteria described instead of pasted** (spec: "each needs pasted output in the log"; spec 29 N6 / spec 30 N4). The log
+       gives prose for: c2 (the `grep -E '^-[^-]'` output), c3 (the `@ts-expect-error` lines, "paste"), c6 (the probe's source and
+       its per-file output), c8 ("git diff of those test blocks -> empty, paste" replaced by an inference), and c9 (responses cut to
+       `"b8cd8bf7-..."`, requests summarised). The reviewer reproduced each, so the conclusions stand.
+       **Done when:** the re-run pastes, run this pass: c2's command and its full output; the three `@ts-expect-error` lines
+       (`grep -n "ts-expect-error" tests/unit/application/ports/CreateRulesPayload.types.test.ts`); c6's builder and parser source
+       inline plus each command's result line; c8 as a command whose output shows that no line in the domain / port / delete /
+       status test blocks changed; c9 with every request and its full response verbatim (fixture IPs from .94 on, since .90-.93 were
+       used by the review).
+    3. **A test edit outside both permitted lists, mislabelled in G5** (REVIEW §3 "Weakened tests"). `api.test.ts:44` adds
+       `direction: RuleDirection.ANY` to the **expected payload** of "should accept a valid request, publish it and return 202".
+       That is a `toMatchObject` expectation, not a seed fixture, and it was not forced (`toMatchObject` passes without it). The log
+       lists it under "api.test.ts seed fixtures". It makes the test stricter (no weakening), the same shape as the named
+       `ipPublishing.test.ts:65`.
+       **Done when:** the user rules Q14. With (A), PROMPT.md's spec 32 addendum names `api.test.ts:44`. With (B), the line is
+       reverted and `npx jest` passes. Either way, the re-run's G5 lists the line under its true name.
 - **33** — Item 7 (first half): delete `ConflictError`, move `seed.ts` to `scripts/` (ts-node, Q9), idempotent seed + dev `seed` service (Q10) → `ralph/specs/33-coverage-dead-code-and-seed.md`
 Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · **manual M6**
   - [x] Approved (user, H2) — approved 2026-12-08; unticked 2026-12-09 by the reviewer (Opus) because the rulings
@@ -229,7 +266,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
-| H5 | REVIEW §7 manual checks M1–M6, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3–M6 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M6, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M4–M6 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -490,5 +527,17 @@ tidy it; no behaviour change.
   optional field / defaulted parameter = weaker types or a production seam. (A) Accept all four as inside spec 32's named change (add to the
   permitted list); (B) rule otherwise. Recommendation: (A).
   - **User ruling (2026-12-09): (A).** All four edits are inside spec 32's named change. Closed.
+- **Q14 — spec 32: `api.test.ts:44` expected-payload addition (open; found by the spec 32 review).** In "should accept a valid
+  request, publish it and return 202" the `toMatchObject` expectation gains `direction: RuleDirection.ANY`. It is neither in spec 32
+  §6 nor in the Q13 addendum, which names only api.test.ts **seed fixtures**. It was not forced (the partial matcher passes without it)
+  and it only strengthens the test. (A) Accept it into the spec 32 addendum (one line in PROMPT.md); (B) revert it. Recommendation: (A).
+  Closes review finding 3 of spec 32.
+- **From the spec 32 review (2026-12-09):** N1 — `docs/AI convestion.txt` holds 8 credential-shaped CloudAMQP URLs (host and a
+  username, password parts placeholders); the real broker and db passwords count **0** in the tree and in all history (control:
+  1 each in `.env.dev`). Pre-existing, not this spec's 🟢. N2 — no test covers a whitespace-padded `" src"`; the reviewer's probe shows
+  Zod rejects it (400, no publish). A row for spec 34's coverage work, not a send-back. N3 — README:433 "Node starts sending it in
+  spec 32" reads as future; spec 37 may say "since spec 32". N4 — the controller's `direction as RuleDirection` and `mode as RuleMode`
+  casts are redundant (Zod's enum output is already the enum type) 🟢 style. N5 — M3 recipe that worked: blacklist `1.1.1.1` (the VM
+  can reach it), wait one poll (10 s), `ping`, `journalctl`, `dmesg | grep "ruleset installed"`, delete, repeat.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.

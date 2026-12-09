@@ -22345,3 +22345,127 @@ Blocked line resolved, Implemented ticked. Code unchanged since 4edfb55 (git dif
 G5 now passes: every changed existing-test line is either named in spec 32 s6 or in the addendum (list in "CLOSE-OUT SPEC 32" criterion 2).
 Re-checked this pass: npx tsc --noEmit -> 0; npm audit --omit=dev -> found 0 vulnerabilities; full gates and the 12-category G6 table are those of the
 CLOSE-OUT SPEC 32 entry (identical code). git status --short -> clean after commit.
+
+
+=====================================================================================================
+SPEC 32 REVIEW: sent back (3 findings) (2026-12-09, Opus 5.5, reviewer) - direction: Node, GET /rules, contracts
+=====================================================================================================
+§0 PREFLIGHT (Read tool, this session): AGENT.md (521/30, 613/653, alembic 0003 head) · FIREWALL_RULES.md (Zod at the boundary, no `any`,
+12-row Security Audit) · preflight.mdc (verify by executing; paste output) · CLAUDE.local.md (tutor suspended only via ruling 23 / H2 ✅;
+a deferred audit = automatic send-back) · ralph/PROMPT.md (spec 32 named replacements + Q13 addendum) · ralph/REVIEW.md (§7 is a stop) ·
+closeout-ralph-plan.md rulings 4-8, 17, 23, 27-29 (ruling 4: domain/port never carry direction, not even "any") · todo item 6 · spec 32.
+
+§1 ORIENT: start 056536c (spec 31 review pass) .. HEAD 1ff326f: 4edfb55 feat, 68d6670 docs, 39bd0f3 docs(ralph), 3efe2d4 docs, 1ff326f docs(ralph).
+32 files, +550/-49. Full diff read. Implementer entries read: "CLOSE-OUT SPEC 32" and "SPEC 32 Q13 CLOSURE". First review of this spec.
+
+§2 RE-RUN (this session, HEAD 1ff326f)
+ node-service: npx tsc --noEmit -> exit 0 | npm run lint -> "✖ 3 problems (0 errors, 3 warnings)" (all seed.ts; was 4) |
+   npx jest -> "Tests: 521 passed, 521 total", 30 suites | npm audit -> "19 moderate severity vulnerabilities" (dev-only, = baseline) |
+   npm audit --omit=dev -> "found 0 vulnerabilities" | npx jest --coverage | grep "All files" -> 88.87 stmts (gate starts spec 34)
+ python-rule-service (env sourced): mypy src -> "Success: no issues found in 45 source files" | pytest tests/unit -q -rw -> 613 passed |
+   pytest -q -rw -> 653 passed | pip-audit -r requirements.txt -> "No known vulnerabilities found" | alembic current -> 0003_rule_direction (head).
+   No new warnings. Python src/ and migrations/ unchanged by this spec (git diff 056536c..HEAD --stat -- src migrations -> empty).
+ C1: fix_plan:170 "[x] Reviewed (Opus) ... spec 31 ... re-review pass"; alembic current -> 0003_rule_direction (head). ✅
+ C2: git diff 056536c..HEAD -- '*test*' | grep -E '^-[^-]' -> 15 lines: ipPublishing key list (Q13), writeRoutes expectedPayload (§6),
+   5x PublishIpRulesUseCase execute (Q13), PublishWriteUseCases payload.user_id + "seven" (§6), test_rule_direction read_bytes/assert (Q13),
+   4 test-all.* count comment lines (docs). Nothing outside the lists among REMOVED lines. Added-only lines: see finding 3. ✅ (evidence: finding 2)
+ C3: grep -n ": any" node-service/src/adapters/out/persistence/PostgresRuleRepository.ts -> no output (exit 1); lint 3 warnings. ✅
+ C4: git diff 056536c..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | grep -c "^-[^-]" -> 0; one added row. ✅
+ C5: npx jest PublishWriteUseCases.test.ts -t "eight valid" -> 1 passed; pytest test_command_contract.py test_handler_outcome_table.py -> 130 passed. ✅
+ C6 (reviewer rebuilt it; source in scratch build32.ts / parse32.py): Node PublishIpRulesUseCase on each valid/create_ip*.json + built
+   src/dst/any -> JSON -> Python parse_rule_command_message + to_trusted_command:
+   create_ip.json CreateIpRulesPayload parse Ok, trusted Ok direction=any
+   create_ip_with_direction.json CreateIpRulesPayload parse Ok, trusted Ok direction=src
+   built_src ... Ok direction=src | built_dst ... Ok direction=dst | built_any ... Ok direction=any ✅
+ C7: implementer's a-d not repeated; reviewer mutations below. C8: no removed or added line in the domain/port/delete/status blocks
+   (writeRoutes: only the IP ROUTES entry; api.test.ts: POST /ips + GET seeds); probe shows those routes' payload keys unchanged. ✅
+ C9 LIVE (queue before: messages=0 consumers=1; .90/.91 absent):
+   > POST /ips {"values":["203.0.113.90"],"mode":"blacklist","direction":"src"} -> {"status":"accepted","operation_id":"667ad781-069b-40ab-a845-c488cbf74fed"} [202]
+   > POST /ips {"values":["203.0.113.91"],"mode":"blacklist"} -> {"status":"accepted","operation_id":"02578880-9b53-4da7-bb10-3606777364d5"} [202]
+   > POST /ips {"values":["203.0.113.92"],"mode":"blacklist","direction":"up"} -> {"status":"error","code":"VALIDATION_ERROR","message":"Invalid option: expected one of \"src\"|\"dst\"|\"any\""} [400]
+   > GET /rules?type=ip (poll 2) -> {"ip":{"blacklist":[{"id":730,...,"direction":"any","value":"203.0.113.91",...},{"id":731,...,"direction":"src","value":"203.0.113.90",...}],"whitelist":[]}}
+   > DELETE /rules {"ids":[730,731]} -> {"status":"accepted","operation_id":"dab9b48a-a056-40f3-a387-9e1318eceae9"} [202]; GET -> {"ip":{"blacklist":[],"whitelist":[]}}
+   python-rule-service: message.persisted create_rules operation_id=667ad781-... rules_saved=1 applied; operation_id=02578880-... rules_saved=1
+   applied; delete_rules dab9b48a-... rules_affected=2. Queue after: messages=0 consumers=1. ✅
+ C10: grep -c direction before/after: README 3->6, API_EXAMPLES 0->4, AGENT.md 1->2. ✅  C11: see §4. ✅
+
+§3 HUNT
+ Weakened tests: none. Removed lines all named (§6 / Q13). One added expected-value line outside both lists: api.test.ts:44 (finding 3).
+ Differential (frozen): Python code unchanged; outcome table additions only and 653 green; old create_ip.json shape (no direction) -> APPLIED
+   (test_rule_direction). Node domain/port/delete/status: probe below, payload keys mode,type,user_id,values / ids,user_id / active,ids,user_id.
+ Mutations (reviewer's own; each red -> git checkout -- <file> -> green, git status --short -> 0 lines):
+   R5 CommandPublisherPort.ts: CreateDomainRulesPayload gains `readonly direction?: RuleDirection;` -> types test
+      "error TS2578: Unused '@ts-expect-error' directive" (suite fails) -> reverted -> "Tests: 1 passed".
+   R6 schemas.ts: `.enum([RuleDirection.SRC, RuleDirection.DST, RuleDirection.ANY])` -> `.string()` -> ipDirection "Tests: 3 failed, 11 passed"
+      ('up','SRC','') -> reverted -> 14 passed.
+ Hostile inputs (scratch hostile32.ts via ts-node -P tsconfig.json, buildTestApp + FakeCommandPublisher): POST /ips direction
+   "SRC", " src", "src ", null, 1, [], {}, true, "<script>alert(1)</script>", 10 000 x "a", "any\u0000" -> each 400 VALIDATION_ERROR pubs=0 echo=false,
+   message the fixed 'Invalid option: expected one of "src"|"dst"|"any"'. POST /domains direction "SRC" -> 202 keys mode,type,user_id,values;
+   POST /ports direction null -> 202 same keys; DELETE /rules direction "src" -> 202 ids,user_id; PATCH /rules/status direction [] -> 202 active,ids,user_id.
+ Two implementations: Zod enum [src,dst,any] strict == Python `direction: Literal["src", "dst", "any"] = "any"` (messages.py:54) == schema.ts
+   pgEnum('rules_direction',[SRC,DST,ANY]).notNull().default(ANY) == 0003 "CREATE TYPE rules_direction AS ENUM ('src','dst','any')" + "NOT NULL
+   DEFAULT 'any'" == live db: column_default 'any'::rules_direction, is_nullable NO, labels src,dst,any. Node not looser.
+ Echo/logging: backend log for the "up" 400: `[warn] : Invalid option: expected one of "src"|"dst"|"any" {"code":"VALIDATION_ERROR"}`;
+   lines containing "up" -> 0. Python logs no direction value.
+ Scope creep: none (no package/requirements change: diff lines 0; PublishIpRulesPort change is required by spec §3's execute signature).
+ Stale docs: grep -rnE "\b(500|609|649|1149|488|480|27 suites|28 suites)\b" README.md AGENT.md docs/{TESTING,QUICK_START,API_EXAMPLES,ARCHITECTURE}.md
+   scripts/test-all.* -> only HTTP-500 / spec-26 / CORS-500 / ON CONFLICT prose (unrelated). Per-file jest --json: 521 = Domain 136 + Application 45
+   (incl. types 1, CheckHealth 2) + Integration 205 (25+14+32+14+1+9+8+92+10) + HTTP 12 + Persistence 16 (4+7+5) + Messaging 39 + Broker 6+1 +
+   Config 41 + Rate 3 + Routing 6 + Architecture 11 -> README breakdown re-adds. No GET-body example in docs lacks direction (others are request bodies).
+ Spec defects: none found. Unrecorded notes: fix_plan "From the spec 32 review" N1-N5.
+
+§4 SECURITY AUDIT
+ 4a implementer: rows reproduce exactly as written (r1 13, r2-r6 0, r7 0 / ctl 26, r8 0, r9 0, r11 0, r12 0 / ctl 6, any 0, G7 0 / ctl 6), BUT
+   same-pattern controls exist only on rows 7, 12; rows 4 and 6 patterns match nothing in `git log -p --format= -U0 -- node-service/src` (0, 0);
+   scope node-service/src only; row 5 misses read_bytes (N3 from spec 31 review); Q13 pass deferred the audit -> FINDING 1.
+ 4b reviewer (056536c..HEAD):
+ | Input Validation | Zod enum strict at /ips; Python Literal strict; 11 hostile values 400 + 0 publishes; domain/port strip | none | - |
+ | ReDoS | no new regex: git diff 056536c..HEAD -U0 -- node-service/src | grep -cE '^\+.*(RegExp|\.match\(|\.test\()' -> 0 (ctl over history -> 3) | none | - |
+ | Error Leakage | 400 body is Zod's fixed enum text; no input echoed (probe echo=false x11) | none | - |
+ | Injection | no SQL text added (Drizzle select only; pgEnum declarative); routing key unchanged | none | - |
+ | Path Traversal | new reads: test-only (contracts dir constant, test_rule_direction path constant): git diff 056536c..HEAD -U0 | grep -cE '^\+.*(open\(|readFile|readdirSync|read_bytes\(|read_text\(|path\.join)' -> 2 (one is the AI log quoting a regex, one the Python test's constant path) | none | - |
+ | XSS | `<script>` direction -> fixed 400 text, JSON only | none | - |
+ | Sensitive Data | real CLOUDAMQP password: tree 0, all history 0, ctl .env.dev 1; POSTGRES_PASSWORD: tree 0, history 0, spec diff 0, ctl 1. Diff's only creds-shaped URL = amqps://nobody:placeholder@127.0.0.1:1 (fix_plan). 8 cloudamqp-host URLs in this log have placeholder passwords (pre-existing, N1) | none new | 🟢 pre-existing |
+ | Rate Limiting | unchanged (diff r8 0); body-parser before limiters still carried (row 12) | none | - |
+ | CORS | unchanged (diff r9 0); foreign-Origin 500 still for spec 34 | none | - |
+ | Dependencies | npm audit 19 moderate dev-only, --omit=dev 0, pip-audit clean = baseline; no package change | none | - |
+ | Authentication | X-User-Id still unauthenticated, identity-before-format open (🚫 carried); nothing worse | carried | 🚫 carried |
+ | Logging | 400 logged at warn, code only, raw value count 0; Python logs no direction | none | - |
+
+§5 COMPLIANCE
+ Hexagonal: application -> adapters/express/drizzle/amqplib imports 0 (ctl 47 imports); domain -> outside 0 (ctl 6); RuleDirection in domain/enums ✅
+ Coding: no `any` in src (only a comment in server.ts:82); explicit return types in new code ✅. Type precision: enum + z.enum/Literal; domain/port
+ payload types forbid direction (@ts-expect-error, R5) ✅. Naming ✅. Errors: ValidationError via central handler, {status,code,message} ✅.
+ Duplication: none added ✅. Dependencies: none ✅. Ambiguity: Q13 raised properly; api.test.ts:44 not raised (finding 3) ⚠️.
+ Docs part of done ✅ (CHANGELOG untouched). Git: 5 Conventional commits, branch feature/closeout-stages-1-12, nothing on main, nothing pushed (ahead 32) ✅.
+ G1-G10: present in "CLOSE-OUT SPEC 32"; absent from "SPEC 32 Q13 CLOSURE" (finding 1).
+
+§6 CRITERIA (todo item 6 "Done when")
+ | POST /ips ... "direction":"src" -> 202, GET shows "src" | ✅ Met | C9 live, id 731 |
+ | POST without direction stores any | ✅ Met | C9 live, id 730; M3 rule 732 |
+ | "direction":"up" -> 400 before anything is published | ✅ Met | C9 400; ipDirection pubs=0; probe |
+ | pytest unit+integration, npm test, mypy green; alembic downgrade/upgrade | ✅ Met | §2; downgrade proven in spec 31 review |
+ | (M3) agent keeps applying rules with direction in GET | ✅ Met | §7 |
+
+§7 MANUAL M3 (user, VM; verbatim excerpts)
+ 1. `sudo systemctl status firewall-agent` -> "Active: active (running) since Wed 2026-12-09 14:27:40 UTC; 2h 50min ago";
+    `ping -c 3 1.1.1.1` -> "3 packets transmitted, 3 received, 0% packet loss".
+ 2. Reviewer on host: POST /ips {"values":["1.1.1.1"],"mode":"blacklist"} -> 202 operation_id 0e954af3-8aad-4781-9e97-66f677bed907;
+    GET -> {"id":732,...,"direction":"any","value":"1.1.1.1",...} (17:18:17 UTC).
+ 3. `ping -c 3 1.1.1.1` -> "3 packets transmitted, 0 received, 100% packet loss".
+ 4. journalctl: "Dec 09 17:18:17 ... sync ok: sent=0 ..." then "Dec 09 17:18:27 ... sync ok: sent=1 skipped_inactive=0 skipped_domain=0
+    skipped_whitelist=0" (no parse/validation error, nothing about direction); dmesg: "[Wed Dec  9 17:18:27 2026] firewall_module: ruleset
+    installed: generation 1463, 1 ip, 0 port".
+ 5. Reviewer: DELETE /rules {"ids":[732]} -> 202 cde17144-28ff-43db-99a1-f065b86b565d; GET -> empty (17:19:10). VM: ping -> "3 received,
+    0% packet loss"; dmesg "[Wed Dec  9 17:19:38 2026] firewall_module: ruleset installed: generation 1470, 0 ip, 0 port".
+ M3 OBSERVED.
+
+FINDINGS (details + Done when in ralph/fix_plan.md, spec 32):
+ 1. G6 incomplete (controls, scope, row 5/7) and deferred in the Q13 pass.
+ 2. Criteria 2, 3, 6, 8, 9 described instead of pasted.
+ 3. api.test.ts:44 expected-payload addition outside both permitted lists, mislabelled as a seed fixture -> Q14 (user).
+LOOKED FOR AND DID NOT FIND: a weakened assertion or changed input; a direction reaching a domain/port payload; Node looser than Python;
+an input echo in a response or log; a secret in the diff, tree or history; a new advisory; a new dependency; stale counts; a broken layer fence.
+
+VERDICT: SENT BACK (3 findings, evidence/docs only - the code passed). fix_plan: Implemented unticked, Manual M3 observed ticked, Reviewed unticked,
+Q14 opened. Next: user rules Q14, then the spec 32 Ralph re-run.
