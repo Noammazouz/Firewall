@@ -22474,3 +22474,368 @@ Q14 opened. Next: user rules Q14, then the spec 32 Ralph re-run.
 SPEC 32 Q14 RULING (2026-12-09, Opus 5.5 reviewer): user ruled "Q14 A". api.test.ts:44 (expected payload gains direction: RuleDirection.ANY) is
 accepted; ralph/PROMPT.md permitted list gains "spec 32 addendum 2"; fix_plan Q14 closed. Review finding 3 now needs only the re-run G5 to
 name the line correctly. Findings 1 and 2 stand. No code changed.
+
+
+=====================================================================================================
+CLOSE-OUT SPEC 32 RE-RUN (2026-12-09, Opus 5.5 as implementer) - review findings 1-3 of "SPEC 32 REVIEW: sent back"
+=====================================================================================================
+Preflight (Read tool, this iteration): AGENT.md (gates: tsc, jest 521/30, pytest 613/653, alembic head 0003) · FIREWALL_RULES.md
+(Security Audit = npm audit + pip-audit + all 12 categories before anything is complete) · preflight.mdc (verify by executing, paste
+output; a tick is not evidence) · CLAUDE.local.md (a deferred audit is an automatic send-back; tutor mode suspended for the loop only via
+ruling 23 = H2 ✅) · ralph/PROMPT.md (spec 32 named replacements + addendum (Q13) + addendum 2 (Q14)) · ralph/fix_plan.md · spec 32.
+
+WHAT: no code changed. This pass re-runs every criterion of spec 32 with output pasted (finding 2), restates G6 with all 12 rows over
+056536c..HEAD for every path with a same-pattern control per row (finding 1), and lists api.test.ts:44 under its true name (finding 3).
+WHY: the three review findings were evidence/docs only. Range audited: start 056536c (spec 31 review pass) .. HEAD 5a7e4df.
+BEST PRACTICE: yes. Evidence is reproduced this pass, not inferred.
+
+ACCEPTANCE CHECKLIST (all run this pass, HEAD 5a7e4df)
+1. Spec 31 Reviewed - fix_plan.md:170:
+   `  - [x] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 31 REVIEW: sent back (1 finding)"); 2026-12-09`
+   (next line: "re-review **pass** (log "SPEC 31 RE-REVIEW: pass")").
+   $ (python-rule-service, env sourced) venv/Scripts/python -m alembic current
+     INFO  [alembic.runtime.migration] Will assume transactional DDL.
+     0003_rule_direction (head)
+2. $ npx jest  ->  "Test Suites: 30 passed, 30 total" / "Tests: 521 passed, 521 total"
+   Arithmetic: 500 before + 21 new = 521. New = ipDirection.test.ts 14 + PostgresRuleRepository.test.ts 5 + CreateRulesPayload.types.test.ts 1
+   (the three files of `git diff 056536c..HEAD --diff-filter=A --name-only -- '*test*'`) + 1 new case of the per-file contract test
+   (`npx jest tests/unit/application/use-cases/PublishWriteUseCases.test.ts -t "create_ip_with_direction"` -> "Tests: 28 skipped, 1 passed,
+   29 total"; the "eight valid" test replaces the "seven" one, count unchanged) = 21.
+   $ git diff 056536c..HEAD -- '*test*' | grep -E '^-[^-]'
+-      expect(Object.keys(command.payload).sort()).toEqual(['mode', 'type', 'user_id', 'values']);
+-    expectedPayload: { type: 'ip', mode: 'blacklist', values: ['1.1.1.1'], user_id: 1 },
+-    const operationId = await useCase.execute(['1.1.1.1'], RuleMode.BLACKLIST, TEST_USER_ID);
+-    await useCase.execute(['1.1.1.1', '8.8.8.8'], RuleMode.WHITELIST, TEST_USER_ID);
+-      useCase.execute(['999.999.999.999'], RuleMode.BLACKLIST, TEST_USER_ID)
+-    await expect(useCase.execute(values, RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
+-      failingUseCase.execute(['1.1.1.1'], RuleMode.BLACKLIST, TEST_USER_ID)
+-            payload.user_id
+-  it('covers all seven valid contract files', () => {
+-    body = path.read_bytes()
+-    assert b"direction" not in body  # the file is the pre-direction producer's shape
+-    # ---- Node: 500 tests, needs no database ------------------------------------------
+-    # ---- Python: 649 tests (609 unit + 40 integration) ----------------------------------
+-# ---- Node: 500 tests, needs no database ----------------------------------------------
+-# ---- Python: 649 tests (609 unit + 40 integration) --------------------------------------
+   Each removed line -> its permission:
+     ipPublishing.test.ts:89 key list                          -> spec 32 addendum (Q13 item 3)
+     writeRoutes.test.ts:42 expectedPayload                    -> spec 32 §6 (named)
+     PublishIpRulesUseCase.test.ts x5 execute calls            -> spec 32 addendum (Q13 item 2)
+     PublishWriteUseCases.test.ts payload.user_id (IP branch)  -> spec 32 §6 (named; now followed by payload.direction)
+     PublishWriteUseCases.test.ts "seven" title                -> spec 32 §6 (named)
+     test_rule_direction.py read_bytes / assert                -> spec 32 addendum (Q13 item 4)
+     scripts/test-all.ps1 / .sh count comments (4)             -> doc comments in scripts, not tests (the path matches '*test*')
+   Added lines in MODIFIED test files (`git diff 056536c..HEAD --diff-filter=M -U0 -- '*test*'`), each -> its permission:
+     api.test.ts:4    import RuleDirection                     -> needed by the lines below
+     api.test.ts:44   direction: RuleDirection.ANY in the EXPECTED PAYLOAD (toMatchObject) of "should accept a valid request,
+                      publish it and return 202"              -> spec 32 addendum 2 (Q14, user ruling (A)). Not a seed fixture.
+     api.test.ts:189, :204 (it 'should return all rules'), :230 (it 'should filter by type') -> SEED fixtures -> addendum (Q13 item 1)
+     ipPublishing.test.ts:67 direction: 'any' (expected payload) -> §6 (named :65); :89-95 key list -> addendum (Q13 item 3)
+     writeRoutes.test.ts:42-48 expectedPayload + direction     -> §6 (named)
+     RabbitMqCommandPublisher.test.ts:16 import, :30 direction -> §6 (named :27)
+     GetRulesUseCase.test.ts:6 import + 16 seed lines          -> addendum (Q13 item 1)
+     PublishIpRulesUseCase.test.ts:7 import, five 4-arg calls  -> addendum (Q13 item 2); :51 direction: 'any' -> §6 (named :43)
+     PublishWriteUseCases.test.ts:215-216, :251, :256          -> §6 (named)
+     test_handler_outcome_table.py:45 new row                  -> §5 (named)
+     test_rule_direction.py:184-189                            -> addendum (Q13 item 4)
+   Nothing outside the permitted lists.
+3. $ npx tsc --noEmit; echo "tsc exit $?"  ->  tsc exit 0
+   $ grep -n "ts-expect-error" tests/unit/application/ports/CreateRulesPayload.types.test.ts
+11: * the `@ts-expect-error` lines ARE the assertions - each fails the run ("unused directive") if
+24:    // @ts-expect-error - an IP payload without a direction must not type-check
+35:      // @ts-expect-error - a domain command with a direction must not type-check
+44:      // @ts-expect-error - a port command with a direction must not type-check
+   $ npm run lint  ->  "✖ 3 problems (0 errors, 3 warnings)"   (was 4)
+   $ grep -n ": any" src/adapters/out/persistence/PostgresRuleRepository.ts | wc -l  ->  0
+4. $ venv/Scripts/python -m pytest -q -rw  ->  "653 passed in 17.82s"   (no warnings summary)
+   $ venv/Scripts/python -m pytest tests/unit -q -rw  ->  "613 passed in 7.73s"
+   $ git diff 056536c..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | grep -c "^-[^-]"  ->  0
+   $ git diff 056536c..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | grep -E "^\+[^+]"
++    "valid/create_ip_with_direction.json": _APPLIED,
+5. $ npx jest tests/unit/application/use-cases/PublishWriteUseCases.test.ts -t "eight valid"  ->  "Tests: 28 skipped, 1 passed, 29 total"
+   $ venv/Scripts/python -m pytest tests/unit/test_command_contract.py tests/unit/test_handler_outcome_table.py -q  ->  "130 passed in 2.09s"
+   $ ls contracts/commands/valid/  ->  create_domain.json create_domain_ipv4_looking.json create_ip.json create_ip_with_direction.json
+     create_port.json delete_rules.json set_rule_status_activate.json set_rule_status_deactivate.json   (8 = Node's list)
+6. Cross-language. Builder (scratchpad build32.ts; run from node-service: `npx ts-node -P tsconfig.json <scratch>/build32.ts <scratch>/built32.json`;
+   <repo> = the absolute repo path in the real file):
+     import { readFileSync, writeFileSync } from 'fs';
+     import { PublishIpRulesUseCase } from '<repo>/node-service/src/application/use-cases/PublishIpRulesUseCase';
+     import { CommandPublisherPort, RuleCommand } from '<repo>/node-service/src/application/ports/out/CommandPublisherPort';
+     import { RuleMode } from '<repo>/node-service/src/domain/enums/RuleMode';
+     import { RuleDirection } from '<repo>/node-service/src/domain/enums/RuleDirection';
+     const CONTRACTS = '<repo>/contracts/commands/valid/';
+     const OUT = process.argv[2];
+     class Capture implements CommandPublisherPort {
+       public last: RuleCommand | undefined;
+       async publish(command: RuleCommand): Promise<void> {
+         this.last = command;
+       }
+     }
+     async function build(values: string[], mode: RuleMode, userId: number, direction: RuleDirection): Promise<RuleCommand> {
+       const capture = new Capture();
+       await new PublishIpRulesUseCase(capture).execute(values, mode, userId, direction);
+       if (capture.last === undefined) throw new Error('nothing published');
+       return capture.last;
+     }
+     async function main(): Promise<void> {
+       const out: Record<string, RuleCommand> = {};
+       for (const file of ['create_ip.json', 'create_ip_with_direction.json']) {
+         const p = JSON.parse(readFileSync(CONTRACTS + file, 'utf8')).payload;
+         out[file] = await build(p.values, p.mode as RuleMode, p.user_id, p.direction as RuleDirection);
+       }
+       for (const d of [RuleDirection.SRC, RuleDirection.DST, RuleDirection.ANY]) {
+         out[`built_${d}`] = await build(['203.0.113.94'], RuleMode.BLACKLIST, 1, d);
+       }
+       writeFileSync(OUT, JSON.stringify(out));
+       console.log(`node built ${Object.keys(out).length} commands`);
+     }
+     void main();
+   Parser (scratchpad parse32.py; run from python-rule-service: `PYTHONPATH=src venv/Scripts/python <scratch>/parse32.py <scratch>/built32.json`):
+     import json
+     import sys
+     from adapters.inbound.rabbitmq.conversion import to_trusted_command
+     from adapters.inbound.rabbitmq.messages import parse_rule_command_message
+     def main(path: str) -> None:
+         with open(path, encoding="utf-8") as handle:
+             commands: dict[str, object] = json.load(handle)
+         for name, command in commands.items():
+             message = parse_rule_command_message(json.dumps(command).encode())
+             trusted = to_trusted_command(message)
+             kind = "Ok" if trusted.is_ok else "Err"
+             direction = trusted.unwrap().direction if trusted.is_ok else trusted.unwrap_err()
+             sys.stdout.write(
+                 f"{name}: parse -> {type(message.payload).__name__}, trusted -> {kind}, direction = {direction}\n"
+             )
+     main(sys.argv[1])
+   Output:
+     node built 5 commands
+     create_ip.json: parse -> CreateIpRulesPayload, trusted -> Ok, direction = any
+     create_ip_with_direction.json: parse -> CreateIpRulesPayload, trusted -> Ok, direction = src
+     built_src: parse -> CreateIpRulesPayload, trusted -> Ok, direction = src
+     built_dst: parse -> CreateIpRulesPayload, trusted -> Ok, direction = dst
+     built_any: parse -> CreateIpRulesPayload, trusted -> Ok, direction = any
+7. Mutations (node-service; each: diff, red, `git checkout -- src`, green, `git diff --stat | wc -l` -> 0):
+   (a) schemas.ts drops .default:
+       -    .enum([RuleDirection.SRC, RuleDirection.DST, RuleDirection.ANY])
+       -    .default(RuleDirection.ANY),
+       +    .enum([RuleDirection.SRC, RuleDirection.DST, RuleDirection.ANY]),
+       npx jest ipDirection.test.ts -> "Tests: 1 failed, 13 passed, 14 total" -> reverted -> "Tests: 14 passed, 14 total"; stat 0
+   (b) IpController passes ANY regardless:
+       -        direction as RuleDirection
+       +        RuleDirection.ANY
+       -> "Tests: 2 failed, 12 passed, 14 total" (src, dst) -> reverted -> "Tests: 14 passed, 14 total"; stat 0
+   (c) toDomain ignores the stored direction. A first variant (`direction: RuleDirection.ANY,`) did not compile (no import in that file;
+       "Tests: 0 total"), so the semantic one:
+       -      direction: dbRow.direction,
+       +      direction: 'any' as typeof dbRow.direction,
+       npx jest PostgresRuleRepository.test.ts -> "Tests: 3 failed, 2 passed, 5 total" -> reverted -> "Tests: 5 passed, 5 total"; stat 0
+   (d) addPortSchema accepts direction and the port path forwards it (4 files; `npx tsc --noEmit` -> "tsc 0" with it applied):
+       -      const operationId = await this.publishPortRules.execute(values, mode as RuleMode, userId);
+       +      const operationId = await this.publishPortRules.execute(values, mode as RuleMode, userId, parsed.data.direction);
+       -  mode: z.enum(['blacklist', 'whitelist']),
+       +  mode: z.enum(['blacklist', 'whitelist']), direction: z.string().optional(),
+       -  execute(values: number[], mode: RuleMode, userId: number): Promise<string>;
+       +  execute(values: number[], mode: RuleMode, userId: number, direction?: string): Promise<string>;
+       -  async execute(values: number[], mode: RuleMode, userId: number): Promise<string> {
+       +  async execute(values: number[], mode: RuleMode, userId: number, direction?: string): Promise<string> {
+       -        user_id: userId,
+       +        user_id: userId, ...(direction === undefined ? {} : { direction }),
+       -> "● direction on the write routes (spec 32) › domains and ports never carry a direction (Python would reject it, ruling 4) ›
+          POST /ports: a sent direction is not in the published payload" / "Tests: 1 failed, 13 passed, 14 total"
+       -> reverted -> "Tests: 14 passed, 14 total"; git status --short | wc -l -> 0.
+       Python would reject it: create_port.json with payload.direction = "dst" -> parse_rule_command_message ->
+       "rejected: ValidationError ['extra_forbidden']".
+       (A first attempt used a tuple-spread cast: tsc failed with TS2352 and its jest run hung. I stopped it, reverted with
+       `git checkout -- src` (status 0 lines) and re-did it as above.)
+8. Frozen routes. Every test file that mentions a domain/port/delete/status route, with its changed-line count since 056536c:
+   $ for f in $(grep -rlE "/domains|/ports|rules/status|DELETE|PublishDomain|PublishPort|DeleteRules|SetRuleStatus" tests | sort); do n=$(git diff 056536c..HEAD -U0 -- "$f" | grep -cE '^[-+][^-+]'); echo "$n $f"; done
+     0 tests/fixtures/buildTestApp.ts
+     0 tests/fixtures/FakeCommandPublisher.ts
+     5 tests/integration/adapters/in/http/api.test.ts
+     135 tests/integration/adapters/in/http/ipDirection.test.ts                (new file)
+     0 tests/integration/adapters/in/http/malformedBody.test.ts
+     0 tests/integration/adapters/in/http/rateLimits.test.ts
+     8 tests/integration/adapters/in/http/writeRoutes.test.ts
+     0 tests/integration/adapters/in/http/writeRoutesRouting.test.ts
+     2 tests/unit/adapters/out/messaging/RabbitMqCommandPublisher.test.ts   (IP command builder only, named)
+     52 tests/unit/application/ports/CreateRulesPayload.types.test.ts       (new file)
+     17 tests/unit/application/use-cases/PublishIpRulesUseCase.test.ts     (IP only)
+     6 tests/unit/application/use-cases/PublishWriteUseCases.test.ts
+     0 tests/unit/architecture/noRuleWrites.test.ts
+   The enclosing block of every hunk in the shared files (nearest preceding `it(` / `describe(` / `name: '` / `case` line):
+   $ for f in api.test.ts writeRoutes.test.ts PublishWriteUseCases.test.ts (full paths); for ln in <each hunk's new start line>; do
+       head -n $ln $f | grep -nE "^\s*(it|describe|test)\(|name: '|^\s*if \(|case " | tail -1
+     tests/integration/adapters/in/http/api.test.ts:4 <-    (import line, before any block)
+     tests/integration/adapters/in/http/api.test.ts:44 <- 27:    it('should accept a valid request, publish it and return 202', async () => {
+                                                          (inside 26: describe('POST /api/firewall/ips'))
+     tests/integration/adapters/in/http/api.test.ts:189 <- 183:    it('should return all rules', async () => {
+     tests/integration/adapters/in/http/api.test.ts:204 <- 183:    it('should return all rules', async () => {
+     tests/integration/adapters/in/http/api.test.ts:230 <- 224:    it('should filter by type', async () => {
+     tests/integration/adapters/in/http/writeRoutes.test.ts:42 <- 37:    name: 'POST /ips',
+     tests/unit/application/use-cases/PublishWriteUseCases.test.ts:215 <- 211:        case 'ip':
+     tests/unit/application/use-cases/PublishWriteUseCases.test.ts:251 <- 251:  it('covers all eight valid contract files', () => {
+     tests/unit/application/use-cases/PublishWriteUseCases.test.ts:256 <- 251:  it('covers all eight valid contract files', () => {
+   -> no line of a POST /domains, POST /ports, DELETE /rules or PATCH /rules/status test changed; all of them pass in the 521.
+9. LIVE (dev stack, real CloudAMQP, real Postgres). Before: `PYTHONPATH=src venv/Scripts/python scripts/queue_status.py` -> "messages=0 consumers=1";
+   `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build` -> migrate "Exited (0)", backend / db (healthy) /
+   python-rule-service running (images unchanged, so not recreated); GET /health -> 200; 203.0.113.94-.99 in GET /rules?type=ip -> 0.
+   > POST /ips {"values":["203.0.113.94"],"mode":"blacklist","direction":"src"}
+   {"status":"accepted","operation_id":"5724c683-52e5-422a-807f-16950cb4bf4f"} [202]
+   > POST /ips {"values":["203.0.113.95"],"mode":"blacklist"}
+   {"status":"accepted","operation_id":"37a5a77e-b33e-42d8-860b-ff3318e1ed61"} [202]
+   > POST /ips {"values":["203.0.113.96"],"mode":"blacklist","direction":"up"}
+   {"status":"error","code":"VALIDATION_ERROR","message":"Invalid option: expected one of \"src\"|\"dst\"|\"any\""} [400]
+   > GET /rules?type=ip (poll 1)
+   {"ip":{"blacklist":[{"id":777,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"203.0.113.95","active":true,"expiresAt":null},{"id":776,"userId":1,"type":"ip","mode":"blacklist","direction":"src","value":"203.0.113.94","active":true,"expiresAt":null}],"whitelist":[]}} [200]
+   > DELETE /rules {"ids":[776,777]}
+   {"status":"accepted","operation_id":"4b77d799-509f-4423-8c22-f6e4e9c87608"} [202]
+   > GET /rules?type=ip (poll 1)
+   {"ip":{"blacklist":[],"whitelist":[]}} [200]
+   (every request: -H 'Content-Type: application/json' -H 'X-User-Id: 1', base localhost:3000/api/firewall)
+   python-rule-service (`logs --since 15m --no-color`, message.persisted lines, fields extracted):
+     message.persisted command_type=create_rules operation_id=37a5a77e-b33e-42d8-860b-ff3318e1ed61 rules_saved=1
+     message.persisted command_type=create_rules operation_id=5724c683-52e5-422a-807f-16950cb4bf4f rules_saved=1
+     message.persisted command_type=delete_rules operation_id=4b77d799-509f-4423-8c22-f6e4e9c87608 rules_affected=2
+   backend lines containing '"up"' (`logs --since 15m --no-color backend | grep -c '"up"'`) -> 0, so the 400 does not echo the value.
+   After: queue_status.py -> "messages=0 consumers=1". Nothing was published for .96, because the 400 comes before the publisher. Fixtures removed.
+10. Docs: grep -c direction, at 056536c -> now: README.md 3 -> 6, docs/API_EXAMPLES.md 0 -> 4, AGENT.md 1 -> 2.
+   $ grep -rnE "\b(500|609|649|1149|27 suites|28 suites|29 suites)\b" README.md AGENT.md docs/TESTING.md docs/QUICK_START.md docs/API_EXAMPLES.md scripts/test-all.sh scripts/test-all.ps1
+     README.md:664:| 500  | Internal server error                 |       (HTTP status, unrelated)
+     docs/TESTING.md:70:    ├── malformedBody.test.ts        # Spec 26: ... 500 still generic      (unrelated)
+     docs/API_EXAMPLES.md:381:foreign-`Origin` 500 ...                                             (unrelated)
+   Measured: pytest --collect-only -q -> "653 tests collected"; tests/unit -> "613 tests collected"; jest 521 / 30 suites.
+   653 = 613 + 40; 1174 = 521 + 653. These match AGENT.md, README, docs/TESTING.md and scripts/test-all.*. No doc changed this pass.
+11. G6 Input Validation side by side: Node schemas.ts `direction: z.enum([RuleDirection.SRC, RuleDirection.DST, RuleDirection.ANY]).default(RuleDirection.ANY)`
+    (values 'src','dst','any', src/domain/enums/RuleDirection.ts) vs Python messages.py:54 `direction: Literal["src", "dst", "any"] = "any"`.
+    The same three values, both case-sensitive, with no coercion. Node is not looser (live "up" -> 400; the review's 11 hostile values -> 400).
+
+GATES G1-G10
+G1 Preflight block above (5 files, one rule each).
+G2 Criteria 1-11 above, all run this pass with output pasted. Review findings 1-3 closed below.
+G3 node-service: npx tsc --noEmit -> "tsc exit 0" | npm run lint -> "✖ 3 problems (0 errors, 3 warnings)" | npx jest -> "Test Suites: 30 passed,
+   30 total" / "Tests: 521 passed, 521 total". python-rule-service (env sourced): python -m mypy src -> "Success: no issues found in 45 source files"
+   | pytest tests/unit -q -rw -> "613 passed in 7.73s" | pytest -q -rw (db up) -> "653 passed in 17.82s". No new warnings. Coverage gate starts at spec 34.
+G4 Nothing stubbed: criterion 9 used the real broker and Postgres. The test doubles are the ones the spec names (FakeCommandPublisher,
+   jest.mock of Database).
+G5 No test weakened or re-aimed. Criterion 2 lists every removed or added line of an existing test with its permission. api.test.ts:44 is an
+   EXPECTED-PAYLOAD addition (the toMatchObject of "should accept a valid request, publish it and return 202"), permitted by spec 32
+   addendum 2 (Q14, user ruling (A)). It is not a seed fixture (finding 3). Outcome table diff: one added row, 0 removed (criterion 4).
+G6 SECURITY AUDIT: its own section, below.
+G7 Rules compliance (each run this pass, from node-service unless marked):
+   domain -> application/adapters imports: 0 (ctl grep -rn "from '" src/domain -> 6)
+   application -> adapters/express/drizzle-orm/amqplib imports: 0 (ctl grep -rn "from '" src/application -> 47)
+   amqplib outside adapters/out/messaging: 0 (ctl inside -> 1) | express-rate-limit outside adapters/in/http: 0 (ctl -> 1)
+   drizzle insert/update/delete on rulesTable in src: 0 (ctl .select( -> 2)
+   python domain/application imports of sqlalchemy|psycopg|aio_pika|alembic: 0 (ctl src/adapters -> 18)
+   `any` in src: grep -rnE ': any\b|as any\b|<any>' src -> 1 = server.ts:82, a comment ("any request no route above matched"), not a type.
+   RuleDirection is an enum (src/domain/enums/RuleDirection.ts) + z.enum at the boundary; Python uses Literal + StrEnum. Return types are explicit
+   (toDomain(): FirewallRule; execute(): Promise<string>). Naming follows the rules. No duplication added. No bare except / print (no Python src change).
+G8 This entry. Stale grep in criterion 10. Counts re-added (653 = 613 + 40; 1174 = 521 + 653). No doc count changed this pass. CHANGELOG is spec 37's.
+G9 No new ambiguity. No seam added to production code (no src change this pass). Notes go to fix_plan below.
+G10 docs(ralph) commit on feature/closeout-stages-1-12; `git status --short` -> clean after it.
+
+G6 SECURITY AUDIT - spec 32 re-run, range 056536c..HEAD (5a7e4df), every path of the diff
+Automated (run this pass):
+  $ npm audit                  -> "19 moderate severity vulnerabilities" (dev-only; = phase baseline)
+  $ npm audit --omit=dev       -> "found 0 vulnerabilities"
+  $ venv/Scripts/python -m pip_audit -r requirements.txt -> "No known vulnerabilities found"
+Diff paths (`git diff 056536c..HEAD --stat`): AGENT.md, README.md, contracts/commands/valid/{create_ip,create_ip_with_direction}.json,
+  docs/{AI convestion.txt,API_EXAMPLES.md,TESTING.md}, node-service/src (9 files), node-service/tests (10 files), python-rule-service/tests/unit
+  (2 files), ralph/{PROMPT,fix_plan}.md, scripts/test-all.{sh,ps1}: 32 files, +735/-52.
+Each row has three lines: (D) the whole diff, every path; (C) the code paths only (node-service python-rule-service contracts scripts); (K) the
+same-pattern CONTROL over all repo history, which must match. Commands exactly as run (script g6.sh in the session scratchpad, via Git Bash):
+ 1 Input Validation
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(z\.enum|z\.object|Literal\[|\.default\()' -> 9
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(z\.enum|z\.object|Literal\[|\.default\()' -> 3
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(z\.enum|z\.object|Literal\[|\.default\()' -> 107
+   (C) hits: schema.ts `direction: rulesDirection('direction').notNull().default(RuleDirection.ANY),`; schemas.ts comment
+   `// IP rules only (plan rulings 4, 5): exactly Python's Literal["src","dst","any"]; absent -> any.` and `.default(RuleDirection.ANY),`.
+   (D)-(C) = 6 in docs/ralph prose. Strict enum that mirrors Python (criterion 11). Finding: none.
+ 2 ReDoS
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(RegExp|\.match\(|\.test\(|re\.compile|re\.(match|search|fullmatch)\()' -> 2
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(RegExp|\.match\(|\.test\(|re\.compile|re\.(match|search|fullmatch)\()' -> 0
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(RegExp|\.match\(|\.test\(|re\.compile|re\.(match|search|fullmatch)\()' -> 93
+   (D) 2 = the AI log quoting grep patterns. No regex added. Finding: none.
+ 3 Error Leakage
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(\.stack|err\.message|error\.message|traceback|str\(exc?\))' -> 1
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(\.stack|err\.message|error\.message|traceback|str\(exc?\))' -> 0
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(\.stack|err\.message|error\.message|traceback|str\(exc?\))' -> 137
+   (D) 1 = AI log prose. The live 400 body is Zod's fixed text, and backend lines with '"up"' -> 0 (criterion 9). Finding: none.
+ 4 Injection
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(exec\(|spawn\(|eval\(|sql`|\.raw\(|text\(|subprocess)' -> 2
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(exec\(|spawn\(|eval\(|sql`|\.raw\(|text\(|subprocess)' -> 0
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(exec\(|spawn\(|eval\(|sql`|\.raw\(|text\(|subprocess)' -> 125
+   (D) 2 = the AI log quoting the old pattern. pgEnum is declarative, reads stay Drizzle select(), and the routing key is unchanged. Finding: none.
+ 5 Path Traversal (incl. read_bytes / read_text / readdirSync, spec 31 review N3)
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(open\(|readFile|readFileSync|readdirSync|read_bytes\(|read_text\(|path\.join|os\.path)' -> 5
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(open\(|readFile|readFileSync|readdirSync|read_bytes\(|read_text\(|path\.join|os\.path)' -> 1
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(open\(|readFile|readFileSync|readdirSync|read_bytes\(|read_text\(|path\.join|os\.path)' -> 113
+   (C) hit: python-rule-service/tests/unit/test_rule_direction.py `document = json.loads(path.read_bytes())`. It is test-only, and `path` is a
+   module constant pointing at contracts/commands/valid/create_ip.json, with no user input. (D)-(C) = 4 in docs/ralph prose. Finding: none.
+ 6 XSS
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(innerHTML|res\.send\(|res\.json\(|\.html\(|dangerouslySetInnerHTML)' -> 2
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(innerHTML|res\.send\(|res\.json\(|\.html\(|dangerouslySetInnerHTML)' -> 0
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(innerHTML|res\.send\(|res\.json\(|\.html\(|dangerouslySetInnerHTML)' -> 29
+   (res\.json\( was added because it is the real response sink. The review showed that the old pattern matched nothing anywhere.)
+   (D) 2 = AI log. No response writer was added, and responses are JSON only. Finding: none.
+ 7 Sensitive Data (case-insensitive)
+   $ git diff 056536c..HEAD -U0 | grep -ciE '^\+.*(password|secret|token|api.?key|amqps?://)' -> 5
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -ciE '^\+.*(password|secret|token|api.?key|amqps?://)' -> 0
+   $ git log -p --all --format= -U0 | grep -ciE '^\+.*(password|secret|token|api.?key|amqps?://)' -> 1048
+   (D) 5 = docs/AI convestion.txt 3 + ralph/fix_plan.md 2 (pattern quotes, "password parts placeholders" prose, amqps://nobody:placeholder@127.0.0.1:1).
+   The real secrets were read from .env.dev into shell variables and never printed (AMQP_PW = the password part of CLOUDAMQP_URL;
+   PG_PW = POSTGRES_PASSWORD; lengths 32 / 32):
+   $ grep -cF "$AMQP_PW" .env.dev  (control) -> 1                      $ grep -cF "$PG_PW" .env.dev  (control) -> 1
+   $ git grep -lF "$AMQP_PW" HEAD | wc -l  (tracked tree) -> 0          $ git grep -lF "$PG_PW" HEAD | wc -l -> 0
+   $ grep -rlF "$AMQP_PW" . --exclude='.env*' --exclude-dir={node_modules,venv,.git} | wc -l  (working tree) -> 0   (same for PG_PW -> 0)
+   $ git log -p --all | grep -cF "$AMQP_PW"  (all history) -> 0         $ git log -p --all | grep -cF "$PG_PW" -> 0
+   (My echo label for the tracked-tree line said "git grep -cF"; the command that actually ran is `git grep -lF ... | wc -l`, as written here.)
+   Finding: none new. The 8 placeholder-password cloudamqp URLs in this log are the review's pre-existing 🟢 N1.
+ 8 Rate Limiting
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(rateLimit|Limiter|RATE_LIMIT)' -> 1
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(rateLimit|Limiter|RATE_LIMIT)' -> 0
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(rateLimit|Limiter|RATE_LIMIT)' -> 151
+   (D) 1 = AI log. The limiters are unchanged (spec 30), and the body-parser order is still carried row 12. Finding: none.
+ 9 CORS (case-insensitive)
+   $ git diff 056536c..HEAD -U0 | grep -ciE '^\+.*(cors|origin)' -> 3
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -ciE '^\+.*(cors|origin)' -> 0
+   $ git log -p --all --format= -U0 | grep -ciE '^\+.*(cors|origin)' -> 374
+   (D) 3 = AI log. CORS is unchanged; the foreign-Origin 500 is still for spec 34. Finding: none.
+ 10 Dependencies
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*("dependencies"|"devDependencies"|==[0-9])' -> 0
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*("dependencies"|"devDependencies"|==[0-9])' -> 0
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*("dependencies"|"devDependencies"|==[0-9])' -> 606
+   No package.json, package-lock.json or requirements.txt in the diff stat. The audits match the baseline (above). Finding: none.
+ 11 Authentication
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(X-User-Id|x-user-id|extractUserId)' -> 6
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(X-User-Id|x-user-id|extractUserId)' -> 3
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(X-User-Id|x-user-id|extractUserId)' -> 405
+   (C) hits: ipDirection.test.ts `.set('X-User-Id', String(USER_ID))` and two `.set('X-User-Id', '1')`, all test requests. No auth code changed.
+   X-User-Id is still unauthenticated and identity-before-format is still open. Both are 🚫 carried production blockers, not this spec's. Finding: carried.
+ 12 Logging
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(logger\.|log\.(info|warn|error|debug)|console\.|print\()' -> 0
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(logger\.|log\.(info|warn|error|debug)|console\.|print\()' -> 0
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(logger\.|log\.(info|warn|error|debug)|console\.|print\()' -> 316
+   No log call was added, and the live 400 logs no input (criterion 9: '"up"' in the backend log -> 0). Finding: none.
+ x any-type
+   $ git diff 056536c..HEAD -U0 | grep -cE '^\+.*(: any\b|as any\b|<any>)' -> 3
+   $ git diff 056536c..HEAD -U0 -- node-service python-rule-service contracts scripts | grep -cE '^\+.*(: any\b|as any\b|<any>)' -> 0
+   $ git log -p --all --format= -U0 | grep -cE '^\+.*(: any\b|as any\b|<any>)' -> 28
+   (D) 3 = docs/ralph quoting the pattern. The spec removed an `any` (toDomain). Finding: none.
+ Per-file attribution of the doc-path hits (rows 2-4, 6, 8, x combined / row 7 / row 9), per file `git diff 056536c..HEAD -U0 -- "$f" | grep -c...`:
+   AGENT.md 0/0/0 · README.md 0/0/0 · docs/API_EXAMPLES.md 0/0/0 · docs/TESTING.md 0/0/0 · ralph/PROMPT.md 0/0/0 ·
+   docs/AI convestion.txt 7/3/3 · ralph/fix_plan.md 1/2/0.
+ Severity: nothing new. The 🚫 carried rows 1/1a are unchanged.
+
+REVIEW FINDINGS - closure
+ 1. G6: all 12 rows (+ any) are above, over every path of 056536c..HEAD. Each row has the diff, code-path and same-pattern all-history control
+    on its own line, with its count. Row 5 includes read_bytes\(|read_text\(|readdirSync. Row 7 has working-tree, tracked-tree and all-history
+    counts of both real secrets (0), with controls (1). All three audits were re-run, and G1-G10 are restated. CLOSED.
+ 2. Criteria pasted: c2's command and full output; c3's three @ts-expect-error lines; c6's builder and parser source inline, plus each result
+    line; c8 as a command whose output shows the frozen-route blocks unchanged; c9 with every request and its full response (fixture IPs
+    .94-.96). CLOSED.
+ 3. G5 names api.test.ts:44 as an expected-payload addition permitted by spec 32 addendum 2 (Q14). CLOSED.
+
+NOTE (also in fix_plan "Notes for the next iteration"): mutation (d) showed that an object spread (`...(x ? {} : { direction })`) gets past
+TypeScript's excess-property check on CreatePortRulesPayload (tsc exit 0). The @ts-expect-error type test pins object literals only; the runtime
+test (ipDirection "POST /ports ... not in the published payload") is what caught it. 🟢 nothing to change; it is why both kinds of test exist.

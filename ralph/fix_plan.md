@@ -183,7 +183,12 @@ Promise: `<promise>DIRECTION-PYTHON-COMPLETE</promise>` · max iterations 30
 - **32** — Item 6 (second half): `direction` — Node, `GET /rules`, contracts → `ralph/specs/32-direction-node-get-contracts.md`
 Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **needs H4; manual M3**
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet) - 2026-12-09 (log "CLOSE-OUT SPEC 32" + "SPEC 32 Q13 CLOSURE"): Q13 ruled (A); all 11 criteria pass; Node 521 / 30 suites, Python 613 unit / 653 full.
+  - [x] Implemented (Sonnet) — re-run 2026-12-09 (Opus 5.5 as implementer; log "CLOSE-OUT SPEC 32 RE-RUN"): findings 1-3 closed, no code
+    change. All 11 criteria re-run with output pasted (live ids 776 `src` / 777 `any`, fixture IPs .94-.96; mutations a-d red then green;
+    cross-language 5/5 Ok with source inline); G6 restated, 12 rows + any over every path of 056536c..HEAD, each with a same-pattern
+    all-history control; real secrets 0 in tree and history (controls 1); audits = baseline; G5 names api.test.ts:44 (Q14). Node 521 / 30,
+    Python 613 / 653, mypy clean, lint 3 warnings.
+    First pass: 2026-12-09 (log "CLOSE-OUT SPEC 32" + "SPEC 32 Q13 CLOSURE"): Q13 ruled (A); all 11 criteria pass; Node 521 / 30 suites, Python 613 unit / 653 full.
     **Unticked by the 2026-12-09 review (3 findings below, evidence/docs only).** The code passed review: criteria 1-9 reproduce
     (live run ids 730/731), reviewer mutations R5/R6 red then green, 11 hostile `direction` values -> 400 with no publish and no echo,
     Node/Python/schema.ts/live column identical, gates and audits = baseline. Finding 3 waits on Q14.
@@ -192,7 +197,8 @@ Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **
     `generation 1463, 1 ip` at 17:18:27, ping 100% loss, no `direction` error in the journal; rule deleted 17:19:10 -> `generation
     1470, 0 ip`, ping replies again. The code M3 exercises is final (the findings are evidence-only), so it need not be repeated.
   - [ ] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 32 REVIEW: sent back (3 findings)").
-  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 32 REVIEW: sent back"):**
+  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 32 REVIEW: sent back") — addressed by the re-run (log
+    "CLOSE-OUT SPEC 32 RE-RUN", section "REVIEW FINDINGS - closure"); for the reviewer to confirm:**
     1. **G6 incomplete and the Q13 pass deferred it** (REVIEW §4a; `CLAUDE.local.md`: a deferred audit is an automatic send-back).
        (a) Only rows 7 and 12 have a same-pattern control; rows 2-6, 8, 9, 11 cite the `'^\+.*direction'` grep (a different
        pattern) as their control. Rows 4 and 6's patterns match nothing anywhere: `git log -p --format= -U0 -- node-service/src |
@@ -543,3 +549,8 @@ tidy it; no behaviour change.
   can reach it), wait one poll (10 s), `ping`, `journalctl`, `dmesg | grep "ruleset installed"`, delete, repeat.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
+- **From the spec 32 re-run (2026-12-09):** N1 — an object spread (`...(x ? {} : { direction })`) gets past TypeScript's excess-property
+  check on `CreatePortRulesPayload` (mutation d compiled, tsc 0); the `@ts-expect-error` type test pins object literals only, and the
+  runtime ipDirection test is what catches it. 🟢 nothing to change. N2 — a mutation that leaves ts-jest with a compile error can hang
+  `npx jest` here; run mutation jests with `timeout 240 npx jest … --forceExit`. N3 — G6 grep script with all-history controls takes ~2 min
+  (`git log -p --all` x13); the AI log itself quotes the patterns, so later (D) counts include those quotes — read the (C) line for code.
