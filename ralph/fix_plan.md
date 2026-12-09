@@ -196,9 +196,13 @@ Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **
     verbatim): agent active; 1.1.1.1 pinged before; rule 732 (`direction` `any`) POSTed 17:18:17 UTC -> agent `sent=1` + dmesg
     `generation 1463, 1 ip` at 17:18:27, ping 100% loss, no `direction` error in the journal; rule deleted 17:19:10 -> `generation
     1470, 0 ip`, ping replies again. The code M3 exercises is final (the findings are evidence-only), so it need not be repeated.
-  - [ ] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 32 REVIEW: sent back (3 findings)").
-  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 32 REVIEW: sent back") — addressed by the re-run (log
-    "CLOSE-OUT SPEC 32 RE-RUN", section "REVIEW FINDINGS - closure"); for the reviewer to confirm:**
+  - [x] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 32 REVIEW: sent back (3 findings)"); 2026-12-09
+    re-review **pass** (log "SPEC 32 RE-REVIEW: pass"): findings 1-3 reproduced closed as written (every criterion command, the
+    cross-language source verbatim, all 13 G6 rows + controls and the secret counts); code diff since the first review 0 lines; live run
+    ids 821 `any` / 822 `dst`; reviewer mutations R7 (`.default` -> `.catch`) and R8 (use case drops direction) red then green; gates and
+    audits = baseline; M3 observed in the first review.
+  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 32 REVIEW: sent back") — closed (confirmed by the
+    re-review, log "SPEC 32 RE-REVIEW: pass"):**
     1. **G6 incomplete and the Q13 pass deferred it** (REVIEW §4a; `CLAUDE.local.md`: a deferred audit is an automatic send-back).
        (a) Only rows 7 and 12 have a same-pattern control; rows 2-6, 8, 9, 11 cite the `'^\+.*direction'` grep (a different
        pattern) as their control. Rows 4 and 6's patterns match nothing anywhere: `git log -p --format= -U0 -- node-service/src |
@@ -554,3 +558,8 @@ pinned and asked, not changed.
   runtime ipDirection test is what catches it. 🟢 nothing to change. N2 — a mutation that leaves ts-jest with a compile error can hang
   `npx jest` here; run mutation jests with `timeout 240 npx jest … --forceExit`. N3 — G6 grep script with all-history controls takes ~2 min
   (`git log -p --all` x13); the AI log itself quotes the patterns, so later (D) counts include those quotes — read the (C) line for code.
+- **From the spec 32 re-review (2026-12-09):** N1 — the re-run's per-file attribution line wrote its command as `grep -c...`. It reproduces
+  exactly with the six row patterns OR'd, and it is not a G6 row, so this is not a send-back. From spec 33 on, write every command in full,
+  annotations included. 🟢 process. N2 — G6 (D) and (K) counts move with every later docs commit, because the log quotes its own
+  patterns. To reproduce them, a reviewer runs (D) at the HEAD the log names and subtracts the later commits' own lines from (K). Implementers:
+  name the HEAD each count was taken at. 🟢 process.
