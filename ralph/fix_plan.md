@@ -160,7 +160,9 @@ Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **man
 - **31** — Item 6 (first half): `direction` — alembic `0003` + Python → `ralph/specs/31-direction-alembic-python.md`
 Promise: `<promise>DIRECTION-PYTHON-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [ ] Implemented (Sonnet) — 2026-12-09 iteration 1 (log "CLOSE-OUT SPEC 31", commit 380ec37): all 12 criteria pass
+    (Python 609 unit / 649 full, mypy clean, probe round trip, dev db at 0003, mutations a-f red then green, audits = baseline).
+    **Left unticked** only because of Q12: two existing tests changed outside PROMPT.md's permitted list (G5).
   - [ ] Reviewed (Opus)
 - **32** — Item 6 (second half): `direction` — Node, `GET /rules`, contracts → `ralph/specs/32-direction-node-get-contracts.md`
 Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **needs H4; manual M3**
@@ -239,6 +241,9 @@ needed. Then stop **without** emitting a completion promise.
   and python both "not started". Implemented is left unticked. A re-run closes the block once both are ruled.
   - **Resolved 2026-12-09:** user ruled Q6 (A), Q7 (accept `--profile debug`), Q8 (A, later spec); re-run passed all
     9 criteria (log "SPEC 29 RE-RUN"). No longer blocking.
+
+- **Spec 31 awaiting a ruling on Q12 (2026-12-09).** The work is committed (380ec37) and passes every criterion; G5 forbids the
+  promise while a test change outside the permitted list stands. Rule on Q12, then a re-run (or the reviewer) closes it.
 
 ## Questions
 
@@ -328,6 +333,17 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   which is a middleware reorder and is out of scope for this phase. Recommendation: (A).
   - **User ruling (2026-12-09): (A)** — "Q11 A". OPTIONS stays unlimited and is carried as 🟢 Low; the docs and comment
     say so (spec 30 finding 2). Closed.
+
+- **Q12 — spec 31 forced two edits to existing tests that PROMPT.md's permitted list does not name.** (1)
+  `tests/unit/test_main_entrypoint.py::test_expected_schema_head_reads_the_shipped_migrations` asserted
+  `expected_schema_head() == "0002_processed_operations"`; the spec's own migration makes the head `0003_rule_direction`, so the
+  expected value is now `"0003_rule_direction"`. (2) `tests/unit/test_rabbitmq_handler.py::_SpyUseCase.execute` (a test double that
+  overrides `AddRulesUseCase.execute`) had the 3-argument signature; the spec has the apply use case pass `command.direction`, so it
+  raised `TypeError: takes 4 positional arguments but 5 were given`. I added the `direction` parameter (default ANY) and forwarded
+  it; the recorded tuple and every assertion are identical. Both are forced by the spec (the head cannot stay 0002; the call carries
+  a fourth argument) - the alternative for (2) was passing `direction` only when not ANY, i.e. a production seam for a test, which
+  I rejected. (A) Accept both as inside spec 31's named change (and add them to the permitted list); (B) rule otherwise.
+  Recommendation: (A). Spec 32's Node change will hit the same class of issue only in Node, where its list already names the files.
 
 ## Notes for the next iteration
 
