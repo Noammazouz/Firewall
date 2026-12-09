@@ -415,8 +415,9 @@ The Python service owns the schema.
 `up` starts it once `db` passes its `pg_isready` healthcheck. `backend` and `python-rule-service` start
 only after it exits 0 (`service_completed_successfully`), so a failed migration keeps them down instead
 of letting them start on an old schema. On a volume already at head it applies nothing and exits 0.
-Check it with `docker compose … ps -a` (`migrate exited 0`). Its log shows only the `database.connect`
-line, because alembic's own INFO lines are not configured by `migrations/env.py`.
+Check it with `docker compose … ps -a` (`migrate exited 0`) and `docker compose … logs migrate`. The log
+shows alembic's `Running upgrade X -> Y` lines for each migration it applied, and only
+`Context impl PostgresqlImpl.` when the database was already at head.
 
 **Host-only (no compose), e.g. against the dev database on port 5433:** run from `python-rule-service/`
 with the env vars sourced (`set -a; source ../.env.dev; source .env.dev; set +a`). `ENV` selects the

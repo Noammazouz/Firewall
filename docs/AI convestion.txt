@@ -20631,3 +20631,107 @@ NOTES (also in fix_plan)
   `down` keeps named volumes; only `down -v` removes them. Pre-existing; spec 37 (README).
 - `up -d --build` does not recreate a running service whose only change is depends_on. The new gate first applies
   to backend on its next recreate or a from-zero run (M1).
+
+================================================================================
+SESSION - 2026-12-09 - CLOSE-OUT SPEC 29 RE-RUN: Q6 ruling A, Q7 ruling, Q8 ruling (Opus 5.5)
+================================================================================
+USER: asked for an explanation of Q6/Q7/Q8, then ruled: Q6 -> (A) add alembic's logging preamble to env.py as a
+named extra; Q7 -> accept criterion 2 with `--profile debug`; Q8 -> (A) add the contracts mount to python-test
+in a LATER spec (not here). Loop iterations 2-15 had stopped on Blocked, with no change and no promise.
+Start commit 0c9b767.
+
+WHAT: python-rule-service/migrations/env.py - `from logging.config import fileConfig` and
+  `if config.config_file_name is not None: fileConfig(config.config_file_name, disable_existing_loggers=False)`
+  with a comment. README "Database schema": the sentence saying the migrate log is silent now says it shows the
+  `Running upgrade` lines (or only `Context impl` at head). fix_plan: the three rulings, Blocked resolved,
+  Implemented ticked.
+WHY: Q6 ruling A. Without fileConfig, alembic.ini's [loggers] section was never applied, so alembic printed
+  nothing, and the plan's "logs migrate shows the upgrade" could not be met.
+BEST PRACTICE: Yes - this is alembic's own generated env.py preamble. disable_existing_loggers=False keeps the
+  loggers created by the earlier imports; sqlalchemy.engine stays at WARNING, so no SQL and no URL is logged.
+FROZEN-CODE CHECK: env.py importers: grep -rn "env.py\|alembic.config\|command.upgrade\|ScriptDirectory"
+  python-rule-service/src python-rule-service/tests python-rule-service/scripts --include=*.py ->
+  src/main/__main__.py:21/22/87 only (alembic.config.Config + ScriptDirectory.get_current_head - reads the script
+  directory, never executes env.py) -> frozen, and unchanged: pytest 611 passed (below). Only the alembic CLI runs env.py.
+
+ACCEPTANCE CRITERIA (re-run this pass; commands as in the first entry, from the repo root)
+1. [x] Spec 28 Reviewed - unchanged ("- [x] Reviewed (Opus) — 2026-12-08 **pass**").
+2. [x] (Q7 ruling) docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug config --format json | python -c "<criterion 2 program>"
+       -> ['python', '-m', 'alembic', 'upgrade', 'head'] no service_healthy service_completed_successfully service_completed_successfully service_completed_successfully True
+3. [x] docker compose --env-file .env.prod -f docker-compose.prod.yml config --format json | python -c "<criterion 3 program>"
+       -> ['python', '-m', 'alembic', 'upgrade', 'head'] no service_healthy service_completed_successfully service_completed_successfully True
+4. [x] `docker compose ... build migrate` -> exit 0 (env.py is baked into the image), then:
+       $ ... exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE closeout_migrate_probe"' -> CREATE DATABASE
+       $ docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm -e POSTGRES_DB_DEV=closeout_migrate_probe migrate
+         -> ... database.connect uri=postgresql+psycopg://postgres:****@db:5432/closeout_migrate_probe
+            INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+            INFO  [alembic.runtime.migration] Will assume transactional DDL.
+            INFO  [alembic.runtime.migration] Running upgrade  -> 0001_baseline, baseline: the schema drizzle built, statement for statement
+            INFO  [alembic.runtime.migration] Running upgrade 0001_baseline -> 0002_processed_operations, processed_operations: the idempotency ledger (plan ruling 5)
+            exit=0
+       $ ... run --rm -e POSTGRES_DB_DEV=closeout_migrate_probe migrate python -m alembic current
+         -> Context impl / Will assume ... / 0002_processed_operations (head)  exit=0
+       $ ... run --rm -e POSTGRES_DB_DEV=closeout_migrate_probe migrate (again)
+         -> database.connect / Context impl PostgresqlImpl. / Will assume transactional DDL.  exit=0 - no Running upgrade line
+       $ ... DROP DATABASE closeout_migrate_probe -> DROP DATABASE
+       $ ... -tAc "SELECT count(*) FROM pg_database WHERE datname='closeout_migrate_probe'" -> 0
+5. [x] $ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build -> up exit=0 (migrate + python-rule-service
+         recreated; "db-1 Healthy / migrate-1 Exited / python-rule-service-1 Started")
+       $ ... ps -a --format "{{.Service}} {{.State}} {{.ExitCode}}" -> backend running 0 / db running 0 / migrate exited 0 / python-rule-service running 0
+       $ ... logs migrate | tail -3 -> database.connect (masked) / "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl." /
+         "Will assume transactional DDL." - the dev volume is at head, so no upgrade line, as the spec expects.
+       $ docker inspect --format "{{.State.Health.Status}}" firewall-noammazouz-dev-db-1 -> healthy
+       $ ... logs python-rule-service | grep -c service.ready -> 1
+6. [x] backup, sed -> 89:    command: python -c "raise SystemExit(3)" ; stop backend python-rule-service (2 Stopped) ;
+       $ up -d -> "migrate-1 Error service "migrate" didn't complete successfully: exit 3" / "python-rule-service-1 not started:
+         condition "service_completed_successfully" of service "migrate" not met" / "backend-1 not started: ..." ; up exit=1
+       ps -a -> backend exited 143 / db running 0 / migrate exited 3 / python-rule-service exited 0
+       revert -> cmp vs backup "reverted identical" ; up -d exit 0 ; ps -a -> all running, migrate exited 0 ;
+       git diff --stat -> env.py 10 +, fix_plan 4 + only (no compose change left).
+7. [x] unchanged from the first entry (python-test block identical; pre-existing failures; 611 passed with the mount
+       on the command line). Q8 ruled (A), in a later spec -> carried row.
+8. [x] grep -n "alembic upgrade" README.md docs/QUICK_START.md -> README.md:414 (compose migrate paragraph), :428 (host-only table,
+       labelled). Stale-sentence grep: grep -n "INFO lines\|only the \`database.connect\`" README.md AGENT.md docs/QUICK_START.md
+       -> README.md:418-419 (the silent-log sentence) -> rewritten; re-grep after the edit -> no output.
+9. [x] gates / audits / config-output check below.
+
+NEW-GUARD MUTATION (env.py fileConfig), host, read-only `alembic current` against the dev db (env sourced):
+   with fileConfig -> "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl." ... "0002_processed_operations (head)"
+   sed 's|^    fileConfig(...)|    pass  # MUTATION|' -> grep -c MUTATION -> 1 ; Context impl count -> 0 (red)
+   restore from backup -> grep -c MUTATION -> 0 ; Context impl count -> 1 (green)
+
+GATES
+G1 Rule files read with the Read tool in this session (AGENT.md, preflight.mdc re-read at iteration 2; FIREWALL_RULES.md:
+   "Never catch bare Exception and swallow it" - no except added; CLAUDE.local.md: audit every pass; PROMPT.md; spec 29).
+G2 Criteria 1-9 above, run this pass (7 cites the first entry - python-test untouched since).
+G3 npx tsc --noEmit -> exit=0 ; npm run lint -> "✖ 4 problems (0 errors, 4 warnings)" ; npm test -> 488 passed, 25 suites ;
+   python -m mypy src -> "Success: no issues found in 45 source files" ; python -m mypy migrations/env.py -> "Success: no
+   issues found in 1 source file" ; pytest tests/unit -q -rw -> "575 passed in 7.74s" ; pytest -q -rw (db up) -> "611 passed in 17.37s".
+G4 Nothing stubbed.
+G5 git diff 9268e81 -- '*test*' | wc -l -> 0 ; outcome table diff -> 0.
+G6 SECURITY AUDIT (this pass). B=0c9b767, A() = added lines of git diff $B -U0 -- python-rule-service/migrations/env.py.
+   git diff 0c9b767 --stat -- node-service python-rule-service docker-compose.dev.yml docker-compose.prod.yml -> env.py | 10 +
+   npm audit -> "19 moderate severity vulnerabilities" (baseline, dev-only) ; npm audit --omit=dev -> "found 0 vulnerabilities" ;
+   pip_audit -r requirements.txt -> "No known vulnerabilities found"
+   1 Input Validation   A | grep -cE 'request|input|parse' -> 0 (CLI-only module, no user input)
+   2 ReDoS              A | grep -cE 're\.compile|re\.(match|search)' -> 0 ; control grep -rcE 're\.compile' python-rule-service/src/domain | grep -v ':0$' | wc -l -> 2
+   3 Error Leakage      docker compose ... logs migrate | grep -c -F "$PW" -> 0 ; control grep -c -F "$PW" .env.dev -> 1
+                        (PW="$(sed -n 's/^POSTGRES_PASS[W]ORD=//p' .env.dev | tr -d '\r')", never printed)
+   4 Injection          A | grep -cE 'exec|subprocess|text\(|execute' -> 0 ; control grep -cE 'execute|op\.' migrations/versions/0001_baseline.py -> 14
+   5 Path Traversal     A | grep -cE 'open\(|Path\(' -> 0 ; fileConfig reads config.config_file_name (alembic.ini, chosen by the CLI), not user input
+   6 XSS                git diff 0c9b767 --stat -- node-service | wc -l -> 0 ; control ... -- python-rule-service | wc -l -> 2
+   7 Sensitive Data     logs migrate | grep -c 'postgresql+psycopg://' -> 1 = masked-line count 1 (the same database.connect line,
+                        `postgres:****@`) ; password count 0 (row 3). Criterion-9 entry check below.
+   8 Rate Limiting      node-service unchanged (row 6)
+   9 CORS               node-service unchanged (row 6)
+   10 Dependencies      git diff 0c9b767 --stat -- '*package*.json' '*requirements*.txt' '*Dockerfile*' | wc -l -> 0 ; logging.config is stdlib
+   11 Authentication    node-service unchanged; carried 🔴 blockers 1 / 1a untouched
+   12 Logging           logs migrate | grep -cE 'sqlalchemy|SELECT|INSERT|CREATE TABLE' -> 0 ; control grep -c 'CREATE TABLE\|create_table'
+                        migrations/versions/*.py | grep -v ':0$' | wc -l -> 2 ; alembic.ini levels: root WARNING, sqlalchemy.engine
+                        WARNING, alembic INFO -> only alembic's revision lines are added.
+   Findings: none new. Carried as before (🟡 row 12, 🟡 19 dev-only, 🔴 1/1a, 🟢 charset echo, 🟢 python-test mount = Q8 row).
+G7 Python: stdlib import only, no fence touched (alembic/sqlalchemy stay in migrations/ + main/); module-level statement
+   with no new function, so no new signature; no except/print; mypy clean on env.py.
+G8 This entry; README sentence fixed (criterion 8 grep). No count changed (488 / 575 / 611). CHANGELOG: spec 37.
+G9 All three Questions ruled by the user and recorded; env.py is the ruling's named extra. No test seam.
+G10 Commit on feature/closeout-stages-1-12 below; git status clean after it. Nothing pushed.

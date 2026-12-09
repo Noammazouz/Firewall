@@ -74,7 +74,9 @@ Promise: `<promise>NODE-LTS-COMPLETE</promise>` · max iterations 10
 - **29** — Item 4: one-shot `migrate` service + dev db healthcheck → `ralph/specs/29-migrate-service.md`
 Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · **needs H4; manual M1**
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Opus 5.5 as implementer) — 2026-12-09 (log "CLOSE-OUT SPEC 29" + "SPEC 29 RE-RUN"): `migrate` service
+    in both compose files, dev db healthcheck; Q6 ruling A: env.py `fileConfig` -> `logs migrate` shows `Running upgrade`;
+    Q7: criterion 2 with `--profile debug`. All 9 criteria pass; gates and audits = baseline.
   - [ ] Manual M1 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
 - **30** — Item 5: separate read / write rate limits → `ralph/specs/30-read-write-rate-limits.md`
@@ -160,6 +162,8 @@ needed. Then stop **without** emitting a completion promise.
   (Q7). The behaviour itself is proven: probe `current` goes from empty to `0002 (head)`, the diagnostic run prints
   both upgrade lines, the run is idempotent, and the probe is dropped (count 0). The exit-3 mutation leaves backend
   and python both "not started". Implemented is left unticked. A re-run closes the block once both are ruled.
+  - **Resolved 2026-12-09:** user ruled Q6 (A), Q7 (accept `--profile debug`), Q8 (A, later spec); re-run passed all
+    9 criteria (log "SPEC 29 RE-RUN"). No longer blocking.
 
 ## Questions
 
@@ -208,16 +212,20 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
       Carry the missing log lines as a row (the plan's "logs migrate shows the upgrade" then stays partial until fixed).
   Recommendation: (A). Without it, the `logs migrate` line in the plan's own "Done when" can never be met, on prod
   either.
+  - **User ruling (2026-12-09): (A).** Done in the spec 29 re-run (log "SPEC 29 RE-RUN"). Closed.
 - **Q7 — spec 29 criterion 2's command cannot pass as written.** `python-rule-service-debug` has `profiles: [debug]`,
   and `docker compose config` omits profiled services, so `c['python-rule-service-debug']` raises KeyError whatever
   the YAML says. With `--profile debug` added, the output is exactly the expected line (log, criterion 2). Ruling
   needed: accept the `--profile debug` form as criterion 2.
+  - **User ruling (2026-12-09): accept the `--profile debug` form.** Closed.
 - **Q8 — `python-test` cannot run in a container (pre-existing, spec 29 criterion 7).** Its image dated from
   2026-08-19 (`ModuleNotFoundError: option`). After `build python-test` it fails on
   `/contracts/value-object-cases.json`, because the service mounts only `./python-rule-service`, the same gap as Q5.
   With `-v <repo>/contracts:/contracts:ro` on the command line: 611 passed. Spec 29 says not to change it here.
   (A) Add `- ./contracts:/contracts:ro` to `python-test` in a later spec (as Q5 did for Node); (B) leave it and
   document `run --rm python-test` as needing the extra `-v`.
+  - **User ruling (2026-12-09): (A), in a later spec** — not spec 29. Carried as an open row (spec 37 or a spec
+    that already edits compose).
 
 ## Notes for the next iteration
 
