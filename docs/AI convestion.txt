@@ -21328,3 +21328,128 @@ Manual (not a loop criterion, REVIEW §7 M2): the agent running 20 minutes at PO
 Notes for the next iteration: README "HTTP Status Codes" has no 413 row (already noted by spec 27); `OPTIONS` is
   answered by cors() before the limiters (unchanged) so it counts against neither; HEAD is routed to the GET handlers by
   Express and counts as a read (now covered by its own test, mutation e).
+
+================================================================================
+SESSION - 2026-12-09 - SPEC 30 REVIEW: sent back (3 findings) (Opus 5.5, REVIEW.md §0-§8)
+================================================================================
+
+Range reviewed: 3c3afee..8e40984 (one commit: "feat(node): separate read and write rate limits").
+
+§0 PREFLIGHT - read with the Read tool this session:
+  AGENT.md (Node gate 500/500, 27 suites; audit is a separate step) · .cursor/rules/FIREWALL_RULES.md (Security Audit
+  12 categories with evidence) · .cursor/rules/preflight.mdc (verify by executing) · CLAUDE.local.md + tutor.mdc
+  (tutor mode suspended only via ruling 23, confirmed at H2) · ralph/PROMPT.md (G6: exact command as run, never
+  shortened) · ralph/REVIEW.md (§7 is a hard stop) · closeout-ralph-plan.md rulings 16/27/28 · todo item 5 (two
+  "Done when" lines; the second is M2) · ralph/specs/30-read-write-rate-limits.md.
+
+§1 ORIENT: full diff read (13 files, +384/-29): server.ts, env.ts, 2 new test files, docs, scripts, fix_plan.
+  Implementer log "CLOSE-OUT SPEC 30" read. Not a re-review.
+
+§2 RE-RUN (this session)
+  npx tsc --noEmit                          exit 0
+  npm run lint                              4 problems (0 errors, 4 warnings) - seed.ts, PostgresRuleRepository.ts = baseline
+  npm test                                  Test Suites: 27 passed, 27 total / Tests: 500 passed, 500 total
+  npm audit                                 19 moderate severity vulnerabilities (= baseline, dev-only)
+  npm audit --omit=dev                      found 0 vulnerabilities
+  npx jest --coverage | grep "All files"    87.19 stmts (gate starts at spec 34)
+  python -m mypy src                        Success: no issues found in 45 source files
+  pytest tests/unit -q -rw                  first run "1 failed, 574 passed" (test_the_domain_pattern_is_fast_on_hostile_input,
+                                            53.69 ms, timing; spec 30 changes no Python); 3 re-runs 575 passed each
+  pytest -q -rw (db healthy)                611 passed in 22.30s
+  pip-audit -r requirements.txt             No known vulnerabilities found
+  alembic current                           0002_processed_operations (head)
+  Criterion 2 exactly as the spec wrote it:
+    npx jest tests/integration/adapters/in/http/rateLimits.test.ts --verbose  ->  Tests: 9 passed, 9 total / Time: 29.835 s
+    (the log ran a two-file --json form -> 12; also reproduced: the mutation baselines below print "12 passed, 12 total")
+  Criterion 4: grep -rn "RATE_LIMIT\." src -> server.ts:54,55,62,63 only; grep -c "rateLimit(" src/adapters/in/http/server.ts -> 2
+  Criterion 3: reproduced by the reviewer's own probe (section C below): at 3c3afee "101 GET /health {"200":100,"429":1} then
+    POST -> 429"; at HEAD "{"200":101} then POST -> 202" - same as the log.
+  Criterion 1: spec 29 Reviewed line present (fix_plan, 2026-12-09 re-review pass).
+
+§3 HUNT
+  Weakened tests: git diff 3c3afee..HEAD --stat -- '*test*' -> the two new files only; no existing test line changed.
+  Differential (frozen code): scratch worktree at 3c3afee (node_modules junction), the same probe through each tree's
+    own buildTestApp over raw http (any method): A) 8 methods (GET HEAD POST PATCH DELETE PUT OPTIONS PROPFIND) x 5 paths,
+    a fresh app each, plus foreign-Origin OPTIONS/GET and malformed-body GET/POST; B) bursts per method; C) mixes.
+    59 lines each; diff = ONLY: read rows' RateLimit-Limit 100 -> 1000 (rem 99 -> 999); the bursts
+    "1001x GET /health | GET /api/firewall/rules | HEAD /health": {"200":100,"429":901} first429=#101 ->
+    {"200":1000,"429":1} first429=#1001; the mixes (101 GET then POST 429 -> 202; 101 PROPFIND then GET /rules 429 -> 200,
+    POST 429 both); the random operation_id. Identical: every write row and write burst (POST/PATCH/DELETE/PUT/PROPFIND
+    101x -> 100 + one 429 at #101), OPTIONS 1001x -> {"204":1001} with no RateLimit header (both trees), foreign Origin
+    -> 500 INTERNAL_SERVER_ERROR (both; spec 34 note), malformed body 1001x GET -> {"400":1001} never counted (row 12).
+  Tests that cannot fail - reviewer mutations (the implementer did not run these), then reverted with git checkout:
+    M11 server.ts:63 readLimiter max -> CONSTANTS.RATE_LIMIT.WRITE.MAX_REQUESTS -> Tests: 2 failed, 10 passed, 12 total (RED)
+    M12 server.ts:56 writeLimiter `skip` line deleted (writes counter counts reads) -> 7 failed, 5 passed, 12 total (RED)
+    implementer's (b) re-run: server.ts:64 readLimiter `skip` deleted -> 1 failed, 8 passed, 9 total (RED; the added test)
+    after each: git diff --stat empty; 12 passed, 12 total.
+  Hostile inputs: burst per method incl. HEAD, OPTIONS, unknown (PROPFIND) - section B above. OPTIONS is never limited
+    (pre-existing; Q11). No ERR_ERL validation warning from express-rate-limit 8.6.2 with two instances
+    (grep -c ERR_ERL probe output: pre 0, head 0).
+  Echo/logging: no new log call (r12 = 0). The 429 body is a fixed constant. A 429 is not logged at all (pre-existing, N2).
+  Compose/secrets: no compose change. Counts below (§4).
+  Scope creep: none - no new dependency (package.json/package-lock/requirements.txt diff empty), no reorder of
+    express.json (still line 70, limiters 72-73), no keying/trust-proxy change.
+  Stale docs: grep -rnE "\b(488|1099)\b|25 suites|100 req|100 requests|RATE_LIMIT\b|server\.ts:[0-9]" over README,
+    AGENT.md, docs/*.md, scripts/test-all.* -> docs/ARCHITECTURE.md:109 still "server.ts:47-49 ... app.use(limiter);"
+    (FINDING 2a); docs/SECURITY_AUDIT.md:274 "max: 100" is a point-in-time snapshot (header says so) - OK.
+    Counts measured (jest --json): unit/main 56, unit/adapters 62, unit/domain 136, unit/application 43,
+    unit/architecture 11, integration/adapters 192 -> 500 / 27 suites. README breakdown 136+43+191+12+11+39+6+1+41+3+6+11
+    = 500 (integration 192 = 191 + the 1 broker-startup HTTP test). AGENT/README/TESTING/scripts 500 & 1111 correct.
+  Requirements in prose: criterion 6 "AGENT.md state[s] both limits" - not done (FINDING 1).
+  Unrecorded notes: the implementer saw OPTIONS bypass both limiters (log notes) but wrote "any other method" into
+    API_EXAMPLES and the server.ts comment, and did not carry it to fix_plan (FINDING 2b).
+
+§4 SECURITY AUDIT
+  4a. Implementer's G6 exists with the three audits and 12 rows. Every row's own value reproduces (D() =
+    git diff -U0 3c3afee -- node-service/src | grep '^+' | grep -v '^+++' -> 46 lines; r1-r7, r9, r11, r12 = 0; r8 = 2).
+    Does NOT reproduce as written: r7's control "control on env.ts -> 25" -> real 26 at both 3c3afee and HEAD
+    (grep -c -i -E 'password|secret|token|api.?key|amqps?://' node-service/src/main/env.ts). The controls of r2, r3, r4,
+    r6, r7, r9, r11, r12 are not written as commands ("control on X.ts"); r4 has no case flag (-i -> 5, without -> 4).
+    -> FINDING 3.
+  4b. Reviewer's own audit, scoped to 3c3afee..HEAD. Commands run from the repo root; D() as above.
+  | # | Category | Command(s) as run -> count | Finding | Severity |
+  | 1 | Input Validation | git diff 3c3afee --name-only -- node-service/src | grep -c -E 'schemas|value-objects|controllers' -> 0; ctl git ls-files node-service/src | grep -c -E 'schemas' -> 1 | limiters read only req.method; no new input boundary | none |
+  | 2 | ReDoS | D | grep -c -E 'RegExp|\.match\(|\.test\(|\.replace\(' -> 0; ctl grep -c -E 'RegExp|\.test\(|\.match\(' node-service/src/domain/value-objects/Domain.ts -> 1 | no new regex (READ_METHODS.includes is an array lookup) | none |
+  | 3 | Error Leakage | D | grep -c -E 'err(or)?\.(message|stack)' -> 0; ctl same pattern on node-service/src/adapters/in/http/middleware/errorHandler.ts -> 10 | 429 body fixed constant, asserted with toEqual | none |
+  | 4 | Injection | D | grep -c -E 'exec\(|spawn|eval\(|\.query\(|new Function' -> 0; ctl grep -c -E 'sql|select\(|from\(' PostgresRuleRepository.ts -> 4 | none |  none |
+  | 5 | Path Traversal | D | grep -c -E "from 'fs'|from 'path'|readFile|createReadStream" -> 0; ctl grep -rlE "from 'fs'|from 'node:fs'|from 'path'|from 'node:path'|require\('fs'\)" node-service/tests node-service/src | wc -l -> 5 | none | none |
+  | 6 | XSS | D | grep -c -E 'res\.(send|write|end)\(|<[a-z]+>' -> 0; ctl grep -c 'res.*json' errorHandler.ts -> 6 | 429 body fixed text, no client content | none |
+  | 7 | Sensitive Data | git diff 3c3afee..HEAD | grep '^+' | grep -c -E 'amqps?://[^:/ ]+:[^@ ]+@' -> 0 (ctl git grep -c same -- .env.example -> 1); the real POSTGRES_PASSWORD from .env.dev, grep -c -F over the diff -> 0 (ctl same on .env.dev -> 1); the real CLOUDAMQP host over the diff -> 0; D | grep -c -i -E 'password|secret|token|api.?key|amqps?://' -> 0 | no value printed, counts only | none |
+  | 8 | Rate Limiting | grep -c 'rateLimit(' server.ts -> 2; probe B above | WRITE 100 / 15 min / IP (POST, PATCH, DELETE, PUT, unknown); READ 1000 / 15 min / IP (GET, HEAD, incl. /health and unknown GET); independent counters proven (mix C). express.json still before the limiters (server.ts:70 vs 72-73, carried row 12): malformed bodies 1001x -> 400, never counted. OPTIONS answered 204 by cors() before both limiters, unlimited (pre-existing, Q11) | 🟢 Low carried (row 12, Q11) |
+  | 9 | CORS | D | grep -c -i -E 'cors|origin' -> 0; ctl grep -c -i 'cors' server.ts -> 4 | unchanged; foreign Origin -> 500 (both trees; spec 34 note) | none new |
+  | 10 | Dependencies | npm audit 19 moderate (dev) / --omit=dev 0 / pip-audit clean = baseline; express-rate-limit 8.6.2; package files unchanged | none |  none |
+  | 11 | Authentication | D | grep -c -i -E 'x-user-id|authorization|jwt|auth' -> 0; ctl grep -c -i 'x-user-id' requestHelpers.ts -> 1 | unchanged; X-User-Id + identity-before-format still 🚫 carried; nothing worse | carried |
+  | 12 | Logging | D | grep -c -E 'logger\.|console\.' -> 0; ctl grep -c 'logger\.' requestLogger.ts -> 1 | no new log line; 429 not logged (pre-existing, N2) | none |
+  No Critical/High/Medium. 🟢 carried: body-parser order (row 12), OPTIONS unlimited (Q11), per-IP/per-process keying (spec out of scope).
+
+§5 RULES COMPLIANCE
+  | Hexagonal | express-rate-limit only in adapters/in/http/server.ts (grep -rln -> 1 file); grep -rlE "from 'express'" src/domain src/application | wc -l -> 0 | ✅ |
+  | Coding standards | isReadRequest(req: Request): boolean, skip lambda `: boolean`; D | grep -c ': any' -> 0 | ✅ |
+  | Type precision | READ_METHODS readonly string[], body `as const` | ✅ (a method union would be tighter - nit, not a finding) |
+  | Naming | writeLimiter/readLimiter, RATE_LIMIT_BODY, READ_METHODS constants | ✅ |
+  | Error handling | 429 = {status, code, message} | ✅ |
+  | Duplication | one body constant, one isReadRequest, one method list | ✅ |
+  | Don'ts | limits from CONSTANTS, no literal 1000 in tests | ✅ |
+  | Dependencies | none new | ✅ |
+  | PDF/plan ambiguity | OPTIONS vs "every other method" resolved silently in a comment and doc, not asked | ❌ -> Finding 2, Q11 |
+  | Docs part of done | entry exists; AGENT.md missing the limits; ARCHITECTURE:109 stale | ❌ -> Findings 1, 2 |
+  | Git | 8e40984 Conventional, on feature/closeout-stages-1-12, nothing on main | ✅ |
+  | G1-G10 | all present; G6 controls not reproducible as written | ❌ -> Finding 3 |
+
+§6 CRITERIA vs PLAN (todo item 5 "Done when")
+  | 101 GETs none 429, 101st POST 429 | ✅ Met | rateLimits.test.ts test 1; probe C + B |
+  | Agent 20 min at POLL_INTERVAL_SECONDS=5, no 429 in journalctl | ⚠️ Not yet observed | M2 deferred by the user to the re-review (below) |
+  Spec boxes: 1 ✅, 2 ✅, 3 ✅, 4 ✅, 5 ✅ (+ M11, M12), 6 ❌ (Finding 1), 7 ⚠️ (gates ✅; G6 Finding 3).
+
+§7 MANUAL M2 - deferred by the user, verbatim: "for spec 30 we will do the M2 in the re-review and I need you to give me
+  the commands that is needed for it". The commands were given in the chat; to be run and recorded verbatim at the
+  re-review. The running dev backend already serves spec 30: curl -D - localhost:3000/health -> RateLimit-Limit: 1000,
+  RateLimit-Policy: 1000;w=900; a POST -> RateLimit-Limit: 100.
+
+What I looked for and did not find: a changed existing test; a shared store; a counter leaking between read and write
+(mixes in both directions); a new regex, log line or echo; a secret in the diff; a new dependency; a body-parser reorder;
+ERR_ERL double-count warnings.
+
+VERDICT: SENT BACK - 3 findings (fix_plan "Review findings" under item 30): 1 criterion 6 / AGENT.md; 2 ARCHITECTURE:109
++ OPTIONS/header wording in API_EXAMPLES and the server.ts comment; 3 G6 controls not reproducible (r7 25 vs 26).
+Code itself passed; all three are docs/evidence. Implemented unticked; Q11 and notes N1-N4 added to fix_plan.

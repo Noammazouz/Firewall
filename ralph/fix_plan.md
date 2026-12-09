@@ -110,11 +110,45 @@ Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · *
 - **30** — Item 5: separate read / write rate limits → `ralph/specs/30-read-write-rate-limits.md`
 Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **manual M2**
   - [x] Approved (user, H2 — 2026-12-08; read limit 1000 confirmed after discussion)
-  - [x] Implemented (Sonnet) — 2026-12-09 (log "CLOSE-OUT SPEC 30"): `CONSTANTS.RATE_LIMIT.WRITE` 100 / `.READ` 1000,
+  - [ ] Implemented (Sonnet) — 2026-12-09 (log "CLOSE-OUT SPEC 30"): `CONSTANTS.RATE_LIMIT.WRITE` 100 / `.READ` 1000,
     `writeLimiter` + `readLimiter` (own counters, `skip` + `isReadRequest`); 12 new tests, Node 500 / 27 suites; 5 mutations
     red then green (b and e needed a new test first). Gates and audits = baseline.
-  - [ ] Manual M2 observed (user — REVIEW §7)
-  - [ ] Reviewed (Opus)
+    **Unticked by the 2026-12-09 review (3 findings below).** The code passed review; the findings are docs and evidence only.
+  - [ ] Manual M2 observed (user — REVIEW §7) — **deferred by the user 2026-12-09: "for spec 30 we will do the M2 in the
+    re-review"**. The code M2 exercises is final (the findings are docs-only), so an M2 run at the re-review is valid.
+  - [ ] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 30 REVIEW: sent back").
+  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 30 REVIEW: sent back"):**
+    1. **Criterion 6 not met** (REVIEW §3 "Requirements in prose" / §2). The spec requires README / `docs/API_EXAMPLES.md` /
+       `AGENT.md` to state both limits, with the grep `100 requests\|RATE_LIMIT\|429` pasted before/after. Evidence:
+       `grep -c -i -E 'rate.?limit|1000|429' AGENT.md` -> **0** (control, same command on `README.md` -> 4). The log's
+       criterion 6 pastes count-staleness greps only; the spec's grep was never run.
+       **Done when:** `AGENT.md` states write 100 / read 1000 per 15 min per IP (GET/HEAD = read) and names
+       `CONSTANTS.RATE_LIMIT.WRITE` / `.READ`; the re-run log pastes
+       `grep -n "100 requests\|RATE_LIMIT\|429" README.md docs/API_EXAMPLES.md AGENT.md` run at `3c3afee` (via
+       `git show 3c3afee:<file> | grep -n …`) and at HEAD, with its real output.
+    2. **Docs made untrue by this spec** (REVIEW §3 "Stale docs"). (a) `docs/ARCHITECTURE.md:109` still reads
+       `server.ts:47-49` — `app.use(express.json());` / `app.use(requestLogger);` / `app.use(limiter);`. `limiter` no longer
+       exists, and the lines are now 70-73 (the range was already off by one at 3c3afee, where the lines are 48-50).
+       (b) `docs/API_EXAMPLES.md` "Rate Limits" says writes are `POST`, `PATCH`, `DELETE` "(and any other method)", and that
+       `RateLimit-*` headers come "on every response". The `server.ts:49-52` comment likewise says every other method counts
+       against the write limit. Reviewer probe at HEAD (real app): `1001x OPTIONS /health -> {"204":1001}`, with no
+       `RateLimit-*` header, because `cors()` answers every OPTIONS with 204 before the limiters. The malformed-body 400,
+       the foreign-Origin 500 and OPTIONS carry no `RateLimit-*` header. The implementer's log noted the OPTIONS behaviour
+       but did not carry it here.
+       **Done when:** line 109 names `writeLimiter` / `readLimiter` with the real line numbers; API_EXAMPLES and the
+       `server.ts` comment say that OPTIONS is answered by CORS before the limiters and counts against neither, and that
+       the headers are on responses that pass through a limiter; a comment-only change in `server.ts`, so
+       `npm test` 500/500 and the 12 spec tests are re-run unchanged; `grep -n "app.use(limiter)" docs/ARCHITECTURE.md`
+       -> no output; the OPTIONS observation is under "Notes for the next iteration".
+    3. **G6 does not reproduce as written** (REVIEW §4a; the same class as spec 29 finding 2). Row 7's control is
+       logged as "control on env.ts -> 25". The real
+       `grep -c -i -E 'password|secret|token|api.?key|amqps?://' node-service/src/main/env.ts` gives **26** at HEAD and
+       at 3c3afee. The controls of rows 2, 3, 4, 6, 7, 9, 11 and 12 are written as "control on X.ts", with no path and,
+       on row 4, no case flag (`-i` -> 5, without -> 4). This goes against the spec 27 review note and the spec 29 finding
+       ("each written on its own line exactly as run"). Every row's own value reproduces (all 0, r8 = 2, 46 added lines).
+       **Done when:** the re-run's G6 restates all 12 rows for `3c3afee..HEAD`. Each command and each control is on its
+       own line with its full path and flags, exactly as run, with its real count, so that the reviewer can paste each
+       one and get the logged number.
 - **31** — Item 6 (first half): `direction` — alembic `0003` + Python → `ralph/specs/31-direction-alembic-python.md`
 Promise: `<promise>DIRECTION-PYTHON-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
@@ -166,7 +200,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
-| H5 | REVIEW §7 manual checks M1–M5, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2–M5 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M5, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ⏳ deferred by the user to the spec 30 re-review · M3–M5 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -270,6 +304,12 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   waiting on it; prod gets none (the row is test data with a fixed password - never in a migration). Needs `seed.ts` to
   be idempotent first (today a second run inserts another user) and Q9 (A). New scope: spec 29 and the plan leave
   seeding to the README run order. (A) add it in spec 33 or a later spec; (B) keep the seed a documented manual step.
+- **Q11 — OPTIONS is never rate-limited (open; found by the spec 30 review).** `cors()` runs before both limiters and
+  ends every OPTIONS with 204. The reviewer's probe: 1001 OPTIONS from one IP -> 1001 x 204, identical at 3c3afee
+  (pre-existing, not a regression). The spec's prose ("Write = every other method") and its mount rule ("where the
+  current limiter is", i.e. after `cors()`) cannot both hold for OPTIONS. (A) Accept it: an empty 204 is cheap; spec 30's
+  re-run documents it (finding 2), and this is carried as 🟢 Low. (B) A later spec mounts the limiters before `cors()`,
+  which is a middleware reorder and is out of scope for this phase. Recommendation: (A).
 
 ## Notes for the next iteration
 
@@ -349,5 +389,14 @@ tidy it; no behaviour change.
   N8 — "consumes create_rules commands" in `docker-compose.dev.yml:101` / `docker-compose.prod.yml:83` is stale since
   spec 22 (three commands); spec 37 with N3. M1 steps from zero, for spec 37's README: `down -v` -> `up -d --build`
   (nothing else for the stack) -> seed users (Q9/Q10) -> tests.
+- **From the spec 30 review (2026-12-09):** N1 — the Python unit test `test_the_domain_pattern_is_fast_on_hostile_input`
+  failed once (53.69 ms) with the docker stack running, then passed 3 out of 3 re-runs. It is timing-sensitive and
+  pre-existing (already in the log 5 times); spec 30 changes no Python. 🟢 N2 — a 429 produces no log line
+  (express-rate-limit answers it itself and `errorHandler` never sees it), so a throttled agent shows up only in the
+  agent's own journal. That is why M2 reads `journalctl`. Pre-existing 🟢. N3 — Windows refused to delete
+  `.git/worktrees/pre30` and `.git/worktrees/base` (Permission denied, probably OneDrive). `git worktree list` shows
+  only the main tree, so they are harmless; delete them by hand once OneDrive releases them. N4 — criterion 3's
+  probe.ts source was not pasted. The reviewer rebuilt it and got the same summaries. From now on, paste a probe's source
+  or write it inline (as with spec 29 N6).
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
