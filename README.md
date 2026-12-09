@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (500 Node + 611 Python = 1111 tests)
+- ✅ Comprehensive test suite (500 Node + 649 Python = 1149 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -119,7 +119,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
-    tests/                     # unit/ (575, no db, no broker) + integration/ (36, real Postgres) + fixtures/
+    tests/                     # unit/ (609, no db, no broker) + integration/ (40, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -377,7 +377,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 611 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 649 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -425,10 +425,12 @@ database, so check the target first:
 
 | Command | What it does |
 |---|---|
-| `python -m alembic upgrade head` | Apply all migrations (`0001_baseline`, `0002_processed_operations`) |
-| `python -m alembic current` | Show the database's revision - expect `0002_processed_operations (head)` |
+| `python -m alembic upgrade head` | Apply all migrations (`0001_baseline`, `0002_processed_operations`, `0003_rule_direction`) |
+| `python -m alembic current` | Show the database's revision - expect `0003_rule_direction (head)` |
 | `python -m alembic stamp 0001_baseline` | Mark a database drizzle already built as the baseline, without running it |
 | `python -m alembic history` | List revisions |
+
+`0003_rule_direction` (spec 31) adds `rules.direction` (`src` / `dst` / `any`, default `any`; the Python service accepts it on an IP create, Node starts sending it in spec 32). The unique key `(user_id, type, value)` is unchanged.
 
 The consumer refuses to start (`DATABASE_SCHEMA_OUTDATED`) if the database is not at head.
 Revisions are written by hand - no autogenerate.
@@ -676,7 +678,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **500 Node tests** covering all layers (plus 611 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **500 Node tests** covering all layers (plus 649 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
 - **Application layer**: 43 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)

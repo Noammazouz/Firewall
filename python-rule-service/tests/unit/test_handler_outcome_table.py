@@ -79,6 +79,9 @@ EXPECTED: dict[str, tuple[MessageOutcome, str | None]] = {
     # Added 2026-12-02 (spec 22 amendment): ip / domain siblings of values_too_many.json, so Node's contract run covers every create type.
     "invalid/values_too_many_domain.json": _REJECTED,
     "invalid/values_too_many_ip.json": _REJECTED,
+    # Added 2026-12-09 (spec 31, plan rulings 8 and 17): generated from the pre-spec code (`git archive 49eea8f`), where both are rejected too (unknown value / extra field).
+    "invalid/ip_direction_up.json": _REJECTED,
+    "invalid/port_with_direction.json": _REJECTED,
 }
 
 

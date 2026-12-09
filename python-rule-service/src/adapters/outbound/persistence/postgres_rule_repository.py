@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from adapters.outbound.persistence.models import RuleRow
 from domain.entities import FirewallRule
-from domain.enums import RuleMode, RuleType
+from domain.enums import RuleDirection, RuleMode, RuleType
 from domain.errors import ApplicationError, ErrorCode
 from domain.non_empty_list import NonEmptyList
 from domain.value_objects.rule_id import RuleId
@@ -36,6 +36,7 @@ class PostgresRuleRepository:
                 "type": rule.type.value,
                 "mode": rule.mode.value,
                 "value": str(rule.value),
+                "direction": rule.direction.value,
                 "active": rule.active,
                 "expires_at": rule.expires_at,
             }
@@ -99,4 +100,5 @@ class PostgresRuleRepository:
             value=int(row.value) if rule_type == RuleType.PORT else row.value,
             active=row.active,
             expires_at=row.expires_at,
+            direction=RuleDirection(row.direction),
         )

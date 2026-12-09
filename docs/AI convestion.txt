@@ -21729,3 +21729,180 @@ error in the M2 window; a reused fixture value left behind (rule 191 deleted, GE
 
 VERDICT: PASS. Findings 1-3 closed as written; gates and audits = baseline; reviewer mutation M13 red then green; M2
 observed. fix_plan: item 30 Implemented stays ticked (re-run), M2 observed and Reviewed ticked, H5 M2 ✅; M2 how-to notes added.
+
+================================================================================================================
+SESSION - 2026-12-09 - CLOSE-OUT SPEC 31: direction - alembic 0003 + Python (Sonnet 5.5, implementer, iteration 1)
+================================================================================================================
+Start commit: 49eea8f. Branch feature/closeout-stages-1-12. Spec: ralph/specs/31-direction-alembic-python.md.
+Promise NOT emitted and Implemented NOT ticked: two existing tests had to change in their SETUP/expected value and
+neither is on PROMPT.md's permitted-replacement list (see Question Q12 in ralph/fix_plan.md). Everything else passes.
+
+Preflight (G1): AGENT.md (gates: mypy, pytest unit / full, never mock past a real failure); .cursor/rules/
+FIREWALL_RULES.md (domain imports nothing infrastructural; AI log + Security Audit mandatory); .cursor/rules/preflight.mdc
+(verify by running, paste output); CLAUDE.local.md (Security Audit is its own step, every pass); ralph/PROMPT.md (never
+weaken or re-aim an existing test; only named replacements); ralph/fix_plan.md (spec 31 first unchecked, spec 30 Reviewed,
+tutor mode suspended - H2 ruling 23).
+
+WHAT: alembic 0003_rule_direction (enum rules_direction + column rules.direction NOT NULL DEFAULT 'any'); RuleRow.direction;
+domain RuleDirection (StrEnum), FirewallRule.direction (last, default ANY), CreateRulesCommand.direction (last, default
+ANY, __post_init__ invariant: a non-IP create cannot carry another direction); CreateIpRulesPayload.direction
+Literal["src","dst","any"]="any" (only the IP payload - domain/port/delete/status still extra="forbid"); conversion passes
+it for IP and ANY for domain/port; AddRulesUseCase.execute(..., direction=ANY) -> every FirewallRule; the apply use case
+passes command.direction; PostgresRuleRepository.save_many writes it and _to_domain reads it. Two invalid contract files.
+WHY: plan item 6 / rulings 4-8, 17: Python must accept the field before Node sends it (spec 32).
+BEST PRACTICE: yes - Literal at the boundary, enum in the domain, server default so old rows/producers keep today's meaning,
+illegal state (port + src) made unrepresentable and mutation-proven. Known gap: the kernel agent ignores direction (kernel repo).
+
+---- ACCEPTANCE CHECKLIST (spec 31), filled in --------------------------------------------------------------------
+1. Spec 30 Reviewed: fix_plan.md "- [x] Reviewed (Opus) - 2026-12-09 first review sent back ...; 2026-12-09 re-review pass".
+2. Migration round trip on probe database closeout_direction_probe (created by me, dropped at the end):
+   $ docker compose --env-file .env.dev -f docker-compose.dev.yml build migrate   -> Image firewall-noammazouz-dev-migrate Built
+   $ docker compose ... exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "CREATE DATABASE closeout_direction_probe"' -> CREATE DATABASE
+   $ docker compose ... run --rm -e POSTGRES_DB_DEV=closeout_direction_probe migrate
+     Running upgrade  -> 0001_baseline, baseline: the schema drizzle built, statement for statement
+     Running upgrade 0001_baseline -> 0002_processed_operations, processed_operations: the idempotency ledger (plan ruling 5)
+     Running upgrade 0002_processed_operations -> 0003_rule_direction, rules.direction: which side of a packet an IP rule matches (Stage 11 Task 9, plan ruling 4)
+   $ ... run --rm -e POSTGRES_DB_DEV=closeout_direction_probe migrate python -m alembic current   -> 0003_rule_direction (head)
+   $ ... migrate python -m alembic downgrade -1 -> Running downgrade 0003_rule_direction -> 0002_processed_operations, ...
+   $ ... migrate python -m alembic current      -> 0002_processed_operations
+   $ psql -d closeout_direction_probe -tAc "SELECT count(*) FROM pg_type WHERE typname='rules_direction'"            -> 0
+   $ psql -d closeout_direction_probe -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name='rules' AND column_name='direction'" -> 0
+   $ ... migrate python -m alembic upgrade head -> Running upgrade 0002_processed_operations -> 0003_rule_direction, ...
+   $ ... migrate python -m alembic current      -> 0003_rule_direction (head)
+   column: direction|rules_direction|NO|'any'::rules_direction
+   $ docker compose ... exec -T db sh -c 'psql ... -d postgres -tAc "DROP DATABASE closeout_direction_probe"' -> DROP DATABASE
+   $ ... "SELECT count(*) FROM pg_database WHERE datname='closeout_direction_probe'" -> 0
+3. Dev db upgraded forward only (no downgrade against it):
+   $ docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm migrate
+     Running upgrade 0002_processed_operations -> 0003_rule_direction, rules.direction: ...
+   $ (cd python-rule-service; set -a; source ../.env.dev; source .env.dev; set +a; python -m alembic current) -> 0003_rule_direction (head)
+   $ psql -d "$POSTGRES_DB_DEV" -tAc "SELECT direction, count(*) FROM rules GROUP BY direction" -> (no rows: the dev rules table is
+     empty, so "every existing row any" is vacuous here; the default is proven by the probe column default above and by
+     test_an_insert_that_omits_the_column_stores_any)
+4. Counts (measured, --collect-only): before (start 49eea8f) unit 575 / full 611 / integration 36; after unit 609 / full 649 /
+   integration 40. Arithmetic: new unit = 28 (test_rule_direction.py) + 2 (outcome table rows) + 4 (test_command_contract.py
+   parametrises over every contract file: 2 files x 2 tests) = 34; 575 + 34 = 609. New integration 4; 36 + 4 = 40.
+   611 + 34 + 4 = 649. Per-file sum re-added = 609 + 40 = 649.
+   $ python -m pytest tests/unit -q -rw       -> 609 passed
+   $ python -m pytest -q -rw (db up)           -> 649 passed
+   $ python -m mypy src                        -> Success: no issues found in 45 source files
+   (the first 608/648 runs before I added the criterion-6 test: 608 passed / 648 passed.)
+5. Outcome table: two new rows from the PRE-spec code (git archive 49eea8f python-rule-service/src into scratch, scratch script
+   scratchpad/gen_rows.py run with that src first on sys.path):
+     invalid/ip_direction_up.json MessageOutcome.REJECTED INVALID_MESSAGE 0 [False]
+     invalid/port_with_direction.json MessageOutcome.REJECTED INVALID_MESSAGE 0 [False]
+   Added as `_REJECTED` rows. $ git diff --cached 49eea8f -- python-rule-service/tests/unit/test_handler_outcome_table.py | grep -c "^-[^-]" -> 0
+6. Old producers: every existing valid/*.json row of the outcome table is unchanged (diff additions-only, item 5) and still
+   APPLIED; new test test_the_existing_create_ip_contract_file_is_applied_with_direction_any asserts the built rule's direction is
+   ANY (it reads received_batches: the fake repository's `stored` copy does not carry direction).
+7. Node frozen: $ git diff --cached 49eea8f --name-only -- node-service | wc -l -> 0.
+   GET /rules before the migration vs after (curl -s ... -H "X-User-Id: 1" > rules_before.json / rules_after.json): diff -> DIFF EMPTY
+   (body {"ips":{"blacklist":[],"whitelist":[]},"domains":{...},"ports":{...}}, HTTP 200 both times).
+   $ (cd node-service; npm test) -> Test Suites: 27 passed, 27 total / Tests: 500 passed, 500 total
+8. Mutations (production code; red, reverted, green; `git diff --stat -- src` unchanged = the 9 real files):
+   (a) messages.py default "any" -> "src": tests/unit/test_rule_direction.py -x -> 1 failed
+   (b) conversion.py RuleDirection(payload.direction) -> RuleDirection.ANY: 1 failed, 15 passed
+   (c) save_many drops "direction": 3 failed, 1 passed (test_rule_direction_integration.py)
+   (d) CreatePortRulesPayload gains `direction`: test_handler_outcome_table.py[invalid/port_with_direction.json] 1 failed, 39 passed
+   (e) __post_init__ condition -> `if False:`: 1 failed, 20 passed
+   (f) downgrade() without DROP TYPE (probe, rebuilt image): downgrade ok, then upgrade head ->
+       psycopg.errors.DuplicateObject: type "rules_direction" already exists
+   (First attempt of c and d did not apply (CRLF files vs my LF pattern) and printed "4 passed" / "40 passed"; I discarded those
+   and redid them with a pattern that matches - the numbers above are the valid runs.)
+   After reverting: 71 passed (the three new/changed files); the file restored from a scratch copy, diff identical.
+9. Importers of changed types (grep -rn --include=*.py "FirewallRule\|CreateRulesCommand\|CreateIpRulesPayload\|AddRulesUseCase" src):
+   changes on purpose (ruling 4/17): entities.py, commands.py, messages.py, conversion.py, add_rules_use_case.py,
+   apply_create_rules_command_use_case.py, postgres_rule_repository.py.
+   frozen (construct/consume them with defaults, behaviour proven unchanged by the outcome table's existing rows + 649 green):
+   dispatch.py (matches CreateRulesCommand), handler.py (isinstance), rule_repository_port.py (signature only),
+   add_ip_rules_use_case.py (calls AddRulesUseCase with 3 args; default ANY), main/app.py (wiring).
+10. Node unaffected by the new invalid files:
+   $ npx jest tests/integration/adapters/in/http/writeRoutes.test.ts tests/unit/application/use-cases/PublishWriteUseCases.test.ts
+     -> Test Suites: 2 passed, 2 total / Tests: 120 passed, 120 total
+   $ grep -n "readdirSync(INVALID_DIR)" -A2 node-service/tests/integration/adapters/in/http/writeRoutes.test.ts
+     366:    const TOO_MANY_FILES = readdirSync(INVALID_DIR)
+     367-      .filter(name => name.includes('_too_many') && name.endsWith('.json'))
+     368-      .sort();
+11. Docs: AGENT.md / docs/TESTING.md / README.md / scripts/test-all.* counts and head updated (609 unit, 40 integration, 649
+   Python, 1149 total, head 0003_rule_direction), TESTING.md gets two rows + two tree lines for the new files and
+   "(7 valid, 32 invalid)"; README one-line note under the alembic table. Stale-count grep after the edit:
+   $ grep -rnE "\b(1111|575|611|0002_processed_operations \(head\)|0002 \(head\))\b|Python integration, 36" README.md AGENT.md docs/TESTING.md scripts/test-all.sh scripts/test-all.ps1
+     -> only docs/TESTING.md:297 (the dated "Measured 2026-12-03 (spec 24 re-run)" history line, intentionally kept)
+12. See G3 / G6 below.
+
+---- GATES G1-G10 ------------------------------------------------------------------------------------------------
+G1 Preflight: above.
+G2 Every criterion above run this pass (3 of them with pasted outputs from the live dev stack and the probe).
+G3 Full gates:
+   $ (cd node-service; npx tsc --noEmit) -> (no output), rc 0
+   $ (cd node-service; npm run lint) -> 4 problems (0 errors, 4 warnings) = baseline 4
+   $ (cd node-service; npm test) -> Tests: 500 passed, 500 total / Test Suites: 27 passed, 27 total
+   $ (cd python-rule-service; python -m mypy src) -> Success: no issues found in 45 source files
+   $ pytest tests/unit -q -rw -> 609 passed ; $ pytest -q -rw (db up) -> 649 passed ; no warnings summary printed
+   Coverage (spec 34 only) - not required here.
+G4 Nothing stubbed past a real failure: the DB was real (dev db up, probe database real), no broker used. The only doubles are
+   the fakes the spec asks for (use-case unit tests / criterion 6).
+G5 No test weakened or re-aimed. $ git diff --cached 49eea8f -- "*test*" | grep -c "^-[^-]" -> 6. Every removed/changed line:
+   1. python-rule-service/tests/unit/test_main_entrypoint.py: `assert expected_schema_head() == "0002_processed_operations"`
+      -> `"0003_rule_direction"`. WHY: expected_schema_head() reads the shipped migrations; this spec ships 0003, so the head
+      IS 0003. NOT on the permitted list -> Question Q12.
+   2. test_rabbitmq_handler.py import line gains RuleDirection (setup).
+   3-4. test_rabbitmq_handler.py _SpyUseCase.execute: signature gains `direction: RuleDirection = RuleDirection.ANY` and
+      forwards it to super().execute. WHY: the spec has ApplyCreateRulesCommandUseCase pass command.direction, and the spy
+      overrides AddRulesUseCase.execute with the old 3-argument signature (TypeError: takes 4 positional arguments but 5 were
+      given). The recorded tuple (values, mode, user_id) and every assertion are identical. Setup, not an assertion - but not on
+      the permitted list -> Question Q12.
+   5-6. scripts/test-all.sh / .ps1 comment "Python: 611 tests (575 unit + 36 integration)" -> 649 (609 + 40): doc comments, not tests.
+   Outcome table diff: additions only (2 rows + 1 comment), `grep -c "^-[^-]"` = 0 (item 5).
+   Before touching the two red tests I asked "what does the running service now do with this input?": (a) the head: a service
+   started now expects 0003 and the dev db IS at 0003 (alembic current above); (b) the spy: the real call now carries the
+   direction (4th argument) - both are the spec's own behaviour, not a regression.
+G6 SECURITY AUDIT (own section; every command exactly as run, from the repo root, diff = `git diff --cached 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts'`)
+   $ (cd node-service; npm audit --omit=dev) -> found 0 vulnerabilities
+   $ (cd node-service; npm audit) -> 19 moderate severity vulnerabilities (= baseline: dev-only, glob/minimatch via nodemon/test-exclude)
+   $ (cd python-rule-service; python -m pip_audit -r requirements.txt) -> No known vulnerabilities found
+   Category rows (each grep on its own line, with a control that must match):
+   1 Input validation - the new field is a strict Literal: tests test_an_ip_payload_rejects_any_other_direction[7 cases],
+     test_only_the_ip_create_payload_has_a_direction[4 cases], domain/port/delete/status reject it. PASS (mutation a/d red).
+   2 ReDoS - no regex added:
+     $ git diff --cached 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts' | grep -c -E '^\+[^+].*(re\.(compile|match|search|fullmatch)|RegExp|regex)'  -> 0
+     control: $ grep -c -E 're\.(compile|match|search|fullmatch)' python-rule-service/src/domain/value_objects/domain.py -> 1
+   3 Error leakage - the one new raise in src is the domain invariant (fixed text, echoes no input, unreachable from conversion):
+     $ git diff --cached 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts' | grep -n -E '^\+[^+].*raise '
+       -> 414:+ raise ValueError("Only an IP create command may carry a direction other than 'any'.")   (and 827: a test's AssertionError)
+     control: $ git grep -c -E 'raise ' 49eea8f -- python-rule-service/src/domain/value_objects/port.py -> ...port.py:1
+   4 Injection - the migration is four constant DDL strings, no interpolation; no string-built SQL / shell added:
+     $ grep -n 'execute(' python-rule-service/migrations/versions/0003_rule_direction.py -> lines 20, 21, 26, 27 (4 hits, all constant)
+     $ grep -c 'op.execute("' python-rule-service/migrations/versions/0003_rule_direction.py -> 4
+     $ git diff --cached 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts' | grep -c -i -E '^\+[^+].*(f"[^"]*(select|insert|update|delete|drop|alter) |os\.system|subprocess|eval\(|exec\()' -> 0
+     control: $ grep -c -i -E 'text\(|execute\(' python-rule-service/migrations/versions/0002_processed_operations.py -> 2
+     (repository writes go through SQLAlchemy insert(...).values(...) with bound parameters; the enum value is an enum member's .value)
+   5 Path traversal - $ git diff --cached 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts' | grep -c -i -E '^\+[^+].*(open\(|readFile|path\.join|sendFile)' -> 0
+     control: $ git grep -c -i -E 'Path\(__file__\)' 49eea8f -- python-rule-service/tests/unit/test_handler_outcome_table.py -> ...:1
+   6 XSS - no HTTP response code touched: $ git diff --cached 49eea8f --name-only -- node-service | wc -l -> 0
+   7 Sensitive data - $ git diff --cached 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts' | grep -c -i -E '^\+[^+].*(password|secret|token|api.?key|amqps?://)' -> 0
+     control: $ grep -c -i -E 'password|secret|token|api.?key|amqps?://' node-service/src/main/env.ts -> 26
+   8 Rate limiting - Node untouched (row 6 command, 0 files); no endpoint added.
+   9 CORS - Node untouched (same).
+   10 Dependencies - the three audits above equal baseline; no package added ($ git diff --cached 49eea8f --name-only | grep -c -E 'package(-lock)?\.json|requirements' -> 0).
+   11 Authentication - not touched; X-User-Id unchanged (carried production blocker).
+   12 Logging - no log line added: $ git diff --cached 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts' | grep -c -E '^\+[^+].*(logger\.|log\.|structlog|print\()' -> 0
+     control: $ git grep -c -E 'log\.(info|warning|error)' 49eea8f -- python-rule-service/src/adapters/inbound/rabbitmq/handler.py -> ...handler.py:8
+   Severity: nothing found. Pre-existing, untouched (not in the diff): 3 `except Exception` / `print(` sites in consumer.py,
+   handler.py, settings.py (documented noqa / stderr start-up halt).
+G7 Rules compliance: domain imports nothing from adapters/application/main/sqlalchemy/psycopg/aio_pika/alembic
+   ($ grep -rn --include=*.py -E "^(from|import) (adapters|application|main|sqlalchemy|psycopg|aio_pika|alembic)" python-rule-service/src/domain | wc -l -> 0);
+   application imports none of adapters/main/sqlalchemy/... (0); control: same pattern on src/adapters for sqlalchemy|psycopg -> 15.
+   Type hints on every new def (mypy strict green); no `any`/bare except/print added; RuleDirection is a StrEnum + a Literal at the
+   boundary; names follow the conventions; no duplication (conversion's _create is shared by all three types, one new parameter).
+G8 Docs: this entry; stale-doc grep (item 11); subtotals re-added (item 4); CHANGELOG untouched (spec 37 only).
+G9 Questions: Q12 (two test edits outside the permitted list). Seams added to production code for a test: none.
+   Prose requirement with no box that I did anyway: the spec's "Domain and port rules always store `any`" - covered by the
+   invariant + test_domain_and_port_messages_convert_to_any.
+G10 Committed: see the commit below; `git status --short` clean after it.
+
+Notes for the next iteration: (1) FakeRuleRepository.save_many rebuilds FirewallRule without direction (so `stored` always
+reads ANY); spec 32/34 tests that assert direction through the fake should use received_batches or fix the fake (tests/fixtures
+is not a test file, but G5 still wants the line listed). (2) The running python-rule-service container loaded the old code before
+the migration; it is fine (an INSERT that omits the column gets 'any') but should be restarted when convenient to pick up 0003.
+(3) The dev `rules` table is empty, so criterion 3's GROUP BY printed no rows.

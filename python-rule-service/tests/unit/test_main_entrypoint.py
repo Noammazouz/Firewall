@@ -150,4 +150,4 @@ def test_check_schema_is_current_refuses_a_table_holding_the_head_and_another_ro
 
 
 def test_expected_schema_head_reads_the_shipped_migrations() -> None:
-    assert expected_schema_head() == "0002_processed_operations"
+    assert expected_schema_head() == "0003_rule_direction"

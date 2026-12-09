@@ -48,6 +48,10 @@ class CreateIpRulesPayload(BaseModel):
     # boundary's job (spec 20), done once, after this shape check.
     values: conlist(str, min_length=1, max_length=MAX_ITEMS_PER_COMMAND)  # type: ignore[valid-type]  # conlist() is a runtime type factory mypy cannot read as a type
     user_id: int = Field(gt=0)
+    # Optional, default "any" (a pre-direction producer omits it). A Literal, like `type`: strict mode
+    # rejects a plain str for an enum field. Mirrors CommandPublisherPort.ts - Node starts sending it in
+    # spec 32. Only the IP payload has it; domain / port / delete / status still reject it (extra="forbid").
+    direction: Literal["src", "dst", "any"] = "any"
 
 
 class CreateDomainRulesPayload(BaseModel):

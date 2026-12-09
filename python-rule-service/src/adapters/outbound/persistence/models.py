@@ -25,6 +25,8 @@ users_table = Table("users", Base.metadata, Column("id", Integer, primary_key=Tr
 # 0001_baseline revision) - SQLAlchemy must not try to create them again.
 rules_type_enum = ENUM("ip", "domain", "port", name="rules_type", create_type=False)
 rules_mode_enum = ENUM("blacklist", "whitelist", name="rules_mode", create_type=False)
+# Created by alembic 0003_rule_direction (same create_type=False reason as above).
+rules_direction_enum = ENUM("src", "dst", "any", name="rules_direction", create_type=False)
 
 
 class RuleRow(Base):
@@ -35,6 +37,8 @@ class RuleRow(Base):
     type: Mapped[str] = mapped_column("type", rules_type_enum, nullable=False)
     mode: Mapped[str] = mapped_column("mode", rules_mode_enum, nullable=False)
     value: Mapped[str] = mapped_column("value", Text, nullable=False)
+    # server_default: an insert that omits the column (0002-era code) stores 'any', as the migration does.
+    direction: Mapped[str] = mapped_column("direction", rules_direction_enum, nullable=False, server_default="any")
     active: Mapped[bool] = mapped_column("active", Boolean, nullable=False, default=True)
     # server_default, not a Python-side default: the column has no Python-computable
     # value here, only DEFAULT now() on the Postgres side (see the alembic

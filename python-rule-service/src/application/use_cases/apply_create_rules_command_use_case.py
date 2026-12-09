@@ -41,5 +41,5 @@ class ApplyCreateRulesCommandUseCase:
         if not self._processed_operations.record_if_new(command.operation_id, command.command_type):
             return Ok(CommandResult(status="duplicate", rules_saved=0))
 
-        saved = self._add_rules.execute(command.values, command.mode, command.user_id)
+        saved = self._add_rules.execute(command.values, command.mode, command.user_id, command.direction)
         return Ok(CommandResult(status="applied", rules_saved=len(saved)))

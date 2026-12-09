@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 1111 (500 Node + 611 Python). Starts the dev database if it is not already
+One command for all 1149 (500 Node + 649 Python). Starts the dev database if it is not already
 up — 36 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -60,11 +60,11 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 ```bash
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
-python -m pytest tests/unit -v     # 575 tests; MUST pass with no database or broker running
-python -m pytest -v                # 611; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 609 tests; MUST pass with no database or broker running
+python -m pytest -v                # 649; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
 python -m mypy src                 # strict type gate (Project 9, spec 19) - expect "Success: no issues found"
-python -m alembic current          # schema gate - expect 0002_processed_operations (head)
+python -m alembic current          # schema gate - expect 0003_rule_direction (head)
 python -m alembic upgrade head     # host-only: apply migrations (compose runs the `migrate` service instead, spec 29)
 python -m alembic stamp 0001_baseline  # a database drizzle built: mark it baseline, then upgrade head
 python scripts/verify_task4.py     # inserts one rule, reads it back, deletes it
@@ -91,8 +91,8 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 500 | not needed (nor a broker) |
-| Python unit, 575 | not needed (nor a broker, nor any env var) |
-| Python integration, 36 | **required** — real Postgres by design |
+| Python unit, 609 | not needed (nor a broker, nor any env var) |
+| Python integration, 40 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite does **not** hang (the engine has a 5 s
 connect timeout) - it fails: 18 of the 19 integration tests fail at ~10 s each (the other one never
@@ -104,7 +104,7 @@ connects), i.e. several minutes in total (measured 2026-11-04, see `docs/TESTING
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 611 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 649 tests
 ```
 
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue

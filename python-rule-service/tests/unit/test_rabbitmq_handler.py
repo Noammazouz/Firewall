@@ -41,7 +41,7 @@ from application.use_cases.apply_delete_rules_command_use_case import ApplyDelet
 from application.use_cases.apply_set_rule_status_command_use_case import ApplySetRuleStatusCommandUseCase
 from domain.commands import RuleCommand
 from domain.entities import FirewallRule
-from domain.enums import CommandType, RuleMode, RuleType
+from domain.enums import CommandType, RuleDirection, RuleMode, RuleType
 from domain.errors import ApplicationError
 from domain.value_objects.ip_address import IPv4Address
 from fixtures.fake_processed_operation_repository import FakeProcessedOperationRepository
@@ -118,9 +118,11 @@ class _SpyUseCase(AddRulesUseCase):
         super().__init__(repository)
         self.calls: list[tuple[list[IPv4Address], RuleMode, int]] = []
 
-    def execute(self, values: RuleValues, mode: RuleMode, user_id: int) -> list[FirewallRule]:
+    def execute(
+        self, values: RuleValues, mode: RuleMode, user_id: int, direction: RuleDirection = RuleDirection.ANY
+    ) -> list[FirewallRule]:
         self.calls.append((list(values), mode, user_id))  # type: ignore[arg-type]  # these tests only send IPs
-        return super().execute(values, mode, user_id)
+        return super().execute(values, mode, user_id, direction)
 
 
 def _factory_for(

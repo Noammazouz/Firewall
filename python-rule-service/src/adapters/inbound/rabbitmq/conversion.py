@@ -23,6 +23,7 @@ from adapters.inbound.rabbitmq.messages import (
     SetRuleStatusMessage,
 )
 from domain.commands import CreateRulesCommand, DeleteRulesCommand, RuleCommand, SetRuleStatusCommand
+from domain.enums import RuleDirection
 from domain.errors import ApplicationError, ErrorCode
 from domain.non_empty_list import NonEmptyList
 from domain.value_objects.domain import Domain
@@ -58,8 +59,9 @@ def _create[Raw, Value: (IPv4Address, Domain, Port)](
     message: CreateRulesMessage,
     raw_values: Sequence[Raw],
     parse: Callable[[Raw], Result[Value, ApplicationError]],
+    direction: RuleDirection = RuleDirection.ANY,
 ) -> Result[RuleCommand, ApplicationError]:
-    """One create conversion for all three rule types - only the value parser differs."""
+    """One create conversion for all three rule types - only the value parser (and, for IP, the direction) differs."""
     parsed = _parse_all(raw_values, parse)
     if parsed.is_err:
         return Err(parsed.unwrap_err())
@@ -67,14 +69,14 @@ def _create[Raw, Value: (IPv4Address, Domain, Port)](
     if values.is_err:
         return Err(values.unwrap_err())
     payload = message.payload
-    return Ok(CreateRulesCommand(message.operation_id, payload.user_id, payload.mode, values.unwrap()))
+    return Ok(CreateRulesCommand(message.operation_id, payload.user_id, payload.mode, values.unwrap(), direction))
 
 
 def _convert_create(message: CreateRulesMessage) -> Result[RuleCommand, ApplicationError]:
     payload = message.payload
     match payload:
         case CreateIpRulesPayload():
-            return _create(message, payload.values, IPv4Address.parse)
+            return _create(message, payload.values, IPv4Address.parse, RuleDirection(payload.direction))
         case CreateDomainRulesPayload():
             return _create(message, payload.values, Domain.parse_trimmed)
         case CreatePortRulesPayload():

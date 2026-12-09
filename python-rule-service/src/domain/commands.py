@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 from uuid import UUID
 
-from domain.enums import CommandType, RuleMode, RuleType
+from domain.enums import CommandType, RuleDirection, RuleMode, RuleType
 from domain.non_empty_list import NonEmptyList
 from domain.value_objects.domain import Domain
 from domain.value_objects.ip_address import IPv4Address
@@ -35,6 +35,14 @@ class CreateRulesCommand:
     user_id: int
     mode: RuleMode
     values: NonEmptyList[IPv4Address] | NonEmptyList[Domain] | NonEmptyList[Port]
+    # Only an IP create may name a side (spec 31, ruling 4); every other create stays ANY.
+    direction: RuleDirection = RuleDirection.ANY
+
+    def __post_init__(self) -> None:
+        # A programming error, not an expected failure: conversion never builds a non-IP command
+        # with a direction, so this makes that illegal state unrepresentable instead of storing it.
+        if self.direction is not RuleDirection.ANY and not isinstance(self.values.head, IPv4Address):
+            raise ValueError("Only an IP create command may carry a direction other than 'any'.")
 
     @property
     def rule_type(self) -> RuleType:

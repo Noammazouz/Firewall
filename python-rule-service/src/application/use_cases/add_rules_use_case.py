@@ -1,6 +1,6 @@
 from application.ports.rule_repository_port import RuleRepositoryPort
 from domain.entities import FirewallRule
-from domain.enums import RuleMode
+from domain.enums import RuleDirection, RuleMode
 from domain.non_empty_list import NonEmptyList
 from domain.value_objects.domain import Domain
 from domain.value_objects.ip_address import IPv4Address
@@ -21,7 +21,9 @@ class AddRulesUseCase:
     def __init__(self, repository: RuleRepositoryPort) -> None:
         self._repository = repository
 
-    def execute(self, values: RuleValues, mode: RuleMode, user_id: int) -> list[FirewallRule]:
+    def execute(
+        self, values: RuleValues, mode: RuleMode, user_id: int, direction: RuleDirection = RuleDirection.ANY
+    ) -> list[FirewallRule]:
         rule_type = values.head.rule_type
         rules: list[FirewallRule] = []
         processed_values: set[str] = set()
@@ -44,6 +46,7 @@ class AddRulesUseCase:
                     value=value,
                     active=True,
                     expires_at=None,
+                    direction=direction,
                 )
             )
             processed_values.add(value)
