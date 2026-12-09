@@ -313,6 +313,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   current limiter is", i.e. after `cors()`) cannot both hold for OPTIONS. (A) Accept it: an empty 204 is cheap; spec 30's
   re-run documents it (finding 2), and this is carried as 🟢 Low. (B) A later spec mounts the limiters before `cors()`,
   which is a middleware reorder and is out of scope for this phase. Recommendation: (A).
+  - **User ruling (2026-12-09): (A)** — "Q11 A". OPTIONS stays unlimited and is carried as 🟢 Low; the docs and comment
+    say so (spec 30 finding 2). Closed.
 
 ## Notes for the next iteration
 
