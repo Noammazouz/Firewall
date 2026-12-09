@@ -21911,3 +21911,153 @@ SPEC 31 - Q12 RULED (2026-12-09, user, via AskUserQuestion): (A). The schema-hea
 signature are inside spec 31's named change; added to PROMPT.md's permitted list. G5 now passes (every changed test line is
 named). fix_plan: item 31 Implemented ticked, Blocked line obsolete. No code change; criteria and gates as logged in
 "CLOSE-OUT SPEC 31" (609 unit / 649 full, mypy clean, audits = baseline).
+
+================================================================================================================
+SESSION - 2026-12-09 - SPEC 31 REVIEW: sent back (1 finding) (Opus 5.5, reviewer, ralph/REVIEW.md §0-§8)
+================================================================================================================
+Spec: ralph/specs/31-direction-alembic-python.md. Commits reviewed: 49eea8f..5e7eebe (380ec37 feat, 65c679a + 5e7eebe docs).
+Tutor mode suspended for this loop (H2 ruling 23 confirmed 2026-12-08); reviewer writes only this entry, fix_plan, the commit.
+
+§0 PREFLIGHT (read with the Read tool this session)
+- AGENT.md: "Counts in docs are measured" + the Docker table - its line 20 is where the finding sits.
+- .cursor/rules/FIREWALL_RULES.md: Security Audit (12 categories + npm audit / pip-audit) before any feature is complete.
+- .cursor/rules/preflight.mdc §2: "after changing a test count grep every doc for the old one".
+- CLAUDE.local.md + .cursor/rules/tutor.mdc: tutor mode mandatory unless implement mode; suspended here only by ruling 23.
+- ralph/PROMPT.md: permitted replacements - spec 31 = two outcome-table rows + the Q12 addendum, nothing else.
+- ralph/REVIEW.md: §7 is a stop only if the spec has a manual item - spec 31 has none (M3 is spec 32's).
+- docs/plans/closeout-ralph-plan.md: rulings 4 (default any, domain/port always any), 6 (unique key kept), 7, 8, 17.
+- docs/plans/firewall-repo-todo-stages-1-12.md item 6 "Done when" (4 lines - §6 below); spec 31 itself.
+
+§1 ORIENT
+git diff --stat 49eea8f..HEAD -> 25 files, 677 insertions, 40 deletions. Full Python/contracts diff read. AI log entries
+"CLOSE-OUT SPEC 31" + "SPEC 31 - Q12 RULED" read. First review of spec 31 (no earlier findings).
+
+§2 RE-RUN (this session)
+Node:  npx tsc --noEmit -> rc 0 | npm run lint -> 4 problems (0 errors, 4 warnings) = baseline | npm test -> Tests: 500 passed,
+       500 total / Suites 27 | npm audit -> 19 moderate severity vulnerabilities (= baseline) | npm audit --omit=dev -> found 0
+       vulnerabilities | npx jest --coverage | grep "All files" -> 87.19 stmts (100 only required from spec 34).
+Python (env sourced): mypy src -> Success: no issues found in 45 source files (every `type: ignore` has a code + reason) |
+       pytest tests/unit -q -rw -> 609 passed | pytest -q -rw -> first run "1 failed, 648 passed": the failure was
+       test_the_domain_pattern_is_fast_on_hostile_input (79.31 ms) while Node's jest ran in parallel - the known timing flake
+       (spec 30 review N1); re-run twice alone -> 649 passed / 649 passed | --collect-only: 609 unit, 649 full |
+       pip-audit -r requirements.txt -> No known vulnerabilities found | alembic current -> 0003_rule_direction (head).
+Criteria re-run: 2 (probe round trip, own probe - below), 4 (counts), 5 (C5 grep -> 0), 6 (outcome table + create_ip test
+green), 7 (node-service diff 0 files; GET differential made non-vacuous - below), 8 (own mutations - below), 9 (importers),
+10 (Node suites part of 500/500), 11 (stale grep - FINDING 1), 12 (gates/audits above; execute( grep -> 4 constant DDL lines).
+Criterion 1: fix_plan "- [x] Reviewed (Opus) ... re-review pass" for spec 30 - present.
+
+§3 HUNT
+- Weakened tests: git diff --cached 49eea8f -- "*test*" | grep -c "^-[^-]" -> 6 (as logged): test_main_entrypoint head
+  0002 -> 0003; test_rabbitmq_handler import + _SpyUseCase.execute signature + its super() call (Q12 addendum, user ruling A);
+  two scripts/test-all.* comment lines. All named. Outcome table: git diff 49eea8f..HEAD -- .../test_handler_outcome_table.py
+  | grep -c "^-[^-]" -> 0 (additions only).
+- Differential, handle_message (frozen code): git archive 49eea8f python-rule-service/src tests/fixtures pyproject.toml
+  contracts into scratch, the two new invalid files copied in, HEAD's test_handler_outcome_table.py run against the PRE-spec
+  src (module path confirmed: scratch .../pre31b/.../domain/enums.py, no RuleDirection) -> 40 passed. So every row - the 38
+  existing and the 2 new - is exactly what the pre-spec handler does. Fixtures unchanged (diff --stat 0 lines).
+- Differential, GET /rules before/after the migration - NON-VACUOUS (the implementer's run and criterion 3 were vacuous: the
+  dev rules table is empty, as their log says). Own probe closeout_review31_probe: CREATE DATABASE; migrate image rebuilt;
+  `run --rm -e POSTGRES_DB_DEV=<probe> migrate python -m alembic upgrade 0002_processed_operations` -> -> 0001, 0001 -> 0002;
+  seeded 1 user + 5 rules (ip blacklist .100, ip whitelist .101, ip blacklist inactive .102, domain closeout-r31.example.test,
+  port 59120). Node on the host (ts-node src/main/index.ts, PORT=3099, POSTGRES_DB_DEV=<probe>, DB_HOST=localhost,
+  DB_PORT=5433, CLOUDAMQP_URL pointed at a dead 127.0.0.1:1 so Node starts degraded and touches no broker), curl -s
+  /api/firewall/rules -H "X-User-Id: 1" -> HTTP 200, all 5 rules. Then `alembic upgrade head` -> 0002 -> 0003_rule_direction;
+  `SELECT direction, count(*) FROM rules GROUP BY direction` -> any|5. Node again, same curl -> diff -> DIFF EMPTY.
+  Node's startup log redacts both the db and broker passwords (`****`, 4 hits; no secret printed).
+- Spec defect (not the implementer's): criteria 3 and 7 can pass vacuously on an empty dev db. Spec 32's GET criterion must seed
+  its own rows (Notes).
+- Mutations that cannot fail - reviewer's own, none of them the implementer's (a)-(f); each via a CRLF-safe one-literal
+  replacement, reverted with `git checkout -- <file>`:
+    R1 postgres_rule_repository._to_domain stops passing direction= -> test_rule_direction_integration.py: 1 failed, 3 passed
+    R2 commands.__post_init__ guards only `isinstance(head, Port)` (domain slips through) -> tests/unit: 3 failed, 606 passed
+    R3 apply_create_rules_command_use_case drops command.direction -> tests/unit: 2 failed, 607 passed
+    after revert: git status --short -> (empty); pytest -q -> 649 passed.
+- Hostile inputs through the REAL handle_message (fakes as in the outcome table; probe source scratch probe_direction.py):
+  direction "SRC", " src", "src ", "src\n", null, 1, true, [], ["src"], {}, "<script>x", 10 000 x "s", "" -> each REJECTED
+  INVALID_MESSAGE, nack [False], ack 0, nothing built, raw value in captured logs: False, <=37 ms. "src"/"dst"/"any"/omitted ->
+  APPLIED, built direction src/dst/any/any. direction on domain ("src" AND "any"), port ("any"), delete, status -> REJECTED
+  INVALID_MESSAGE (ruling 4: those payloads must not carry the field at all - spec 32's Node must never send it there).
+- Two implementations of one rule: Python Literal["src","dst","any"] = RuleDirection values = models.py ENUM = migration
+  CREATE TYPE ('src','dst','any'); default 'any' in all three (Literal default, StrEnum ANY, server_default). Node unchanged
+  (spec 32 compares Zod + schema.ts against these).
+- Echo and logging: no new log line (r12 below). The rejection lines log at `error` - pre-existing for every INVALID_MESSAGE,
+  identical at 49eea8f (frozen handler; the differential above), not this spec's. Carried with the existing level note.
+- Compose and secrets: no compose change; secret count on the diff -> 0 (r7).
+- Scope creep: unique key unchanged (probe: `CREATE UNIQUE INDEX unique_user_id_type_value ... (user_id, type, value)`);
+  find_duplicate untouched; no dependency; Node 0 files. PROMPT.md edit = the Q12 addendum the user ruled. None.
+- Stale docs: FINDING 1 (AGENT.md:20). TESTING.md per-file Python table re-added -> unit 609 + integration 40 = 649 = collect.
+- Requirements in prose: every bullet of "What to build" §1-§8 present (find_duplicate unchanged, type hints, docstring,
+  invariant, Literal, conversion, use case default, save_many / _to_domain, 2 invalid files, no valid/ file).
+- Unrecorded notes: the implementer's three notes (fake drops direction; container restart; empty dev table) are in the log
+  only, not in fix_plan "Notes" - carried there by this review.
+
+§4 SECURITY AUDIT (own step)
+4a Implementer's G6: present, 12 rows + 3 audits, every command on its own line. Re-run exactly as written (tree clean, so
+   `git diff --cached 49eea8f` = HEAD): r2 0 / control 1; r3 lines 414 (the invariant) + 827 (a test) / control
+   `49eea8f:...port.py:1`; r4 `grep -n 'execute('` -> 20, 21, 26, 27 / `op.execute("` 4 / string-SQL 0 / control 2; r5 0 /
+   control `...test_handler_outcome_table.py:1`; r6 0; r7 0 / control 26; r10 0; r12 0 / control `...handler.py:8`. All
+   reproduce. (r5's regex would not see `read_bytes()`; the one new file read is a fixed contracts path - no user input.)
+4b Reviewer's audit:
+| Category | Finding | Severity |
+|---|---|---|
+| Input Validation | strict Literal at Pydantic, 13 hostile values rejected (§3); field only on the IP payload; invariant in the domain (R2 red). Node has no direction yet (spec 32) | none |
+| ReDoS | no regex added (r2 0); hostile 10 KB direction rejected in 4.5 ms | none |
+| Error Leakage | one new raise: fixed text, no input, unreachable from conversion (r3); rejected messages log codes only (echo False x13) | none |
+| Injection | migration = 4 constant DDL strings (r4); repository uses insert().values() binds with an enum .value | none |
+| Path Traversal | no user-influenced path; new test reads a fixed contracts file (r5) | none |
+| XSS | no HTTP code touched (r6: 0 node-service files); "<script>x" never echoed | none |
+| Sensitive Data | r7 0 on the diff; probe Node log redacts passwords (`****`); no compose config printed | none |
+| Rate Limiting | Node untouched (r6); spec 30 read/write split 100/1000 unchanged; body-parser order still carried row 12 | none (carried) |
+| CORS | untouched (r6); OPTIONS unlimited still Q11 🟢 carried | none (carried) |
+| Dependencies | npm audit 19 moderate dev-only / --omit=dev 0 / pip-audit clean = phase baseline; r10 0 new packages; no image change | none |
+| Authentication | X-User-Id unauthenticated + identity-before-format: 🚫 carried, unchanged, nothing worse | carried 🚫 |
+| Logging | no new log line (r12 0); rejection at `error` is pre-existing and frozen | none new |
+
+§5 RULES COMPLIANCE
+| Rule | Result |
+|---|---|
+| Hexagonal boundaries | domain imports -> 0, application -> 0 (G7 greps re-run), control 15; RuleDirection in domain/enums.py |
+| Coding standards | type hints on every new def (mypy strict clean); no bare except / print / swallowed Exception added |
+| Type precision | StrEnum in domain, Literal at the boundary, invariant makes "port + src" unrepresentable; no sentinel |
+| Naming | AddRulesUseCase / ApplyCreateRulesCommandUseCase unchanged names; RuleDirection matches RuleType / RuleMode |
+| Error handling | invariant raises ValueError as a programming error (spec text); expected failures stay ApplicationError |
+| Duplication | one shared `_create` gains one parameter; two test files each define a tiny _Message fake (the repo's existing pattern) - acceptable |
+| Don'ts | no infra import in domain/application; values are enum members, not literals scattered |
+| Dependencies | none new |
+| PDF / plan ambiguity | the one ambiguity (Q12) was written under Questions and ruled by the user (A) - not decided silently |
+| Docs part of done | AI log entry present; README one-line note; CHANGELOG untouched (spec 37) - but FINDING 1 |
+| Git | 3 Conventional commits on feature/closeout-stages-1-12; nothing on main; nothing pushed by this review |
+| G1-G10 in the log | all ten present with evidence; G8's stale grep missed one wording -> FINDING 1 |
+
+§6 CRITERIA SELF-CHECK vs plan item 6 "Done when" (spec 31 is the first half; Node half = spec 32)
+| Criteria | Status | Evidence |
+|---|---|---|
+| POST /ips ... "direction":"src" -> 202, GET shows "src" | ⚠️ Partial (Python half) | handle_message dst -> row dst (integration test); Node POST/GET = spec 32 |
+| A POST without direction stores any | ⚠️ Partial (Python half) | create_ip.json -> ANY; raw INSERT without column -> any; probe migrated rows any|5; Node = spec 32 |
+| "direction":"up" -> 400 before publish | ⚠️ Partial (Python half) | Python rejects INVALID_MESSAGE (ip_direction_up row); Node 400 = spec 32 |
+| pytest (unit+integration), npm test, mypy green; downgrade -1 then upgrade head work | ✅ Met | 609 / 649 / 500 / Success; reviewer's own probe round trip below |
+Probe round trip (reviewer): column direction|rules_direction|NO|'any'::rules_direction; `downgrade -1` -> 0003 -> 0002;
+current 0002_processed_operations; pg_type rules_direction -> 0; column count -> 0; rules -> 5 (data kept); `upgrade head` ->
+0002 -> 0003; current 0003_rule_direction (head); DROP DATABASE (after stopping my own probe Node process, PID 21964, which still
+held a session) -> pg_database count 0. Dev db untouched except reads.
+Follow-up for the three ⚠️: spec 32 (already queued, approved).
+
+§7 MANUAL CHECKLIST
+Spec 31 has no manual item (REVIEW §7 lists M1, M2, M3 = spec 32, M6, M4, M5). Nothing to observe; no stop.
+
+FINDINGS (sent back)
+1. Stale integration-test count in AGENT.md (REVIEW §3 "Stale docs"; preflight.mdc §2). AGENT.md:20 still reads
+   "36 of the Python tests need it"; the measured integration count is 40 (`pytest --collect-only -q` -> 649 full - 609 unit).
+   The implementer's G8 grep used the phrase `Python integration, 36`, which cannot match this wording. Evidence:
+   `grep -rnE "\b36\b" README.md AGENT.md docs/TESTING.md docs/QUICK_START.md scripts/test-all.sh scripts/test-all.ps1` ->
+   AGENT.md:20 (stale) and docs/TESTING.md:301 (dated 2026-12-03 history line - intentionally kept).
+   Done when: AGENT.md:20 says 40 (measured this pass); the same grep prints only docs/TESTING.md:301; the re-run's G8 pastes a
+   bare-number stale grep (`\b(575|611|1111|36)\b`) over README.md, AGENT.md, docs/*.md and scripts/test-all.* with its real
+   output; G1-G10 including G6 (all 12 rows) restated for the re-run's diff. Docs-only: code, tests and counts otherwise stand.
+
+LOOKED FOR AND DID NOT FIND: a changed outcome-table row; a pre-spec handler behaving differently on any contract file; Node
+GET output changing with real rows; a hostile direction accepted, echoed, or crashing; direction accepted on domain/port/
+delete/status; unique key change; string-built SQL; a new dependency or advisory; a G6 row that does not reproduce.
+
+VERDICT: SENT BACK (1 finding, docs-only). fix_plan: item 31 Implemented unticked, Review findings added, Reviewed unticked;
+the implementer's three notes and this review's notes carried to "Notes for the next iteration"; Blocked Q12 line resolved.

@@ -160,10 +160,21 @@ Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **man
 - **31** — Item 6 (first half): `direction` — alembic `0003` + Python → `ralph/specs/31-direction-alembic-python.md`
 Promise: `<promise>DIRECTION-PYTHON-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
-  - [x] Implemented (Sonnet) — 2026-12-09 iteration 1 (log "CLOSE-OUT SPEC 31", commit 380ec37); Q12 ruled (A) by the user, iteration 4: all 12 criteria pass
+  - [ ] Implemented (Sonnet) — 2026-12-09 iteration 1 (log "CLOSE-OUT SPEC 31", commit 380ec37); Q12 ruled (A) by the user, iteration 4: all 12 criteria pass
     (Python 609 unit / 649 full, mypy clean, probe round trip, dev db at 0003, mutations a-f red then green, audits = baseline).
     Q12 (two forced test-setup edits) was the only open point; ruled (A) below.
-  - [ ] Reviewed (Opus)
+    **Unticked by the 2026-12-09 review (1 finding below, docs-only).** The code passed review: pre-spec differential 40/40,
+    non-vacuous GET /rules differential identical, reviewer mutations R1-R3 red then green, hostile inputs rejected, G6 reproduces.
+  - [ ] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 31 REVIEW: sent back (1 finding)").
+  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 31 REVIEW: sent back"):**
+    1. **Stale integration-test count in AGENT.md** (REVIEW §3 "Stale docs"; preflight.mdc §2). `AGENT.md:20` still reads
+       "36 of the Python tests need it"; measured integration count is **40** (649 full − 609 unit). The G8 grep used the phrase
+       `Python integration, 36`, which cannot match this wording. Evidence:
+       `grep -rnE "\b36\b" README.md AGENT.md docs/TESTING.md docs/QUICK_START.md scripts/test-all.sh scripts/test-all.ps1` ->
+       `AGENT.md:20` (stale) and `docs/TESTING.md:301` (dated 2026-12-03 history line, intentionally kept).
+       **Done when:** `AGENT.md:20` says 40 (measured this pass with `pytest --collect-only -q`); the same grep prints only
+       `docs/TESTING.md:301`; the re-run's G8 pastes a bare-number stale grep (`\b(575|611|1111|36)\b`) over README.md, AGENT.md,
+       docs/*.md and scripts/test-all.* with its real output; G1–G10 incl. G6 (all 12 rows) restated for the re-run's diff.
 - **32** — Item 6 (second half): `direction` — Node, `GET /rules`, contracts → `ralph/specs/32-direction-node-get-contracts.md`
 Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **needs H4; manual M3**
   - [x] Approved (user, H2)
@@ -244,6 +255,7 @@ needed. Then stop **without** emitting a completion promise.
 
 - **Spec 31 awaiting a ruling on Q12 (2026-12-09).** The work is committed (380ec37) and passes every criterion; G5 forbids the
   promise while a test change outside the permitted list stands. Rule on Q12, then a re-run (or the reviewer) closes it.
+  - **Resolved 2026-12-09:** user ruled Q12 (A); PROMPT.md's permitted list carries the addendum. No longer blocking.
 
 ## Questions
 
@@ -445,5 +457,21 @@ tidy it; no behaviour change.
   repo README:183). The agent re-sends the whole active set on every poll, so look at the 0->1 transition, not one line.
   (e) TEST-NET 203.0.113.x is unroutable, so a ping proves nothing for it; M3 needs an address the VM can really ping.
   (f) VM and host clocks agreed to the second (server `Date:` vs `date -u`). 🟢 process.
+- **From spec 31 (2026-12-09, implementer's log notes, carried by the review):** (1) `tests/fixtures/fake_rule_repository.py`
+  `save_many` rebuilds `FirewallRule` **without** `direction`, so `stored` always reads `ANY` while the real adapter round-trips it -
+  a test double that diverges from the port. Spec 32/34 tests asserting direction through the fake must read `received_batches`, or
+  a spec must fix the fake (a named change). 🟢 (2) A running `python-rule-service` started before 0003 keeps the old code until
+  restarted; harmless (an INSERT without the column gets `any`). (3) The dev `rules` table is empty, so criterion 3's GROUP BY
+  printed no rows.
+- **From the spec 31 review (2026-12-09):** N1 — **spec defect for spec 32:** a GET-before/after or "every row any" check on the
+  dev db is vacuous while `rules` is empty. The reviewer made the differential non-vacuous on a probe (0002 + 5 seeded rules ->
+  Node GET -> upgrade head -> Node GET -> identical). Spec 32's GET criteria should seed their own fixture rows (203.0.113.90–.129)
+  or use a probe. N2 — Python rejects `direction` on domain/port **even when it is `"any"`** (ruling 4), so spec 32's Node must
+  never put the field on a domain/port command, not even as a default. N3 — G6 row 5's regex (`open\(|readFile|...`) does not see
+  `Path.read_bytes()` / `read_text()`; add them from spec 32 on. 🟢 N4 — INVALID_MESSAGE rejections log at `error`, not `warn`
+  (pre-existing, frozen, identical at 49eea8f); REVIEW §4's "warn not error for client mistakes" is not met by the Python
+  handler - a candidate row for spec 37's carried list, never fixed silently. 🟢 N5 — host-side probe trick for Node with no
+  broker: `CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none PORT=3099 POSTGRES_DB_DEV=<probe> npx ts-node
+  src/main/index.ts` starts degraded; on Windows `taskkill //T //F` the PID, or the probe database cannot be dropped.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
