@@ -31,6 +31,13 @@ Response — **202 Accepted** (the command was validated and confirmed by the me
 ```
 > **Breaking change:** this endpoint used to return `201` with the created rules and their ids. The `operation_id` is the same id the Python service logs as `message.received` / `message.persisted`. To see the result, read the rules back (`GET /rules?type=ip`) once the consumer has processed the message. If the message broker is down the response is `503` with code `MESSAGE_BROKER_UNAVAILABLE`.
 
+### Add IPs with a direction (IP rules only)
+`direction` says which side of a connection the rule matches: `"src"`, `"dst"` or `"any"`. It is optional and defaults to `"any"`; any other value (`"up"`, `"SRC"`, `null`, a number) is a `400 VALIDATION_ERROR` and nothing is published. Domain and port rules have no direction - a `direction` sent to `POST /domains` or `/ports` is ignored.
+```bash
+curl -X POST http://localhost:3000/api/firewall/ips   -H "x-user-id: 1"   -H "Content-Type: application/json"   -d '{"values": ["203.0.113.90"], "mode": "blacklist", "direction": "src"}'
+```
+Once the consumer has processed it, `GET /rules?type=ip` shows `{"id": 685, "userId": 1, "type": "ip", "mode": "blacklist", "direction": "src", "value": "203.0.113.90", "active": true, "expiresAt": null}`. Every rule returned by `GET /rules` carries `direction` (`"any"` for domain and port rules).
+
 ### Add IPs to Whitelist
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ips \

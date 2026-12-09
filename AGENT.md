@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 1149 (500 Node + 649 Python). Starts the dev database if it is not already
+One command for all 1174 (521 Node + 653 Python). Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -41,7 +41,7 @@ make npm a prerequisite for running Python tests.
 cd node-service
 npm install
 npx tsc --noEmit       # typecheck — must be clean
-npm test               # jest — expect 500/500 across 27 suites
+npm test               # jest — expect 521/521 across 30 suites
 npm run lint
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
@@ -52,6 +52,8 @@ in `src/main/env.ts`; limiters in `adapters/in/http/server.ts`). Over the limit:
 answered by `cors()` before the limiters and counts against neither. `npm test` makes many requests per app, so a test that
 loops past 100 writes or 1000 reads needs a fresh app (`buildTestApp`).
 
+**`direction` (spec 32):** `POST /ips` takes an optional `direction` (`src` / `dst` / `any`, default `any`; `RuleDirection` in `src/domain/enums/`), Node always puts it in the IP command, `GET /rules` returns it on every rule. Domain and port commands never carry it (Python rejects the field there, even as `any`). The schema is read-only in Node: Python's alembic `0003` owns the column.
+
 Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does **not** typecheck
 `tests/`. Only ts-jest checks test files, at run time.
 
@@ -60,8 +62,8 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 ```bash
 cd python-rule-service
 venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
-python -m pytest tests/unit -v     # 609 tests; MUST pass with no database or broker running
-python -m pytest -v                # 649; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 613 tests; MUST pass with no database or broker running
+python -m pytest -v                # 653; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
 python -m mypy src                 # strict type gate (Project 9, spec 19) - expect "Success: no issues found"
 python -m alembic current          # schema gate - expect 0003_rule_direction (head)
@@ -90,8 +92,8 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 | Suite | Docker |
 |---|---|
-| Node, all 500 | not needed (nor a broker) |
-| Python unit, 609 | not needed (nor a broker, nor any env var) |
+| Node, all 521 | not needed (nor a broker) |
+| Python unit, 613 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite does **not** hang (the engine has a 5 s
@@ -104,7 +106,7 @@ connects), i.e. several minutes in total (measured 2026-11-04, see `docs/TESTING
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 649 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 653 tests
 ```
 
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue
