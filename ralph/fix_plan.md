@@ -117,9 +117,14 @@ Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **man
     Re-run 2026-12-09 (log "CLOSE-OUT SPEC 30 RE-RUN", c58fa3f): F1 AGENT.md states both limits + the spec's grep before/after;
     F2 ARCHITECTURE:109 -> `server.ts:71-74`, OPTIONS/header wording in API_EXAMPLES and the server.ts comment; F3 G6 restated
     for `3c3afee..HEAD`, every command and control on its own line with its real count. Code unchanged; 500/500, 12/12.
-  - [ ] Manual M2 observed (user — REVIEW §7) — **deferred by the user 2026-12-09: "for spec 30 we will do the M2 in the
+  - [x] Manual M2 observed (user — REVIEW §7) — **deferred by the user 2026-12-09: "for spec 30 we will do the M2 in the
     re-review"**. The code M2 exercises is final (the findings are docs-only), so an M2 run at the re-review is valid.
-  - [ ] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 30 REVIEW: sent back").
+    **Observed 2026-12-09 in the re-review** (log "SPEC 30 RE-REVIEW: pass", §7 verbatim): agent at
+    `POLL_INTERVAL_SECONDS=5` 14:04:55-14:24:55 UTC -> `grep -c 429` **0**, 239 `sync ok`; rule 191 (203.0.113.129) POSTed
+    14:11:40 -> agent `sent=1` + dmesg `generation 482, 1 ip` at 14:11:43; interval restored to 10, rule 191 deleted.
+  - [x] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 30 REVIEW: sent back"); 2026-12-09
+    re-review **pass** (log "SPEC 30 RE-REVIEW: pass"): findings 1-3 reproduced closed as written; gates and audits =
+    baseline; reviewer mutation M13 (READ_METHODS without HEAD) red then green; M2 observed.
   - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 30 REVIEW: sent back"):**
     1. **Criterion 6 not met** (REVIEW §3 "Requirements in prose" / §2). The spec requires README / `docs/API_EXAMPLES.md` /
        `AGENT.md` to state both limits, with the grep `100 requests\|RATE_LIMIT\|429` pasted before/after. Evidence:
@@ -205,7 +210,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
-| H5 | REVIEW §7 manual checks M1–M5, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ⏳ deferred by the user to the spec 30 re-review · M3–M5 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M5, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3–M5 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -413,5 +418,14 @@ tidy it; no behaviour change.
 - **From the spec 30 re-run (2026-12-09):** OPTIONS is answered 204 by `cors()` before both limiters, so it counts against
   neither and carries no `RateLimit-*` header (probe: 1001 x OPTIONS -> 1001 x 204). Documented in API_EXAMPLES, AGENT.md and the
   server.ts comment; the fix (mount limiters before cors) is a reorder, out of scope - Q11, 🟢 Low.
+- **From the spec 30 re-review (2026-12-09), how-to for M3 and later VM checks:** (a) the agent's interval lives in
+  `/etc/firewall-agent.conf` (unit `EnvironmentFile=`), not the unit. Edit it, restart, and confirm with the agent's
+  `started: poll_interval=Ns` line. `journalctl -u firewall-agent` needs `sudo`. (b) The VM has no `curl`; use
+  `wget -q -S -O /dev/null --header=... URL 2>&1`. (c) The host shell is Windows PowerShell 5.1 (`curl` = Invoke-WebRequest,
+  no `grep`): use `curl.exe` for GETs and `Invoke-WebRequest -Headers @{...} -Body '...'` for JSON writes, or Git Bash.
+  (d) The kernel's "applied" signal is `sudo dmesg -T | grep "ruleset installed"` (`generation G, I ip, P port`, kernel
+  repo README:183). The agent re-sends the whole active set on every poll, so look at the 0->1 transition, not one line.
+  (e) TEST-NET 203.0.113.x is unroutable, so a ping proves nothing for it; M3 needs an address the VM can really ping.
+  (f) VM and host clocks agreed to the second (server `Date:` vs `date -u`). 🟢 process.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
