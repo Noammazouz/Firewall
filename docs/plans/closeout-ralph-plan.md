@@ -190,7 +190,7 @@ service (ruling 15), deleting `ConflictError` (ruling 18).
 | 30 | `30-read-write-rate-limits.md` | 5 | No | M2 20-minute agent run | 15 |
 | 31 | `31-direction-alembic-python.md` | 6, first half | No | — | 30 |
 | 32 | `32-direction-node-get-contracts.md` | 6, second half | No | M3 agent + ping on the VM | 30 |
-| 33 | `33-coverage-dead-code-and-seed.md` | 7, first half | No | — | 15 |
+| 33 | `33-coverage-dead-code-and-seed.md` | 7, first half (+ Q9, Q10 rulings, amended 2026-12-09) | No | M6 from-zero seed | 20 |
 | 34 | `34-coverage-100-statements.md` | 7, second half | No | — | 30 |
 | 35 | `35-node-system-test.md` | 8 | **Yes** | — | 20 |
 | 36 | `36-postman-collection.md` | 9 | No | M4 Collection Runner | 15 |

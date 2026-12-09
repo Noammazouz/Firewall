@@ -94,8 +94,9 @@ authorization to:
 - run tests, scripts, `npm`, the Python interpreter, `python -m alembic current`
 - `docker compose build`, `up -d` (incl. `--build`, `--renew-anon-volumes`), `stop`, `start`, `ps`, `logs`,
   `run --rm` for the dev stack; `build` (never `up`) for the prod stack
-- create **and drop** a probe database **that you created** in the dev `db` container (specs 29, 31) and run
-  alembic — including `downgrade` — **against that probe database only**
+- create **and drop** a probe database **that you created** in the dev `db` container (specs 29, 31, 33) and run
+  alembic — including `downgrade` — **against that probe database only**; in spec 33 also `run --rm --no-deps seed`
+  against it (criterion 6)
 - run `docker compose … run --rm migrate` against the dev db (upgrade forward only)
 - **publish and consume real messages** only in specs **29** (the stack's own consumer), **32**
   (criterion 9) and **35** (the system test), using this phase's fixture values

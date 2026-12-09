@@ -175,6 +175,16 @@ Reviewed while the spec's manual item is unobserved.**
 5. Delete the rule; the ping works again. (Whether `src`/`dst` are honoured is the kernel repo's item, not
    this check.)
 
+### M6 — spec 33: from zero, the seed runs itself (Q10)
+
+1. On the host: `docker compose --env-file .env.dev -f docker-compose.dev.yml down -v` (**destroys the dev
+   volume** — the user runs it).
+2. `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`.
+3. `… ps -a` → `migrate` **and** `seed` exited (0), `backend` and `python-rule-service` running; `… logs seed`
+   shows the user created with id 1.
+4. `python -m pytest -q` from `python-rule-service/` (env sourced) → green, with **no** manual seed step.
+5. `… up -d` again → `logs seed` shows "already present"; `SELECT count(*) FROM users` (via `exec db psql`) → `1`.
+
 ### M4 — spec 36: Postman Collection Runner
 
 1. Stack up (spec 29 flow). Postman → Import `docs/postman/firewall.postman_collection.json` and

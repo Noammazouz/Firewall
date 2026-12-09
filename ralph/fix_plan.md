@@ -168,12 +168,13 @@ Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **
   - [ ] Implemented (Sonnet)
   - [ ] Manual M3 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
-- **33** — Item 7 (first half): delete `ConflictError`, move `seed.ts` to `scripts/` → `ralph/specs/33-coverage-dead-code-and-seed.md`
-Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 15
-  - [ ] Approved (user, H2) — approved 2026-12-08; **unticked 2026-12-09** by the reviewer (Opus) because the rulings
-    changed the spec: Q9 (A) (`ts-node`, not `tsx` — spec lines 36 and 60 still say `tsx`) and Q10 (A) (dev `seed`
-    service + idempotent seed). The spec file must be amended for both and re-approved by the user before it runs.
+- **33** — Item 7 (first half): delete `ConflictError`, move `seed.ts` to `scripts/` (ts-node, Q9), idempotent seed + dev `seed` service (Q10) → `ralph/specs/33-coverage-dead-code-and-seed.md`
+Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · **manual M6**
+  - [x] Approved (user, H2) — approved 2026-12-08; unticked 2026-12-09 by the reviewer (Opus) because the rulings
+    changed the spec: Q9 (A) (`ts-node`, not `tsx`) and Q10 (A) (dev `seed` service + idempotent seed). Spec amended
+    2026-12-09 (Opus) for both; **re-approved by the user 2026-12-09: "approve spec 33"**.
   - [ ] Implemented (Sonnet)
+  - [ ] Manual M6 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
 Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
@@ -210,7 +211,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
-| H5 | REVIEW §7 manual checks M1–M5, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3–M5 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M6, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3–M6 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
