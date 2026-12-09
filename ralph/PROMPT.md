@@ -183,6 +183,9 @@ they name) and empty everywhere else.
 > `node-service/scripts/`, and its one allowed write moves from `adapters/database/seed.ts:
 > insert(usersTable)` to `scripts/seed.ts: insert(usersTable)` — the same claim, new path.
 >
+> **spec 31 addendum** (Q12, user ruling 2026-12-09): `test_main_entrypoint.py` expects head `0003_rule_direction`;
+> `test_rabbitmq_handler.py`'s `_SpyUseCase.execute` gains a defaulted `direction` parameter it forwards. Nothing else.
+>
 > Nothing else may be deleted or changed.
 
 **Never mock or stub your way past a real failure.** Database down → start it

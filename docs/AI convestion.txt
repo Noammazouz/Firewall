@@ -21906,3 +21906,8 @@ reads ANY); spec 32/34 tests that assert direction through the fake should use r
 is not a test file, but G5 still wants the line listed). (2) The running python-rule-service container loaded the old code before
 the migration; it is fine (an INSERT that omits the column gets 'any') but should be restarted when convenient to pick up 0003.
 (3) The dev `rules` table is empty, so criterion 3's GROUP BY printed no rows.
+
+SPEC 31 - Q12 RULED (2026-12-09, user, via AskUserQuestion): (A). The schema-head assertion (0002 -> 0003) and the _SpyUseCase
+signature are inside spec 31's named change; added to PROMPT.md's permitted list. G5 now passes (every changed test line is
+named). fix_plan: item 31 Implemented ticked, Blocked line obsolete. No code change; criteria and gates as logged in
+"CLOSE-OUT SPEC 31" (609 unit / 649 full, mypy clean, audits = baseline).

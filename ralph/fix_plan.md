@@ -160,9 +160,9 @@ Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **man
 - **31** — Item 6 (first half): `direction` — alembic `0003` + Python → `ralph/specs/31-direction-alembic-python.md`
 Promise: `<promise>DIRECTION-PYTHON-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet) — 2026-12-09 iteration 1 (log "CLOSE-OUT SPEC 31", commit 380ec37): all 12 criteria pass
+  - [x] Implemented (Sonnet) — 2026-12-09 iteration 1 (log "CLOSE-OUT SPEC 31", commit 380ec37); Q12 ruled (A) by the user, iteration 4: all 12 criteria pass
     (Python 609 unit / 649 full, mypy clean, probe round trip, dev db at 0003, mutations a-f red then green, audits = baseline).
-    **Left unticked** only because of Q12: two existing tests changed outside PROMPT.md's permitted list (G5).
+    Q12 (two forced test-setup edits) was the only open point; ruled (A) below.
   - [ ] Reviewed (Opus)
 - **32** — Item 6 (second half): `direction` — Node, `GET /rules`, contracts → `ralph/specs/32-direction-node-get-contracts.md`
 Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **needs H4; manual M3**
@@ -343,7 +343,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   it; the recorded tuple and every assertion are identical. Both are forced by the spec (the head cannot stay 0002; the call carries
   a fourth argument) - the alternative for (2) was passing `direction` only when not ANY, i.e. a production seam for a test, which
   I rejected. (A) Accept both as inside spec 31's named change (and add them to the permitted list); (B) rule otherwise.
-  Recommendation: (A). Spec 32's Node change will hit the same class of issue only in Node, where its list already names the files.
+  Recommendation: (A).
+  - **User ruling (2026-12-09): (A).** Both edits are inside spec 31's named change (schema head `0003_rule_direction`; `_SpyUseCase.execute` gains `direction`). Closed. Spec 32's Node change will hit the same class of issue only in Node, where its list already names the files.
 
 ## Notes for the next iteration
 
