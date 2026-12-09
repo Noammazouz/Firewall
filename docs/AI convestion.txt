@@ -20735,3 +20735,146 @@ G7 Python: stdlib import only, no fence touched (alembic/sqlalchemy stay in migr
 G8 This entry; README sentence fixed (criterion 8 grep). No count changed (488 / 575 / 611). CHANGELOG: spec 37.
 G9 All three Questions ruled by the user and recorded; env.py is the ruling's named extra. No test seam.
 G10 Commit on feature/closeout-stages-1-12 below; git status clean after it. Nothing pushed.
+
+================================================================================
+SESSION - 2026-12-09 - SPEC 29 REVIEW: sent back (2 findings) (Opus 5.5, reviewer, fresh session)
+================================================================================
+USER: "Review spec 29 per ralph/REVIEW.md."
+Range reviewed: 9268e81 (docs(ralph): review spec 28 - pass) .. 8ca0473. Commits: 0c9b767 feat(compose), 8ca0473
+fix(migrations). Tree clean at start. Tutor mode suspended: H2 confirms ruling 23.
+
+§0 PREFLIGHT (Read tool, this session)
+  AGENT.md - "docker compose down -v ... db_data holds the seeded users row" -> not run; M1 is the user's.
+  .cursor/rules/FIREWALL_RULES.md - Security Audit (MANDATORY), all 12 categories -> §4 below.
+  .cursor/rules/preflight.mdc - "Real credentials live in .env.dev ... check the queue first" -> queue_status before up.
+  CLAUDE.local.md + tutor.mdc - tutor mode is mandatory unless suspended; it is suspended here by ruling 23 (H2), for
+    the reviewer only: write the entry, edit fix_plan, commit.
+  ralph/PROMPT.md - "Never print a secret ... docker compose config ... never print its output" -> every config read
+    went through a checker printing names/conditions/counts (scratch cfgcheck.py).
+  ralph/REVIEW.md - §4a "a row whose command does not reproduce as written - automatically a finding" -> finding 2.
+  docs/plans/closeout-ralph-plan.md ruling 15 (exact Change block), 9, 27, 29; todo item 4 "Done when" (2 lines);
+  ralph/specs/29-migrate-service.md.
+
+§1 ORIENT
+  git diff --stat 9268e81..HEAD -> AGENT.md 2, README.md 19, docker-compose.dev.yml 54, docker-compose.prod.yml 36,
+  AI log 355, QUICK_START.md 6, migrations/env.py 10, fix_plan 49 (8 files). Full diff read. Both implementer
+  entries read ("CLOSE-OUT SPEC 29", "SPEC 29 RE-RUN"). First review of 29; Q6/Q7/Q8 rulings read in fix_plan.
+
+§2 RE-RUN (this session, commands as written)
+  H3/H4: docker compose version -> v5.8.1 ; queue_status.py -> messages=0 consumers=1.
+  node-service: npx tsc --noEmit -> exit 0 ; npm run lint -> "4 problems (0 errors, 4 warnings)" ; npm test ->
+    "Test Suites: 25 passed, 25 total / Tests: 488 passed, 488 total" ; npm audit -> "19 moderate severity
+    vulnerabilities" ; npm audit --omit=dev -> "found 0 vulnerabilities" ; jest --coverage "All files" -> 87.08 stmts
+    (100 not required before spec 34).
+  python-rule-service (env sourced): mypy src -> "Success: no issues found in 45 source files" ; mypy migrations/env.py
+    -> "Success ... 1 source file" ; pytest tests/unit -q -rw -> "575 passed" ; pytest -q -rw -> "611 passed" ;
+    pip_audit -r requirements.txt -> "No known vulnerabilities found" ; alembic current -> Context impl / Will assume /
+    "0002_processed_operations (head)" ; 5 type: ignore, all messages.py conlist, each with a reason (pre-existing).
+  All = phase baseline; no new warning.
+  C1 fix_plan: spec 28 "[x] Reviewed (Opus) — 2026-12-08 **pass**".
+  C2 literal -> "KeyError: 'python-rule-service-debug'" (reproduces Q7) ; with --profile debug ->
+     "['python', '-m', 'alembic', 'upgrade', 'head'] no service_healthy service_completed_successfully
+      service_completed_successfully service_completed_successfully True".
+  C3 prod -> "['python', '-m', 'alembic', 'upgrade', 'head'] no service_healthy service_completed_successfully
+     service_completed_successfully True".
+  Extra (cfgcheck.py, both files): backend.db + py.db service_healthy; migrate env key names == python-rule-service's
+     (12); target production, context python-rule-service, DB_HOST db, DB_PORT 5432; db hc 5s/5s/5 CMD-SHELL
+     pg_isready -U (dev == prod); prod migrate limits {cpus 0.5, memory 256M} == python-rule-service; logging json-file
+     10m x 3; migrate ports 0, volumes 0, entrypoint None (Dockerfile has CMD only; image user appuser);
+     dev -debug depends_on {db: service_healthy, migrate: service_completed_successfully}.
+  C4 probe (closeout_migrate_probe; pre-check count 0; build migrate exit 0):
+     CREATE DATABASE ; current BEFORE -> no revision line ; service command -> database.connect (password masked) /
+     Context impl PostgresqlImpl. / Will assume transactional DDL. / "Running upgrade  -> 0001_baseline, ..." /
+     "Running upgrade 0001_baseline -> 0002_processed_operations, ..." exit 0 ; current AFTER ->
+     "0002_processed_operations (head)" ; run again -> exit 0, "Running upgrade" count 0 ; tables ->
+     alembic_version,processed_operations,rules,users ; DROP DATABASE ; count -> 0.
+  C5 up -d --build exit 0 ("db-1 Healthy / migrate-1 Started / Exited / python-rule-service-1 Started") ; ps -a ->
+     backend running 0 / db running 0 / migrate exited 0 / python-rule-service running 0 ; logs migrate -> database.connect
+     (masked) / Context impl PostgresqlImpl. / Will assume transactional DDL. (volume at head, so no upgrade line) ;
+     inspect db health -> healthy ; service.ready count -> 0 straight after up, 1 after ~2 s of polling (Note N1).
+  C6 (backup in scratch) sed -> "89:    command: python -c "raise SystemExit(3)"" ; stop backend python (2 Stopped) ;
+     up -d exit 1: "service "migrate" didn't complete successfully: exit 3" / python-rule-service-1 and backend-1
+     "not started: condition "service_completed_successfully" of service "migrate" not met" ; ps -a -> backend exited
+     143 / migrate exited 3 / python-rule-service exited 0.
+  C7 python-test block vs 9268e81 -> 0-line diff ; run --rm python-test exit 2 "FileNotFoundError" (value-object
+     contract, 1 error during collection; pre-existing, Q8 ruled for a later spec) ; with -v contracts:ro -> 611 passed.
+  C8 before (9268e81): README.md:417 only (unlabelled table). After: README.md:414 (migrate paragraph), :428 (under
+     "Host-only (no compose)"), QUICK_START.md:19 (migrate runs it). Wider: AGENT.md:62 labelled host-only,
+     CHANGELOG.md:111/116 history (spec 37).
+  C9 implementer's command as written (sed -n '20384,20632p' | grep -c <criterion 9 pattern>) -> 0 ; whole entry 1 -> 0 ;
+     re-run entry -> 0 ; control .env.example -> 2.
+
+§3 HUNT
+  Weakened tests: git diff 9268e81..HEAD -- '*test*' | wc -l -> 0 ; outcome table diff -> 0.
+  Differential (frozen code): node-service, python src/scripts, contracts diff --stat -> 0 lines, so the Express app
+    and handle_message are byte-identical; the only .py change is migrations/env.py (Q6's named extra), which only the
+    alembic CLI executes (main/__main__.py reads ScriptDirectory; pytest 611 green; service.ready seen).
+  Spec defects: Q6, Q7 already recorded and ruled. New: criterion 5's one-shot service.ready grep races debugpy
+    start-up (Note N1, not a send-back).
+  Tests that cannot fail: C6 reproduced. Reviewer mutation M9 (not tried by the implementer): with migrate still
+    failing (exit 3), backend's condition loosened to service_started -> `up -d backend` exit 0, "backend-1 Started",
+    ps: backend running / migrate exited 3 = RED: backend runs on a failed migration, so that condition line is
+    load-bearing. Revert from backup -> cmp identical ; up -d -> all running, migrate exited 0 = GREEN ;
+    git diff --stat / git status --short -> empty.
+  Hostile inputs: no new request boundary (node-service diff 0); the only inputs are the operator's env files.
+  Echo and logging: migrate logs only database.connect (user:****@) + alembic INFO revision lines; SQL/engine lines 0.
+  Compose and secrets: config output never printed (only through checkers); counts below (§4 row 7).
+  Scope creep: none. env.py = Q6 ruling A; no new dependency (logging.config is stdlib); no test-profile migrate step.
+  Stale docs: -> FINDING 1: docker-compose.prod.yml:84-85 "Gated on the db healthcheck rather than a retry loop,
+    unlike dev, because prod has one to gate on" - false since this spec (dev db has the healthcheck; dev
+    python-rule-service depends on db service_healthy). Pre-existing, not this spec's: QUICK_START.md:40 "All 215"
+    (ddcae5e, 2026-08-19; measured 1099) N2; compose header "Both services" / "four copies" N3.
+  Requirements in prose: debug-inherits "say so" done; prod limits named (0.5 / 256M); comments present; \l count 0. OK.
+  Unrecorded notes: N1, N4, N5 (fix_plan).
+
+§4 SECURITY AUDIT (own step)
+  4a implementer: both entries have a G6 section with commands, counts and controls. Reproduced as written (rows tied
+    to a tree state pinned to the commit they were run at):
+    entry 1: r1 0/ctl 88 OK ; r4 0/ctl 2 OK ; r7 0/ctl 2 OK ; r10 0/ctl 3 OK ; r11 0/ctl 2 OK ;
+      r6 0 OK but ctl `git diff 9268e81 --stat -- docker-compose.dev.yml | wc -l` -> 2, log 3 (all three range forms
+      -> 2) -> FINDING 2a ;
+      r2 `git diff 9268e81 0c9b767 | grep -c -E <row 2 regex>` -> 2, log 0; excluding the AI log -> 0; both hits are
+      the log quoting its own pattern (row 7 was bracketed against this, row 2 was not) -> FINDING 2b.
+    re-run entry: r1 0, r2 0/ctl 2, r4 0/ctl 14, r5 0, r6 0/ctl 2, r12 ctl 2 -> all reproduce.
+  4b reviewer, 12 rows, scope 9268e81..HEAD:
+  | Category | Finding (command -> count) | Severity |
+  | Input Validation | diff -- node-service python-rule-service/src scripts contracts --stat -> 0 lines; only operator env files feed migrate | none |
+  | ReDoS | diff excluding the AI log, row 2 regex -> 0; env.py added lines contain no regex | none |
+  | Error Leakage | no HTTP path changed (node-service diff 0); migrate log URI masked: `logs migrate | grep -c 'postgres:\*\*\*\*@'` -> 1 | none |
+  | Injection | migrate command fixed (C2/C3 exact list); awk migrate block `\${` -> 0, ctl db block -> 2; no SQL text in the diff | none |
+  | Path Traversal | migrate volumes 0 (cfgcheck); fileConfig reads alembic.ini chosen by the CLI | none |
+  | XSS | node-service diff 0 | none |
+  | Sensitive Data | values read into shell vars, never printed: dev db pw / broker URL / prod db pw in full diff incl. log -> 0/0/0; commit messages -> 0; fix_plan -> 0; tracked tree -> 0/0/3, history -> 0/0/8, where the 3/8 are the .env.example placeholder text (the local .env.prod still uses it, N4, pre-existing, known at project7-ralph-plan.md:196; range count 0); env files tracked -> 0; container logs pw count migrate/python/backend/db -> 0/0/0/0; control .env.dev -> 1/1; config output never printed | 🟡 N4 pre-existing |
+  | Rate Limiting | migrate ports 0; limiter untouched (node-service diff 0); carried row 12 (body-parser before limiters) still open | carried 🟡 |
+  | CORS | node-service diff 0 | none |
+  | Dependencies | npm audit 19 moderate dev-only = baseline; --omit=dev 0; pip-audit clean; package/requirements/Dockerfile diff 0; migrate reuses python:3.14-slim production image; node:24-alpine unchanged | carried 🟡 19 dev-only |
+  | Authentication | x-user-id in diff -> 0; 🚫 carried rows 1 / 1a unchanged, nothing worse | carried 🔴 (not this phase) |
+  | Logging | alembic.ini: root WARNING, sqlalchemy.engine WARNING, alembic INFO; logs migrate SQL/engine lines -> 0; restart "no", so no log loop; json-file 10m x 3 | none |
+
+§5 RULES COMPLIANCE
+  Hexagonal / fences: no domain/application/adapters change; alembic imports in migrations/ + main/__main__.py only. OK.
+  Coding standards: env.py module-level statement, stdlib import, mypy clean; no except/print. OK.
+  Type precision / naming / error handling: no new types or errors. n/a with evidence (src diff 0).
+  Duplication: migrate repeats python-rule-service's env_file/environment (the plan's literal "same env_file"); an
+    anchor would drag in ports/volumes/command. Acceptable.
+  Don'ts: no hardcoded secret; healthcheck user from ${POSTGRES_USER}. OK. Dependencies: none new. OK.
+  Ambiguity: Q6/Q7/Q8 written as Questions and ruled by the user, none decided silently. OK.
+  Docs part of done: both entries exist; README/QUICK_START/AGENT updated; CHANGELOG left to 37. Stale comment -> F1.
+  Git: Conventional (feat(compose), fix(migrations)); branch feature/closeout-stages-1-12; main contains neither commit;
+    origin tip 71e3018 (nothing pushed). OK.
+  G1-G10: present in both entries with evidence; G6 entry 1 rows 2/6 -> F2.
+
+§6 CRITERIA vs PLAN (todo item 4 "Done when")
+  | Criteria | Status | Evidence |
+  | down -v then up -d --build starts everything with no manual step | ⚠️ pending M1 | C5 + C6 + M9 prove ordering and gate on the existing volume; C4 proves from-empty on a probe db; the real empty-volume run is M1 (user) |
+  | logs migrate shows the upgrade, and the container exited 0 | ✅ Met | C4: both "Running upgrade" lines from the service's own command; C5: migrate exited 0, logs show Context impl at head |
+  | (ruling 15) every element of the Change block, both files | ✅ Met | C2/C3 + cfgcheck |
+  Follow-up: F1, F2 (implementer re-run); M1 (user).
+
+§7 MANUAL M1 - NOT YET OBSERVED. It destroys the dev volume, so the user runs it, after confirming nothing in it is
+  needed. Walk-through offered in the chat after this commit; the answer goes verbatim into the re-review entry.
+  Manual M1 box left unticked.
+
+§8 VERDICT: SENT BACK (2 findings). Implemented unticked, Reviewed unticked, findings + Notes N1-N5 in fix_plan.
+  Looked for and did not find: a printed config or secret; a test change; code outside env.py; a migrate that
+  restarts or exposes a port; a debug service missing the gate; a prod `up`; a leftover probe database or mutation.

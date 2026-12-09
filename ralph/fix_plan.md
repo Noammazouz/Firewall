@@ -74,11 +74,34 @@ Promise: `<promise>NODE-LTS-COMPLETE</promise>` · max iterations 10
 - **29** — Item 4: one-shot `migrate` service + dev db healthcheck → `ralph/specs/29-migrate-service.md`
 Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · **needs H4; manual M1**
   - [x] Approved (user, H2)
-  - [x] Implemented (Opus 5.5 as implementer) — 2026-12-09 (log "CLOSE-OUT SPEC 29" + "SPEC 29 RE-RUN"): `migrate` service
+  - [ ] Implemented (Opus 5.5 as implementer) — 2026-12-09 (log "CLOSE-OUT SPEC 29" + "SPEC 29 RE-RUN"): `migrate` service
     in both compose files, dev db healthcheck; Q6 ruling A: env.py `fileConfig` -> `logs migrate` shows `Running upgrade`;
     Q7: criterion 2 with `--profile debug`. All 9 criteria pass; gates and audits = baseline.
+    **Unticked by the 2026-12-09 review (2 findings below).**
   - [ ] Manual M1 observed (user — REVIEW §7)
-  - [ ] Reviewed (Opus)
+  - [ ] Reviewed (Opus) — 2026-12-09 **sent back** (log "SPEC 29 REVIEW: sent back"). All 9 criteria and every gate
+    reproduced; compose behaviour is correct (reviewer mutation M9 red then green). Findings are a stale comment and a
+    G6 paste; neither touches behaviour.
+  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 29 REVIEW: sent back"):**
+    1. **Stale comment made false by this spec** (REVIEW §3 "Stale docs"). `docker-compose.prod.yml:84-85` says
+       python-rule-service is "Gated on the db healthcheck rather than a retry loop, unlike dev, because prod has one to
+       gate on." Since spec 29, dev's `db` has the same healthcheck and dev's python-rule-service also waits on
+       `db: service_healthy` (+ `migrate: service_completed_successfully`). Evidence:
+       `grep -n "unlike dev" docker-compose.prod.yml` -> `85:  # healthcheck rather than a retry loop, unlike dev, ...`;
+       `docker compose --env-file .env.dev -f docker-compose.dev.yml config --format json | python -c "import json,sys;
+       print(json.load(sys.stdin)['services']['python-rule-service']['depends_on']['db']['condition'])"` -> `service_healthy`.
+       **Done when:** the comment states what is true now (both files gate on the healthcheck and on `migrate`);
+       `grep -n "unlike dev" docker-compose.prod.yml` -> no output; criteria 2 and 3 re-run unchanged (comment-only).
+    2. **Entry 1's G6 table does not reproduce as written on two rows** (REVIEW §4a). The re-run entry rebuilt G6 for
+       env.py only, so entry 1's table is still the audit evidence for the compose change.
+       (a) Row 6 control `git diff 9268e81 --stat -- docker-compose.dev.yml | wc -l` -> log **3**; real **2** in every
+       form (`9268e81 0c9b767`, `9268e81 8ca0473`, `9268e81`): a one-path `--stat` prints the file line + the summary.
+       (b) Row 2 `git diff 9268e81 | grep -c -E '<row 2 regex>'` now gives **2**, not 0: both hits are the AI log quoting
+       the row's own pattern (`-- . ':!docs/AI convestion.txt'` -> 0). Row 7 was guarded against exactly this; row 2 was not.
+       **Done when:** the re-run's G6 restates **all 12 rows** for the compose diff (`9268e81..HEAD`), each written on
+       its own line exactly as run, with its real count; every grep whose pattern the log will quote either excludes
+       `docs/AI convestion.txt` or is written so it cannot match itself; the reviewer can paste each one and get the
+       logged number.
 - **30** — Item 5: separate read / write rate limits → `ralph/specs/30-read-write-rate-limits.md`
 Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **manual M2**
   - [x] Approved (user, H2 — 2026-12-08; read limit 1000 confirmed after discussion)
@@ -288,5 +311,15 @@ tidy it; no behaviour change.
   new gate first applies to `backend` on its next recreate or M1's from-zero run. (d) migrations use the runtime
   services' db role (single-role design) 🟢. (e) The spec 29 G6 checker `svc_keys.py` lives in scratch. It prints
   len(ports), len(volumes), logging.driver and restart per named service, from `config --format json` on stdin.
+- **From the spec 29 review (2026-12-09):** N1 — criterion 5's `logs python-rule-service | grep -c service.ready` run
+  straight after `up -d --build` read **0**; ~2 s later **1** (debugpy start-up). Poll, don't read once. 🟢
+  N2 — `docs/QUICK_START.md:40` "All 215, both services" is stale since 2026-08-19 (ddcae5e); measured total 1099. Not
+  spec 29's; spec 37. N3 — compose header comments are pre-existing and out of date: "Both services log to stdout"
+  (dev:5, prod:6) and "four copies" (dev:11). Spec 37 can tidy them. N4 — the local, untracked `.env.prod` still has
+  the `.env.example` placeholder db password (count-checked, never printed; already known:
+  `docs/plans/project7-ralph-plan.md:196`). Prod is blocked anyway; spec 37's README must say to set a real one. 🟡
+  pre-existing. N5 — `python-test` keeps short `depends_on: - db`, gated on neither the healthcheck nor `migrate`.
+  The spec puts a migrate step in test profiles out of scope; on a fresh volume it needs the stack `up` first. Carry
+  with the Q8 row.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
