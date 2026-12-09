@@ -165,7 +165,9 @@ Promise: `<promise>DIRECTION-NODE-COMPLETE</promise>` · max iterations 30 · **
   - [ ] Reviewed (Opus)
 - **33** — Item 7 (first half): delete `ConflictError`, move `seed.ts` to `scripts/` → `ralph/specs/33-coverage-dead-code-and-seed.md`
 Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 15
-  - [x] Approved (user, H2)
+  - [ ] Approved (user, H2) — approved 2026-12-08; **unticked 2026-12-09** by the reviewer (Opus) because the rulings
+    changed the spec: Q9 (A) (`ts-node`, not `tsx` — spec lines 36 and 60 still say `tsx`) and Q10 (A) (dev `seed`
+    service + idempotent seed). The spec file must be amended for both and re-approved by the user before it runs.
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
@@ -307,6 +309,11 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   waiting on it; prod gets none (the row is test data with a fixed password - never in a migration). Needs `seed.ts` to
   be idempotent first (today a second run inserts another user) and Q9 (A). New scope: spec 29 and the plan leave
   seeding to the README run order. (A) add it in spec 33 or a later spec; (B) keep the seed a documented manual step.
+  - **User ruling (2026-12-09): (A), in spec 33, dev only** — "if we only talk about dev then Q10 in spec 33". A dev-only
+    `seed` service in `docker-compose.dev.yml` (after `migrate`, `backend` waits on it with `service_completed_successfully`;
+    `restart: "no"`); `seed.ts` made idempotent first (creates user 1 only if missing); **prod gets no seed** (fixed
+    test password). Done when: from a fresh volume, `up -d --build` alone leaves user id 1, `ps -a` shows `seed exited (0)`,
+    and a second `up` adds no user. The spec 33 re-review re-runs M1 from zero. Closed as a ruling; spec 33 must be amended.
 - **Q11 — OPTIONS is never rate-limited (open; found by the spec 30 review).** `cors()` runs before both limiters and
   ends every OPTIONS with 204. The reviewer's probe: 1001 OPTIONS from one IP -> 1001 x 204, identical at 3c3afee
   (pre-existing, not a regression). The spec's prose ("Write = every other method") and its mount rule ("where the
