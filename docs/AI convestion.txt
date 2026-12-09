@@ -22306,7 +22306,7 @@ ACCEPTANCE CHECKLIST
    direction "up" -> 400 VALIDATION_ERROR 'Invalid option: expected one of "src"|"dst"|"any"'.
    GET /rules?type=ip -> ids 685 (.90) "direction":"src", 686 (.91) "direction":"any" [200].
    DELETE /rules {"ids":[685,686]} -> 202 {"operation_id":"76bf51cc-..."}; GET -> {"ip":{"blacklist":[],"whitelist":[]}}.
-   python-rule-service: message.persisted operation_id=b8cd8bf7-9225-486b-af28-46ae766d371d, operation_id=21b94a83-ead4-bcd9-5aef.. (full id above),
+   python-rule-service: message.persisted operation_id=b8cd8bf7-9225-486b-af28-46ae766d371d, operation_id=21b94a83-c98a-4992-a724-f8ead4bcd95e,
    and a delete_rules message.persisted. Fixtures removed; no rows left.
 10. Docs: README (POST /ips body + direction paragraph, test counts), docs/API_EXAMPLES.md (direction section), AGENT.md (direction note + counts),
    docs/TESTING.md, scripts/test-all.*. grep -c direction README.md docs/API_EXAMPLES.md AGENT.md: before 3/0/1, after 6/4/2.
