@@ -167,8 +167,11 @@ Promise: `<promise>DIRECTION-PYTHON-COMPLETE</promise>` · max iterations 30
     Q12 (two forced test-setup edits) was the only open point; ruled (A) below.
     **Unticked by the 2026-12-09 review (1 finding below, docs-only).** The code passed review: pre-spec differential 40/40,
     non-vacuous GET /rules differential identical, reviewer mutations R1-R3 red then green, hostile inputs rejected, G6 reproduces.
-  - [ ] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 31 REVIEW: sent back (1 finding)").
-  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 31 REVIEW: sent back"):**
+  - [x] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 31 REVIEW: sent back (1 finding)"); 2026-12-09
+    re-review **pass** (log "SPEC 31 RE-REVIEW: pass"): finding 1 reproduced closed as written; every re-run G6 row and control
+    reproduces; criterion 2 probe round trip re-run; reviewer mutation R4 (Literal accepts "SRC") red then green; gates and
+    audits = baseline. No manual item.
+  - **Review findings (2026-12-09, Opus — `docs/AI convestion.txt` "SPEC 31 REVIEW: sent back") — closed:**
     1. **Stale integration-test count in AGENT.md** (REVIEW §3 "Stale docs"; preflight.mdc §2). `AGENT.md:20` still reads
        "36 of the Python tests need it"; measured integration count is **40** (649 full − 609 unit). The G8 grep used the phrase
        `Python integration, 36`, which cannot match this wording. Evidence:
@@ -258,9 +261,6 @@ needed. Then stop **without** emitting a completion promise.
 - **Spec 31 awaiting a ruling on Q12 (2026-12-09).** The work is committed (380ec37) and passes every criterion; G5 forbids the
   promise while a test change outside the permitted list stands. Rule on Q12, then a re-run (or the reviewer) closes it.
   - **Resolved 2026-12-09:** user ruled Q12 (A); PROMPT.md's permitted list carries the addendum. No longer blocking.
-
-- Awaiting review of spec 31 (spec 32 is next; its Implemented box is unchecked and spec 31's Reviewed box is unticked after
-  the 2026-12-09 re-run closed finding 1).
 
 ## Questions
 

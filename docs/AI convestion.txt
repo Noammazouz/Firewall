@@ -22149,3 +22149,119 @@ G9 Questions: none new (Q12 ruled A). No seam added to production code.
 G10 Committed: docs(ralph) commit below; `git status --short` clean after it.
 
 Notes for the next iteration: none new.
+
+SESSION - 2026-12-09 - SPEC 31 RE-REVIEW: pass (Opus 5.5, reviewer, ralph/REVIEW.md §0-§8)
+==========================================================================================
+Spec: ralph/specs/31-direction-alembic-python.md. Re-review after "SPEC 31 REVIEW: sent back (1 finding)" (8fb0ef2).
+Commits reviewed: 8fb0ef2..fba89e8 (5019d97 docs: AGENT.md 36 -> 40 + log entry; fba89e8 docs(ralph): Blocked line).
+Whole spec still checked against 49eea8f. Tutor mode suspended for this loop (H2, ruling 23 confirmed 2026-12-08); the
+reviewer writes only this entry, fix_plan.md and the commit.
+
+§0 PREFLIGHT (read with the Read tool this session)
+- AGENT.md: line 20 is the finding's line; "Which tests need Docker" table must re-add (609 + 40 = 649).
+- .cursor/rules/FIREWALL_RULES.md: Security Audit (npm audit + pip-audit + 12 categories) before any work is complete.
+- .cursor/rules/preflight.mdc §2: "after changing a test count grep every doc for the old one" - the rule finding 1 broke.
+- CLAUDE.local.md + .cursor/rules/tutor.mdc: tutor mode by default; suspended here only by ruling 23 (H2 confirmed).
+- ralph/PROMPT.md: G6 rows must reproduce "exactly as run"; spec 31's permitted test edits = 2 outcome rows + Q12 addendum.
+- ralph/REVIEW.md: on a re-review, run every finding's command as written; §7 stops only if the spec has a manual item.
+- docs/plans/closeout-ralph-plan.md: rulings 4, 6, 7, 8, 17. docs/plans/firewall-repo-todo-stages-1-12.md item 6 "Done when".
+- ralph/specs/31-*.md, ralph/fix_plan.md (finding 1 Done-when), log entries "SPEC 31 REVIEW" and "CLOSE-OUT SPEC 31 RE-RUN".
+
+§1 ORIENT
+git diff --stat 8fb0ef2..HEAD -> AGENT.md 2 +-, docs/AI convestion.txt +88, ralph/fix_plan.md +7/-1 (3 files). The AGENT.md hunk
+is one word on line 20 (36 -> 40). No code, test, migration, contract or compose file changed since the first review.
+git diff 8fb0ef2..HEAD --name-only -- '*test*' | wc -l -> 0.
+
+§2 RE-RUN (this session)
+Finding 1, exactly as written:
+  grep -rnE "\b36\b" README.md AGENT.md docs/TESTING.md docs/QUICK_START.md scripts/test-all.sh scripts/test-all.ps1
+    -> docs/TESTING.md:301 only (dated 2026-12-03 history line). AGENT.md:20 reads "40 of the Python tests need it".
+  grep -rnE "\b(575|611|1111|36)\b" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | grep -v "docs/AI convestion"
+    -> BUG_REPORT.md:101 (line range 29-36), IMPLEMENTATION_SUMMARY.md:211 (36 files), SECURITY_AUDIT.md:19 + :192 (575
+       dependencies, labelled v2.0.1 history), TESTING.md:301 (dated) - identical to the re-run's paste; none is a current count.
+  Current counts across README / AGENT.md / TESTING.md / test-all.*: 1149 = 500 + 649; 649 = 609 + 40 everywhere. Re-added.
+Gates:
+  Node: npx tsc --noEmit -> rc 0 | npm run lint -> 4 problems (0 errors, 4 warnings) = baseline | npm test -> Test Suites: 27
+        passed / Tests: 500 passed, 500 total | npm audit -> 19 moderate severity vulnerabilities (= baseline, dev-only) |
+        npm audit --omit=dev -> found 0 vulnerabilities | npx jest --coverage | grep "All files" -> 87.19 stmts (100 from spec 34).
+  Python (env sourced): mypy src -> Success: no issues found in 45 source files; 5 `type: ignore[valid-type]`, each with the
+        reason "conlist() is a runtime type factory mypy cannot read as a type" | pytest tests/unit -q -rw -> 609 passed |
+        pytest -q -rw -> 649 passed (no warnings summary) | --collect-only: 609 / 649 | pip-audit -r requirements.txt -> No known
+        vulnerabilities found | alembic current -> 0003_rule_direction (head).
+Spec criteria re-run:
+  C1 fix_plan.md:125 spec 30 "- [x] Reviewed (Opus)" present.
+  C2 own probe closeout_rereview31_probe (count 0 before; CREATE DATABASE; build migrate -> Built):
+     run migrate -> "Running upgrade  -> 0001_baseline", "0001_baseline -> 0002_processed_operations",
+     "0002_processed_operations -> 0003_rule_direction"; current -> 0003_rule_direction (head); downgrade -1 -> "Running downgrade
+     0003_rule_direction -> 0002_processed_operations", current 0002_processed_operations; pg_type rules_direction -> 0;
+     upgrade head -> 0002 -> 0003, current 0003_rule_direction (head); DROP DATABASE -> pg_database count 0.
+  C3 dev db: column direction|rules_direction|NO|'any'::rules_direction; GROUP BY direction -> no rows (table empty - known, the
+     first review's seeded-probe GET differential stands; code unchanged since); unique index still (user_id, type, value).
+  C5 git diff 49eea8f..HEAD -- .../test_handler_outcome_table.py | grep -c "^-[^-]" -> 0; outcome table -> 40 passed.
+  C7 git diff 49eea8f..HEAD --stat -- node-service | wc -l -> 0.  C9 importer grep -> 59 lines (= code at the first review).
+  C10 npx jest writeRoutes + PublishWriteUseCases -> Tests: 120 passed; readdirSync(INVALID_DIR) -A2 shows the '_too_many' filter.
+  C12 grep -n "execute(" 0003_rule_direction.py -> 4 constant DDL lines (20, 21, 26, 27).
+  C4, C6, C8: counts above; outcome table green; mutations a-f / R1-R3 stand on unchanged code, plus R4 below.
+
+§3 HUNT
+- Weakened tests: the re-run changed no test file (0). Spec-wide list unchanged (6 removed lines, all named / Q12 (A)).
+- Differential (frozen code): nothing executable changed since the first review's 40/40 pre-spec handler differential and the
+  non-vacuous GET /rules differential - both stand.
+- Tests that cannot fail - reviewer mutation R4 (not among a-f or R1-R3): messages.py `Literal["src", "dst", "any"]` ->
+  `Literal["src", "dst", "any", "SRC"]` (one-literal byte replace) -> tests/unit: 1 failed, 608 passed
+  (FAILED test_rule_direction.py::test_an_ip_payload_rejects_any_other_direction['SRC']); git checkout -- the file;
+  git status --short -> empty; tests/unit -> 609 passed.
+- Hostile inputs / two implementations: code unchanged; first review's 13 hostile values and Literal = StrEnum = ENUM = DDL stand.
+- Echo/logging, compose/secrets: no code change; secret count on the re-run diff incl. the log
+  (git diff 8fb0ef2..HEAD | grep -c -i -E '^\+[^+].*(amqps?://[^ ]*:[^ @]*@|password *[=:] *[^ ]{4,})') -> 0, control on
+  .env.example -> 1; contracts diff secret grep -> 0.
+- Scope creep: none (3 docs files). Spec defects: none new. Requirements in prose: finding 1's four Done-when parts all present.
+- Unrecorded notes: none; the implementer's "none new" holds.
+
+§4 SECURITY AUDIT (own step)
+4a Implementer's G6 (re-run entry): 3 audits + 12 rows, every command on its own line. Re-run exactly as written from the repo
+   root with D = git diff 49eea8f -- . ':!docs/AI convestion.txt' ':!contracts' ':!ralph':
+   r2 0 / control 1 | r3 416 (invariant) + 829 (test) / control 49eea8f:...port.py:1 | r4 lines 20,21,26,27 / 4 / 0 / control 2 |
+   r5 841 read_bytes (fixed path) / control ...test_handler_outcome_table.py:1 | r6 0 | r7 0 / control 26 | r10 0 |
+   r12 0 / control ...handler.py:8 | G7 0 / 0 / control 15 | without ':!ralph': r2 1, r5 3, r7 1 - as the entry states. All
+   reproduce. The ':!ralph' / ':!contracts' exclusions hide no code: git diff 49eea8f --name-only -- ralph contracts -> the two
+   invalid JSON files + PROMPT.md + fix_plan.md; contracts secret grep 0.
+4b Reviewer's audit (re-run diff = docs only; whole-spec state re-checked):
+| Category | Finding | Severity |
+|---|---|---|
+| Input Validation | strict Literal at Pydantic (R4 red proves "SRC" stays rejected); invariant in domain; Node untouched | none |
+| ReDoS | r2 0 - no regex added | none |
+| Error Leakage | one new raise, fixed text (r3); no response path touched | none |
+| Injection | migration = 4 constant DDL (r4); bound insert values | none |
+| Path Traversal | only a fixed contracts path read in a test (r5) | none |
+| XSS | 0 node-service files (r6) | none |
+| Sensitive Data | r7 0; re-run diff incl. log 0; contracts 0 | none |
+| Rate Limiting | Node untouched; 100/1000 split unchanged; body-parser order carried row 12 | none (carried) |
+| CORS | untouched; OPTIONS unlimited = Q11 🟢 carried | none (carried) |
+| Dependencies | 19 moderate dev-only / --omit=dev 0 / pip-audit clean = baseline; r10 0 | none |
+| Authentication | X-User-Id + identity-before-format 🚫 carried, unchanged | carried 🚫 |
+| Logging | r12 0 new log lines; INVALID_MESSAGE at `error` pre-existing (spec 31 review N4) | none new |
+
+§5 RULES COMPLIANCE
+Hexagonal (G7 0/0, control 15) ✅ | coding standards (mypy strict clean, ignores reasoned) ✅ | type precision (StrEnum + Literal +
+invariant) ✅ | naming ✅ | error handling ✅ | duplication ✅ | don'ts ✅ | dependencies none ✅ | ambiguity: none new (Q12 ruled) ✅ |
+docs part of done: re-run log entry present, AGENT.md fixed, CHANGELOG untouched ✅ | git: 2 Conventional commits on
+feature/closeout-stages-1-12, nothing on main, nothing pushed by the loop (ahead 26 of origin) ✅ | G1-G10 in the re-run entry,
+each with evidence ✅.
+
+§6 CRITERIA SELF-CHECK vs plan item 6 "Done when" (Python half; Node half = spec 32)
+| Criteria | Status | Evidence |
+|---|---|---|
+| POST /ips "direction":"src" -> 202, GET shows "src" | ⚠️ Partial (Python half) | handle_message dst -> row dst (integration); Node = spec 32 |
+| A POST without direction stores any | ⚠️ Partial (Python half) | create_ip.json -> ANY; server default 'any' (C3 column); Node = spec 32 |
+| "direction":"up" -> 400 before publish | ⚠️ Partial (Python half) | ip_direction_up row INVALID_MESSAGE; Node 400 = spec 32 |
+| pytest, npm test, mypy green; downgrade -1 then upgrade head work | ✅ Met | 609/649/500/Success; C2 probe round trip this session |
+Follow-up for the three ⚠️: spec 32 (approved, next in the queue).
+
+§7 MANUAL CHECKLIST
+Spec 31 has no manual item (REVIEW §7: M3 belongs to spec 32). Nothing to observe; no stop.
+
+LOOKED FOR AND DID NOT FIND: another stale 36/575/611/1111 count; a code or test change hidden in the re-run; a G6 row or control
+that does not reproduce; an exclusion that hides code; a "SRC" case leak; a secret in the re-run diff or log; a new advisory.
+
+VERDICT: PASS. fix_plan: spec 31 Reviewed ticked; "Awaiting review of spec 31" removed from Blocked. Next: spec 32 (Ralph loop).
