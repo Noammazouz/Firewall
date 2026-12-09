@@ -22265,3 +22265,73 @@ LOOKED FOR AND DID NOT FIND: another stale 36/575/611/1111 count; a code or test
 that does not reproduce; an exclusion that hides code; a "SRC" case leak; a secret in the re-run diff or log; a new advisory.
 
 VERDICT: PASS. fix_plan: spec 31 Reviewed ticked; "Awaiting review of spec 31" removed from Blocked. Next: spec 32 (Ralph loop).
+
+
+=====================================================================================================
+CLOSE-OUT SPEC 32 (2026-12-09, Sonnet 5.5) - direction: Node, GET /rules, contracts
+=====================================================================================================
+Preflight: AGENT.md (gates; Security Audit separate), FIREWALL_RULES.md (domain imports nothing from adapters; Zod at the
+boundary), preflight.mdc (never mock past a failure), CLAUDE.local.md (tutor suspended for the loop, ruling 23), PROMPT.md, fix_plan.md.
+
+WHAT: RuleDirection enum (domain/enums); FirewallRule.direction; schema.ts rulesDirection pgEnum + column (read side only, no
+Drizzle migration); addIpSchema direction z.enum(...).default(ANY); IP variant of CreateRulesPayload requires direction (domain/port
+variants have none); PublishIpRulesUseCase/Port take a 4th `direction`; IpController passes parsed.data.direction;
+PostgresRuleRepository.toDomain typed with $inferSelect (no `any`) and returns direction; contracts: create_ip.json + "direction":"any",
+new create_ip_with_direction.json ("src"); Python outcome table +1 row (valid/create_ip_with_direction.json -> APPLIED).
+WHY: plan item 6, rulings 4, 5, 6, 8, 17. BEST PRACTICE: yes - enum single source, Zod at the boundary, domain/port never carry it.
+Known gap: Q13 below (test edits beyond the permitted list).
+
+ACCEPTANCE CHECKLIST
+1. spec 31 Reviewed: fix_plan "[x] Reviewed (Opus) - 2026-12-09 ... re-review pass". alembic current -> `0003_rule_direction (head)`.
+2. npx jest -> Test Suites: 30 passed, 30 total / Tests: 521 passed, 521 total. 500 before + 21 new (ipDirection 14, PostgresRuleRepository 5,
+   types test 1, contract list file 1 = 21) = 521. Removed/changed lines of existing tests (git diff 056536c HEAD -- '*test*' | grep '^-[^-]'):
+   NAMED (spec 32 s6): writeRoutes expectedPayload (+direction 'any'); PublishWriteUseCases "seven"->"eight" + payload.user_id line (now also
+   payload.direction); ipPublishing:65 / PublishIpRulesUseCase:43 / RabbitMqCommandPublisher:27 are pure additions.
+   NOT NAMED (forced, see Q13): ipPublishing.test.ts:89 key list gains 'direction'; PublishIpRulesUseCase.test.ts five 3-arg execute calls gain
+   RuleDirection.ANY (4th param is required); GetRulesUseCase.test.ts + api.test.ts seed fixtures gain direction: RuleDirection.ANY (additions
+   only - FirewallRule.direction is required); python test_rule_direction.py create_ip.json test now deletes the key before sending (spec 31's
+   "absent means any" proof; the file now carries it).
+3. npx tsc --noEmit -> exit 0. @ts-expect-error type test: tests/unit/application/ports/CreateRulesPayload.types.test.ts (3 directives, ts-jest
+   passes). npm run lint -> "3 problems (0 errors, 3 warnings)" (was 4). grep -n ": any" src/adapters/out/persistence/PostgresRuleRepository.ts | wc -l -> 0.
+4. python -m pytest -q -rw -> 653 passed; unit 613 passed. git diff 056536c HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | grep -c "^-[^-]" -> 0.
+5. Node list test (eight files) green in the jest run; Python test_command_contract.py + outcome table green in the 653.
+6. Cross-language (scratchpad build.ts -> Node PublishIpRulesUseCase on both valid IP files -> Python parse_rule_command_message + to_trusted_command):
+   create_ip.json parsed CreateIpRulesPayload -> Result Ok, direction = any | create_ip_with_direction.json ... Ok, direction = src.
+7. Mutations (each reverted with git checkout -- src, git status clean): (a) drop .default -> "Tests: 1 failed" (absent->any); (b) controller passes ANY
+   -> 2 failed (src, dst); (c) toDomain direction -> ANY -> 3 failed (it also fails to compile when the line is deleted); (d) addPortSchema accepts direction
+   and the port use case forwards it -> "POST /ports: a sent direction is not in the published payload" red (Python would reject it).
+8. Frozen routes: no existing domain/port/delete/status test line changed (the removed-line list above contains none of them).
+9. LIVE (dev stack up -d --build; queue messages=0 consumers=1 before and after):
+   POST /ips {203.0.113.90, blacklist, direction src} -> 202 {"operation_id":"b8cd8bf7-..."}; POST .91 no direction -> 202 {"operation_id":"21b94a83-..."};
+   direction "up" -> 400 VALIDATION_ERROR 'Invalid option: expected one of "src"|"dst"|"any"'.
+   GET /rules?type=ip -> ids 685 (.90) "direction":"src", 686 (.91) "direction":"any" [200].
+   DELETE /rules {"ids":[685,686]} -> 202 {"operation_id":"76bf51cc-..."}; GET -> {"ip":{"blacklist":[],"whitelist":[]}}.
+   python-rule-service: message.persisted operation_id=b8cd8bf7-9225-486b-af28-46ae766d371d, operation_id=21b94a83-ead4-bcd9-5aef.. (full id above),
+   and a delete_rules message.persisted. Fixtures removed; no rows left.
+10. Docs: README (POST /ips body + direction paragraph, test counts), docs/API_EXAMPLES.md (direction section), AGENT.md (direction note + counts),
+   docs/TESTING.md, scripts/test-all.*. grep -c direction README.md docs/API_EXAMPLES.md AGENT.md: before 3/0/1, after 6/4/2.
+   Stale grep: grep -rnE "\b(500|609|649|1149|27 suites)\b" README.md AGENT.md docs/TESTING.md docs/QUICK_START.md scripts/test-all.sh scripts/test-all.ps1
+   -> README.md:664 (HTTP 500 status row) and docs/TESTING.md:70 (spec 26 description) only: both unrelated. Re-added: Node 521 = 136+45+205+12+16+39+7+41+3+6+11;
+   Python 653 = 613 + 40; total 1174.
+11. G6 side by side: Node z.enum([src,dst,any]) built from RuleDirection == Python Literal["src","dst","any"]; both case-sensitive, no coercion;
+   Node always sends the field; domain/port schemas strip it (Zod default) and a test pins it never reaches the payload.
+
+GATES G1-G10
+G1 preflight above. G2 each criterion above, run this pass. G3 tsc 0; lint 0 errors/3 warnings; jest 30/521; mypy "Success: no issues found in 45 source files";
+pytest tests/unit -q -rw 613 passed; pytest -q -rw 653 passed (db up). Coverage gate starts at spec 34.
+G4 nothing stubbed; broker and db real in criterion 9. G5 see criterion 2: five NAMED items done; the rest listed under Q13 - PROMISE WITHHELD.
+G6 Security Audit: npm audit -> 19 moderate (dev-only, = baseline); npm audit --omit=dev -> found 0 vulnerabilities; pip-audit -r requirements.txt -> No known vulnerabilities found.
+Greps (all `git diff 056536c HEAD -U0 -- node-service/src | grep -cE '<pattern>'`; control = the same command with '^\+.*direction' -> 13):
+ 1 Input Validation: '^\+.*direction' 13 (enum + Zod + controller); strict enum, no coercion.
+ 2 ReDoS: '^\+.*(RegExp|\.match\(|\.test\()' -> 0. 3 Error Leakage: '^\+.*(throw new|\.stack|err\.message)' -> 0 (400 text is Zod's fixed enum message, no input echoed).
+ 4 Injection: '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\()' -> 0. 5 Path: '^\+.*(readFile|readFileSync|path\.join)' -> 0. 6 XSS: '^\+.*(innerHTML|res\.send\(|\.html\()' -> 0.
+ 7 Sensitive: '^\+.*(password|secret|token|api.?key|amqps?://)' -> 0 (control grep -c -i -E same words node-service/src/main/env.ts -> 26).
+ 8 Rate: '^\+.*(rateLimit|Limiter)' -> 0. 9 CORS: '^\+.*(cors|Origin)' -> 0. 10 Dependencies: audits above; no package added.
+ 11 Auth: '^\+.*(X-User-Id|x-user-id)' -> 0; X-User-Id still unauthenticated (carried). 12 Logging: '^\+.*logger\.' -> 0 (control grep -c "logger\." errorHandler.ts -> 6).
+ Also '^\+.*(: any|as any|<any>)' -> 0. Severity: nothing new.
+G7 domain imports: grep -rn "from '.*\(adapters\|application\)" node-service/src/domain | wc -l -> 0 (control: grep -rn "from '" same dir -> 6); return types explicit; no any;
+RuleDirection enum + z.enum; naming ok; no duplication added.
+G8 docs above; CHANGELOG untouched (spec 37). G9 Q13 below; seams added to production code for tests: none.
+G10 commits 4edfb55 (feat) + docs commit on feature/closeout-stages-1-12; git status --short -> clean after this entry's commit.
+
+NOTES: toDomain needed `as RuleType`/`as RuleMode` casts once typed ($inferSelect gives plain string unions). A running Python container started before 0003 was recreated by up -d --build.

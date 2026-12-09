@@ -262,6 +262,8 @@ needed. Then stop **without** emitting a completion promise.
   promise while a test change outside the permitted list stands. Rule on Q12, then a re-run (or the reviewer) closes it.
   - **Resolved 2026-12-09:** user ruled Q12 (A); PROMPT.md's permitted list carries the addendum. No longer blocking.
 
+- **Spec 32 awaiting a ruling on Q13 (2026-12-09).** Work committed, criteria 1-11 pass (log "CLOSE-OUT SPEC 32"); G5 forbids the promise while edits outside the permitted list stand. Implemented left unticked until Q13 is ruled.
+
 ## Questions
 
 Append here when the plan is genuinely ambiguous and the reading changes the structure of the work.
@@ -478,5 +480,13 @@ tidy it; no behaviour change.
   handler - a candidate row for spec 37's carried list, never fixed silently. 🟢 N5 — host-side probe trick for Node with no
   broker: `CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none PORT=3099 POSTGRES_DB_DEV=<probe> npx ts-node
   src/main/index.ts` starts degraded; on Windows `taskkill //T //F` the PID, or the probe database cannot be dropped.
+- **Q13 — spec 32 forced test edits beyond PROMPT.md's permitted list (open).** Making `FirewallRule.direction` and the IP use case's
+  `direction` parameter required (as the spec says) turns these existing tests red at compile/assert time, so setup had to change: (1)
+  `GetRulesUseCase.test.ts` and `api.test.ts` seed `FirewallRule` literals - each gains `direction: RuleDirection.ANY` (additions only);
+  (2) `PublishIpRulesUseCase.test.ts` five `execute(...)` calls gain the 4th arg `RuleDirection.ANY`; (3) `ipPublishing.test.ts:89` exact key list
+  gains `'direction'` (same pin as the named :65); (4) Python `test_rule_direction.py::test_the_existing_create_ip_contract_file...` strips
+  `direction` from the (now direction-carrying) create_ip.json before sending, to keep spec 31's "absent means any" proof. Alternative for (1)/(2):
+  optional field / defaulted parameter = weaker types or a production seam. (A) Accept all four as inside spec 32's named change (add to the
+  permitted list); (B) rule otherwise. Recommendation: (A).
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
