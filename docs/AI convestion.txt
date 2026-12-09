@@ -21453,3 +21453,139 @@ ERR_ERL double-count warnings.
 VERDICT: SENT BACK - 3 findings (fix_plan "Review findings" under item 30): 1 criterion 6 / AGENT.md; 2 ARCHITECTURE:109
 + OPTIONS/header wording in API_EXAMPLES and the server.ts comment; 3 G6 controls not reproducible (r7 25 vs 26).
 Code itself passed; all three are docs/evidence. Implemented unticked; Q11 and notes N1-N4 added to fix_plan.
+
+================================================================================
+SESSION - 2026-12-09 - CLOSE-OUT SPEC 30 RE-RUN: review findings 1-3 (Sonnet 5.5, Ralph iteration 1 of the re-run)
+================================================================================
+
+Start commit: 7f70646. Code commit: c58fa3f (docs + one comment-only line in server.ts). Range audited: 3c3afee..HEAD.
+
+PREFLIGHT (G1) - read with the Read tool this iteration:
+  ralph/PROMPT.md (G1-G10; G6 commands exact, own line, same-pattern control) - AGENT.md (gates; the file I had to extend) -
+  .cursor/rules/FIREWALL_RULES.md (Documentation is part of done; Security Audit never deferred) -
+  .cursor/rules/preflight.mdc (verify by executing) - CLAUDE.local.md (tutor mode suspended: fix_plan H2, ruling 23) -
+  ralph/fix_plan.md, ralph/specs/30-read-write-rate-limits.md, and the SPEC 30 REVIEW entry above.
+
+WHAT / WHY / BEST PRACTICE
+  What: AGENT.md gets a "Rate limits" paragraph (write 100 / read 1000 per 15 min per IP, GET/HEAD = read, names
+    CONSTANTS.RATE_LIMIT.WRITE/.READ, OPTIONS exception). docs/ARCHITECTURE.md:109 now names writeLimiter/readLimiter at
+    server.ts:71-74. docs/API_EXAMPLES.md "Rate Limits" says OPTIONS counts against neither limiter and that RateLimit-*
+    headers are on responses that pass through a limiter. The server.ts limiter comment gained one line (OPTIONS).
+    No behaviour change.
+  Why: the three review findings (docs and evidence only). Best practice: yes - the docs now match the probe the
+    reviewer ran (1001 x OPTIONS -> 1001 x 204, no RateLimit header). Gap, carried as Q11: OPTIONS is never limited.
+
+FINDING 1 - criterion 6 (AGENT.md states both limits; the spec's grep before/after)
+  Before (the start commit, via git show 3c3afee:<file> | grep -n "100 requests\|RATE_LIMIT\|429"):
+    README.md      658:| 429  | Rate limit exceeded                   |
+    docs/API_EXAMPLES.md   (no output)
+    AGENT.md               (no output)
+  After (grep -n "100 requests\|RATE_LIMIT\|429" README.md docs/API_EXAMPLES.md AGENT.md, run at HEAD c58fa3f):
+    README.md:21   "...**writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD ...) 1000 per 15 min ...
+                    Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ`"
+    README.md:658  | 429  | Rate limit exceeded
+    README.md:689  - **Rate-limit constants**: 3 tests (`CONSTANTS.RATE_LIMIT`: write 100, read 1000, ...)
+    docs/API_EXAMPLES.md:367  `GET /api/firewall/rules` is not starved by write traffic. Over the limit the answer is **429**:
+    docs/API_EXAMPLES.md:370  { "status": "error", "code": "RATE_LIMIT_EXCEEDED", ... }
+    AGENT.md:50  method) **100**, reads (GET / HEAD, incl. `/health` and unknown GET paths) **1000** (`CONSTANTS.RATE_LIMIT.WRITE` / `.READ`
+    AGENT.md:51  in `src/main/env.ts`; limiters in `adapters/in/http/server.ts`). Over the limit: 429 `RATE_LIMIT_EXCEEDED`. `OPTIONS` is
+  Control for the AGENT.md result: grep -c -i -E 'rate.?limit|1000|429' AGENT.md  was 0 before -> now > 0 (the review's own command).
+
+FINDING 2 - stale ARCHITECTURE:109, OPTIONS / header wording
+  grep -n "app.use(limiter)" docs/ARCHITECTURE.md | wc -l        -> 0        (before: 1)
+  grep -c "server.ts:71-74" docs/ARCHITECTURE.md                  -> 1        ; real lines: 71 express.json, 72 requestLogger,
+                                                                               73 writeLimiter, 74 readLimiter (grep -n 'app.use(' server.ts)
+  API_EXAMPLES: line 363 "(and any other method except `OPTIONS`)"; line 373 "RateLimit-* headers on every response that passes
+    through a limiter. The malformed-body 400, the foreign-Origin 500 and OPTIONS answers carry no RateLimit-* header".
+  server.ts comment: "Exception: cors() above answers every OPTIONS with 204 before either limiter, so OPTIONS counts against neither."
+  Comment-only: npm test 500/500 and the 12 spec tests re-run unchanged (G3 below). OPTIONS observation also under fix_plan
+    "Notes for the next iteration" (and Q11, already open).
+  Stale grep: grep -rn "server\.ts:4[0-9]\|every response\|any other method" README.md AGENT.md docs/*.md node-service/src/adapters/in/http/server.ts
+    (log excluded) -> only the two corrected API_EXAMPLES lines above (both now carry the OPTIONS exception).
+
+FINDING 3 - G6 restated for 3c3afee..HEAD, each command as run, own line, real count (below, G6).
+
+ACCEPTANCE CHECKLIST (spec 30), re-run this pass
+ 1. Spec 29 Reviewed: fix_plan.md "- [x] Reviewed (Opus) - 2026-12-09 ... re-review **pass**" (item 29).
+ 2. npx jest tests/integration/adapters/in/http/rateLimits.test.ts tests/unit/main/rateLimitConstants.test.ts -> Tests: 12 passed, 12 total, Time: 39.63 s.
+ 3. Before/after probe: unchanged code, unchanged log entry (CLOSE-OUT SPEC 30 #3); the reviewer reproduced it.
+ 4. grep -c "rateLimit(" node-service/src/adapters/in/http/server.ts -> 2 (G6 row 8 below); RATE_LIMIT. uses unchanged.
+ 5. Mutations: no guard changed this pass (comment-only edit in server.ts); the earlier mutations a-e and M11/M12 stay valid.
+ 6. Docs: Finding 1 above.
+ 7. Gates and audits: below.
+
+G3 - FULL GATES (this pass)
+  cd node-service && npx tsc --noEmit        -> exit 0
+  cd node-service && npm run lint            -> 4 problems (0 errors, 4 warnings) = baseline
+  cd node-service && npm test                -> Test Suites: 27 passed, 27 total / Tests: 500 passed, 500 total
+  cd python-rule-service && python -m mypy src      -> Success: no issues found in 45 source files
+  cd python-rule-service && pytest tests/unit -q -rw -> 575 passed in 8.11s
+  cd python-rule-service && pytest -q -rw (env sourced, db healthy) -> 611 passed in 15.24s
+  (a first `pytest -q -rw` without sourcing ../.env.dev gave 24 collection errors: the env-var rule in AGENT.md, not a failure)
+G4 - nothing stubbed or mocked; db was already up and healthy. Nothing Blocked.
+G5 - git diff 3c3afee..HEAD --diff-filter=M --name-only -- '*test*' -> scripts/test-all.ps1, scripts/test-all.sh only (spec 30's
+  own 454->500 comment edits, reviewed in review 1); no existing test file changed; the two new test files unchanged this
+  pass. Outcome-table diff: empty (not touched).
+
+G6 - SECURITY AUDIT (own section, run this pass; D = git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++', 47 added lines)
+  cd node-service && npm audit --omit=dev     -> found 0 vulnerabilities
+  cd node-service && npm audit                -> 19 moderate severity vulnerabilities (= baseline, dev-only)
+  cd python-rule-service && python -m pip_audit -r requirements.txt -> No known vulnerabilities found
+  git diff 3c3afee..HEAD --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0 (no dependency touched)
+  Every command below is run from the repo root, printed exactly as run; each row's control is the line under it.
+  Source of these numbers: the script's output, copied unedited.
+
+  r1 Input validation
+    git diff 3c3afee..HEAD --name-only -- node-service/src | grep -c -E 'schemas|value-objects|controllers'   -> 0
+    git ls-files node-service/src | grep -c -E 'schemas'   (control)   -> 1
+  r2 ReDoS
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -E 'RegExp|\.match\(|\.test\(|\.replace\('   -> 0
+    grep -c -E 'RegExp|\.test\(|\.match\(' node-service/src/domain/value-objects/Domain.ts   (control)   -> 1
+  r3 Error leakage
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -E 'err(or)?\.(message|stack)'   -> 0
+    grep -c -E 'err(or)?\.(message|stack)' node-service/src/adapters/in/http/middleware/errorHandler.ts   (control)   -> 10
+  r4 Injection
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -E 'exec\(|spawn|eval\(|\.query\(|new Function'   -> 0
+    grep -c -i -E 'sql|select\(|from\(' node-service/src/adapters/out/persistence/PostgresRuleRepository.ts   (control, with -i)   -> 5
+  r5 Path traversal
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -E "from 'fs'|from 'path'|readFile|createReadStream"   -> 0
+    grep -rlE "from 'fs'|from 'node:fs'|from 'path'|from 'node:path'|require\('fs'\)" node-service/tests node-service/src | wc -l   (control)   -> 5
+  r6 XSS
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -E 'res\.(send|write|end)\(|<[a-z]+>'   -> 0
+    grep -c 'res.*json' node-service/src/adapters/in/http/middleware/errorHandler.ts   (control)   -> 6
+  r7 Sensitive data
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -i -E 'password|secret|token|api.?key|amqps?://'   -> 0
+    grep -c -i -E 'password|secret|token|api.?key|amqps?://' node-service/src/main/env.ts   (control)   -> 26
+    git diff 3c3afee..HEAD -- . ':!docs/AI convestion.txt' | grep '^+' | grep -c -E 'amqps?://[^:/ ]+:[^@ ]+@'   (log excluded so it cannot match itself)   -> 0
+    git grep -c -E 'amqps?://[^:/ ]+:[^@ ]+@' -- .env.example   (control)   -> .env.example:1
+  r8 Rate limiting - changed on purpose by spec 30
+    grep -c 'rateLimit(' node-service/src/adapters/in/http/server.ts   -> 2
+    grep -n 'app.use(' node-service/src/adapters/in/http/server.ts   ->  27 cors | 71 express.json | 72 requestLogger |
+      73 writeLimiter | 74 readLimiter | 80 /api/firewall | 83 routeNotFound | 85 errorHandler
+    State: WRITE (POST, PATCH, DELETE, unknown methods) 100 / 15 min / IP; READ (GET, HEAD, /health, unknown GET) 1000 / 15 min / IP;
+      two instances, two counters. The body parser (71) still runs BEFORE both limiters (73-74): carried row 12, not reordered, so a
+      malformed or oversized body is answered 400/413 uncounted. cors() (27) runs before the limiters, so OPTIONS (204) counts
+      against neither (Q11). Severity 🟢 Low, carried.
+  r9 CORS
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -i -E 'cors|origin'   -> 1
+      (the one line is this pass's comment "Exception: cors() above answers every OPTIONS with 204..."; no config changed)
+    grep -c -i 'cors' node-service/src/adapters/in/http/server.ts   (control)   -> 5
+  r10 Dependencies: the three audits above; baseline held; package files untouched (count 0).
+  r11 Authentication
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -i -E 'x-user-id|authorization|jwt|auth'   -> 0
+    grep -c -i 'x-user-id' node-service/src/adapters/in/http/utils/requestHelpers.ts   (control)   -> 1
+    X-User-Id stays the carried production blocker; limiters are keyed per IP.
+  r12 Logging
+    git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | grep -c -E 'logger\.|console\.'   -> 0
+    grep -c 'logger\.' node-service/src/adapters/in/http/middleware/requestLogger.ts   (control)   -> 1
+  Added-line count: git diff -U0 3c3afee..HEAD -- node-service/src | grep '^+' | grep -v '^+++' | wc -l   -> 47
+  Findings: none new. 🟢 carried: body-parser order (row 12), OPTIONS unlimited (Q11), per-IP / per-process keying.
+
+G7 - RULES COMPLIANCE: hexagonal fences unchanged (express-rate-limit only in adapters/in/http/server.ts); no code beyond one
+  comment line; no any / print / bare except added; no duplication added.
+G8 - DOCS: AGENT.md, docs/ARCHITECTURE.md, docs/API_EXAMPLES.md updated; stale greps under Finding 2; counts unchanged (500 / 575 / 611 =
+  1111, measured above); CHANGELOG untouched (spec 37 only).
+G9 - AMBIGUITY / SEAMS: no new question (OPTIONS is already Q11, recommendation A, awaiting the user). No seam added to production code.
+G10 - COMMITS: c58fa3f docs(node)... ; the log + fix_plan commit follows; `git status --short` clean after it.
+
+Manual (not a loop criterion, REVIEW §7 M2): deferred by the user to this spec's re-review; the user's, not performed here.

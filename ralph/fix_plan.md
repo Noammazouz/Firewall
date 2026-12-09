@@ -110,10 +110,13 @@ Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · *
 - **30** — Item 5: separate read / write rate limits → `ralph/specs/30-read-write-rate-limits.md`
 Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **manual M2**
   - [x] Approved (user, H2 — 2026-12-08; read limit 1000 confirmed after discussion)
-  - [ ] Implemented (Sonnet) — 2026-12-09 (log "CLOSE-OUT SPEC 30"): `CONSTANTS.RATE_LIMIT.WRITE` 100 / `.READ` 1000,
+  - [x] Implemented (Sonnet) — 2026-12-09 (log "CLOSE-OUT SPEC 30"): `CONSTANTS.RATE_LIMIT.WRITE` 100 / `.READ` 1000,
     `writeLimiter` + `readLimiter` (own counters, `skip` + `isReadRequest`); 12 new tests, Node 500 / 27 suites; 5 mutations
     red then green (b and e needed a new test first). Gates and audits = baseline.
     **Unticked by the 2026-12-09 review (3 findings below).** The code passed review; the findings are docs and evidence only.
+    Re-run 2026-12-09 (log "CLOSE-OUT SPEC 30 RE-RUN", c58fa3f): F1 AGENT.md states both limits + the spec's grep before/after;
+    F2 ARCHITECTURE:109 -> `server.ts:71-74`, OPTIONS/header wording in API_EXAMPLES and the server.ts comment; F3 G6 restated
+    for `3c3afee..HEAD`, every command and control on its own line with its real count. Code unchanged; 500/500, 12/12.
   - [ ] Manual M2 observed (user — REVIEW §7) — **deferred by the user 2026-12-09: "for spec 30 we will do the M2 in the
     re-review"**. The code M2 exercises is final (the findings are docs-only), so an M2 run at the re-review is valid.
   - [ ] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 30 REVIEW: sent back").
@@ -398,5 +401,8 @@ tidy it; no behaviour change.
   only the main tree, so they are harmless; delete them by hand once OneDrive releases them. N4 — criterion 3's
   probe.ts source was not pasted. The reviewer rebuilt it and got the same summaries. From now on, paste a probe's source
   or write it inline (as with spec 29 N6).
+- **From the spec 30 re-run (2026-12-09):** OPTIONS is answered 204 by `cors()` before both limiters, so it counts against
+  neither and carries no `RateLimit-*` header (probe: 1001 x OPTIONS -> 1001 x 204). Documented in API_EXAMPLES, AGENT.md and the
+  server.ts comment; the fix (mount limiters before cors) is a reorder, out of scope - Q11, 🟢 Low.
 - **Spec 34 may surface a CORS 500:** a foreign `Origin` reaches `errorHandler`'s generic branch; it is
 pinned and asked, not changed.
