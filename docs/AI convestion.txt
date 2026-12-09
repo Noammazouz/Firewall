@@ -22469,3 +22469,8 @@ an input echo in a response or log; a secret in the diff, tree or history; a new
 
 VERDICT: SENT BACK (3 findings, evidence/docs only - the code passed). fix_plan: Implemented unticked, Manual M3 observed ticked, Reviewed unticked,
 Q14 opened. Next: user rules Q14, then the spec 32 Ralph re-run.
+
+
+SPEC 32 Q14 RULING (2026-12-09, Opus 5.5 reviewer): user ruled "Q14 A". api.test.ts:44 (expected payload gains direction: RuleDirection.ANY) is
+accepted; ralph/PROMPT.md permitted list gains "spec 32 addendum 2"; fix_plan Q14 closed. Review finding 3 now needs only the re-run G5 to
+name the line correctly. Findings 1 and 2 stand. No code changed.

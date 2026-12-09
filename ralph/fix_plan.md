@@ -532,6 +532,8 @@ tidy it; no behaviour change.
   §6 nor in the Q13 addendum, which names only api.test.ts **seed fixtures**. It was not forced (the partial matcher passes without it)
   and it only strengthens the test. (A) Accept it into the spec 32 addendum (one line in PROMPT.md); (B) revert it. Recommendation: (A).
   Closes review finding 3 of spec 32.
+  - **User ruling (2026-12-09): (A)** — "Q14 A". The line stays; PROMPT.md's spec 32 addendum names `api.test.ts:44`. Closed.
+    Finding 3's remaining "Done when": the re-run's G5 lists it under its true name (expected payload, Q14).
 - **From the spec 32 review (2026-12-09):** N1 — `docs/AI convestion.txt` holds 8 credential-shaped CloudAMQP URLs (host and a
   username, password parts placeholders); the real broker and db passwords count **0** in the tree and in all history (control:
   1 each in `.env.dev`). Pre-existing, not this spec's 🟢. N2 — no test covers a whitespace-padded `" src"`; the reviewer's probe shows

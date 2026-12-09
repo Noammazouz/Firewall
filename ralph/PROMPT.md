@@ -188,6 +188,8 @@ they name) and empty everywhere else.
 >
 > **spec 32 addendum** (Q13, user ruling 2026-12-09): `GetRulesUseCase.test.ts` and `api.test.ts` seed fixtures gain `direction: RuleDirection.ANY` (additions only); `PublishIpRulesUseCase.test.ts`'s five `execute` calls gain the 4th argument; `ipPublishing.test.ts:89`'s key list gains `'direction'`; Python `test_rule_direction.py`'s create_ip.json test strips `direction` before sending. Nothing else.
 >
+> **spec 32 addendum 2** (Q14, user ruling 2026-12-09): `api.test.ts:44` — the expected payload of "should accept a valid request, publish it and return 202" gains `direction: RuleDirection.ANY` (an addition to a `toMatchObject` expectation, not a seed fixture). Nothing else.
+>
 > Nothing else may be deleted or changed.
 
 **Never mock or stub your way past a real failure.** Database down → start it
