@@ -20899,3 +20899,109 @@ BEST PRACTICE: Yes - the gate now sits in the protocol file every reviewer reads
 SECURITY AUDIT: docs-only change (git diff --stat -> ralph/REVIEW.md, ralph/fix_plan.md, this log); no code, config,
   dependency or secret touched; audits as measured in the spec 29 review entry above (npm 19 moderate dev-only /
   --omit=dev 0 / pip-audit clean), unchanged by a markdown edit.
+
+================================================================================
+SESSION - 2026-12-09 - CLOSE-OUT SPEC 29 RE-RUN 2: review findings 1 and 2 (Sonnet 5.5, Ralph iteration 1)
+================================================================================
+USER: /ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise MIGRATE-SERVICE-COMPLETE.
+First unchecked "Implemented" = spec 29 (sent back by the 2026-12-09 review); spec 28 Reviewed; H2 (ruling 23) confirmed.
+Start commit 8a12290. Manual M1 is deferred by the user to the re-review (REVIEW §7) - not mine, not a loop criterion.
+
+WHAT: docker-compose.prod.yml, python-rule-service comment only. It said "Gated on the db healthcheck rather than a
+  retry loop, unlike dev, because prod has one to gate on." That is false since spec 29: dev's db has the same healthcheck
+  and dev's python-rule-service waits on db: service_healthy plus migrate: service_completed_successfully. It now says
+  both gates exist (db healthcheck + the one-shot `migrate` above) and that the dev file gates the same way.
+  fix_plan: findings closed, Implemented ticked. No behaviour change.
+WHY: review finding 1 (stale comment made false by this spec). Finding 2 (G6 not reproducible) is answered by the G6
+  section below, rebuilt for the whole compose change.
+BEST PRACTICE: Yes - comments state what is true now. Gap: none; comment-only.
+
+REVIEW FINDINGS (acceptance criteria for this pass)
+F1 [x] grep -n "unlike dev" docker-compose.prod.yml | wc -l -> 0 ; same pattern across the other files
+       (docker-compose.dev.yml README.md docs/QUICK_START.md AGENT.md) -> 0.
+       Control that the grep can match: it printed `85:  # healthcheck rather than a retry loop, unlike dev, ...` in the
+       review and at the start of this pass, before the edit.
+       Criteria 2 and 3 re-run unchanged (comment-only):
+       docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug config --format json | python -c "<criterion 2 program>"
+         -> ['python', '-m', 'alembic', 'upgrade', 'head'] no service_healthy service_completed_successfully service_completed_successfully service_completed_successfully True
+       docker compose --env-file .env.prod -f docker-compose.prod.yml config --format json | python -c "<criterion 3 program>"
+         -> ['python', '-m', 'alembic', 'upgrade', 'head'] no service_healthy service_completed_successfully service_completed_successfully True
+       git diff --stat (before this entry) -> docker-compose.prod.yml | 4 ++--
+F2 [x] G6 below restates all 12 rows for the compose change: B = 9268e81, working tree (includes this pass's edit), each
+       command on its own line exactly as run (pasted from the terminal), real count after "->". Every grep whose pattern
+       this log quotes either takes ':!docs/AI convestion.txt' or is bracketed so it cannot match itself.
+       Row 6's old control is corrected: `git diff 9268e81 --stat -- docker-compose.dev.yml | wc -l` -> 2 (a one-path --stat
+       prints the file line + the summary line); the logged 3 was wrong.
+
+ACCEPTANCE CRITERIA 1-9 (spec 29): unchanged by a comment-only edit; criteria 2 and 3 re-run above. Criteria 4-6 (probe,
+live stack, gate mutation) were not re-run: the only change is a YAML comment, and `ps -a` at the end of this pass shows
+the live stack in the same state (below). Criterion 7 (python-test), 8 (docs) and 9: no change since the first re-run entry.
+
+GATES
+G1 Read with the Read tool this iteration: AGENT.md, .cursor/rules/FIREWALL_RULES.md (Security Audit: all 12 categories,
+   own step), .cursor/rules/preflight.mdc (verify by executing), CLAUDE.local.md (audit every pass, however small),
+   ralph/PROMPT.md, ralph/fix_plan.md, ralph/specs/29-migrate-service.md.
+G2 F1, F2, criteria 2 and 3 run this pass, above.
+G3 npx tsc --noEmit -> exit 0 ; npm run lint -> "4 problems (0 errors, 4 warnings)" ; npm test -> "Test Suites: 25 passed, 25 total /
+   Tests: 488 passed, 488 total" ; python -m mypy src -> "Success: no issues found in 45 source files" ;
+   pytest tests/unit -q -rw -> "575 passed in 13.96s" ; pytest -q -rw (db up, env sourced) -> "611 passed in 29.56s".
+   No new warnings. (Coverage-100 gate starts at spec 34.)
+G4 Nothing stubbed or mocked. Blocked: nothing.
+G5 git diff 9268e81 -- '*test*' | wc -l -> 0 ; git diff 9268e81 -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l -> 0.
+   Criterion 9 config-output check, scoped to this entry (sed -n "20904,\$p" | grep -c of the spec's pattern) -> 0 ; same-pattern control on .env.example -> 2.
+G6 SECURITY AUDIT (its own step, this pass)
+   npm audit -> "19 moderate severity vulnerabilities" = baseline (dev-only)
+   npm audit --omit=dev -> "found 0 vulnerabilities" = baseline
+   python -m pip_audit -r requirements.txt -> "No known vulnerabilities found" = baseline
+   Row 1 Input Validation
+git diff 9268e81 -- '*.ts' '*.py' | grep -c '^[+-][^+-]'
+   -> 8 (all in python-rule-service/migrations/env.py: the fileConfig preamble added by Q6 ruling A, a CLI-only module with
+      no user input; the first entry's 0 predates that named extra). Control: git diff 9268e81 -- '*.yml' | grep -c '^[+-][^+-]' -> 92.
+   Row 2 ReDoS
+git diff 9268e81 -- . ':!docs/AI convestion.txt' | grep -c -E 'RegExp|re\.compile|new RegExp'
+   -> 0 ; control: grep -rc -E 'RegExp|re\.compile' node-service/src python-rule-service/src --include=*.ts --include=*.py | grep -v ':0$' | wc -l -> 3
+   Row 3 Error Leakage
+docker compose --env-file .env.dev -f docker-compose.dev.yml logs migrate | grep -c -F "$PW"
+   -> 0 ($PW from `PW="$(sed -n 's/^POSTGRES_PASS[W]ORD=//p' .env.dev | tr -d '\r')"`, value never printed);
+   control: grep -c -F "$PW" .env.dev -> 1. No HTTP path changed (row 6).
+   Row 4 Injection
+awk '/^  migrate:/{f=1} /^  # The Python rule-processing service\./{f=0} f' docker-compose.dev.yml | grep -c '\${'
+   -> 0 ; control: awk '/^  db:/{f=1} /^  # Test suite runs/{f=0} f' docker-compose.dev.yml | grep -c '\${' -> 2
+   (migrate's command is a fixed string; the db healthcheck's ${POSTGRES_USER} comes from the operator's env file.)
+   Row 5 Path Traversal
+docker compose --env-file .env.dev -f docker-compose.dev.yml config --format json | python svc_keys.py migrate backend python-rule-service
+   -> migrate ports 0 volumes 0 logging_driver json-file restart no / backend ports 2 volumes 2 ... / python-rule-service ports 1 volumes 1 ...
+   (svc_keys.py lives in scratch: prints names and counts only. Controls: backend and python-rule-service do have mounts.)
+   Row 6 XSS
+git diff 9268e81 --stat -- node-service/src | wc -l
+   -> 0 ; control: git diff 9268e81 --stat -- docker-compose.dev.yml | wc -l -> 2
+   Row 7 Sensitive Data
+git diff 9268e81 -- . ':!docs/AI convestion.txt' | grep -c -i -E "amqps:/[/]|password="
+   -> 0 ; control: grep -c -i -E "amqps:/[/]|password=" .env.example -> 2
+docker compose --env-file .env.dev -f docker-compose.dev.yml logs python-rule-service backend | grep -c -F "$PW"
+   -> 0 ; docker image inspect --format "{{.Config.User}}" firewall-noammazouz-dev-migrate -> appuser.
+   `config` was only ever piped into checkers that print names, conditions and counts; never printed.
+   Row 8 Rate Limiting
+docker compose --env-file .env.prod -f docker-compose.prod.yml config --format json | python svc_keys.py migrate backend
+   -> migrate ports 0 volumes 0 logging_driver json-file restart no / backend ports 1 volumes 0 logging_driver json-file restart unless-stopped
+   (migrate exposes nothing; limiter untouched, row 6; prod never `up`.)
+   Row 9 CORS: node-service/src diff empty (row 6 command, 0; control 2). No new port (rows 5 and 8).
+   Row 10 Dependencies
+git diff 9268e81 --stat -- '*package*.json' '*requirements*.txt' '*Dockerfile*' | wc -l
+   -> 0 ; control: git diff 9268e81 --stat -- '*.yml' | wc -l -> 3
+   Row 11 Authentication
+git diff 9268e81 -- node-service python-rule-service | grep -c -i 'x-user-id'
+   -> 0 ; control: grep -rc -i 'x-user-id' node-service/src | grep -v ':0$' | wc -l -> 2. Carried 🔴 blockers 1 / 1a unchanged.
+   Row 12 Logging
+docker compose --env-file .env.dev -f docker-compose.dev.yml logs migrate | grep -c -E 'sqlalchemy|SELECT|INSERT|CREATE TABLE'
+   -> 0 ; control: grep -c 'CREATE TABLE\|create_table' python-rule-service/migrations/versions/*.py | grep -v ':0$' | wc -l -> 2.
+docker compose --env-file .env.dev -f docker-compose.dev.yml logs migrate | grep -c 'postgres:\*\*\*\*@'
+   -> 1 (the one database.connect line, password masked). Driver json-file (10m x 3 rotation), restart "no".
+   Findings: none new. Carried: 🟢 migrations use the runtime db role; 🟢 python-test unrunnable in a container (Q8 row, later spec);
+   🟡 row 12 limiter order; 🟡 19 dev-only advisories; 🔴 prod blockers 1 / 1a; 🟢 charset.unsupported echo.
+   Live stack at the end of this pass: ps -a -> backend running 0 / db running 0 / migrate exited 0 / python-rule-service running 0.
+G7 No TS/Python source changed this pass; comment-only YAML edit. Boundaries, fences, types, naming untouched.
+G8 Stale-comment grep for the phrase I changed: "unlike dev" -> 0 across compose, README, QUICK_START, AGENT.md. No count
+   changed (488 / 575 / 611). CHANGELOG: spec 37.
+G9 No interpretation needed; no seam added for a test.
+G10 Commit on feature/closeout-stages-1-12 below; git status --short clean after it. Nothing pushed.

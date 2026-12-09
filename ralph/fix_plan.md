@@ -74,10 +74,11 @@ Promise: `<promise>NODE-LTS-COMPLETE</promise>` · max iterations 10
 - **29** — Item 4: one-shot `migrate` service + dev db healthcheck → `ralph/specs/29-migrate-service.md`
 Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · **needs H4; manual M1**
   - [x] Approved (user, H2)
-  - [ ] Implemented (Opus 5.5 as implementer) — 2026-12-09 (log "CLOSE-OUT SPEC 29" + "SPEC 29 RE-RUN"): `migrate` service
+  - [x] Implemented (Opus 5.5 as implementer; review findings re-run by Sonnet 5.5, log "CLOSE-OUT SPEC 29 RE-RUN 2") — 2026-12-09 (log "CLOSE-OUT SPEC 29" + "SPEC 29 RE-RUN"): `migrate` service
     in both compose files, dev db healthcheck; Q6 ruling A: env.py `fileConfig` -> `logs migrate` shows `Running upgrade`;
     Q7: criterion 2 with `--profile debug`. All 9 criteria pass; gates and audits = baseline.
-    **Unticked by the 2026-12-09 review (2 findings below).**
+    Unticked by the 2026-12-09 review (2 findings below); both closed in re-run 2: F1 prod comment now true
+    (`grep -n "unlike dev" docker-compose.prod.yml` -> no output), F2 G6 restated for all 12 rows with real counts.
   - [ ] Manual M1 observed (user — REVIEW §7) — **deferred by the user 2026-12-09: "for spec 29 we will do the M1 in
     the re-review"**. The re-reviewer walks the user through M1 at §7 before writing anything.
   - [ ] Reviewed (Opus) — 2026-12-09 **sent back** (log "SPEC 29 REVIEW: sent back"). All 9 criteria and every gate

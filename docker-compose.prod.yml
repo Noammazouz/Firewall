@@ -81,8 +81,8 @@ services:
   # The Python rule-processing service. No ports: it listens on nothing and is not a
   # public surface - Node remains the only one. It validates config, confirms
   # Postgres is reachable, then consumes create_rules commands from RabbitMQ (CLOUDAMQP_URL in
-  # the root .env.prod). Gated on the db
-  # healthcheck rather than a retry loop, unlike dev, because prod has one to gate on.
+  # the root .env.prod). Gated on the db healthcheck rather than a retry loop, and on the
+  # one-shot `migrate` service above; docker-compose.dev.yml gates the same way.
   python-rule-service:
     build:
       context: ./python-rule-service
