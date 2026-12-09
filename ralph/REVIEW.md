@@ -136,6 +136,11 @@ line that is a manual check is ✅ only once its §7 item is observed. Anything 
 
 ## §7. Manual checklist — the checks the loop cannot make (plan ruling 27)
 
+> **This is a stop, not a step.** If the spec has a manual item, end your turn here: give the user step 1
+> and wait. Write nothing for §8 — no log entry, no `fix_plan.md` edit, no commit — until every step is
+> answered, or the user explicitly defers it (quote their words in the entry). Added 2026-12-09 after the
+> spec 29 review committed with M1 "not yet observed" and offered the walk-through only afterwards.
+
 These need the VM, the destruction of the dev volume, a GUI or a human. **The loop never performs them.**
 Walk the user through each one, one step at a time: what to run or open, what to look for; wait for the
 answer; record it **verbatim** in the review entry and tick its line in `fix_plan.md`. **Do not tick
@@ -187,6 +192,9 @@ Reviewed while the spec's manual item is unobserved.**
 
 ## §8. Verdict
 
+**Precondition, before any write below:** the spec's manual item (if any) is observed with the user's
+answer recorded verbatim, **or** the user has deferred it in writing (quoted). Otherwise go back to §7.
+
 **Pass** — every criterion reproduced, §3 found nothing, §4 has no Critical/High and every Medium/Low
 is carried with a reason, §5 is clean, §6 has no unexplained gap, the spec's §7 item (if any) is observed
 (docs-only typos you may fix directly):
@@ -213,7 +221,7 @@ is carried with a reason, §5 is clean, §6 has no unexplained gap, the spec's �
 - **What / Why / Best practice** for the spec's change — Yes/No/Partial with known gaps.
 - The **preflight gate table**, every line answered: rule files read · every criterion run this pass ·
   nothing stubbed · AI log entry written · Security Audit run as a separate step · stale docs grepped
-  · manual check observed (if any) · committed.
+  · manual check observed, or the user's deferral quoted ("No" = the review is invalid) · committed.
 - The next command for the user (re-run the same spec, or start the next one).
 
 Severity is never a reason to skip a section.

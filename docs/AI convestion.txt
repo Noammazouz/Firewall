@@ -20878,3 +20878,24 @@ fix(migrations). Tree clean at start. Tutor mode suspended: H2 confirms ruling 2
 §8 VERDICT: SENT BACK (2 findings). Implemented unticked, Reviewed unticked, findings + Notes N1-N5 in fix_plan.
   Looked for and did not find: a printed config or secret; a test change; code outside env.py; a migrate that
   restarts or exposes a port; a debug service missing the gate; a prod `up`; a leftover probe database or mutation.
+
+================================================================================
+SESSION - 2026-12-09 - REVIEW.md: §7 manual check made a hard stop (Opus 5.5, same session as the spec 29 review)
+================================================================================
+USER: "did you do M1? should that been done before you did the review?" -> no; REVIEW §7 says walk the user through
+  it and wait, but the reviewer committed the spec 29 send-back with M1 "not yet observed" and offered the walk-through
+  only afterwards (a protocol deviation; harmless here, since a send-back cannot tick Reviewed). User: "how can we fix
+  that problem ..." then "yes, make the REVIEW.md edit and for spec 29 we will do the M1 in the re-review".
+WHAT: ralph/REVIEW.md - (1) §7 opens with a block: "This is a stop, not a step" - end the turn at step 1, write nothing
+  for §8 until answered or explicitly deferred (deferral quoted). (2) §8 precondition line before any write. (3) the
+  final gate-table line now reads "manual check observed, or the user's deferral quoted ("No" = the review is invalid)".
+  ralph/fix_plan.md - spec 29 "Manual M1 observed" line carries the user's deferral, quoted. Also a feedback memory
+  (outside the repo) for future sessions.
+WHY: §8 read as a linear checklist with no stop point, so "wait for the answer" lost to "finish the verdict". Same
+  failure shape as the 2026-08-16 skipped security audit (CLAUDE.local.md): a mandatory step treated as optional.
+BEST PRACTICE: Yes - the gate now sits in the protocol file every reviewer reads with the tool (§0), not only in
+  memory. Gap: still enforced by reading, not tooling; a commit hook was considered and rejected (it would block
+  legitimate send-backs).
+SECURITY AUDIT: docs-only change (git diff --stat -> ralph/REVIEW.md, ralph/fix_plan.md, this log); no code, config,
+  dependency or secret touched; audits as measured in the spec 29 review entry above (npm 19 moderate dev-only /
+  --omit=dev 0 / pip-audit clean), unchanged by a markdown edit.

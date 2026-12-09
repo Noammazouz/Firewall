@@ -78,7 +78,8 @@ Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · *
     in both compose files, dev db healthcheck; Q6 ruling A: env.py `fileConfig` -> `logs migrate` shows `Running upgrade`;
     Q7: criterion 2 with `--profile debug`. All 9 criteria pass; gates and audits = baseline.
     **Unticked by the 2026-12-09 review (2 findings below).**
-  - [ ] Manual M1 observed (user — REVIEW §7)
+  - [ ] Manual M1 observed (user — REVIEW §7) — **deferred by the user 2026-12-09: "for spec 29 we will do the M1 in
+    the re-review"**. The re-reviewer walks the user through M1 at §7 before writing anything.
   - [ ] Reviewed (Opus) — 2026-12-09 **sent back** (log "SPEC 29 REVIEW: sent back"). All 9 criteria and every gate
     reproduced; compose behaviour is correct (reviewer mutation M9 red then green). Findings are a stale comment and a
     G6 paste; neither touches behaviour.
