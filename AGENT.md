@@ -46,6 +46,12 @@ npm run lint
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
 
+**Rate limits (spec 30):** two independent per-IP counters, 15-minute window - writes (POST / PATCH / DELETE and any other
+method) **100**, reads (GET / HEAD, incl. `/health` and unknown GET paths) **1000** (`CONSTANTS.RATE_LIMIT.WRITE` / `.READ`
+in `src/main/env.ts`; limiters in `adapters/in/http/server.ts`). Over the limit: 429 `RATE_LIMIT_EXCEEDED`. `OPTIONS` is
+answered by `cors()` before the limiters and counts against neither. `npm test` makes many requests per app, so a test that
+loops past 100 writes or 1000 reads needs a fresh app (`buildTestApp`).
+
 Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does **not** typecheck
 `tests/`. Only ts-jest checks test files, at run time.
 

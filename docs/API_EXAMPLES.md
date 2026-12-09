@@ -356,11 +356,11 @@ curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 
 ## Rate Limits
 
-Every request counts against one of two **independent** per-IP counters (15-minute window, spec 30):
+Every request that reaches a limiter counts against one of two **independent** per-IP counters (15-minute window, spec 30). `OPTIONS` is the exception: `cors()` answers every `OPTIONS` with 204 before either limiter, so it counts against neither:
 
 | Counter | Methods | Limit |
 |---|---|---|
-| Write | `POST`, `PATCH`, `DELETE` (and any other method) | **100** requests |
+| Write | `POST`, `PATCH`, `DELETE` (and any other method except `OPTIONS`) | **100** requests |
 | Read | `GET`, `HEAD` - including `/health` and unknown `GET` paths | **1000** requests |
 
 Reads never use up the write budget and writes never use up the read budget, so a kernel agent polling
@@ -370,5 +370,6 @@ Reads never use up the write budget and writes never use up the read budget, so 
 { "status": "error", "code": "RATE_LIMIT_EXCEEDED", "message": "Too many requests from this IP, please try again later." }
 ```
 
-with `RateLimit-*` headers on every response. The body is parsed before the limiters run, so a malformed
-body is answered 400 without being counted.
+with `RateLimit-*` headers on every response that passes through a limiter. The malformed-body 400, the
+foreign-`Origin` 500 and `OPTIONS` answers carry no `RateLimit-*` header: the body is parsed (and CORS runs)
+before the limiters, so those are not counted.

@@ -49,7 +49,8 @@ export function createServer(firewallRoutes: Router): Express {
   // Rate limiting: two limiters, each its own limiter instance and therefore its own
   // in-memory counter - never share a store. A GET/HEAD counts only against the read limit, every
   // other method (POST, PATCH, DELETE, unknown methods) only against the write limit. /health and
-  // unknown GET routes are reads, so they count against the read limit.
+  // unknown GET routes are reads, so they count against the read limit. Exception: cors() above
+  // answers every OPTIONS with 204 before either limiter, so OPTIONS counts against neither.
   const writeLimiter = rateLimit({
     windowMs: CONSTANTS.RATE_LIMIT.WRITE.WINDOW_MS,
     max: CONSTANTS.RATE_LIMIT.WRITE.MAX_REQUESTS,
