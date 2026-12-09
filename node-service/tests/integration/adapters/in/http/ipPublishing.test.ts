@@ -64,6 +64,7 @@ describe('POST /api/firewall/ips - publishing contract (brief Task 5, Node half)
         payload: {
           type: 'ip',
           mode: RuleMode.BLACKLIST,
+          direction: 'any',
           values: ['1.1.1.1'],
           user_id: USER_ID,
         },
@@ -85,7 +86,13 @@ describe('POST /api/firewall/ips - publishing contract (brief Task 5, Node half)
       // strict (extra="forbid") and would reject the message.
       const [command] = publisher.calls;
       expect(Object.keys(command).sort()).toEqual(['command_type', 'operation_id', 'payload']);
-      expect(Object.keys(command.payload).sort()).toEqual(['mode', 'type', 'user_id', 'values']);
+      expect(Object.keys(command.payload).sort()).toEqual([
+        'direction',
+        'mode',
+        'type',
+        'user_id',
+        'values',
+      ]);
     });
 
     it('carries the X-User-Id header value into payload.user_id', async () => {

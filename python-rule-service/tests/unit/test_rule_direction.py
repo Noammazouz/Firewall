@@ -181,8 +181,12 @@ def test_the_existing_create_ip_contract_file_is_applied_with_direction_any() ->
         delete_rules=lambda session: ApplyDeleteRulesCommandUseCase(ledger, repository),
         set_rule_status=lambda session: ApplySetRuleStatusCommandUseCase(ledger, repository),
     )
-    body = path.read_bytes()
-    assert b"direction" not in body  # the file is the pre-direction producer's shape
+    # Spec 32 gave the file a "direction" (Node always sends it); an older producer's message is the
+    # same file without that key, so strip it here and keep proving "absent still means any".
+    document = json.loads(path.read_bytes())
+    del document["payload"]["direction"]
+    body = json.dumps(document).encode()
+    assert b"direction" not in body  # the pre-direction producer's shape
 
     outcome = asyncio.run(
         handle_message(_Message(body), lambda: as_session(FakeSession()), use_cases, lambda t: f"test.{t.value}")

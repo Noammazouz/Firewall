@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_ITEMS_PER_COMMAND } from '../../../../application/ports/out/CommandPublisherPort';
+import { RuleDirection } from '../../../../domain/enums/RuleDirection';
 
 /*
  * The request FORMAT checks of the five write routes (brief Task 3: "formatting failures remain
@@ -26,6 +27,10 @@ export const addIpSchema = z.object({
     .min(1, 'values must contain at least one IP address')
     .max(MAX_ITEMS_PER_COMMAND, TOO_MANY_VALUES_MESSAGE),
   mode: z.enum(['blacklist', 'whitelist']),
+  // IP rules only (plan rulings 4, 5): exactly Python's Literal["src","dst","any"]; absent -> any.
+  direction: z
+    .enum([RuleDirection.SRC, RuleDirection.DST, RuleDirection.ANY])
+    .default(RuleDirection.ANY),
 });
 
 export const addDomainSchema = z.object({

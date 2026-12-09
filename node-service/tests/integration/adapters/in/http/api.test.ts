@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { Express } from 'express';
 import { RuleType } from '../../../../../src/domain/enums/RuleType';
+import { RuleDirection } from '../../../../../src/domain/enums/RuleDirection';
 import { RuleMode } from '../../../../../src/domain/enums/RuleMode';
 import { FakeCommandPublisher } from '../../../../fixtures/FakeCommandPublisher';
 import { SeedableRuleRepository } from '../../../../fixtures/SeedableRuleRepository';
@@ -40,6 +41,7 @@ describe('Firewall API E2E Tests', () => {
         payload: {
           type: 'ip',
           mode: RuleMode.BLACKLIST,
+          direction: RuleDirection.ANY,
           values: ['1.1.1.1', '8.8.8.8'],
           user_id: 1,
         },
@@ -184,6 +186,7 @@ describe('Firewall API E2E Tests', () => {
           id: 0,
           type: RuleType.IP,
           mode: RuleMode.BLACKLIST,
+          direction: RuleDirection.ANY,
           value: '1.1.1.1',
           active: true,
           userId: 1,
@@ -198,6 +201,7 @@ describe('Firewall API E2E Tests', () => {
           id: 0,
           type: RuleType.DOMAIN,
           mode: RuleMode.BLACKLIST,
+          direction: RuleDirection.ANY,
           value: 'malware.com',
           active: true,
           userId: 1,
@@ -223,6 +227,7 @@ describe('Firewall API E2E Tests', () => {
           id: 0,
           type: RuleType.IP,
           mode: RuleMode.BLACKLIST,
+          direction: RuleDirection.ANY,
           value: '1.1.1.1',
           active: true,
           userId: 1,

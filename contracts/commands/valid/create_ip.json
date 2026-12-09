@@ -4,6 +4,7 @@
   "payload": {
     "type": "ip",
     "mode": "blacklist",
+    "direction": "any",
     "values": [
       "203.0.113.61"
     ],

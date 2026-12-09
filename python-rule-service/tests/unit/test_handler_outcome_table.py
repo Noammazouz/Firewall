@@ -42,6 +42,7 @@ _APPLIED: tuple[MessageOutcome, str | None] = (MessageOutcome.APPLIED, None)
 
 EXPECTED: dict[str, tuple[MessageOutcome, str | None]] = {
     "valid/create_ip.json": _APPLIED,
+    "valid/create_ip_with_direction.json": _APPLIED,
     "valid/create_domain.json": _APPLIED,
     "valid/create_domain_ipv4_looking.json": _APPLIED,
     "valid/create_port.json": _APPLIED,

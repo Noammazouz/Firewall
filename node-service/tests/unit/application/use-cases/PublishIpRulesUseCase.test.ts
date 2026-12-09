@@ -4,6 +4,7 @@ import {
   CreateRulesCommand,
 } from '../../../../src/application/ports/out/CommandPublisherPort';
 import { RuleMode } from '../../../../src/domain/enums/RuleMode';
+import { RuleDirection } from '../../../../src/domain/enums/RuleDirection';
 import { ValidationError } from '../../../../src/domain/errors/ValidationError';
 
 const TEST_USER_ID = 1;
@@ -27,7 +28,12 @@ describe('PublishIpRulesUseCase', () => {
   });
 
   it('publishes a command with a generated UUID operation_id', async () => {
-    const operationId = await useCase.execute(['1.1.1.1'], RuleMode.BLACKLIST, TEST_USER_ID);
+    const operationId = await useCase.execute(
+      ['1.1.1.1'],
+      RuleMode.BLACKLIST,
+      TEST_USER_ID,
+      RuleDirection.ANY
+    );
 
     expect(operationId).toMatch(UUID_V4_PATTERN);
     expect(publisher.calls).toHaveLength(1);
@@ -35,13 +41,14 @@ describe('PublishIpRulesUseCase', () => {
   });
 
   it('builds the exact message contract, with user_id inside payload', async () => {
-    await useCase.execute(['1.1.1.1', '8.8.8.8'], RuleMode.WHITELIST, TEST_USER_ID);
+    await useCase.execute(['1.1.1.1', '8.8.8.8'], RuleMode.WHITELIST, TEST_USER_ID, RuleDirection.ANY);
 
     expect(publisher.calls[0]).toMatchObject({
       command_type: 'create_rules',
       payload: {
         type: 'ip',
         mode: RuleMode.WHITELIST,
+        direction: 'any',
         values: ['1.1.1.1', '8.8.8.8'],
         user_id: TEST_USER_ID,
       },
@@ -50,7 +57,7 @@ describe('PublishIpRulesUseCase', () => {
 
   it('rejects an invalid IP address without publishing', async () => {
     await expect(
-      useCase.execute(['999.999.999.999'], RuleMode.BLACKLIST, TEST_USER_ID)
+      useCase.execute(['999.999.999.999'], RuleMode.BLACKLIST, TEST_USER_ID, RuleDirection.ANY)
     ).rejects.toThrow(ValidationError);
     expect(publisher.calls).toHaveLength(0);
   });
@@ -58,7 +65,7 @@ describe('PublishIpRulesUseCase', () => {
   it('validates every value before publishing anything - a malformed third element leaves the publisher untouched', async () => {
     const values = ['1.1.1.1', '2.2.2.2', 'not-an-ip', '4.4.4.4', '5.5.5.5'];
 
-    await expect(useCase.execute(values, RuleMode.BLACKLIST, TEST_USER_ID)).rejects.toThrow(
+    await expect(useCase.execute(values, RuleMode.BLACKLIST, TEST_USER_ID, RuleDirection.ANY)).rejects.toThrow(
       ValidationError
     );
     expect(publisher.calls).toHaveLength(0);
@@ -71,7 +78,7 @@ describe('PublishIpRulesUseCase', () => {
     const failingUseCase = new PublishIpRulesUseCase(failingPublisher);
 
     await expect(
-      failingUseCase.execute(['1.1.1.1'], RuleMode.BLACKLIST, TEST_USER_ID)
+      failingUseCase.execute(['1.1.1.1'], RuleMode.BLACKLIST, TEST_USER_ID, RuleDirection.ANY)
     ).rejects.toThrow('broker unreachable');
   });
 });

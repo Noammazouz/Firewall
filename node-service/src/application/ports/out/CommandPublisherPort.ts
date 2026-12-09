@@ -1,5 +1,6 @@
 import { CommandType } from '../../../domain/enums/CommandType';
 import { RuleMode } from '../../../domain/enums/RuleMode';
+import { RuleDirection } from '../../../domain/enums/RuleDirection';
 
 /** A list that is statically guaranteed to hold at least one element. */
 export type NonEmptyList<T> = [T, ...T[]];
@@ -25,10 +26,15 @@ export const MAX_ITEMS_PER_COMMAND = 100;
  * the `X-User-Id` header.
  */
 
-/** `create_rules` for IP rules - mirrors `CreateIpRulesPayload`. */
+/**
+ * `create_rules` for IP rules - mirrors `CreateIpRulesPayload` in messages.py (and that class
+ * points back here). `direction` is required: Node always sends it, the Zod default fills `any`
+ * (plan ruling 4). Domain and port payloads have no such field - Python rejects it there.
+ */
 export interface CreateIpRulesPayload {
   readonly type: 'ip';
   readonly mode: RuleMode;
+  readonly direction: RuleDirection;
   readonly values: Readonly<NonEmptyList<string>>;
   readonly user_id: number;
 }

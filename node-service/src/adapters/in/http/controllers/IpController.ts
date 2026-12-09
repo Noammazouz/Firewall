@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { PublishIpRulesPort } from '../../../../application/ports/in/PublishIpRulesPort';
 import { RuleMode } from '../../../../domain/enums/RuleMode';
+import { RuleDirection } from '../../../../domain/enums/RuleDirection';
 import { addIpSchema } from '../validation/schemas';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { extractUserId } from '../utils/requestHelpers';
@@ -20,10 +21,15 @@ export class IpController {
         );
       }
 
-      const { values, mode } = parsed.data;
+      const { values, mode, direction } = parsed.data;
       const userId = extractUserId(req);
 
-      const operationId = await this.publishIpRules.execute(values, mode as RuleMode, userId);
+      const operationId = await this.publishIpRules.execute(
+        values,
+        mode as RuleMode,
+        userId,
+        direction as RuleDirection
+      );
 
       sendAcceptedResponse(res, operationId);
     } catch (error) {

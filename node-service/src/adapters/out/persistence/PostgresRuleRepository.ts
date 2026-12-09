@@ -1,6 +1,7 @@
 import { RuleRepositoryPort } from '../../../application/ports/out/RuleRepositoryPort';
 import { FirewallRule } from '../../../domain/entities/FirewallRule';
 import { RuleType } from '../../../domain/enums/RuleType';
+import { RuleMode } from '../../../domain/enums/RuleMode';
 import { Database } from '../../database/db';
 import { rulesTable } from '../../database/schema';
 import { eq, and } from 'drizzle-orm';
@@ -26,12 +27,14 @@ export class PostgresRuleRepository implements RuleRepositoryPort {
     return rows.map(row => this.toDomain(row));
   }
 
-  private toDomain(dbRow: any): FirewallRule {
+  private toDomain(dbRow: typeof rulesTable.$inferSelect): FirewallRule {
     return {
       id: dbRow.id,
       userId: dbRow.userId,
-      type: dbRow.type,
-      mode: dbRow.mode,
+      // The pgEnum columns are plain string unions; the domain enums have the same values.
+      type: dbRow.type as RuleType,
+      mode: dbRow.mode as RuleMode,
+      direction: dbRow.direction,
       value: dbRow.type === 'port' ? Number(dbRow.value) : dbRow.value,
       active: dbRow.active,
       expiresAt: dbRow.expiresAt,

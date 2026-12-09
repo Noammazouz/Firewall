@@ -13,6 +13,7 @@ import {
 } from '../../../../../src/application/ports/out/CommandPublisherPort';
 import { CommandType } from '../../../../../src/domain/enums/CommandType';
 import { RuleMode } from '../../../../../src/domain/enums/RuleMode';
+import { RuleDirection } from '../../../../../src/domain/enums/RuleDirection';
 import { BROKER_UNROUTABLE_MESSAGE } from '../../../../../src/adapters/out/messaging/brokerErrorMessages';
 import { CONSTANTS } from '../../../../../src/main/env';
 import { Logger } from '../../../../../src/main/Logger';
@@ -26,6 +27,7 @@ function buildCommand(): CreateRulesCommand {
     payload: {
       type: 'ip',
       mode: RuleMode.BLACKLIST,
+      direction: RuleDirection.ANY,
       values: ['1.1.1.1'],
       user_id: 1,
     },

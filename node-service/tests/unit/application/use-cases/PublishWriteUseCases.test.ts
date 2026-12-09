@@ -212,7 +212,8 @@ describe('commands deep-equal contracts/commands/valid/*.json', () => {
           await new PublishIpRulesUseCase(publisher).execute(
             [...payload.values],
             payload.mode,
-            payload.user_id
+            payload.user_id,
+            payload.direction
           );
           return;
         case 'domain':
@@ -247,11 +248,12 @@ describe('commands deep-equal contracts/commands/valid/*.json', () => {
 
   const files = readdirSync(VALID_DIR).filter(name => name.endsWith('.json'));
 
-  it('covers all seven valid contract files', () => {
+  it('covers all eight valid contract files', () => {
     expect(files.sort()).toStrictEqual([
       'create_domain.json',
       'create_domain_ipv4_looking.json',
       'create_ip.json',
+      'create_ip_with_direction.json',
       'create_port.json',
       'delete_rules.json',
       'set_rule_status_activate.json',

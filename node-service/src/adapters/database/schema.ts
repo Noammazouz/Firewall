@@ -11,11 +11,19 @@ import {
   integer,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { RuleDirection } from '../../domain/enums/RuleDirection';
 
 //enums
 export const usersRole = pgEnum('usersRoles', ['admin', 'user']);
 export const rulesType = pgEnum('rules_type', ['ip', 'domain', 'port']);
 export const rulesMode = pgEnum('rules_mode', ['blacklist', 'whitelist']);
+// Read side only: Python's alembic migration 0003 creates this type and column (P8 ruling 2).
+// Never generate or run a Drizzle migration for it.
+export const rulesDirection = pgEnum('rules_direction', [
+  RuleDirection.SRC,
+  RuleDirection.DST,
+  RuleDirection.ANY,
+]);
 
 //tables
 export const usersTable = pgTable('users', {
@@ -35,6 +43,7 @@ export const rulesTable = pgTable(
       .notNull(),
     type: rulesType('type').notNull(),
     mode: rulesMode('mode').notNull(),
+    direction: rulesDirection('direction').notNull().default(RuleDirection.ANY),
     value: text('value').notNull(),
     active: boolean('active').notNull().default(true),
     createdAt: timestamp('created_at').notNull().defaultNow(),
