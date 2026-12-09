@@ -1,10 +1,24 @@
-import express, { Express, Router } from 'express';
+import express, { Express, Request, Router } from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import { requestLogger } from './middleware/requestLogger';
 import { errorHandler } from './middleware/errorHandler';
 import { routeNotFound } from './middleware/routeNotFound';
 import { CONSTANTS } from '../../../main/env';
+
+/** HTTP methods that only read: they count against the read limit; every other method is a write. */
+const READ_METHODS: readonly string[] = ['GET', 'HEAD'];
+
+/** The 429 body, defined once and used by both limiters. */
+const RATE_LIMIT_BODY = {
+  status: 'error',
+  code: 'RATE_LIMIT_EXCEEDED',
+  message: 'Too many requests from this IP, please try again later.',
+} as const;
+
+function isReadRequest(req: Request): boolean {
+  return READ_METHODS.includes(req.method);
+}
 
 export function createServer(firewallRoutes: Router): Express {
   const app = express();
@@ -32,22 +46,31 @@ export function createServer(firewallRoutes: Router): Express {
     })
   );
 
-  // Rate limiting
-  const limiter = rateLimit({
-    windowMs: CONSTANTS.RATE_LIMIT.WINDOW_MS,
-    max: CONSTANTS.RATE_LIMIT.MAX_REQUESTS,
-    message: {
-      status: 'error',
-      code: 'RATE_LIMIT_EXCEEDED',
-      message: 'Too many requests from this IP, please try again later.',
-    },
+  // Rate limiting: two limiters, each its own limiter instance and therefore its own
+  // in-memory counter - never share a store. A GET/HEAD counts only against the read limit, every
+  // other method (POST, PATCH, DELETE, unknown methods) only against the write limit. /health and
+  // unknown GET routes are reads, so they count against the read limit.
+  const writeLimiter = rateLimit({
+    windowMs: CONSTANTS.RATE_LIMIT.WRITE.WINDOW_MS,
+    max: CONSTANTS.RATE_LIMIT.WRITE.MAX_REQUESTS,
+    skip: isReadRequest,
+    message: RATE_LIMIT_BODY,
     standardHeaders: true, // Return rate limit info in `RateLimit-*` headers
     legacyHeaders: false, // Disable `X-RateLimit-*` headers
+  });
+  const readLimiter = rateLimit({
+    windowMs: CONSTANTS.RATE_LIMIT.READ.WINDOW_MS,
+    max: CONSTANTS.RATE_LIMIT.READ.MAX_REQUESTS,
+    skip: (req: Request): boolean => !isReadRequest(req),
+    message: RATE_LIMIT_BODY,
+    standardHeaders: true,
+    legacyHeaders: false,
   });
 
   app.use(express.json());
   app.use(requestLogger);
-  app.use(limiter);
+  app.use(writeLimiter);
+  app.use(readLimiter);
 
   app.get('/health', (_req, res) => {
     res.status(200).json({ status: 'ok' });

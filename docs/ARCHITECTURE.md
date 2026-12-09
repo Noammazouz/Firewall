@@ -19,7 +19,7 @@ flowchart LR
 
     subgraph Node["node-service - gateway and reader"]
         direction TB
-        MW["server.ts: CORS, express.json, rate limiter"]
+        MW["server.ts: CORS, express.json, write + read rate limiters"]
         Zod["validation/schemas.ts: Zod format check, 400 on failure - runs FIRST"]
         Auth["requestHelpers.ts extractUserId: X-User-Id header, 400 if missing - runs SECOND"]
         UC["Publish...UseCase + commandHelpers.ts: operation_id = randomUUID"]
@@ -217,7 +217,7 @@ scope of these phases"*). A client that needs certainty reads the authoritative 
 | Invalid IPv4 / domain value | Node value objects in the `Publish…UseCase` | **HTTP 400** (`INVALID_IPV4` / `INVALID_DOMAIN`) |
 | Broker unreachable, negative confirm | Node `RabbitMqCommandPublisher.ts:85` | **HTTP 503** `Unable to publish command to the message broker` |
 | No binding for the routing key (unroutable) | Node `RabbitMqCommandPublisher.ts:99-106` | **HTTP 503** `Command could not be routed to the message queue` |
-| Rate limit exceeded | Node `server.ts:35-45` | **HTTP 429** |
+| Rate limit exceeded (writes: 100 / 15 min; reads - GET and HEAD: 1000 / 15 min; separate counters, spec 30) | Node `server.ts` (`writeLimiter` / `readLimiter`) | **HTTP 429** `RATE_LIMIT_EXCEEDED` |
 | Ids not found / not owned by the user | Python `apply_delete…:33`, `apply_set_rule_status…:32` | **log only** — `message.rejected code=RULES_NOT_FOUND` (after a 202) |
 | Some ids not found (partial) | Python, same use cases | **log only** — `message.persisted` with `not_found_count` / `not_found_ids` |
 | Rule already exists | Python `AddRulesUseCase` + `ON CONFLICT` | **log only** — `rules_saved` lower than `values_received` |

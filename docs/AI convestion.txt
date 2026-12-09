@@ -21178,3 +21178,153 @@ M1 was deferred to this re-review by the user ("for spec 29 we will do the M1 in
   user's ruling A (for spec 33); Q10 open; Notes N6-N8.
   Looked for and did not find: a printed config or secret; a test change; a source change in the re-run; a leftover
   probe database or mutation; a migrate that restarts or exposes a port; a service started past a failed migrate.
+
+================================================================================
+SESSION - 2026-12-09 - CLOSE-OUT SPEC 30: separate read / write rate limits (Sonnet 5.5, Ralph iteration 1)
+================================================================================
+
+Start commit: 3c3afee (feature/closeout-stages-1-12)
+
+PREFLIGHT (G1) - files read with the Read tool this iteration:
+  AGENT.md (Node gates: tsc, npm test, lint, audit), .cursor/rules/FIREWALL_RULES.md (Security Audit, 12 categories,
+  never deferred; domain/application never import Express), .cursor/rules/preflight.mdc (verify by executing, docs
+  are part of done), CLAUDE.local.md (tutor mode suspended for this loop - fix_plan H2, ruling 23 confirmed
+  2026-12-08), ralph/PROMPT.md, ralph/fix_plan.md, ralph/specs/30-read-write-rate-limits.md.
+
+WHAT / WHY / BEST PRACTICE
+  What: CONSTANTS.RATE_LIMIT (env.ts) became two groups, WRITE {15 min, 100} and READ {15 min, 1000}. server.ts now
+    builds two independent rateLimit instances (writeLimiter, readLimiter - two memory stores), each using `skip`
+    with one helper isReadRequest(req): boolean over a READ_METHODS constant (GET, HEAD). The 429 body is the
+    constant RATE_LIMIT_BODY, used by both. Both mount where the single limiter was (after express.json and
+    requestLogger). Two new test files.
+  Why: plan item 5 / ruling 16 - the kernel agent polls GET /rules; one shared counter let any extra traffic from the
+    VM's IP push it to 429 and silently stop rule updates. Reads now have their own, larger budget.
+  Best practice: yes. One body constant, one method constant, independent counters, no store sharing. Known gaps (spec
+    "out of scope"): keying is still per IP (no trust proxy change); an in-memory store is per process; the body
+    parser still runs before the limiters (carried row 12), so malformed bodies are not counted.
+
+ACCEPTANCE CHECKLIST (spec 30), filled in
+ 1. Spec 29 Reviewed - fix_plan.md line 87:
+      "  - [x] Reviewed (Opus) - 2026-12-09 first review **sent back** ...; 2026-12-09 re-review **pass**"
+ 2. npx jest tests/integration/adapters/in/http/rateLimits.test.ts tests/unit/main/rateLimitConstants.test.ts
+      (per-test table from the jest --json output; final 12-test state: one test added for mutation b, one for HEAD)
+      rateLimits.test.ts: wall 41.9 s for the file (1001-request test 7.8 s; file sets jest.setTimeout(60_000), stated)
+        passed never rate-limits the 101st GET while the 101st POST is limited
+        passed keeps the counters independent: a GET still works after the write limit is reached
+        passed keeps the counters independent: a POST still works after 101 GETs
+        passed keeps the counters independent: a POST still works after the read limit is exhausted
+        passed answers 429 with the JSON body and RateLimit headers once the read limit is reached
+        passed counts a PATCH as a write once the write limit is reached
+        passed counts a DELETE as a write once the write limit is reached
+        passed counts a HEAD as a read: it still works after the write limit is reached
+        passed counts an unknown GET route as a read, not a write
+      rateLimitConstants.test.ts: 3 passed (write 100, read 1000, read > 5 x 180)
+      Summary line: "Tests:       12 passed, 12 total"
+ 3. Before / after probe (scratch probe.ts, real app via buildTestApp, 101 GETs to /health then 1 valid POST):
+      start commit 3c3afee: GET status counts (101 GETs): {"200":100,"429":1} | then POST -> 429
+      new code:             GET status counts (101 GETs): {"200":101} | then POST -> 202
+ 4. grep -rn "RATE_LIMIT\." node-service/src
+      server.ts:54 CONSTANTS.RATE_LIMIT.WRITE.WINDOW_MS / :55 WRITE.MAX_REQUESTS / :62 READ.WINDOW_MS / :63 READ.MAX_REQUESTS
+      (the two groups and their uses only). Importers of RATE_LIMIT before: server.ts (frozen shape, changed on purpose
+      by spec 30); tests none. After: server.ts + the two new test files.
+    grep -c "rateLimit(" node-service/src/adapters/in/http/server.ts   ->   2
+      (first attempt printed 3 because my own comment contained "rateLimit() instance"; reworded, re-run -> 2)
+ 5. Mutations (each: edit one line, run the two test files, confirm red, restore from backup, diff -q identical):
+      (a) single shared limiter (skip + readLimiter mount removed):  Tests: 5 failed, 5 passed, 10 total   RED
+      (b) readLimiter without skip, FIRST attempt:                   Tests: 10 passed, 10 total           SURVIVED
+          -> the independent-counters tests only sent 101 GETs, nowhere near 1000. Added the test "a POST still works
+          after the read limit is exhausted" (READ_MAX GETs, then a POST must be 202). Re-run of mutation b:
+                                                                      Tests: 1 failed, 10 passed, 11 total  RED
+          (● ... › keeps the counters independent: a POST still works after the read limit is exhausted)
+      (c) READ_METHODS gets 'DELETE':                                Tests: 1 failed, 9 passed, 10 total   RED
+      (d) READ.MAX_REQUESTS 1000 -> 150:                             Tests: 2 failed, 8 passed, 10 total   RED
+      (e) HEAD removed from READ_METHODS, FIRST had no test: added "counts a HEAD as a read" (HEAD /health after the write
+          limit is exhausted must be 200); mutation e: Tests: 1 failed, 11 passed, 12 total   RED, reverted, 12 passed
+      After each revert: green (11 passed) and `diff -q` against the backup identical; git diff shows only the intended edit.
+ 6. Docs: README (feature bullet, test counts 500 / 1111, integration 182 -> 191, new "Rate-limit constants: 3" line),
+    docs/API_EXAMPLES.md (new "Rate Limits" section), docs/ARCHITECTURE.md (diagram label + the 429 row, stale
+    `server.ts:35-45` reference removed), AGENT.md (1111 / 500 / 27 suites), docs/TESTING.md (counts, both new files in
+    the tree), scripts/test-all.sh / .ps1 comments (500).
+    Stale grep, run after the edits:
+      grep -rniE "488|\b25 suites\b" README.md AGENT.md docs/*.md scripts/test-all.* | grep -v "AI convestion"   -> no output
+      grep -rnE "\b1099\b" README.md AGENT.md docs/*.md scripts/test-all.*  (excluding this log)                  -> no output
+    Counts measured, not copied (jest --json): unit/main 56, unit/adapters 62, unit/domain 136, unit/application 43,
+    unit/architecture 11, integration/adapters 192 = 500; 27 suites. README breakdown re-added: 136 + 43 + 191 + 12 +
+    11 + 39 + 6 + 41 + 3 + 6 + 11 = 499, + 1 broker-startup HTTP test (listed in its own line) = 500. OK.
+    Python unchanged: 575 unit / 611 full -> 500 + 611 = 1111.
+ 7. Gates, audits, G1-G10: below.
+
+G3 - FULL GATES (this pass)
+  npx tsc --noEmit                  exit 0, no output
+  npm run lint                      "4 problems (0 errors, 4 warnings)" - the phase baseline 4 (seed.ts x3, PostgresRuleRepository x1); no new
+  npm test                          Test Suites: 27 passed, 27 total / Tests: 500 passed, 500 total
+  python -m mypy src                Success: no issues found in 45 source files
+  pytest tests/unit -q -rw          575 passed in 11.07s
+  pytest -q -rw (db up, healthy)    611 passed in 21.00s
+  (coverage gate starts at spec 34; not required here)
+
+G4 - nothing stubbed. Database was already up (healthy). The tests use FakeCommandPublisher by the spec's own design
+  (limiter behaviour, no broker needed); no real failure was bypassed. Nothing Blocked.
+
+G5 - tests not weakened or re-aimed. `git diff 3c3afee --stat -- '*test*'` (tracked files) -> empty: no existing test
+  file changed. Two NEW files only: tests/integration/adapters/in/http/rateLimits.test.ts (9 tests),
+  tests/unit/main/rateLimitConstants.test.ts (3 tests). Removed or changed lines of existing tests: none. Outcome
+  table (test_handler_outcome_table.py) diff: empty - not touched.
+
+G6 - SECURITY AUDIT (own section, run this pass)
+  cd node-service && npm audit --omit=dev            -> found 0 vulnerabilities
+  cd node-service && npm audit                       -> 19 moderate severity vulnerabilities  (= baseline: 19 moderate, dev-only)
+  cd python-rule-service && python -m pip_audit -r requirements.txt  -> No known vulnerabilities found
+  No new package added (ruling 28); package.json / package-lock.json / requirements.txt untouched.
+  Categories - D() = git diff -U0 3c3afee -- node-service/src | grep '^+' | grep -v '^+++'  (46 added source lines).
+  Each grep is run only over node-service/src (never over this log), so no pattern can match itself; every one has a
+  same-pattern control that must match.
+  1 Input validation  git diff 3c3afee --name-only -- node-service/src | grep -c -E 'schemas|value-objects|controllers'  -> 0
+      control: git ls-files node-service/src | grep -c -E 'schemas' -> 1.   No validated input touched (limiters read only req.method).
+  2 ReDoS  D | grep -c -E 'RegExp|\.match\(|\.test\(|\.replace\('  -> 0 ; control grep -c -E 'RegExp|\.test\(|\.match\(' on Domain.ts -> 1
+  3 Error leakage  D | grep -c -E 'err(or)?\.(message|stack)'  -> 0 ; control on errorHandler.ts -> 10.
+      The 429 body is the constant RATE_LIMIT_BODY; the test asserts it with toEqual (exact body).
+  4 Injection  D | grep -c -E 'exec\(|spawn|eval\(|\.query\(|new Function'  -> 0 ; control (sql|select\(|from\() on PostgresRuleRepository.ts -> 4
+  5 Path traversal  D | grep -c -E "from 'fs'|from 'path'|readFile|createReadStream"  -> 0 ;
+      control: grep -rlE "from 'fs'|from 'node:fs'|from 'path'|from 'node:path'|require\('fs'\)" node-service/tests node-service/src | wc -l -> 5
+  6 XSS  D | grep -c -E 'res\.(send|write|end)\(|<[a-z]+>'  -> 0 ; control grep -c 'res.*json' errorHandler.ts -> 6. Body is fixed text, no user content.
+  7 Sensitive data  D | grep -c -i -E 'password|secret|token|api.?key|amqps?://'  -> 0 ; control on env.ts -> 25
+  8 Rate limiting - CHANGED ON PURPOSE. grep -c 'rateLimit(' server.ts -> 2 (two instances, two counters).
+      WRITE: POST/PATCH/DELETE and any unknown method, 100 per 15 min per IP. READ: GET and HEAD (incl. /health and
+      unknown GET routes), 1000 per 15 min per IP (the agent at 5 s makes 180; 1000 > 5 x 180). Mount order read from
+      server.ts: express.json line 70, writeLimiter 72, readLimiter 73 - the body parser is still BEFORE the limiters
+      (carried row 12, deliberately not reordered). Severity: 🟢 Low residual - a malformed or oversized body is
+      answered 400/413 without being counted; unchanged by this spec.
+  9 CORS  D | grep -c -i -E 'cors|origin'  -> 0 ; control grep -c -i 'cors' server.ts -> 4. Unchanged.
+ 10 Dependencies  the three audit commands above; baseline held.
+ 11 Authentication  D | grep -c -i -E 'x-user-id|authorization|jwt|auth'  -> 0 ; control grep -c -i 'x-user-id' requestHelpers.ts -> 1.
+      Unchanged: X-User-Id remains the carried production blocker; limiters are keyed per IP, not per user.
+ 12 Logging  D | grep -c -E 'logger\.|console\.'  -> 0 ; control grep -c 'logger\.' requestLogger.ts -> 1. No new log call, nothing sensitive added.
+  Findings: none new. 🟢 carried: per-IP keying behind a proxy and per-process memory store (spec "out of scope").
+
+G7 - RULES COMPLIANCE
+  Hexagonal: express-rate-limit imported only by adapters/in/http/server.ts (fence honoured); `grep -rlE "from 'express'"
+    node-service/src/domain node-service/src/application | wc -l` -> 0.
+  Types: isReadRequest(req: Request): boolean, skip lambda annotated `: boolean`; no `any` (grep -c ': any' in added lines -> 0).
+  Constants not literals: READ_METHODS, RATE_LIMIT_BODY, CONSTANTS.RATE_LIMIT.*. Names follow convention.
+  Duplication: the 429 body and window length are defined once / per group; the two limiter configs differ only in
+    window max and skip - acceptable, they are two instances by requirement. No print()/console in added code.
+
+G8 - DOCS: see criterion 6 for files and the stale greps; CHANGELOG untouched (spec 37 only).
+
+G9 - AMBIGUITY / SEAMS
+  Questions: none new. Interpretations, no ruling needed: (1) the spec's constants test lives in a NEW file
+    tests/unit/main/rateLimitConstants.test.ts rather than appended to env.test.ts, so no existing test file is edited
+    (G5); it sits next to the env tests as asked. (2) "Seams added to production code for a test": none - the limiters
+    are exercised through the real createServer.
+  Mutation (b) survived once - recorded above, fixed by a test (not by touching production code).
+
+G10 - COMMIT: Conventional Commit on feature/closeout-stages-1-12 (hash in fix_plan / git log); `git status --short`
+  after the commit is clean (verified below in the commit step).
+
+Manual (not a loop criterion, REVIEW §7 M2): the agent running 20 minutes at POLL_INTERVAL_SECONDS=5 with no 429 in
+  journalctl - the user's, not performed here.
+
+Notes for the next iteration: README "HTTP Status Codes" has no 413 row (already noted by spec 27); `OPTIONS` is
+  answered by cors() before the limiters (unchanged) so it counts against neither; HEAD is routed to the GET handlers by
+  Express and counts as a read (now covered by its own test, mutation e).

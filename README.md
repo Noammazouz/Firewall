@@ -18,10 +18,10 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Standardized JSON error responses
 - ✅ Structured logging with Winston
 - ✅ CORS configuration (configurable allowed origins)
-- ✅ Rate limiting (100 req/15min per IP, configurable)
+- ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (488 Node + 611 Python = 1099 tests)
+- ✅ Comprehensive test suite (500 Node + 611 Python = 1111 tests)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -308,7 +308,7 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 ⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them. An *unreachable* broker is different: Node logs `Message broker unavailable at startup - starting degraded`, starts anyway, answers `POST /api/firewall/ips` with **503** `MESSAGE_BROKER_UNAVAILABLE`, and reconnects on the next publish (one attempt per request, 5 s timeout, no backoff).
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 488 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 500 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
@@ -676,16 +676,17 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **488 Node tests** covering all layers (plus 611 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **500 Node tests** covering all layers (plus 611 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 - **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
 - **Application layer**: 43 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)
-- **Integration/E2E API tests**: 182 tests (full request/response cycle; a malformed or oversized body -> 400 `INVALID_JSON` / 413 `PAYLOAD_TOO_LARGE`, an unknown route -> 404 `ROUTE_NOT_FOUND`, never echoing input; every write route: 202 + `operation_id`, 400 + nothing published for each malformed case, the 100-item bound incl. the five `*_too_many*.json` contract files, 503 on a failed publish, and the routing key per command family through the real publisher)
+- **Integration/E2E API tests**: 191 tests (full request/response cycle; a malformed or oversized body -> 400 `INVALID_JSON` / 413 `PAYLOAD_TOO_LARGE`, an unknown route -> 404 `ROUTE_NOT_FOUND`, never echoing input; every write route: 202 + `operation_id`, 400 + nothing published for each malformed case, the 100-item bound incl. the five `*_too_many*.json` contract files, 503 on a failed publish, and the routing key per command family through the real publisher)
 - **HTTP adapter**: 12 tests (`isBodyParserError` - accepts only the two body-parser error types it answers)
 - **Persistence**: 11 tests (the `Database` singleton guard - using the handle before `init()` fails by name rather than as an undefined-property error - and non-empty connection-failure messages)
 - **Messaging adapter**: 39 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, a failed attempt closes the connection it opened, `error`/`close` events, connect timeout, `mandatory` + `messageId`, an unroutable `basic.return` -> 503 matched by `messageId`, one routing key per command type)
 - **Broker startup**: 6 tests (`connectOrStartDegraded`, missing settings still fail fast, every routing key resolved at build time) plus 1 HTTP test (503 with the broker unavailable)
 - **Configuration**: 41 tests (`ENV`-keyed database selection, broker settings, missing-variable errors, credential encoding and redaction) - these run with no Docker and no database, so the dev/prod split is provable without starting anything
+- **Rate-limit constants**: 3 tests (`CONSTANTS.RATE_LIMIT`: write 100, read 1000, read more than 5x the agent's 180 polls per window)
 - **Routing contract**: 6 tests (`ROUTING_SUFFIXES` equals `contracts/routing-keys.json`, which Python's `test_routing_key_contract.py` checks too)
 - **Architecture guard**: 11 tests (`noRuleWrites.test.ts` - no `rulesTable` insert/update/delete anywhere in `src/`, the one allowed write is the seed's `usersTable` insert, and `RuleRepositoryPort` has no write method at the type level)
 

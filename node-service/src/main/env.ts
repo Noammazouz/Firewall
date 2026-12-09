@@ -556,9 +556,19 @@ export const CONSTANTS = {
   HEALTH_ENDPOINT: '/health',
   MAX_REQUEST_SIZE: '10mb',
   ALLOWED_ORIGINS: ['http://localhost:3000', 'http://localhost:3001'],
+  // Two independent limiters, one counter each (spec 30). Read = GET/HEAD, write = every other method.
   RATE_LIMIT: {
-    WINDOW_MS: 15 * 60 * 1000, // 15 minutes
-    MAX_REQUESTS: 100, // Max requests per window per IP
+    WRITE: {
+      WINDOW_MS: 15 * 60 * 1000, // 15 minutes
+      MAX_REQUESTS: 100, // Max write requests per window per IP
+    },
+    READ: {
+      WINDOW_MS: 15 * 60 * 1000, // 15 minutes
+      // Why 1000: the kernel agent polling GET /rules at POLL_INTERVAL_SECONDS=5 makes 180 requests
+      // per 15 minutes. 1000 leaves more than 5x that for the system test, manual curls and a
+      // shorter poll interval, while still bounding a runaway client to ~1.1 requests/s.
+      MAX_REQUESTS: 1000, // Max read requests per window per IP
+    },
   },
   // How long a graceful shutdown waits for open connections to drain before exiting
   // anyway. Deliberately inside Docker's default 10s stop grace period, so the process

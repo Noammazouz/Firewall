@@ -353,3 +353,22 @@ curl -X DELETE http://localhost:3000/api/firewall/rules \
 # 9. Get all rules to verify deletion
 curl -H "x-user-id: 1" http://localhost:3000/api/firewall/rules
 ```
+
+## Rate Limits
+
+Every request counts against one of two **independent** per-IP counters (15-minute window, spec 30):
+
+| Counter | Methods | Limit |
+|---|---|---|
+| Write | `POST`, `PATCH`, `DELETE` (and any other method) | **100** requests |
+| Read | `GET`, `HEAD` - including `/health` and unknown `GET` paths | **1000** requests |
+
+Reads never use up the write budget and writes never use up the read budget, so a kernel agent polling
+`GET /api/firewall/rules` is not starved by write traffic. Over the limit the answer is **429**:
+
+```json
+{ "status": "error", "code": "RATE_LIMIT_EXCEEDED", "message": "Too many requests from this IP, please try again later." }
+```
+
+with `RateLimit-*` headers on every response. The body is parsed before the limiters run, so a malformed
+body is answered 400 without being counted.

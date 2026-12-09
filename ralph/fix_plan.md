@@ -110,7 +110,9 @@ Promise: `<promise>MIGRATE-SERVICE-COMPLETE</promise>` · max iterations 15 · *
 - **30** — Item 5: separate read / write rate limits → `ralph/specs/30-read-write-rate-limits.md`
 Promise: `<promise>RATE-LIMITS-COMPLETE</promise>` · max iterations 15 · **manual M2**
   - [x] Approved (user, H2 — 2026-12-08; read limit 1000 confirmed after discussion)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-09 (log "CLOSE-OUT SPEC 30"): `CONSTANTS.RATE_LIMIT.WRITE` 100 / `.READ` 1000,
+    `writeLimiter` + `readLimiter` (own counters, `skip` + `isReadRequest`); 12 new tests, Node 500 / 27 suites; 5 mutations
+    red then green (b and e needed a new test first). Gates and audits = baseline.
   - [ ] Manual M2 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
 - **31** — Item 6 (first half): `direction` — alembic `0003` + Python → `ralph/specs/31-direction-alembic-python.md`
