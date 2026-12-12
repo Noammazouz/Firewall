@@ -1,7 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ValidationError } from '../../../../domain/errors/ValidationError';
 import { NotFoundError } from '../../../../domain/errors/NotFoundError';
-import { ConflictError } from '../../../../domain/errors/ConflictError';
 import { ServiceUnavailableError } from '../../../../domain/errors/ServiceUnavailableError';
 import { Logger } from '../../../../main/Logger';
 import { BODY_PARSER_ERROR_RESPONSES, isBodyParserError } from './bodyParserErrors';
@@ -22,16 +21,6 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
   if (err instanceof NotFoundError) {
     logger.warn('Not found error', { code: err.code, message: err.message });
     res.status(404).json({
-      status: 'error',
-      code: err.code,
-      message: err.message,
-    });
-    return;
-  }
-
-  if (err instanceof ConflictError) {
-    logger.warn('Conflict error', { code: err.code, message: err.message });
-    res.status(409).json({
       status: 'error',
       code: err.code,
       message: err.message,

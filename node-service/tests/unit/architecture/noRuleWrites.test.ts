@@ -6,20 +6,23 @@ import { InMemoryRuleRepository } from '../../../src/adapters/out/persistence/In
 /**
  * Architecture guard (Project 9, plan ruling 12, spec 22 §6): Node does not write firewall
  * configuration. Every create / delete / status change is a command on the queue and Python is
- * the only writer of `rules`. This scans the SOURCE of every .ts file under src/ so a write
- * cannot come back quietly - through the repository, a new adapter or a raw SQL string.
+ * the only writer of `rules`. This scans the SOURCE of every .ts file under src/ and scripts/ so
+ * a write cannot come back quietly - through the repository, a new adapter, a script or a raw SQL
+ * string.
  *
- * The one permitted write is `seed.ts` inserting into `usersTable` (it creates the dev user, not
- * a rule). It is matched explicitly, not by skipping the file, and the scan must find it: that
- * positive control proves the scanner actually sees drizzle writes.
+ * The one permitted write is `scripts/seed.ts` inserting into `usersTable` (it creates the dev
+ * user, not a rule; moved out of src/ by spec 33). It is matched explicitly, not by skipping the
+ * file, and the scan must find it: that positive control proves the scanner actually sees drizzle
+ * writes.
  */
-const SRC_ROOT = join(__dirname, '../../../src');
+const SERVICE_ROOT = join(__dirname, '../../..');
+const SCANNED_ROOTS = [join(SERVICE_ROOT, 'src'), join(SERVICE_ROOT, 'scripts')];
 
 /** The tables drizzle defines in schema.ts. */
 const TABLE_IDENTIFIERS = ['usersTable', 'rulesTable'];
 
-/** The only write allowed in src/: the dev-user seed. */
-const ALLOWED_WRITES = ['adapters/database/seed.ts: insert(usersTable)'];
+/** The only write allowed in src/ and scripts/: the dev-user seed. */
+const ALLOWED_WRITES = ['scripts/seed.ts: insert(usersTable)'];
 
 /**
  * The repository write methods spec 22 removed; none may reappear anywhere in src/. The eighth,
@@ -52,8 +55,8 @@ interface SourceFile {
   readonly text: string;
 }
 
-const sources: SourceFile[] = listSourceFiles(SRC_ROOT).map(path => ({
-  name: relative(SRC_ROOT, path).split(sep).join('/'),
+const sources: SourceFile[] = SCANNED_ROOTS.flatMap(listSourceFiles).map(path => ({
+  name: relative(SERVICE_ROOT, path).split(sep).join('/'),
   text: readFileSync(path, 'utf-8'),
 }));
 

@@ -22965,3 +22965,227 @@ LOOKED FOR AND DID NOT FIND: a test edit outside §6/Q13/Q14; a logged command t
 change in the re-run; a direction on a domain/port payload; an input echo; a real secret in tree or history; a new advisory or warning; a stale count.
 
 VERDICT: PASS. Findings 1-3 of "SPEC 32 REVIEW: sent back" reproduced closed as written. fix_plan: Reviewed ticked. Next: spec 33 (approved).
+
+=====================================================================================================
+CLOSE-OUT SPEC 33 (2026-12-12, Opus 5.5 as implementer, interactive session) - delete ConflictError, move seed.ts to scripts/ (ts-node), idempotent seed + dev `seed` service
+=====================================================================================================
+User request: "Continue with spec 33". Spec 32 Reviewed (pass), spec 33 Approved -> implemented per ralph/PROMPT.md.
+Where: this session's worktree was at 26bfe28 and `feature/closeout-stages-1-12` is checked out in the main folder, so git cannot
+check it out here. User ruling (2026-12-12): work on a branch `spec33-closeout` cut at b1cc1c9 (the closeout tip) in the worktree;
+the user fast-forwards feature/closeout-stages-1-12 to it. Start = b1cc1c9. Every count below was taken on the working tree over
+b1cc1c9, before the spec 33 commit. Python gates use the main folder's venv (C:/.../firewall-Noammazouz/python-rule-service/venv)
+against this worktree's code; the worktree's .env.dev files are copies (git-ignored, never printed).
+
+PREFLIGHT (Read tool, this session)
+ - AGENT.md - Node gates: tsc --noEmit, npm test (521 / 30), npm run lint; npm audit required.
+ - .cursor/rules/FIREWALL_RULES.md - 12-category Security Audit mandatory; no change is done without this log entry.
+ - .cursor/rules/preflight.mdc - verify by executing; db down -> start it, never stub.
+ - CLAUDE.local.md - tutor mode except ralph/ loop work (ruling 23 confirmed at H2), G1-G10 gates.
+ - ralph/PROMPT.md + ralph/specs/33-coverage-dead-code-and-seed.md - named replacement: noRuleWrites.test.ts only; no down -v; no new package.
+
+WHAT / WHY / BEST PRACTICE
+ What: (1) deleted node-service/src/domain/errors/ConflictError.ts, its import and its 409 branch in errorHandler.ts (nothing else
+   there changed). (2) git mv src/adapters/database/seed.ts -> node-service/scripts/seed.ts, imports -> ../src/...; package.json
+   db:seed / test:connection -> `ts-node -P tsconfig.scripts.json ...`; new node-service/tsconfig.scripts.json (option (a): extends
+   the base, rootDir ".", include src + scripts, noEmit); eslint.config.js TS block now matches scripts/**/*.ts and parses with
+   tsconfig.scripts.json (Q15 ruled (A)); test-connection.ts gains its missing `: Promise<void>`. (3) seed.ts idempotent:
+   SEED_USER_ID = 1; select first -> "Seed: user 1 already present - nothing to do", exit 0; otherwise insert with the explicit
+   .returning({ id, name, role }); a returned id other than 1 -> fixed line, exit 1; any error -> "Seed: failed" + {name, code}
+   only, exit 1; top-level .catch, SeedExitCode enum, explicit return types. (4) docker-compose.dev.yml: one-shot `seed` service
+   (backend's build/target/volumes/env_file/DB_HOST/DB_PORT, `npm run db:seed`, restart "no", default logging, depends on db
+   healthy + migrate completed, no ports) and backend gains `seed: service_completed_successfully`. Prod compose + Dockerfiles untouched.
+ Why: plan item 7 / rulings 18, 10, 29 (ConflictError is never thrown; seed.ts is a script, not server code, so it leaves
+   collectCoverageFrom); Q9 (A) (tsx is in no package.json, so db:seed failed on any fresh install); Q10 (A) (a from-zero `up` left
+   `users` empty, so every 202'd write was refused by the FK and Python logged USER_NOT_FOUND).
+ Best practice: Yes. Init-container pattern (as `migrate`), idempotent seed, fail loudly (compose keeps backend down), dev-only
+   because of the fixed password. Option (a) leaves `npm run build` / dist untouched. Known gap: scripts' `console.log` output is
+   counted as lint warnings (Q15 (A), deliberate).
+
+ACCEPTANCE CHECKLIST (spec 33) - output pasted under each
+ 1. [x] Spec 32 Reviewed:
+    $ grep -n "^  - \[x\] Reviewed" ralph/fix_plan.md | sed -n 7p
+    199:  - [x] Reviewed (Opus) — 2026-12-09 first review **sent back** (log "SPEC 32 REVIEW: sent back (3 findings)"); 2026-12-09
+ 2. [x] ConflictError gone. Before (b1cc1c9):
+    $ grep -rn "ConflictError" node-service/src node-service/tests
+    node-service/src/adapters/in/http/middleware/errorHandler.ts:4:import { ConflictError } from '../../../../domain/errors/ConflictError';
+    node-service/src/adapters/in/http/middleware/errorHandler.ts:32:  if (err instanceof ConflictError) {
+    node-service/src/domain/errors/ConflictError.ts:1:export class ConflictError extends Error {
+    node-service/src/domain/errors/ConflictError.ts:7:    this.name = 'ConflictError';
+    node-service/src/domain/errors/ConflictError.ts:8:    Object.setPrototypeOf(this, ConflictError.prototype);
+    After:
+    $ grep -rn "ConflictError" node-service/src node-service/tests | wc -l          -> 0
+    $ grep -n "409" node-service/src/adapters/in/http/middleware/errorHandler.ts | wc -l   -> 0
+    git diff --stat: errorHandler.ts | 11 ----------- (the import + the 9-line branch + its blank line; nothing else).
+ 3. [x] Files and scripts:
+    $ test -f node-service/src/adapters/database/seed.ts; echo $?   -> 1
+    $ test -f node-service/scripts/seed.ts; echo $?                 -> 0
+    $ grep -n "db:seed\|test:connection" node-service/package.json
+    17:    "db:seed": "ts-node -P tsconfig.scripts.json scripts/seed.ts",
+    18:    "test:connection": "ts-node -P tsconfig.scripts.json scripts/test-connection.ts"
+    $ grep -c "tsx" node-service/package.json   -> 0
+    No new package (ts-node ^10.9.2 was already a devDependency). Dockerfile: `grep -n seed node-service/Dockerfile` -> no output (exit 1),
+    so the production start command never depended on seed.ts.
+ 4. [x] Type-check / lint / build:
+    Option (a) chosen: base tsconfig rootDir stays ./src, so `npm run build` and dist/ cannot change; ts-node and lint get their own config.
+    $ npx tsc -p tsconfig.scripts.json; echo $?   -> 0   (--listFilesOnly: 2 files under /scripts/, 53 under /src/)
+    $ npx tsc --noEmit; echo $?                   -> 0
+    $ npm run lint  -> "✖ 10 problems (0 errors, 10 warnings)"
+      Baseline at b1cc1c9: "✖ 3 problems (0 errors, 3 warnings)" - all three in src/adapters/database/seed.ts (5:1 return type, 6:3 and 26:3 no-console).
+      Now: scripts/seed.ts 3 (23:3, 33:5, 62:3 no-console), scripts/test-connection.ts 7 (no-console); src/ 0.
+      Finding (Q15): before this spec `eslint .` parsed scripts/*.ts as plain JS (`npx eslint scripts/test-connection.ts` ->
+      "0:0 warning File ignored because no matching configuration was supplied"); the new seed's `enum` was "17:1 error Parsing error:
+      The keyword 'enum' is reserved". User ruled (A): lint scripts/ with the same TS rules and count the warnings. Like for like:
+      src/ 0 -> 0, seed 3 -> 3, test-connection newly visible (7, its missing return type fixed).
+    dist layout (fresh outDir each time; `rm -rf dist` is forbidden by PROMPT.md, so `npm run build -- --outDir <scratch>/dist-after`):
+    $ diff base-dist.txt dist.txt   (base = `find dist -type f` after a fresh build at b1cc1c9; 165 files)
+    13,15d12  < dist/adapters/database/seed.d.ts / seed.js / seed.js.map
+    133,135d129 < dist/domain/errors/ConflictError.d.ts / ConflictError.js / ConflictError.js.map
+    Only the two deleted modules' outputs are gone; `ls dist/main` identical (brokerStartup, env, index, Logger x .d.ts/.js/.js.map).
+ 5. [x] Architecture guard:
+    Before the named replacement, after the move: "Tests: 1 failed, 10 passed, 11 total" (the allowance matched nothing - as the spec predicted).
+    $ npx jest tests/unit/architecture/noRuleWrites.test.ts --verbose  -> "Tests: 11 passed, 11 total"
+    Named replacement diff (only these lines; doc comment re-wrapped):
+    -const SRC_ROOT = join(__dirname, '../../../src');
+    +const SERVICE_ROOT = join(__dirname, '../../..');
+    +const SCANNED_ROOTS = [join(SERVICE_ROOT, 'src'), join(SERVICE_ROOT, 'scripts')];
+    -/** The only write allowed in src/: the dev-user seed. */
+    -const ALLOWED_WRITES = ['adapters/database/seed.ts: insert(usersTable)'];
+    +/** The only write allowed in src/ and scripts/: the dev-user seed. */
+    +const ALLOWED_WRITES = ['scripts/seed.ts: insert(usersTable)'];
+    -const sources: SourceFile[] = listSourceFiles(SRC_ROOT).map(path => ({
+    -  name: relative(SRC_ROOT, path).split(sep).join('/'),
+    +const sources: SourceFile[] = SCANNED_ROOTS.flatMap(listSourceFiles).map(path => ({
+    +  name: relative(SERVICE_ROOT, path).split(sep).join('/'),
+    (file names are now relative to node-service/ so src and scripts entries cannot collide; they appear only in failure output.)
+    Mutation: appended `await d.insert(rulesTable).values([])` to scripts/seed.ts -> "+ "scripts/seed.ts: insert(rulesTable)"",
+    "Tests: 1 failed, 10 passed, 11 total" -> restored from copy (cmp identical) -> "Tests: 11 passed, 11 total".
+ 6. [x] Seed idempotency on a probe database (closeout_seed_probe, created and dropped by me; psql inside the db container with its own env):
+    $ ... psql -c "SELECT count(*) FROM pg_database WHERE datname='closeout_seed_probe'"  -> 0
+    $ ... psql -c "CREATE DATABASE closeout_seed_probe"  -> CREATE DATABASE
+    $ docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm --no-deps -e POSTGRES_DB_DEV=closeout_seed_probe migrate
+      Running upgrade  -> 0001_baseline / 0001_baseline -> 0002_processed_operations / 0002_processed_operations -> 0003_rule_direction; exit 0
+    $ docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm --no-deps -e POSTGRES_DB_DEV=closeout_seed_probe seed
+      Seeding database... / ✓ Database connected successfully on attempt 1 /
+      Query: select "id" from "users" where "users"."id" = $1 {"paramCount":1} /
+      Query: insert into "users" (...) values (default, $1, $2, default, $3) returning "id", "name", "usersRoles" {"paramCount":3} /
+      Created user: {"id":1,"name":"Test User","role":"admin"}  ; exit 0
+    $ SELECT count(*), min(id) FROM users  -> 1|1
+    $ (seed again) -> "Seed: user 1 already present - nothing to do"; exit 0
+    $ SELECT count(*), min(id) FROM users  -> 1|1
+    $ DROP DATABASE closeout_seed_probe ; SELECT count(*) FROM pg_database WHERE datname='closeout_seed_probe'  -> 0
+    (Also: closeout_no_such_db, used by mutation b, never existed: same count -> 0.)
+ 7. [x] Coverage:
+    $ npx jest --coverage 2>&1 | grep "All files"
+    All files                        |   90.88 |    84.79 |   89.01 |   90.71 |
+    At b1cc1c9: 88.87 | 84.09 | 88 | 88.64 (seed.ts 0, ConflictError.ts 20, errorHandler.ts 90.32 uncovered 33-39). Spec 26 baseline 85.47.
+    Higher, not yet 100 (spec 34).
+ 8. [x] Docs grep before/after (README.md AGENT.md docs/*.md; ConflictError|409|seed.ts|db:seed|tsx):
+    Before: README.md:103 `seed.ts # Seed script` (under adapters/database), README.md:290 db:seed via exec (still true), README.md:462
+      `npm run db:seed | Seed the database`; docs/ARCHITECTURE.md:114 "reappears in `src/`. (`seed.ts:11` inserts ...)";
+      docs/QUICK_START.md:53 "Run `npm run db:seed` to create user `1`"; docs/project9-migration-analysis.md:20,78,81,95 (dated
+      analysis of 6381553 - left, N3); docs/SECURITY_AUDIT.md:10,431 (dated snapshot - left, per spec).
+    After: README.md:74 scripts/ lists seed.ts; :103 line removed; new "Dev only: the `seed` service (spec 33)" paragraph in "Database
+      schema"; :467 "Create dev user 1 if missing (idempotent; ...)"; README tree names tsconfig.scripts.json; ARCHITECTURE.md:114
+      "`src/` or `scripts/`. (`node-service/scripts/seed.ts:38` inserts into `users`...)" (line 38 = `.insert(usersTable)`, checked with
+      grep -n); QUICK_START.md:18-21 (migrate then seed, both exited 0) and :54 (seed service creates user 1; host: npm run db:seed);
+      AGENT.md: `npx tsc -p tsconfig.scripts.json` gate line, tsconfig.scripts.json note, "Dev user 1 (spec 33)" paragraph.
+    $ grep -n -E "ConflictError|\b409\b|seed\.ts|db:seed|\btsx\b" README.md AGENT.md docs/*.md | grep -v "project9-migration\|SECURITY_AUDIT"
+      -> README.md:74, :289, :422, :467; docs/ARCHITECTURE.md:114; docs/QUICK_START.md:54 - all current and true.
+    $ grep -rn -E "errorHandler\.ts:[0-9]|ConflictError\.ts" README.md AGENT.md docs/*.md node-service/src node-service/tests (minus the two dated docs) -> no output.
+    FIREWALL_RULES Note: fix_plan "From spec 33" N1 (FIREWALL_RULES.md:178 still lists ConflictError; not edited - PROMPT.md).
+ 9. [x] Full gates + audits + G1-G10: see the gate table and G6 below. Sensitive Data row: seed log calls carry no password / URI / message
+    (`grep -cE '(console|logger)\.[a-z]+\([^)]*(\.message|DATABASE_URI|password)' scripts/seed.ts` -> 0, control errorHandler.ts -> 4);
+    $ grep -c "seed" docker-compose.prod.yml -> 0 ; control: grep -c "seed" docker-compose.dev.yml -> 8.
+ 10. [x] $ npm run test:connection (host, dev db up) -> "=== Testing Database Connection with Retry ===", "Database URI (ENV=dev): <redacted
+     form>", "✓ Connection successful with Stop and Wait strategy", "✓ Connection successful with Exponential Backoff strategy",
+     "=== Test Complete ==="; exit=0.
+ 11. [x] Mutations (each: change -> red -> restore from copy / revert -> cmp identical):
+     (a) `if (existing.length > 0 && false)` (check disabled), seed on the probe that already had user 1 ->
+         "Seed: the new user did not get id 1 (the users id sequence has moved on) - failing", exit 1; SELECT count(*), min(id) -> 2|1
+         (red: count 2). Restored (cmp identical). The id guard caught it too: exit 1 (N4).
+     (b) control first (real code): `run --rm --no-deps -e POSTGRES_DB_DEV=closeout_no_such_db seed` -> 10 attempts
+         ("database "closeout_no_such_db" does not exist 3D000"), "Seed: failed {"name":"Error","code":"none"}", exit 1 (26 s).
+         Mutated reportSeedError to return SUCCESS -> same run exit 0 (red: must be non-zero). Restored (cmp identical).
+     (c) backend's seed condition -> service_started -> checker: "backend -> seed service_completed_successfully: False" /
+         "is service_started: True" (red); restored from copy -> True / False.
+ 12. [x] Dev stack (user 1 already there):
+     before: SELECT count(*) FROM users -> 1
+     $ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
+       migrate Started -> Exited ; seed Started -> Exited ; python-rule-service Started ; backend Started
+     $ ps -a: backend running · db running (healthy) · migrate exited (0) · python-rule-service running · seed exited (0)
+     $ logs seed -> "Seed: user 1 already present - nothing to do"
+     after: SELECT count(*) FROM users -> 1 ; curl localhost:3000/health -> 200.
+     Build times: `build seed` 1m04s (first build of this worktree's context), `build backend` right after 2.9 s (cache hit - same build).
+     Note: the dev stack's backend/seed now bind-mount THIS worktree's node-service/ (same compose project name); after the
+     fast-forward the user re-runs `up -d` from the main folder.
+ 13. [x] Inline checker over `config --format json` (prints key names and booleans only; config output never printed; prod config
+     read with --env-file/--project-directory of the main folder, the prod file itself unchanged: `git diff --quiet b1cc1c9 --
+     docker-compose.prod.yml` -> prod-file-unchanged). Source:
+       import json, sys
+       dev = json.load(open(sys.argv[1], encoding="utf-8"))["services"]
+       prod = json.load(open(sys.argv[2], encoding="utf-8"))["services"]
+       old = json.load(open(sys.argv[3], encoding="utf-8"))["services"] if len(sys.argv) > 3 else None
+       seed = dev.get("seed", {})
+       print("seed service present:", "seed" in dev)
+       print("seed has ports:", "ports" in seed)
+       print("seed restart is no:", seed.get("restart") == "no")
+       print("seed depends_on:", sorted(seed.get("depends_on", {})))
+       print("seed -> migrate service_completed_successfully:", seed.get("depends_on", {}).get("migrate", {}).get("condition") == "service_completed_successfully")
+       print("seed -> db service_healthy:", seed.get("depends_on", {}).get("db", {}).get("condition") == "service_healthy")
+       bseed = dev["backend"].get("depends_on", {}).get("seed", {}).get("condition")
+       print("backend -> seed service_completed_successfully:", bseed == "service_completed_successfully")
+       print("backend -> seed condition is a known name:", bseed in ("service_completed_successfully", "service_started", "service_healthy"), "| is service_started:", bseed == "service_started")
+       print("seed same build/volumes/env_file-derived environment as backend:", seed.get("build") == dev["backend"].get("build"), seed.get("volumes") == dev["backend"].get("volumes"), seed.get("environment") == dev["backend"].get("environment"))
+       print("prod has seed service:", "seed" in prod)
+       if old is not None:
+           nb, ob = dict(dev["backend"]), dict(old["backend"])
+           nd, od = dict(nb.pop("depends_on")), dict(ob.pop("depends_on"))
+           print("backend identical outside depends_on:", nb == ob)
+           print("backend depends_on added keys:", sorted(set(nd) - set(od)), "removed:", sorted(set(od) - set(nd)), "| existing entries unchanged:", all(nd[k] == od[k] for k in od))
+     Output (old = `git show b1cc1c9:docker-compose.dev.yml`):
+       seed service present: True / seed has ports: False / seed restart is no: True / seed depends_on: ['db', 'migrate'] /
+       seed -> migrate service_completed_successfully: True / seed -> db service_healthy: True /
+       backend -> seed service_completed_successfully: True / ... is service_started: False /
+       seed same build/volumes/env_file-derived environment as backend: True True True / prod has seed service: False /
+       backend identical outside depends_on: True / backend depends_on added keys: ['seed'] removed: [] | existing entries unchanged: True
+     No YAML anchor used (plain keys), so backend's resolved config is unchanged except the new depends_on entry - proven above.
+     The scratch JSON files were deleted after use (they hold expanded env).
+ 14. [x] $ python -m pytest -q -rw (db up) -> "653 passed in 20.34s". The spec's "611" predates specs 31/32; 653 = AGENT.md
+     (post-spec-32). Integration tests still find user 1. (N2)
+
+GATES G1-G10
+ | # | Gate | Evidence |
+ | G1 | Rule files read | Preflight above: AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, ralph/PROMPT.md, spec 33 - one rule each |
+ | G2 | Criteria run this pass | 1-14 above, output pasted |
+ | G3 | Full gates | tsc --noEmit 0 errors; tsc -p tsconfig.scripts.json 0; npm run lint 0 errors / 10 warnings (Q15; src 0); npm test "Tests: 521 passed, 521 total", "Test Suites: 30 passed, 30 total"; jest --coverage All files 90.88 (100 not required before spec 34); mypy "Success: no issues found in 45 source files"; pytest tests/unit -q -rw "613 passed in 9.61s"; pytest -q -rw (db up) "653 passed in 20.34s"; no new warnings in either suite |
+ | G4 | Nothing stubbed | probe database and real dev stack; no mocks added; nothing Blocked |
+ | G5 | No test weakened or re-aimed | `git diff b1cc1c9 --stat -- '*test*'` -> noRuleWrites.test.ts (the named replacement, every removed line listed in criterion 5; doc comment re-wrapped for the new path) and scripts/test-connection.ts (matched by the glob; a script, not a test - return type only). No assertion, expected value or input of any other test changed; outcome table diff: `git diff b1cc1c9 -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l` -> 0 |
+ | G6 | Security Audit | own section below |
+ | G7 | Rules compliance | errorHandler stays in adapters/in/http; domain/errors lost a class, imports unchanged elsewhere; scripts/seed.ts imports src/adapters + src/main (a script, outside the hexagon, like test-connection.ts); explicit return types (seed, reportSeedError, the .then callback, testDatabaseConnection); no `any`; SeedExitCode enum instead of bare 0/1; SEED_USER_ID named constant; no duplication (seed service duplicates 4 compose keys of backend on purpose - no anchor, so backend's resolved config is provably unchanged) |
+ | G8 | Docs | this entry; docs grep before/after in criterion 8; counts: Node 521 / 30 and Python 613 / 653 unchanged, so no count doc changed (`grep -rn "521\|653" AGENT.md | head -3` still true); CHANGELOG untouched (spec 37) |
+ | G9 | Ambiguity | Q15 (lint of scripts/) asked and ruled (A) by the user this session; branch location asked and ruled; criterion 14's 611 vs 653 noted (N2); no production seam added for a test |
+ | G10 | Committed | Conventional Commits on `spec33-closeout` (= b1cc1c9 + this spec; user ruling - the closeout branch is checked out in the main folder, so the user fast-forwards it); `git status --short` clean after the commit |
+
+G6 - SECURITY AUDIT (its own section; commands as run from the repo root; counts on the working tree over b1cc1c9)
+ Audits:
+  $ npm audit (node-service)              -> "19 moderate severity vulnerabilities" (glob <=14.0.5, minimatch 7.0.0 - 11.0.7; dev-only) = baseline
+  $ npm audit --omit=dev                  -> "found 0 vulnerabilities" = baseline
+  $ python -m pip_audit -r requirements.txt -> "No known vulnerabilities found" = baseline
+ | Category | Evidence (command -> count; control) | Finding | Severity |
+ | Input Validation | `git diff b1cc1c9 --stat -- node-service/src/adapters/in/http/validation node-service/src/domain/value-objects | wc -l` -> 0 ; `git diff b1cc1c9 -- node-service/src | grep -c '^+[^+]'` -> 0 (src only lost lines) | none | - |
+ | ReDoS | `git diff b1cc1c9 -- . ':!docs/AI convestion.txt' | grep -c -E '^\+.*(new RegExp|RegExp\(|/\S+/[gimsuy]*\.(test|exec)\()'` -> 0 ; control `git show b1cc1c9:node-service/tests/unit/architecture/noRuleWrites.test.ts | grep -c -E '(new RegExp|RegExp\(|/\S+/[gimsuy]*\.(test|exec)\()'` -> 2 | none | - |
+ | Error Leakage | errorHandler lost the 409 branch only; generic 500 text unchanged (`Unexpected error` at line 54); seed logs name/code only: `grep -cE '(console|logger)\.[a-z]+\([^)]*(\.message|DATABASE_URI|password)' node-service/scripts/seed.ts` -> 0, control same pattern on node-service/src/adapters/in/http/middleware/errorHandler.ts -> 4 (server-side log fields, pre-existing) | none | - |
+ | Injection | `grep -c -E 'sql`|\.execute\(|raw\(' node-service/scripts/seed.ts` -> 0 (drizzle builder: `eq(usersTable.id, SEED_USER_ID)`, constant); control same pattern on node-service/src/adapters/in/http/controllers/IpController.ts -> 1 | none | - |
+ | Path Traversal | `grep -c -E 'readFileSync|readdirSync|createReadStream' node-service/scripts/seed.ts node-service/src/adapters/in/http/middleware/errorHandler.ts` -> 0 / 0 ; control `grep -c -E 'readFileSync|readdirSync' node-service/tests/unit/architecture/noRuleWrites.test.ts` -> 3 (fixed roots src/ + scripts/, no user input) | none | - |
+ | XSS | JSON responses only; the only response change is the removed (never reachable) 409 body; `git diff b1cc1c9 -- node-service/src | grep -c '^+[^+]'` -> 0 | none | - |
+ | Sensitive Data | seed: no password / URI / message in log calls (row 3, 0 vs control 4); live seed log shows `{"paramCount":1}` / `{"paramCount":3}` only (QueryLogger: `grep -c 'paramCount' node-service/src/adapters/database/QueryLogger.ts` -> 1); `.returning({ id, name, role })` kept; `grep -c "seed" docker-compose.prod.yml` -> 0 (control dev -> 8); `grep -c -E 'password123|amqps?://|postgres(ql)?://[^<]' docker-compose.dev.yml` -> 0 (control `grep -c -E 'POSTGRES_PASSWORD|env_file' docker-compose.dev.yml` -> 8); `git diff --cached b1cc1c9 --name-only | grep -c -E '\.env'` -> 0 (control `git ls-files | grep -c -E '(^|/)\.env\.example$'` -> 3); config output never printed | the seed's fixed test password now runs automatically in dev - dev only by design (Q10) | 🟢 accepted (Q10) |
+ | Rate Limiting | `git diff b1cc1c9 --stat -- node-service/src/adapters/in/http/server.ts | wc -l` -> 0 ; control `git log --oneline b1cc1c9 -- node-service/src/adapters/in/http/server.ts | wc -l` -> 4 | none (body-parser order: carried row 12) | - |
+ | CORS | `git diff b1cc1c9 -- node-service/src | grep -c -E '^[-+].*cors'` -> 0 ; control `grep -c 'cors' node-service/src/adapters/in/http/server.ts` -> 3 | none (foreign-Origin 500: spec 34) | - |
+ | Dependencies | audits above = baseline; no package added (package.json diff = the two script lines) | none | - |
+ | Authentication | `git diff b1cc1c9 -- node-service/src | grep -c -iE '^[-+].*(x-user-id|userId)'` -> 0 ; `git diff b1cc1c9 -- node-service/src/adapters/in/http/utils/requestHelpers.ts | wc -l` -> 0 ; control `grep -ciE 'x-user-id' node-service/src/adapters/in/http/utils/requestHelpers.ts` -> 1 | none new (X-User-Id unauthenticated: carried 🚫 rows 1/1a) | - |
+ | Logging | seed: fixed lines + {name, code}; mutation (b) run shows `Seed: failed {"name":"Error","code":"none"}`; connectWithRetry's pre-existing attempt line prints the driver's text ("database ... does not exist 3D000") - no credential | none new | - |
+
+FROZEN CODE
+ errorHandler.ts importers: server.ts (frozen) - behaviour of every remaining branch shown unchanged by the 521 Node tests (errorHandler
+ suites included) passing unchanged. ConflictError had no importer other than errorHandler (grep in criterion 2). Database/db.ts,
+ schema.ts, connectWithRetry.ts, QueryLogger.ts: imported by the seed, not changed (`git diff b1cc1c9 --stat -- node-service/src/adapters/database` -> only the seed.ts rename).

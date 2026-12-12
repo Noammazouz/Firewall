@@ -15,9 +15,10 @@ Both flags are required every time: `-f` because the compose files are not named
 Server starts on `http://localhost:3000`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, tests, logs, and the faster host-side dev loop).
 
 That command brings up **three** long-running containers: `backend` (the API), `db` (Postgres), and
-`python-rule-service`. A fourth, `migrate`, is one-shot. Once `db` is healthy it runs
-`alembic upgrade head` and exits 0, and only then do `backend` and `python-rule-service` start, so
-there is no manual schema step. `ps -a` lists it as `exited 0`, which is expected. The Python service publishes no ports and serves no traffic — it validates
+`python-rule-service`. Two more are one-shot. Once `db` is healthy, `migrate` runs
+`alembic upgrade head` and exits 0; then `seed` creates dev user 1 if it is missing and exits 0. Only
+then do `python-rule-service` (after `migrate`) and `backend` (after both) start, so there is no manual
+schema or seed step. `ps -a` lists both as `exited 0`, which is expected. The Python service publishes no ports and serves no traffic — it validates
 its configuration, confirms Postgres is reachable, logs `service.ready`, then connects to RabbitMQ
 (CloudAMQP, via `CLOUDAMQP_URL` in the root `.env.dev`) and consumes `create_rules` commands. It
 needs real broker credentials, and it writes a row for each valid message it receives. A quiet log
@@ -50,7 +51,7 @@ See [TESTING.md](./TESTING.md) for the per-service breakdown and which suites ne
 
 ## Test the API
 
-Every `/api/firewall/*` endpoint requires an **`x-user-id` header** - rules are scoped per user. Without it you get `{"status":"error","code":"VALIDATION_ERROR","message":"User ID is required"}`. Run `npm run db:seed` to create user `1` used in the examples below.
+Every `/api/firewall/*` endpoint requires an **`x-user-id` header** - rules are scoped per user. Without it you get `{"status":"error","code":"VALIDATION_ERROR","message":"User ID is required"}`. The dev stack's `seed` service creates user `1`, used in the examples below; without compose, run `npm run db:seed` from `node-service/` (it is idempotent).
 
 ### Smoke test script (all curls at once)
 With the dev stack running, from `node-service/`:

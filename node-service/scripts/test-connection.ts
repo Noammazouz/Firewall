@@ -1,7 +1,7 @@
 import { config } from '../src/main/env';
 import { connectDatabaseWithRetry } from '../src/adapters/database/connectWithRetry';
 
-async function testDatabaseConnection() {
+async function testDatabaseConnection(): Promise<void> {
   console.log('\n=== Testing Database Connection with Retry ===\n');
 
   // env.ts throws if a part is missing for the current ENV, so there is nothing to

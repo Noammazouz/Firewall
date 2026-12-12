@@ -41,6 +41,7 @@ make npm a prerequisite for running Python tests.
 cd node-service
 npm install
 npx tsc --noEmit       # typecheck — must be clean
+npx tsc -p tsconfig.scripts.json   # typecheck src/ + scripts/ (seed, test-connection) — must be clean
 npm test               # jest — expect 521/521 across 30 suites
 npm run lint
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
@@ -55,7 +56,10 @@ loops past 100 writes or 1000 reads needs a fresh app (`buildTestApp`).
 **`direction` (spec 32):** `POST /ips` takes an optional `direction` (`src` / `dst` / `any`, default `any`; `RuleDirection` in `src/domain/enums/`), Node always puts it in the IP command, `GET /rules` returns it on every rule. Domain and port commands never carry it (Python rejects the field there, even as `any`). The schema is read-only in Node: Python's alembic `0003` owns the column.
 
 Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does **not** typecheck
-`tests/`. Only ts-jest checks test files, at run time.
+`tests/` or `scripts/`. Only ts-jest checks test files, at run time. `scripts/` is checked by
+`tsconfig.scripts.json` (base config + `scripts/**/*`, `rootDir: "."`, `noEmit`), which `npm run db:seed` /
+`test:connection` run under (`ts-node -P tsconfig.scripts.json`) and `npm run lint` parses with (spec 33, Q15) —
+`npm run build` and `dist/` are unchanged.
 
 ## Python service
 
@@ -155,6 +159,11 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml down
 ```
 
 Postgres is published on host port **5433** in dev (5432 inside the container).
+
+**Dev user 1 (spec 33):** `docker-compose.dev.yml` runs a one-shot `seed` service after `migrate`
+(`npm run db:seed` → `node-service/scripts/seed.ts`); `backend` waits for it to exit 0. It creates user 1
+only if missing (`Seed: user 1 already present - nothing to do` otherwise) and exits 1 on any error or if the
+new user does not get id 1. **Dev only** — the prod compose file has no `seed` (fixed test password).
 
 ## Environment files
 

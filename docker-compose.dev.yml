@@ -66,6 +66,42 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      # The dev user (spec 33, Q10): a failed seed keeps the backend down, visibly, as a failed
+      # migrate does.
+      seed:
+        condition: service_completed_successfully
+
+  # One-shot dev-user seed (closeout spec 33, Q10). Every write names a user, and rules.user_id
+  # references users.id: on an empty volume the users table is empty, so every write was accepted
+  # with 202 and then refused by the database (Python logs USER_NOT_FOUND) until someone ran
+  # `npm run db:seed` by hand. This runs it on every `up`, after `migrate` has built the schema.
+  # DEV ONLY: the seed user has a fixed test password and must never exist in production - there
+  # is deliberately no such service in docker-compose.prod.yml. Idempotent: scripts/seed.ts creates
+  # user 1 only if it is missing, so a second `up` adds nothing.
+  # Same build, volumes and env as `backend`: the builder image has ts-node, and the bind mount
+  # provides scripts/ (the image itself only copies what the build needs).
+  seed:
+    build:
+      context: ./node-service
+      target: builder
+    volumes:
+      - ./node-service:/app
+      - /app/node_modules
+    env_file:
+      - .env.dev
+      - node-service/.env.dev
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    command: npm run db:seed
+    # "no": a one-shot job, same reasoning as `migrate`.
+    restart: "no"
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   # One-shot schema migration (closeout spec 29). Python owns the schema, and
   # python-rule-service refuses to start until the database is at alembic head - so on an

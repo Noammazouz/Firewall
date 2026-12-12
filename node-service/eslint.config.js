@@ -17,13 +17,16 @@ module.exports = [
     ],
   },
   {
-    files: ['src/**/*.ts'],
+    // scripts/ (seed, test-connection) gets the same TypeScript rules as src/ (spec 33, Q15): without
+    // this block ESLint parsed them as plain JavaScript and checked none of these rules.
+    files: ['src/**/*.ts', 'scripts/**/*.ts'],
     languageOptions: {
       parser: typescriptParser,
       parserOptions: {
         ecmaVersion: 2022,
         sourceType: 'module',
-        project: './tsconfig.json',
+        // tsconfig.scripts.json = tsconfig.json + scripts/ (the base config's rootDir is src/).
+        project: './tsconfig.scripts.json',
       },
       globals: {
         console: 'readonly',

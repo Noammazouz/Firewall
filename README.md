@@ -69,9 +69,9 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
     Dockerfile                 # Multi-stage build (builder -> production)
     .dockerignore               # Build-context exclusions, scoped to this folder
     .env.dev / .env.prod / .env.example   # this service's own config (PORT, retry settings, ...)
-    package.json / package-lock.json / tsconfig.json
+    package.json / package-lock.json / tsconfig.json / tsconfig.scripts.json (adds scripts/ for type-check + lint)
     jest.config.js / eslint.config.js / .prettierrc.json / .prettierignore
-    scripts/                  # test-connection.ts, smoke-test.ps1
+    scripts/                  # seed.ts (dev user 1, idempotent), test-connection.ts, smoke-test.ps1
     src/                      # Application source code
       main/                   # Entry point & configuration
         index.ts              # Composition root (dependency injection)
@@ -100,7 +100,6 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
           db.ts                # Database singleton - guarded access to the Drizzle handle
           connectWithRetry.ts   # Stop and Wait / Exponential Backoff retry
           schema.ts             # Drizzle description of the tables (alembic owns them; keep in step by hand)
-          seed.ts               # Seed script
     tests/                    # Test suites
       unit/                   # Domain & application tests
       integration/            # API integration tests
@@ -419,6 +418,12 @@ Check it with `docker compose … ps -a` (`migrate exited 0`) and `docker compos
 shows alembic's `Running upgrade X -> Y` lines for each migration it applied, and only
 `Context impl PostgresqlImpl.` when the database was already at head.
 
+**Dev only: the `seed` service (spec 33).** After `migrate`, `docker-compose.dev.yml` runs a second one-shot
+service, `seed` (`npm run db:seed`, the backend's `builder` image). It creates user 1 if it is missing,
+because every write names a user and `rules.user_id` references `users.id`. On a seeded database it logs
+`Seed: user 1 already present - nothing to do` and exits 0, so a second `up` adds no user. `backend` starts
+only after it exits 0. The production file has no `seed` service: the seed user has a fixed test password.
+
 **Host-only (no compose), e.g. against the dev database on port 5433:** run from `python-rule-service/`
 with the env vars sourced (`set -a; source ../.env.dev; source .env.dev; set +a`). `ENV` selects the
 database, so check the target first:
@@ -459,7 +464,7 @@ container** (see the `exec` form above) - project orchestration is the plain
 | `npm run test:coverage`           | Run tests with coverage report                                    |
 | `npm run lint` / `lint:fix`       | Check/fix code quality with ESLint                                |
 | `npm run format` / `format:check` | Format/check formatting with Prettier                             |
-| `npm run db:seed`                 | Seed the database                                                 |
+| `npm run db:seed`                 | Create dev user 1 if missing (idempotent; compose's dev `seed` service runs it on every `up`) |
 | `npm run test:connection`         | Test DB connection retry (Stop and Wait + Exponential Backoff)    |
 
 

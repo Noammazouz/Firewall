@@ -238,7 +238,14 @@ Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · 
   - [x] Approved (user, H2) — approved 2026-12-08; unticked 2026-12-09 by the reviewer (Opus) because the rulings
     changed the spec: Q9 (A) (`ts-node`, not `tsx`) and Q10 (A) (dev `seed` service + idempotent seed). Spec amended
     2026-12-09 (Opus) for both; **re-approved by the user 2026-12-09: "approve spec 33"**.
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Opus 5.5 as implementer, interactive session) — 2026-12-12 (log "CLOSE-OUT SPEC 33"): `ConflictError` + its
+    409 branch deleted (grep 0/0); `seed.ts` -> `node-service/scripts/seed.ts`, idempotent (user 1 only if missing, exit 1 on error
+    or a wrong id); `db:seed` / `test:connection` on `ts-node -P tsconfig.scripts.json` (option (a)), `tsx` 0; lint covers
+    `scripts/` with the TS rules (Q15 ruled (A)); dev-only `seed` compose service, `backend` waits on it. All 14 criteria pass
+    (probe `1|1` -> `1|1`, mutations guard/a/b/c red then green); Node 521 / 30, 90.88 % stmts (spec 26 baseline 85.47);
+    Python 613 / 653, mypy clean; lint 0 errors / 10 warnings (Q15); audits = baseline. Worked on branch `spec33-closeout`
+    (a worktree; the closeout branch was checked out in the main folder) — the user fast-forwards
+    `feature/closeout-stages-1-12` to it.
   - [ ] Manual M6 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
@@ -563,3 +570,25 @@ pinned and asked, not changed.
   annotations included. 🟢 process. N2 — G6 (D) and (K) counts move with every later docs commit, because the log quotes its own
   patterns. To reproduce them, a reviewer runs (D) at the HEAD the log names and subtracts the later commits' own lines from (K). Implementers:
   name the HEAD each count was taken at. 🟢 process.
+- **Q15 — spec 33: `scripts/` was never linted with the TypeScript rules (ruled).** `npm run lint` (`eslint . --ext .ts`) did reach
+  `scripts/`, but the flat config's TS block matched `src/**/*.ts` only, so ESLint parsed `scripts/*.ts` as plain JavaScript with
+  none of the project rules (`npx eslint scripts/test-connection.ts` -> "File ignored because no matching configuration"). The old
+  seed had no TS-only syntax, so it never showed; the new seed's `enum` is a parse **error** under it. Linting `scripts/` properly
+  (TS parser, `project: tsconfig.scripts.json`) surfaces test-connection.ts's 8 pre-existing warnings (7 `no-console`, 1 return
+  type), against criterion 4's "warnings <= 3". (A) same rules, count them (fix the return type; 0 errors / 10 warnings, all
+  `no-console`: seed 3, test-connection 7; `src/` still 0); (B) turn `no-console` off for `scripts/` only; (C) keep the seed
+  free of TS syntax. Recommendation: (A).
+  - **User ruling (2026-12-12): (A)** — "Same rules, count them". Criterion 4 is read like for like: `src/` warnings 0, the
+    seed's 3 stay 3 (now all `no-console`), test-connection's 7 are newly visible, not added. Closed.
+- **From spec 33 (2026-12-12):** N1 — **Note for the user (not editable by the loop):** `.cursor/rules/FIREWALL_RULES.md:178` still
+  lists `ConflictError` as an example TypeScript error class; it no longer exists (spec 33, ruling 18). Suggested text:
+  "(`ValidationError`, `NotFoundError`, `ServiceUnavailableError`)". Line 161's naming example (`ValidationError`, `NotFoundError`)
+  is still true. N2 — criterion 14's "611 passed" predates specs 31/32; measured **653** (= AGENT.md, post-spec-32), all passed.
+  Spec text only. 🟢 N3 — `docs/project9-migration-analysis.md:20,78,81,95` still name `ConflictError` / `409`: a dated analysis of
+  commit `6381553` (its header says so), left as history like `SECURITY_AUDIT.md`. 🟢 N4 — the seed's "new user did not get id 1"
+  guard was also exercised by mutation (a): with the check removed, the second run inserted user 2 and exited **1**, so a
+  compose `up` would have kept `backend` down rather than silently doubling users. N5 — `scripts/test-connection.ts` still prints
+  `error.message` on a failed connection (pre-existing, host-only diagnostic, the redacted URI only); out of this spec. 🟢
+  N6 — `npm run build` writes into `dist/` without cleaning it, so a deleted module's old `.js` survives in a reused `dist/`
+  (here `ConflictError.js`, `seed.js`); criterion 4 was proven with a fresh `--outDir`. The production image builds from a
+  clean stage, so it is unaffected. 🟢
