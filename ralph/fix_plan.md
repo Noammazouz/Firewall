@@ -402,7 +402,7 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
     `"db:seed": "ts-node <seed path>"`, `"test:connection": "ts-node scripts/test-connection.ts"`. The command people
     type does not change. Done when: from a fresh volume, `docker compose … exec backend npm run db:seed` creates user
     id 1, and `npm run test:connection` runs. Spec 37's README may then say `npm run db:seed`.
-- **Q10 — seed as a compose step (open).** M1's only manual step left is the users seed. Docker's docs
+- **Q10 — seed as a compose step (ruled).** M1's only manual step left is the users seed. Docker's docs
   ([init containers](https://docs.docker.com/compose/how-tos/init-containers/)) model it as a one-shot service with
   `service_completed_successfully`, like `migrate`. Proposal: a **dev-only** `seed` service after `migrate`, `backend`
   waiting on it; prod gets none (the row is test data with a fixed password - never in a migration). Needs `seed.ts` to
@@ -413,7 +413,7 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
     `restart: "no"`); `seed.ts` made idempotent first (creates user 1 only if missing); **prod gets no seed** (fixed
     test password). Done when: from a fresh volume, `up -d --build` alone leaves user id 1, `ps -a` shows `seed exited (0)`,
     and a second `up` adds no user. The spec 33 re-review re-runs M1 from zero. Closed as a ruling; spec 33 must be amended.
-- **Q11 — OPTIONS is never rate-limited (open; found by the spec 30 review).** `cors()` runs before both limiters and
+- **Q11 — OPTIONS is never rate-limited (ruled; found by the spec 30 review).** `cors()` runs before both limiters and
   ends every OPTIONS with 204. The reviewer's probe: 1001 OPTIONS from one IP -> 1001 x 204, identical at 3c3afee
   (pre-existing, not a regression). The spec's prose ("Write = every other method") and its mount rule ("where the
   current limiter is", i.e. after `cors()`) cannot both hold for OPTIONS. (A) Accept it: an empty 204 is cheap; spec 30's
@@ -444,7 +444,7 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   permitted list); (B) rule otherwise. Recommendation: (A).
   - **User ruling (2026-12-09): (A).** All four edits are inside spec 32's named change. Closed.
 
-- **Q14 — spec 32: `api.test.ts:44` expected-payload addition (open; found by the spec 32 review).** In "should accept a valid
+- **Q14 — spec 32: `api.test.ts:44` expected-payload addition (ruled; found by the spec 32 review).** In "should accept a valid
   request, publish it and return 202" the `toMatchObject` expectation gains `direction: RuleDirection.ANY`. It is neither in spec 32
   §6 nor in the Q13 addendum, which names only api.test.ts **seed fixtures**. It was not forced (the partial matcher passes without it)
   and it only strengthens the test. (A) Accept it into the spec 32 addendum (one line in PROMPT.md); (B) revert it. Recommendation: (A).

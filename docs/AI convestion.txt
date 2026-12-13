@@ -23543,3 +23543,15 @@ Fixed: seed upsert = **Q17** (ruled A), error cause = **Q18** (won't fix), in ra
 and specs/33a-seed-upsert.md; the renumbering note under Q18 lists every name used (Q16/Q17 -> Q18/Q19 -> Q17/Q18). Q13, Q14, Q15, Q17,
 Q18 moved under "## Questions", which now holds Q1-Q18 in order. Check: a line-multiset diff of fix_plan.md vs HEAD shows only the 7
 renumbered lines changed (8 added; the note grew by one line), every other line moved unchanged.
+
+
+SESSION - 2026-12-13 - fix_plan RESTORED + STALE "(open)" HEADINGS (Opus 5.5; no code changed)
+=====================================================================================================
+User: "check it again". Found the working copy of ralph/fix_plan.md overwritten at 13:58:07 (after 445c9af at 13:54) by an editor tab
+holding the 1a63ed5-era text, reformatted on save: once formatting is ignored it equals 1a63ed5 except 8 characters lost from grep
+patterns (e.g. '^+.*(innerHTML|res\.send\(|\.html\()' -> '^.(innerHTML|ressend|html)'). Nothing new from the user in it; the
+committed 445c9af was correct (Q1-Q18 in order under Questions; Q16 CORS, Q17 seed upsert, Q18 error cause; 33a after 34, approved).
+User closed the tab; `git restore ralph/fix_plan.md`. Then, as asked: Q10, Q11, Q14 headings "(open" -> "(ruled" (each already has
+a user ruling under it). Remaining "(open" in fix_plan: none.
+Noted, not touched: node-service/src/main/env.ts shows an uncommitted change made outside this session (another session?) - left as is.
+Suggested to the user: turn off markdown format-on-save for this repo (it corrupts grep patterns in ralph/ files).
