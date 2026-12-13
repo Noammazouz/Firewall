@@ -358,8 +358,13 @@ Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **nee
     `message.persisted` ids), reviewer mutation R23 (status route always `active: true`) red at `deactivate` then green, `afterAll` cleaned up after
     the red run, `src/`/Python/compose/contracts diff 0, no existing test changed, gates and audits = baseline, real secrets 0 in diff/tree/history.
     A re-run needs **no change under `node-service/` or the docs it edited** — only `docs/AI convestion.txt`.
-  - [ ] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35 REVIEW: sent back (3 findings)").
-  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 35 REVIEW: sent back (3 findings)"):**
+  - [x] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35 REVIEW: sent back (3 findings)"); 2026-12-13 re-review **pass**
+    (log "SPEC 35 RE-REVIEW: pass"): findings 1-3 closed as written (log at 9921949 a byte-identical prefix of HEAD; every re-run G6 command and control
+    reproduces, row 7 script 0/0/0 control 1); code diff since the first review 0; criteria 2-10 re-run live (2 passes 8 s / 8 s; Python stopped -> exit 1 in
+    40 s naming `create`; tapped 202 ids = persisted ids 3/3; leftover 0); reviewer mutation R24 (read side reports `src` for `any`) red at the `direction`
+    assertion then green, cleanup held; gates and audits = baseline. No manual item.
+  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 35 REVIEW: sent back (3 findings)") — closed (confirmed by the re-review, log
+    "SPEC 35 RE-REVIEW: pass"):**
     1. **Commit 891c122 rewrote a reviewed spec's log entry instead of spec 35's** (REVIEW §5 "Docs part of done"; §4a). Titled "spec 35 log - row 5
        same-pattern control that matches", it edits lines 24025-24026, which belong to "CLOSE-OUT SPEC 33a" (heading line 23921, reviewed in 9921949):
        33a's row 5 (`grep -cE 'readFile|…' $S -> 0 ; control … node-service/tests (summed) -> 13`) is replaced by spec 35's row text, and 33a's
@@ -826,3 +831,7 @@ pinned and asked, not changed.
   edit while the stack is up restarts `backend` (nodemon on the bind mount); a mutation run must wait for `/health` after the edit and after the revert. 🟢
   process. N6 — criterion 8 is easiest with a fetch tap preloaded from outside the repo (`NODE_OPTIONS=--require`), no test change; the reviewer's source
   is in the review entry. 🟢 process.
+- **From the spec 35 re-review (2026-12-13):** N1 — the re-run's G1 names 8 files but only 3 rules (PROMPT G1: "one rule each"). 🟢 process. N2 — G6 row 12b
+  calls the two `\bany\b` hits "comment words"; line 190 is the string literal `'any'` in `toBe()`. The count and the conclusion (no `: any` / `as any`) are
+  right. 🟢 nit. N3 — reviewer mutation R24 (`PostgresRuleRepository.ts:37` reports `src` for `any`) failed at the `direction` assertion in 12 s, and
+  `afterAll` removed the rule after an assertion failure too (R23 showed it after a poll failure).

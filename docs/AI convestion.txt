@@ -24814,3 +24814,117 @@ CRITERIA SELF-CHECK
  | review finding 2 (G6 reproducible, controls >= 1, row 7 script + counts) | ✅ Met | G6 above |
  | review finding 3 (c5 ps -a, c8 own run, c10 diff, eol count, G5 command) | ✅ Met | criteria 5, 8, 10 and G3, G5 above |
 Retro prompts for the user: hardest part? (keeping a reviewed log entry untouched while correcting a later row) / concept reinforced? (append-only history; a control must be able to fail) / what would you do differently?
+
+SESSION - 2026-12-13 - SPEC 35 RE-REVIEW: pass (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8) - Node happy-flow system test
+Range: 5fcdc98 (review: sent back)..8a80c47. Commits: 2f95dc6 (33a entry restored, finding 1), 8a80c47 (re-run entry + Implemented tick, findings 2-3). Verdict: PASS.
+
+§0 PREFLIGHT (Read tool, this session)
+ AGENT.md - line 46 "npm run test:system ... not part of npm test or test-all" (re-checked against the script, C10).
+ FIREWALL_RULES.md - Security Audit "Review code against checklist", all 12 categories (§4b below); "Documentation Is Part of Done" (this entry).
+ preflight.mdc - "Verify by executing, paste real output": every criterion and every G6 command re-run below, none read off the log.
+ CLAUDE.local.md + tutor.mdc - tutor mode suspended for this loop only because H2 confirmed ruling 23 (2026-12-08); Security Audit as its own step on every pass.
+ ralph/PROMPT.md - G6 "every grep with a same-pattern control that must match"; frozen code stays frozen (code diff since the first review = 0).
+ ralph/REVIEW.md - §1.3 a re-review reads the previous findings; §2 "run every review finding's command, exactly as the log wrote it".
+ docs/plans/closeout-ralph-plan.md ruling 19 (tests/system, testPathIgnorePatterns, env base URL, clean up on failure); firewall-repo-todo-stages-1-12.md item 8
+  "Done when: npm run test:system passes with the stack up, and fails clearly (not hangs) with the Python service stopped".
+ ralph/specs/35-node-system-test.md - criteria 1-10, "each needs pasted output in the log".
+
+§1 ORIENT
+ git log --oneline 5fcdc98..HEAD -> 8a80c47, 2f95dc6. git diff --stat 5fcdc98..HEAD -> docs/AI convestion.txt +183/-2, ralph/fix_plan.md +5/-1.
+ git diff 5fcdc98..HEAD -- . ':!docs/AI convestion.txt' ':!ralph/fix_plan.md' | wc -l -> 0 (no code, test, doc, compose or package change since the first review).
+ fix_plan diff: Implemented re-ticked with the re-run summary; Reviewed left unticked (implementer did not touch the reviewer's box). Previous findings 1-3 read.
+
+§2 RE-RUN (exactly as written)
+ Finding 1: git diff 9921949 HEAD -- 'docs/AI convestion.txt' | grep -c '^@@ -2402' -> 0; the only hunk is @@ -24453,3 +24453,364 @@ (an append).
+  Stronger: cmp <(git show 9921949:"docs/AI convestion.txt") <(git show HEAD:"docs/AI convestion.txt" | head -n 24455) -> identical, i.e. every line of the log as it
+  stood at 9921949 (24455 lines, incl. the 33a entry 23921-24044) is byte-identical at HEAD. git show 891c122 | grep -c '^-.*6 XSS' -> 1; HEAD lines 24025-24026 are 33a's
+  row 5 ("grep -cE 'readFile|readFileSync|...' $S -> 0 ; control ... -> 13") and row 6 XSS again. The re-run's claim "@@ -24453,3 +24453,185 @@ at 2f95dc6" reproduces.
+  Spec 35's own row 5 restated in the re-run entry (G6 row 5, control 3). CLOSED.
+ Finding 2: every G6 command of the re-run entry run as written (counts at HEAD 8a80c47 unless noted):
+  1 2 / ctl 18 · 2 1 (HEAD and 2f95dc6) / ctl 1 · 3 1 / ctl 2 · 4 0 / ctl 142 at 2f95dc6 (the HEAD the log names; 144 at 8a80c47 = the re-run entry quoting its own pattern)
+  · 5 0 / ctl 13 / 5b 0 / ctl 3 · 6 0 / ctl 5 · 7 0 / ctl 26 · 8 5 / 1 · 9 0 / ctl 5 · 11 1 / ctl 1 / frozen 0 · 12 1 / ctl 28 / 12b 2 / ctl 3.
+  The disclosed ':!ralph' effect reproduces: rows 5 / 6 / 7 without it -> 2 / 1 / 3.
+  Row 7 script: body pasted in the log copied verbatim to <scratch>/g6_secrets35.py, read before running (counts only), run from the repo root:
+   python-rule-service/venv/Scripts/python -I <scratch>/g6_secrets35.py 9921949 ->
+   amqp_password diff 0 tree 0 history 0 control(.env.dev) 1 / postgres_password diff 0 tree 0 history 0 control(.env.dev) 1. Same with 5fcdc98 (the re-run's own diff).
+  Every control >= 1. CLOSED.
+ Finding 3: c5 ps -a verbatim, c8 the test's own run via the tap with 202 ids beside the persisted ids, c10 the package diff, G3 eol count, G5 name-status - all present in the
+  re-run entry and re-run below. CLOSED.
+ Criteria (stack up: ps -a -> backend running Up 15 minutes; db running Up 2 hours (healthy); migrate exited Exited (0); python-rule-service running; seed exited Exited (0);
+  queue_status.py -> messages=0 consumers=1, checked first):
+ C1: fix_plan spec 34 "[x] Reviewed (Opus) ... re-review pass (log "SPEC 34 RE-REVIEW: pass")".
+ C2: npx jest --listTests | grep -c "tests/system" -> 0
+ C3: npm run test:system -- --listTests 2>&1 | grep -c "happyFlow" -> 1
+ C4: npm test -> Test Suites: 38 passed, 38 total / Tests: 569 passed, 569 total; npx jest --coverage 2>&1 | grep "All files" -> All files | 100 | 94.93 | 99.42 | 100
+ C5: SYSTEM_TEST_BASE_URL=http://localhost:3000 npm run test:system twice: Tests: 1 passed, 1 total / Time: 6.84 s / exit 0 wall 8s ; Tests: 1 passed / Time: 6.356 s / exit 0 wall 8s.
+     leftover curl -s -H "X-User-Id: 1" ".../rules?type=ip" | grep -o "203.0.113.110" | wc -l -> 0
+ C6: stop python-rule-service -> npm run test:system -> exit=1 wall=40s, Tests: 1 failed, Time: 37.556 s (< 150 s), message:
+     "create: rule 203.0.113.110 did not reach the expected state within 30 s - is python-rule-service running and bound to the queue?"
+     start -> service.ready=1 after 4s -> Tests: 1 passed (Time 8.727 s, self-heal took the late create) -> leftover 0; queue_status -> messages=0 consumers=1.
+ C7: implementer's mutation reproduced in the re-run log; reviewer mutation R24 below instead.
+ C8: NODE_OPTIONS="--require <scratch>/tap_fetch.js" npm run test:system (tap source = the one in the first review entry) ->
+     TAP POST /ips 202 6f69bf92-07dc-416a-aa34-b8c939200df3 / TAP PATCH /rules/status 202 ae30934a-2f0c-48a9-b951-899ca0f4cc87 / TAP DELETE /rules 202 119f2877-e94c-4d68-8e2a-4ffe33c007cc / Tests: 1 passed
+     logs python-rule-service --since <T0> (ANSI stripped) | grep message.persisted ->
+     create_rules 6f69bf92-07dc-416a-aa34-b8c939200df3 / set_rule_status ae30934a-2f0c-48a9-b951-899ca0f4cc87 / delete_rules 119f2877-e94c-4d68-8e2a-4ffe33c007cc -> 3/3 match.
+ C9: grep -n "test:system" README.md AGENT.md docs/TESTING.md -> README.md:467, README.md:694, AGENT.md:46, docs/TESTING.md:126.
+ C10: git diff 9921949..HEAD -- node-service/package.json node-service/package-lock.json | grep -E '^[+-][^+-]' ->
+     +    "test:system": "jest tests/system --runInBand --testPathIgnorePatterns=/node_modules/",
+ Gates: npx tsc --noEmit exit 0; npx tsc -p tsconfig.scripts.json exit 0; npm run lint -> ✖ 10 problems (0 errors, 10 warnings) (= baseline);
+  npm audit -> 19 moderate severity vulnerabilities (baseline, dev-only); npm audit --omit=dev -> found 0 vulnerabilities; python -m mypy src -> Success: no issues found in 45 source files;
+  pytest tests/unit -q -rw -> 613 passed; pytest -q -rw -> 653 passed (no warnings); pip-audit -r requirements.txt -> No known vulnerabilities found;
+  alembic current -> 0003_rule_direction (head); git ls-files --eol node-service | grep -c "w/crlf" -> 0.
+
+§3 HUNT
+ Weakened tests: git diff 9921949..HEAD --name-status -- '*test*' -> "A node-service/tests/system/happyFlow.test.ts" only. Nothing changed since the first review.
+ Frozen code: git diff 9921949..HEAD -- node-service/src node-service/scripts python-rule-service contracts docker-compose.dev.yml docker-compose.prod.yml | wc -l -> 0.
+ Tests that cannot fail - reviewer mutation R24 (new; not R23 nor the implementer's): PostgresRuleRepository.ts:37 `direction: dbRow.direction` ->
+  `direction: dbRow.direction === 'any' ? ('src' as typeof dbRow.direction) : dbRow.direction` (the read side misreports direction); npx tsc --noEmit exit 0; waited for /health (11 s,
+  nodemon restart) -> exit=1, Tests: 1 failed, Time 12.199 s, at happyFlow.test.ts:190 "Expected: "any" Received: "src"" - an assertion, not a poll timeout. RED.
+  Leftover right after the red run -> 0: afterAll also cleans up after an assertion failure (R23 had shown it after a poll failure).
+  git checkout -- the file; git diff --stat | wc -l -> 0; w/crlf 0; /health after 12 s; Tests: 1 passed (9.987 s); leftover 0; git status --short | wc -l -> 0. GREEN.
+ Spec defects: none new. Hostile inputs / two implementations: no new boundary (src diff 0).
+ Echo and logging / compose and secrets: the re-run pastes ps -a (image id shortened), operation_ids and command types only; no compose config output anywhere.
+ Scope creep: none. Stale docs: no count or name changed since the first review (diff 0 outside the log and fix_plan).
+ Requirements in prose: as in the first review, all met. Unrecorded notes: N1-N2 below.
+
+§4 SECURITY AUDIT (own step)
+ 4a implementer's G6 (re-run entry): present, all 12 rows, each command on its own line with its count and a same-pattern control >= 1, row 7 script body + counts, three audits.
+  Every command reproduces as written (§2 finding 2). Row 12b's annotation is slightly off (N2), the count and conclusion are right. No finding.
+ 4b reviewer, HEAD 8a80c47. The spec's code range 9921949..HEAD is unchanged since the first review's 12-row table (5fcdc98 entry), so those rows stand and were re-run above
+  as the implementer's commands; the re-run's own diff 5fcdc98..HEAD is log + fix_plan only:
+ 1 Input validation: git diff 5fcdc98..HEAD -- . ':!docs/AI convestion.txt' ':!ralph/fix_plan.md' | wc -l -> 0 (no code); spec range row 1 -> 2 / ctl 18. 🟢 none
+ 2 ReDoS: same code-diff 0; spec range 1 (UUID_PATTERN, anchored, fixed width; timed 0.19 ms on 100k chars in the first review) / ctl 1. 🟢 none
+ 3 Error leakage: code-diff 0; row 3 -> 1 / ctl 2. No response path changed. 🟢 none
+ 4 Injection: row 4 -> 0 / ctl 142 at 2f95dc6. 🟢 none
+ 5 Path traversal: row 5 -> 0 / ctl 13; 5b 0 / ctl 3. 🟢 none
+ 6 XSS: row 6 -> 0 / ctl 5. 🟢 none
+ 7 Sensitive data: g6_secrets35.py 9921949 and 5fcdc98 -> 0/0/0, control 1 (both secrets); git diff 5fcdc98..HEAD | grep -cE '^\+.*amqps?://[^ ]*:[^ ]*@' -> 0;
+   ctl grep -cE 'amqps?://[^ ]*:[^ ]*@' .env.dev -> 1; ctl git log -p --format= | grep -cE '^\+.*amqps?://[^ ]*:[^ ]*@' -> 113 (placeholder URLs, spec 32 review N1; real passwords 0 above). 🟢 none
+ 8 Rate limiting: row 8 -> 5 / 1; limiters unchanged (src diff 0); body-parser order still carried (row 12). 🟢 none
+ 9 CORS: row 9 -> 0 / ctl 5; Q16 still open. 🟢 unchanged
+ 10 Dependencies: npm audit 19 moderate dev-only, --omit=dev 0, pip-audit clean = baseline; package diff = the script line only (C10); image unchanged. 🟢 none
+ 11 Authentication: row 11 -> 1 / ctl 1 / frozen 0. X-User-Id unauthenticated + identity-before-format: 🚫 carried, nothing worse.
+ 12 Logging: row 12 -> 1 / ctl 28; 12b `: any`/`as any` in the test -> grep -cE ':\s*any\b|as any' -> 0 / ctl 3. No service log line added. 🟢 none
+ Severity: no Critical / High / Medium. Lows = first review N1-N6 (carried) + N1-N2 below.
+
+§5 RULES COMPLIANCE
+ Hexagonal: src diff 0 ✓. Coding / type precision / naming: unchanged since the first review (✓, with its N4 nit carried). Duplication: one poll helper ✓. Dependencies: none new ✓.
+ Ambiguity: the c8 substitution withdrawn, the tap needs no code change, no Question needed ✓. Docs part of done: re-run entry appended, nothing earlier edited (cmp above) ✓;
+ CHANGELOG untouched (spec 37) ✓. Git: 2f95dc6 / 8a80c47 Conventional (docs(ralph):) ✓, branch feature/closeout-stages-1-12 ✓, not pushed (origin tip 71e3018;
+ git branch -r --contains 8a80c47 | wc -l -> 0) ✓. G1-G10 in the re-run entry with evidence ✓ (G1's one-rule-per-file is thin, N1).
+
+§6 CRITERIA vs PLAN ITEM 8 "Done when"
+ | npm run test:system passes with the stack up | ✅ Met | C5, two runs 8 s / 8 s wall; C8 and post-R24 runs green too |
+ | fails clearly (not hangs) with Python stopped | ✅ Met | C6, exit 1 in 40 s naming `create` and the cause |
+ | testPathIgnorePatterns + test:system script (ruling 19) | ✅ Met | C2 0 / C3 1 / C10 |
+ | cleans up even on failure | ✅ Met | R24 assertion-failure run -> leftover 0; C6 restart -> self-heal -> 0 |
+ | evidence in the log (spec "each needs pasted output") | ✅ Met | re-run entry; findings 1-3 closed (§2) |
+
+§7 MANUAL: spec 35 has no manual item in REVIEW §7 (M1-M7 cover specs 29, 30, 32, 33, 33a, 36, 37). Nothing to observe; H4 for this spec observed by the user 2026-12-13.
+
+§8 VERDICT: PASS. Reviewed ticked in ralph/fix_plan.md; notes N1-N2 added under "Notes for the next iteration".
+ N1 - G1 in the re-run names 8 files but 3 rules (PROMPT G1: "one rule each"). 🟢 process.
+ N2 - G6 row 12b says the 2 `\bany\b` hits are "comment words"; line 182 is a comment, line 190 is the string literal 'any' in toBe(). Count and conclusion right. 🟢 nit.
+Looked for and did not find: an edit to any log line older than the re-run entry; a code, test, doc, compose or package change since the first review; a G6 command that does not
+ reproduce as written; a control reading 0; a secret in the diff, tree or history; an audit above baseline; a new lint or pytest warning; a hang; a rule left behind after any run
+ (C5, C6, C8, R24 red, R24 green all leftover 0); a push.
