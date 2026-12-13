@@ -410,8 +410,13 @@ Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs 
     reviewer mutations R25 (callback back to a plain `Error`) and R26 (403 branch echoes the origin in ACAO) red then green; all 12 G6 rows +
     controls reproduce; secrets 0/0/0; gates and audits = baseline. A re-run needs **no change under `node-service/src` or `node-service/tests`**
     (Q21 ruled (A): the one exception is finding 3's comment-only edit in `getRulesAndCors.test.ts`).
-  - [ ] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35a REVIEW: sent back (2 findings)").
-  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 35a REVIEW: sent back (2 findings)"):**
+  - [x] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35a REVIEW: sent back (2 findings)"); 2026-12-13 re-review **pass**
+    (log "SPEC 35a RE-REVIEW: pass"): findings 1-3 reproduced closed as written (test-all.* 576, README paragraph = happyFlow.test.ts, header
+    comment-only, 7/7); code diff since the first review 0; criteria 3, 5, 7, 11-15 re-run live (2 passes 8.2 s / 7.7 s; Python stopped -> `create`
+    hint; R23 -> `deactivate` hint, id python 2 / backend 0; silent server 10 013 ms; tap 3/3); reviewer mutation R27 (stack in the CORS warn) red then
+    green; all 12 G6 rows reproduce (row 1's control only with the diff anchor dropped - review N1, carried 🟢); gates and audits = baseline. No manual item.
+  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 35a REVIEW: sent back (2 findings)") — closed (confirmed by the re-review, log
+    "SPEC 35a RE-REVIEW: pass"):**
     1. **Stale Node test count in both test-all scripts** (REVIEW §3 "Stale docs" names `scripts/test-all.*`; spec criterion 8 "grep every doc
        for the old Node test count"; the same class as spec 26 finding 1). The G8 grep `grep -rnE "\b569\b|\b1222\b|38 suites|212 tests" README.md
        AGENT.md docs/*.md` left out `scripts/`. Evidence: `grep -rnE "\b569\b" scripts/test-all.sh scripts/test-all.ps1` ->
@@ -943,3 +948,12 @@ pinned and asked, not changed.
   with the masked probe (status / code / ACAO / log columns identical to the saved BEFORE). 🟢
 - `.git/worktrees/wt_before` (that scratch worktree) could not be deleted: Permission denied (OneDrive), as with `pre30` / `pre35a` / `base`;
   `git worktree list` shows only the main tree. The user may delete the `.git/worktrees/` leftovers by hand. 🟢
+
+### From the spec 35a re-review (2026-12-13)
+
+- N1 — G6 row 1's control is written "control H RulesController.ts (same pattern) -> 3". Read literally (with the row's `^\+.*` diff anchor) on a
+  `git show` file it gives **0**; with the anchor dropped, as rows 3 / 6 / 11 / 12 write their H-controls, it gives the logged **3**. Carried, not sent
+  back: one control, path given, count correct under the convention its sibling rows spell out, and the row's own 0 is visible in the 6-line diff.
+  **From spec 36 on, write every H-control's regex out literally** (no "(same pattern)" / "(same)"). 🟢 process.
+- N2 — row 4's control `git log -p --format= | grep -cE '^\+.*(exec\(|…|execSync)'` is 147 at c6fdadf (as logged) and 148 at HEAD: b94c8e5's log
+  entry quotes the pattern. A control taken on the whole history drifts with every log entry that quotes it; name the commit it was taken at. 🟢 process.
