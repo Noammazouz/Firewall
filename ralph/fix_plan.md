@@ -620,3 +620,26 @@ pinned and asked, not changed.
   Later specs whose criteria run a full `up` should say "check the queue first". 🟢 process. N5 — PowerShell 5.1 strips inner double
   quotes passed to native exes, so `exec db sh -c '... "SELECT ..."'` prints nothing there; give users Git Bash for psql one-liners, or
   PowerShell's `Get-Content … | Set-Item env:` loader for env sourcing. 🟢 process.
+- **Q16 — spec 33 review N1: how should the seed handle "user 1 missing, id sequence moved on"? (open)** Today the seed reads, then
+  inserts, then checks the id. On a wrong id it exits 1, but the inserted row stays committed. Each later `up` adds another `Test User`
+  and fails again, and the seed can never recreate user 1 because the sequence only goes up (R10 control: users `1|2`). Options:
+  (A) **upsert + `setval` in one transaction**: insert user 1 with an explicit `id`, `ON CONFLICT (id) DO NOTHING` (drizzle
+  `onConflictDoNothing({ target: usersTable.id })`), then resync the sequence (`setval(pg_get_serial_sequence('users','id'), max(id))`,
+  guarding the empty-table case). It removes the failure mode: a deleted user 1 is recreated as 1, and re-runs stay idempotent and
+  atomic. This is the conventional seed pattern (Rails `reset_pk_sequence!`, Django `sqlsequencereset`). `users.id` is a plain `serial`
+  (alembic 0001), so an explicit id needs no OVERRIDING clause. It reverses spec 33 §3's "no sequence manipulation, no explicit id
+  insert". (B) **transaction + rollback on a wrong id**: no stray rows from now on, but every `up` still fails until someone steps in
+  (`nextval` is never rolled back), and rows left earlier stay. (C) leave it (🟢, dev only, loud). Neither (A) nor (B) deletes rows the
+  seed did not make. Recommendation: (A). Scope (user ruling 2026-12-13, option A of the N2 question): a new small spec **33a** carries
+  N1 only, placed after 33 and before 34 (it touches `scripts/` only, outside coverage, so spec 34 is unaffected; spec 37's README and M5
+  then describe and test the final seed). Re-run M6 from zero plus the deleted-user-1 case. Spec 33a is written once Q16 is ruled and
+  then needs its own approval.
+- **Q17 — spec 33 review N2: keep the driver error as `cause` in `connectWithRetry` (ruled).** The idea: `throw new Error(msg,
+  { cause: lastError })` so that the seed's `Seed: failed` line could show the driver code instead of `code: "none"`.
+  - **User ruling (2026-12-13): (A) won't fix.** Reasons, recorded so it is not re-raised: (1) no new information, because
+    `connectWithRetry` already logs every failed attempt with its message and code (e.g. `database "…" does not exist 3D000`) right
+    above the seed's last line; (2) it changes shared `src/` startup code that the backend uses, which needs new coverage before spec
+    34 and an Error Leakage review of every place that logs errors; (3) a chained `cause` makes the driver text (db name, db
+    username) travel further if a later change ever logs whole error objects. These errors are startup-only and go to container
+    logs, never to an HTTP client. Postgres never echoes the password, and the review counted 0 password/URI matches in the seed's
+    failure log. The `code: "none"` in the seed's last line stays, accepted. Closed.

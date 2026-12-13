@@ -23488,3 +23488,18 @@ a changed existing test; a new dependency; a secret in diff/tree/history.
 
 Notes for the next iteration: (1) the publisher staleEvents test duplicates the mock builders of RabbitMqCommandPublisher.test.ts - extract to tests/fixtures when that file may be touched; (2) Q16 needs a ruling before spec 37 if the README
 documents status codes; (3) README "HTTP Status Codes" 413 row still missing (carried from spec 27); (4) branch coverage 94.93% - not a target, but the controllers' `?? ` defaults (line 18/19) are the remaining gaps.
+
+
+SESSION - 2026-12-13 - SPEC 33 REVIEW FOLLOW-UP: 🟢 notes N1/N2 (Opus 5.5, reviewer; Q&A, no code changed)
+=====================================================================================================
+User asked how to fix the spec 33 review's 🟢 notes, then for best practice on N1/N2.
+ - N1 (failed seed leaves its row; every later `up` adds one and fails): compared (A) upsert with explicit id 1 + `setval`, in one
+   transaction (the conventional seed pattern; `users.id` is `serial`, alembic 0001) with (B) a transaction rolled back on a wrong id
+   (`nextval` is never rolled back, so it still fails forever; earlier rows stay). Recommended (A) alone; the wrong-id rollback would
+   then guard a branch that cannot happen. Neither deletes rows the seed did not make. Reverses spec 33 §3's "no sequence manipulation,
+   no explicit id insert", so recorded as **Q16 (open)**. User ruled the scope: a new small spec 33a, N1 only, after 33 and before 34.
+ - N2 (`Error` `cause` in connectWithRetry): the user raised a leak concern. Analysis: the error is startup-only and goes to container logs,
+   never to an HTTP client. SQLSTATE/network codes are not secrets; the driver text can name the db and db user, never the password.
+   Anyone who can read the logs can already `docker inspect` the env. But the per-attempt log lines already carry message + code, so N2
+   adds nothing and costs shared-src changes. **User ruling: Q17 (A) won't fix**, reasons recorded in fix_plan.
+ Files: ralph/fix_plan.md (Q16, Q17), this entry. No code, spec or rules file changed.
