@@ -25566,3 +25566,134 @@ Changed: ralph/PROMPT.md "spec 35a addendum 2" (comment lines 14-16 only; no ass
  review finding 3 with its Done-when (grep "answers 500|Question Q16|does not change it" -> 15, 16 now; no output after), and the Implemented note's exception.
 Why: a test comment that contradicts its test misleads the next reader; the re-run is already a docs pass. No security-relevant change (docs/rules text only).
 Next: re-run spec 35a (findings 1-3).
+
+CLOSE-OUT SPEC 35a RE-RUN 2 - 2026-12-13 (Opus 5.5 as implementer, Ralph loop iteration 1) - review findings 1-3 (log "SPEC 35a REVIEW: sent back (2 findings)" + Q21 A)
+Re-run start: d177c02. Fix commit: c6fdadf docs: fix stale Node count, system-test paragraph and CORS test header (spec 35a findings 1-3).
+What: (1) scripts/test-all.sh:32 and scripts/test-all.ps1:107 "Node: 569 tests" -> 576 (measured this pass: npm test -> Tests: 576 passed, 576 total).
+ (2) README.md system-test paragraph: "(30 s per step; a timeout names the step and asks whether the Python service is running)" replaced by the per-step
+ hints (self-heal / create -> is python-rule-service running and bound to the queue; deactivate / delete -> the consumer already applied the create, look
+ for the operation_id in the python-rule-service logs, the backend logs the request line, not the id), the operation_id in the message and the 10 s
+ per-request timeout (REQUEST_TIMEOUT_MS) - same facts as docs/TESTING.md:130, checked against happyFlow.test.ts:53-60 and :147.
+ (3) node-service/tests/integration/adapters/in/http/getRulesAndCors.test.ts header point 2 (comment lines only, PROMPT.md "spec 35a addendum 2"): now
+ says a foreign Origin is answered 403 CORS_ORIGIN_DENIED via CorsOriginDeniedError (spec 35a, Q16 A).
+Why: REVIEW §3 "Stale docs" / G8 - a doc or comment that contradicts the code misleads the next reader; the earlier G8 grep left out scripts/.
+Best practice: yes - counts measured, wording checked against the code it describes. No src change (git diff d177c02..HEAD -- node-service/src python-rule-service/src -> 0 lines).
+Preflight (G1): AGENT.md (Node gates incl. tsc -p tsconfig.scripts.json; 576 / 40 suites); .cursor/rules/FIREWALL_RULES.md ("Never mark work complete without
+ updating docs/AI convestion.txt"; Security Audit 12 categories); .cursor/rules/preflight.mdc ("after changing a test count grep every doc for the old one");
+ CLAUDE.local.md (audit on every Ralph pass, however small; tutor mode suspended for this loop by ruling 23, H2 ✅); ralph/PROMPT.md; ralph/fix_plan.md; spec 35a.
+
+REVIEW FINDINGS
+ F1 ✅ grep -rnE "\b569\b|\b1222\b|38 suites" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 -> no output (rc=1);
+    control grep -rncE "\b576\b" scripts/test-all.sh scripts/test-all.ps1 -> scripts/test-all.sh:1 scripts/test-all.ps1:1. G8 grep below includes scripts/test-all.*.
+ F2 ✅ grep -n "asks whether the Python service is running" README.md -> no output (rc=1); control grep -c "did not answer within 10 s" README.md -> 1.
+ F3 ✅ grep -nE "answers 500|Question Q16|does not change it" node-service/tests/integration/adapters/in/http/getRulesAndCors.test.ts -> no output (rc=1);
+    control grep -cE "CORS_ORIGIN_DENIED" (same file) -> 4.
+    git diff d177c02..HEAD -- node-service/tests/integration/adapters/in/http/getRulesAndCors.test.ts | grep -E '^[+-][^+-]':
+    - * 2. The CORS rejection. What it does TODAY is pinned, not endorsed: the origin callback
+    - *    receives a plain `Error`, so `errorHandler`'s generic branch answers 500. Whether it
+    - *    should be a 403 is Question Q16 in ralph/fix_plan.md - this spec does not change it.
+    + * 2. The CORS rejection. A foreign `Origin` is answered 403 `CORS_ORIGIN_DENIED`: the origin
+    + *    callback receives a `CorsOriginDeniedError`, which `errorHandler` maps to that 403 with
+    + *    no CORS header (spec 35a, Q16 A).
+    (every line a " * " comment line; non-comment changed lines in node-service/tests -> 0)
+    npx jest getRulesAndCors -> Test Suites: 1 passed, 1 total / Tests: 7 passed, 7 total; it( blocks d177c02 7 / HEAD 7 (count unchanged).
+
+ACCEPTANCE CHECKLIST (spec 35a), every command run this pass at c6fdadf (no src change since the first pass)
+ 1. ✅ fix_plan.md:363 "- [x] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35 REVIEW: sent back (3 findings)"); 2026-12-13 re-review **pass**".
+ 2. ✅ BEFORE: cors_probe.ts (source in the "CLOSE-OUT SPEC 35a" entry, unchanged) run at the start commit 1e10f41 in a scratch worktree (node_modules junction):
+    NS=<wt>/node-service TS_NODE_PROJECT=<wt>/node-service/tsconfig.json TS_NODE_TRANSPILE_ONLY=1 npx ts-node <scratch>/cors_probe.ts | sed -E 's/^.*\] : //'
+    foreign GET /health / POST /api/firewall/ips / OPTIONS /health -> 500 INTERNAL_SERVER_ERROR acao=no logs=error ; none GET /health -> 200.
+    LOGS: evil.example.test=0 "Not allowed by CORS"=22 stack=11. Same rows as the first pass's saved BEFORE (diff with the body hash column stripped -> IDENTICAL;
+    the saved tables predate the probe's UUID masking, so their 202 body hashes were random - see Notes).
+ 3. ✅ AFTER (HEAD, same probe): foreign rows -> 403 CORS_ORIGIN_DENIED acao=no published=0 logs=warn (all 11); none GET /health 200; allowed GET /health 200 acao=yes(echo).
+    Live backend (dev stack): curl -X GET|POST|OPTIONS -H 'Origin: https://evil.example.test' ->
+     GET HTTP/1.1 403 Forbidden acao=0 body={"status":"error","code":"CORS_ORIGIN_DENIED","message":"Cross-origin request not allowed"}
+     POST HTTP/1.1 403 Forbidden acao=0 (same body) ; OPTIONS HTTP/1.1 403 Forbidden acao=0 (same body)
+     no-Origin GET /health -> 200 ; Origin http://localhost:3000 (ALLOWED_ORIGINS[0]) -> HTTP/1.1 200 OK Access-Control-Allow-Origin: http://localhost:3000
+     backend log since T0: warn-reject=3 evil=0 NotAllowed=0 Unexpected=0 ; 203.0.113.121 rules -> 0 (the foreign POST published nothing).
+ 4. ✅ diff probe_before_now.txt probe_now.txt -> only lines 23-33 (the 11 foreign rows, 500/error -> 403/warn) and 35-36 (LOGS / LOG MESSAGES summary);
+    the 22 no-Origin and allowed-Origin rows identical (status, code, ACAO, published, body hash, log levels).
+ 5. ✅ HEAD probe: BODIES: evil.example.test=0 "Not allowed by CORS"=0 ; LOGS: evil.example.test=0 "Not allowed by CORS"=0 stack=0 ;
+    LOG MESSAGES (foreign): warn:Not found error | warn:Rejected cross-origin request (the first is the none/allowed 404 rows).
+ 6. ✅ mutations (mutate_a.sh / mutate_bc.sh, sources in the first entry), from node-service/:
+    (a') drop the branch: tsc exit=0 -> Tests: 4 failed, 10 passed incl. "CORS › answers a foreign Origin with 403 CORS_ORIGIN_DENIED, granting it no CORS header"
+         -> restored Tests: 14 passed, diff --stat []
+    (b) warn->error: tsc 0 -> 1 failed "logs once at warn with the code only - no error log, no origin, no stack" -> 14 passed, diff []
+    (c1) origin into the log: tsc 0 -> 1 failed (same test) -> 14 passed, diff []
+    (c2) origin into the body: tsc 0 -> 4 failed incl. "CORS › does not echo the foreign Origin or the CORS error text in the response" -> 14 passed, diff []
+    git ls-files --eol . | grep -c "w/crlf" -> 0 ; git status --short | wc -l -> 0.
+ 7. ✅ npm test -> Test Suites: 40 passed, 40 total / Tests: 576 passed, 576 total (569 + 7 new, unchanged); npx jest --coverage | grep "All files" ->
+    All files | 100 | 94.97 | 99.42 | 100 |
+ 8. ✅ docs: grep -rnE "asks whether the Python service|pinned as 500|foreign.?Origin.{0,10}500" README.md AGENT.md docs/*.md scripts/ -> no output (rc=1);
+    old-count grep in G8 below.
+ 9. ✅ fix_plan.md Q16 "Done by spec 35a (2026-12-13, a08af1f)" line present; ruling text unchanged.
+ 10. ✅ git diff 1e10f41..HEAD -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0. Gates G3 below.
+ Part B - stack: backend running, db running (healthy), python-rule-service running; queue_status.py -> messages=0 consumers=1.
+ 11. ✅ run 1 exit=0 wall=12s | Tests: 1 passed, 1 total | Time: 9.88 s ; run 2 exit=0 wall=10s | Tests: 1 passed, 1 total | Time: 7.483 s ; leftover 203.0.113.110 -> 0
+ 12a. ✅ python-rule-service stopped -> exit=1 wall=39s | Tests: 1 failed | Time: 37.069 s
+      create (operation_id 62aa212d-077e-4417-9d05-a6a9ec651966): rule 203.0.113.110 did not reach the expected state within 30 s - is python-rule-service running and bound to the queue?
+      Exceeded timeout: 0 ; started -> service.ready=1 after 4s -> exit=0 Tests: 1 passed (6.971 s) ; leftover 0
+ 12b. ✅ R23 (RulesController.ts:77 execute(ids, true || active, userId)), tsc=0, /health 200 after 4s -> exit=1 wall=41s | Tests: 1 failed | Time: 38.186 s
+      deactivate (operation_id a667fbf8-27f2-4b40-a6fb-f48a23bc4daa): rule 203.0.113.110 did not reach the expected state within 30 s - the consumer already applied
+      the create, so this command was published or applied wrongly - look for its operation_id in the python-rule-service logs (the backend logs the request line, not the id)
+      id: logs python-rule-service -> 2 ; logs backend -> 0 ; git checkout -- the file; diff after restore 0; /health 200 after 12s; exit=0 Tests: 1 passed (8.288 s); leftover 0
+ 13. ✅ (Q19 A) silent server on 3999 -> exit=1 wall=20s ; test duration ms: 10021 (limit 20000) | status: failed
+      message: Error: GET http://localhost:3999/api/firewall/rules?type=ip: the gateway did not answer within 10 s ; Exceeded timeout: 0 | listeners after: 0
+ 14. ✅ npx prettier --check tests/system/happyFlow.test.ts -> All matched files use Prettier code style! ; grep -nE "(mode|direction): string" -> no output (rc=1)
+      [control '(mode|direction): Rule' -> 2] ; grep -nE "\b[a-z]+ =>" -> no output (rc=1) [control typed arrows '\): [A-Za-z<>\[\]| ]+ =>' -> 18].
+ 15. ✅ git diff 1e10f41..HEAD -- tests/system/happyFlow.test.ts | grep -cE "^-.*(expect|toBe|TEST_IP|values:|mode:|ids:|active:)" -> 8, the same 8 lines and
+      replacements as the first entry (mode: string -> mode: RuleMode; toBe('blacklist') -> toBe(RuleMode.BLACKLIST); toBe('any') -> toBe(RuleDirection.ANY);
+      the three readOperationId(...) calls now keep their return value for the hint; the two TEST_IP lines moved into isTestRule / the step message);
+      expect( 3 / 3 ; TEST_IP = '203.0.113.110' unchanged (:22). C8 tap: exit=0 ;
+      TAP POST /ips 202 7fbaca1b-f982-4f75-b5d6-0eb736c6a541 / TAP PATCH /rules/status 202 f1db2494-78a4-4114-a01b-781c240b8601 / TAP DELETE /rules 202 7e225012-0a23-49df-8d24-546a889fc372
+      message.persisted: create_rules 7fbaca1b-... / set_rule_status f1db2494-... / delete_rules 7e225012-... -> 3/3 ; leftover 0, git status 0.
+
+GATES G1-G10
+ G1 ✅ Preflight above. G2 ✅ F1-F3 and criteria 1-15 run this pass, output above.
+ G3 ✅ at c6fdadf (src unchanged): npx tsc --noEmit exit=0; npx tsc -p tsconfig.scripts.json --noEmit exit=0; npm run lint -> ✖ 10 problems (0 errors, 10 warnings)
+  (= baseline); npm test 40 suites / 576 passed; npx jest --coverage All files | 100 |; python -m mypy src -> Success: no issues found in 45 source files;
+  pytest tests/unit -q -rw -> 613 passed in 10.85s; pytest -q -rw (db up) -> 653 passed in 18.58s (no warnings summary).
+ G4 ✅ real stack and broker; nothing stubbed.
+ G5 ✅ git diff d177c02..HEAD --name-status -- '*test*' -> M node-service/tests/integration/adapters/in/http/getRulesAndCors.test.ts, M scripts/test-all.ps1,
+  M scripts/test-all.sh (the scripts match the glob by name; comment line each, the count). getRulesAndCors.test.ts: 3 comment lines -> 3 comment lines, under
+  PROMPT.md "spec 35a addendum 2" (Q21 A); no assertion, input, title or import changed. happyFlow.test.ts not touched this pass. Outcome table diff
+  (git diff d177c02..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l) -> 0.
+ G6 ✅ below. G7 ✅ no src change (0 lines); the README / scripts / comment edits add no code; hexagonal boundaries, types, naming untouched.
+ G8 ✅ this entry. Stale-doc grep: grep -rnE "\b569\b|\b1222\b|38 suites|212 tests" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 -> no output (rc=1);
+  control \b576\b -> README.md:3 AGENT.md:3 docs/TESTING.md:2 scripts/test-all.sh:1 scripts/test-all.ps1:1. Totals re-added: 576 + 653 = 1229 = AGENT.md "all 1229 (576 Node + 653 Python)".
+  No count changed this pass. CHANGELOG: spec 37 only.
+ G9 ✅ no new interpretation (Q21 ruled by the user); no production seam added.
+ G10 ✅ c6fdadf (docs) + this docs(ralph) commit on feature/closeout-stages-1-12; git status --short clean after.
+
+G6 SECURITY AUDIT (own section) - range d177c02..HEAD (this re-run); X = -- . ':!docs/AI convestion.txt' ':!ralph'; H = git show HEAD:<file>
+ Scope: git diff d177c02..HEAD --stat "${X[@]}" -> 4 files changed, 6 insertions(+), 6 deletions(-) (README, two script comments, one test comment); src lines changed 0.
+ Automated: npm audit -> 19 moderate severity vulnerabilities (= baseline, dev-only); npm audit --omit=dev -> found 0 vulnerabilities;
+  pip-audit -r requirements.txt -> No known vulnerabilities found.
+ 1 Input validation: git diff d177c02..HEAD "${X[@]}" | grep -cE '^\+.*(req\.(body|query|params|header|headers)|safeParse|z\.)' -> 0 ; control H RulesController.ts (same pattern) -> 3. 🟢 none
+ 2 ReDoS: git diff d177c02..HEAD "${X[@]}" | grep -cE '^\+.*(new RegExp|/\^?\[|RegExp =)' -> 0 ; control git log -p --format= -- node-service/src node-service/tests | grep -cE (same) -> 10. 🟢 none
+ 3 Error leakage: git diff d177c02..HEAD "${X[@]}" | grep -cE '^\+.*(err\.message|error\.message|\.stack)' -> 0 ; control H errorHandler.ts -> 9. 🟢 none
+ 4 Injection: git diff d177c02..HEAD "${X[@]}" | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function|execSync)' -> 0 ; control git log -p --format= | grep -cE (same) -> 147. 🟢 none
+ 5 Path traversal: git diff d177c02..HEAD "${X[@]}" | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.(join|resolve)|open\()' -> 0 ;
+   control H tests/unit/application/use-cases/PublishWriteUseCases.test.ts | grep -cE 'readFile|readdirSync|read_bytes|path\.join' -> 3. 🟢 none
+ 6 XSS: git diff d177c02..HEAD "${X[@]}" | grep -cE '^\+.*(\)\.json\(|\.send\(|innerHTML)' -> 0 ; control H errorHandler.ts -> 6. 🟢 none
+ 7 Sensitive data: python-rule-service/venv/Scripts/python.exe -I <scratch>/g6_secrets35a.py d177c02 (body in the first entry, unchanged) ->
+   amqp_password diff 0 tree 0 history 0 control(.env.dev) 1 / postgres_password diff 0 tree 0 history 0 control(.env.dev) 1 ;
+   git diff d177c02..HEAD "${X[@]}" | grep -ciE '^\+.*(password|secret|token|amqps?://|api.?key)' -> 0 ; control H src/main/env.ts -> 26. 🟢 none
+ 8 Rate limiting: git diff d177c02..HEAD "${X[@]}" | grep -E '^[+-][^+-]' | grep -ciE 'rateLimit|RATE_LIMIT|limiter' -> 0 ; control H server.ts -> 18. 🟢 none
+ 9 CORS: git diff d177c02..HEAD -- node-service/src | grep -E '^[+-][^+-]' | grep -ci cors -> 0 (behaviour unchanged; the 4 cors hits in node-service/tests are the
+   comment lines of F3) ; control H server.ts | grep -ci cors -> 6. Live: foreign -> 403, no ACAO (criterion 3). 🟢 none
+ 10 Dependencies: package.json / lock / requirements diff d177c02..HEAD | wc -l -> 0 ; control git diff 9921949..1e10f41 -- node-service/package.json | wc -l -> 12. 🟢 none
+ 11 Authentication: git diff d177c02..HEAD "${X[@]}" | grep -ciE '^\+.*(X-User-Id|extractUserId|auth)' -> 0 ; control H RulesController.ts -> 4. 🟢 none (X-User-Id carried)
+ 12 Logging: git diff d177c02..HEAD "${X[@]}" | grep -cE '^\+.*logger\.(info|warn|error|debug)\(' -> 0 ; control H errorHandler.ts -> 6. Live backend log: origin 0,
+   "Not allowed by CORS" 0, "Unexpected error" 0 (criterion 3). 🟢 none
+
+CRITERIA SELF-CHECK
+ | F1 stale count in scripts/test-all.* | ✅ Met | 576, grep empty |
+ | F2 README system-test paragraph | ✅ Met | matches TESTING.md and happyFlow.test.ts |
+ | F3 getRulesAndCors header comment | ✅ Met | comment-only diff, 7/7 tests |
+ | Part A criteria 1-10 | ✅ Met | above |
+ | Part B criteria 11-15 | ✅ Met | above (13 under Q19 A: 10 021 ms <= 20 000) |
+ | G1-G10 | ✅ Met | above |
+Result: Implemented ticked (Reviewed is the reviewer's); completion promise emitted.
+Notes (fix_plan): the saved probe tables of the first pass predate the UUID masking (202 body hashes random) - a re-run should regenerate BEFORE from 1e10f41
+ as done here; .git/worktrees/wt_before metadata could not be deleted (Permission denied, OneDrive; same as review N5), git worktree list shows only the main tree.

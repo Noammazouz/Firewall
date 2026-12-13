@@ -400,7 +400,9 @@ Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **nee
 Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker, part B)**; no manual item
   - [x] Approved (user, in the loop session 2026-12-13: "I approved it") — written 2026-12-13 by the reviewer (Opus) after Q16 (A); part B added the same day at the user's request (N1-N4 had been
     put on spec 35 after it was Reviewed). Placed before 36 because Postman (36) and the README (37) document status codes. Approved by the user 2026-12-13.
-  - [ ] Implemented (Opus 5.5 as implementer) — 2026-12-13 (log "CLOSE-OUT SPEC 35a" + "SPEC 35a RE-RUN"): a08af1f 403 `CORS_ORIGIN_DENIED`;
+  - [x] Implemented (Opus 5.5 as implementer) — re-run 2 2026-12-13 (log "CLOSE-OUT SPEC 35a RE-RUN 2"): findings 1-3 closed in c6fdadf, no src change
+    (scripts/test-all.* 569 -> 576 measured; README system-test paragraph = TESTING.md; getRulesAndCors.test.ts header comment-only, addendum 2); criteria 1-15
+    and G1-G10 re-run (BEFORE probe regenerated at 1e10f41; part B live, tap 3/3). Earlier: 2026-12-13 (log "CLOSE-OUT SPEC 35a" + "SPEC 35a RE-RUN"): a08af1f 403 `CORS_ORIGIN_DENIED`;
     a1acd1e / 047b568 / 8854a5e system-test hardening (B1-B4, Q20 B hint); criterion 13 met under Q19 (A). Node 576 / 40 suites, coverage 100.
     **Unticked by the 2026-12-13 review (2 findings below, docs only).** The code passed review: criteria 1-15 reproduce as written (probe
     BEFORE = the log byte for byte, 22 no-Origin / allowed rows identical, 11 foreign rows 500 -> 403; live backend 403 x3, warn 5, leaks 0;
@@ -933,3 +935,11 @@ pinned and asked, not changed.
   the allowed origin); empty `Origin` -> 200 (treated as none; pre-existing). 🟢 N4 — Q20 (C) (Node logs the `operation_id` it publishes) was not
   taken; spec 37's carried list should name it. 🟢 N5 — `.git/worktrees/pre35a` could not be deleted (Permission denied, OneDrive; same as spec 30
   review N3); `git worktree list` shows only the main tree. 🟢
+
+### From the spec 35a re-run 2 (2026-12-13)
+
+- The first pass's saved probe tables (`probe_before.txt` / `probe_after.txt`) were written before `cors_probe.ts` masked UUIDs, so their 202 body
+  hashes are random; comparing a new run against them shows false diffs on the 202 rows. Re-run 2 regenerated BEFORE at 1e10f41 in a scratch worktree
+  with the masked probe (status / code / ACAO / log columns identical to the saved BEFORE). 🟢
+- `.git/worktrees/wt_before` (that scratch worktree) could not be deleted: Permission denied (OneDrive), as with `pre30` / `pre35a` / `base`;
+  `git worktree list` shows only the main tree. The user may delete the `.git/worktrees/` leftovers by hand. 🟢
