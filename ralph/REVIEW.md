@@ -185,7 +185,7 @@ Reviewed while the spec's manual item is unobserved.**
 4. `python -m pytest -q` from `python-rule-service/` (env sourced) → green, with **no** manual seed step.
 5. `… up -d` again → `logs seed` shows "already present"; `SELECT count(*) FROM users` (via `exec db psql`) → `1`.
 
-### M7 — spec 33a: the seed recreates a deleted user 1 (Q18)
+### M7 — spec 33a: the seed recreates a deleted user 1 (Q17)
 
 Give the user Git Bash commands for `psql` one-liners (PowerShell 5.1 strips the inner quotes; spec 33 review N5). Check the queue
 first (`queue_status.py`): a full `up` starts the consumer.

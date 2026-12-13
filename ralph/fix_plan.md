@@ -261,9 +261,9 @@ Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
     lines (no seam); `coverageThreshold` added; `npx jest --coverage` -> `All files | 100 | 94.93 | 99.42 | 100`, Node 569 / 38 suites;
     9 per-file mutations red then green, gate mutation exit 1; docs re-added (569 + 653 = 1222). Q16 (CORS foreign Origin is a 500) written.
   - [ ] Reviewed (Opus)
-- **33a** — spec 33 review N1 (Q18 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
+- **33a** — spec 33 review N1 (Q17 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
 Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **manual M7**
-  - [x] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q18 (A); **approved by the user 2026-12-13: "approve spec 33a"**
+  - [x] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q17 (A); **approved by the user 2026-12-13: "approve spec 33a"**
   - [ ] Implemented (Sonnet)
   - [ ] Manual M7 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
@@ -434,6 +434,35 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   Recommendation: (A).
   - **User ruling (2026-12-09): (A).** Both edits are inside spec 31's named change (schema head `0003_rule_direction`; `_SpyUseCase.execute` gains `direction`). Closed. Spec 32's Node change will hit the same class of issue only in Node, where its list already names the files.
 
+- **Q13 — spec 32 forced test edits beyond PROMPT.md's permitted list (ruled).** Making `FirewallRule.direction` and the IP use case's
+  `direction` parameter required (as the spec says) turns these existing tests red at compile/assert time, so setup had to change: (1)
+  `GetRulesUseCase.test.ts` and `api.test.ts` seed `FirewallRule` literals - each gains `direction: RuleDirection.ANY` (additions only);
+  (2) `PublishIpRulesUseCase.test.ts` five `execute(...)` calls gain the 4th arg `RuleDirection.ANY`; (3) `ipPublishing.test.ts:89` exact key list
+  gains `'direction'` (same pin as the named :65); (4) Python `test_rule_direction.py::test_the_existing_create_ip_contract_file...` strips
+  `direction` from the (now direction-carrying) create_ip.json before sending, to keep spec 31's "absent means any" proof. Alternative for (1)/(2):
+  optional field / defaulted parameter = weaker types or a production seam. (A) Accept all four as inside spec 32's named change (add to the
+  permitted list); (B) rule otherwise. Recommendation: (A).
+  - **User ruling (2026-12-09): (A).** All four edits are inside spec 32's named change. Closed.
+
+- **Q14 — spec 32: `api.test.ts:44` expected-payload addition (open; found by the spec 32 review).** In "should accept a valid
+  request, publish it and return 202" the `toMatchObject` expectation gains `direction: RuleDirection.ANY`. It is neither in spec 32
+  §6 nor in the Q13 addendum, which names only api.test.ts **seed fixtures**. It was not forced (the partial matcher passes without it)
+  and it only strengthens the test. (A) Accept it into the spec 32 addendum (one line in PROMPT.md); (B) revert it. Recommendation: (A).
+  Closes review finding 3 of spec 32.
+  - **User ruling (2026-12-09): (A)** — "Q14 A". The line stays; PROMPT.md's spec 32 addendum names `api.test.ts:44`. Closed.
+    Finding 3's remaining "Done when": the re-run's G5 lists it under its true name (expected payload, Q14).
+
+- **Q15 — spec 33: `scripts/` was never linted with the TypeScript rules (ruled).** `npm run lint` (`eslint . --ext .ts`) did reach
+  `scripts/`, but the flat config's TS block matched `src/**/*.ts` only, so ESLint parsed `scripts/*.ts` as plain JavaScript with
+  none of the project rules (`npx eslint scripts/test-connection.ts` -> "File ignored because no matching configuration"). The old
+  seed had no TS-only syntax, so it never showed; the new seed's `enum` is a parse **error** under it. Linting `scripts/` properly
+  (TS parser, `project: tsconfig.scripts.json`) surfaces test-connection.ts's 8 pre-existing warnings (7 `no-console`, 1 return
+  type), against criterion 4's "warnings <= 3". (A) same rules, count them (fix the return type; 0 errors / 10 warnings, all
+  `no-console`: seed 3, test-connection 7; `src/` still 0); (B) turn `no-console` off for `scripts/` only; (C) keep the seed
+  free of TS syntax. Recommendation: (A).
+  - **User ruling (2026-12-12): (A)** — "Same rules, count them". Criterion 4 is read like for like: `src/` warnings 0, the
+    seed's 3 stay 3 (now all `no-console`), test-connection's 7 are newly visible, not added. Closed.
+
 - **Q16 — a foreign `Origin` is answered with a generic 500 (found by spec 34, criterion 10; pre-existing, NOT changed).**
   `server.ts` calls `callback(new Error('Not allowed by CORS'))`; the plain `Error` reaches `errorHandler`'s generic branch, so a
   browser request from an origin outside `CONSTANTS.ALLOWED_ORIGINS` gets **500** `{status:'error', ...}` with no
@@ -442,6 +471,37 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   `CorsOriginDeniedError` -> 403 `CORS_ORIGIN_DENIED`, logged at `warn`, plus the test's expectation updated by name; (B) accept
   and document. Recommendation: (A), a small spec of its own (it changes a named response). Needed before spec 37's README if it
   documents the status codes.
+
+- **Q17 — spec 33 review N1: how should the seed handle "user 1 missing, id sequence moved on"? (ruled)** Today the seed reads, then
+  inserts, then checks the id. On a wrong id it exits 1, but the inserted row stays committed. Each later `up` adds another `Test User`
+  and fails again, and the seed can never recreate user 1 because the sequence only goes up (R10 control: users `1|2`). Options:
+  (A) **upsert + `setval` in one transaction**: insert user 1 with an explicit `id`, `ON CONFLICT (id) DO NOTHING` (drizzle
+  `onConflictDoNothing({ target: usersTable.id })`), then resync the sequence (`setval(pg_get_serial_sequence('users','id'), max(id))`,
+  guarding the empty-table case). It removes the failure mode: a deleted user 1 is recreated as 1, and re-runs stay idempotent and
+  atomic. This is the conventional seed pattern (Rails `reset_pk_sequence!`, Django `sqlsequencereset`). `users.id` is a plain `serial`
+  (alembic 0001), so an explicit id needs no OVERRIDING clause. It reverses spec 33 §3's "no sequence manipulation, no explicit id
+  insert". (B) **transaction + rollback on a wrong id**: no stray rows from now on, but every `up` still fails until someone steps in
+  (`nextval` is never rolled back), and rows left earlier stay. (C) leave it (🟢, dev only, loud). Neither (A) nor (B) deletes rows the
+  seed did not make. Recommendation: (A). Scope (user ruling 2026-12-13, option A of the N2 question): a new small spec **33a** carries
+  N1 only, placed after 33 and before 34 (it touches `scripts/` only, outside coverage, so spec 34 is unaffected; spec 37's README and M5
+  then describe and test the final seed). Re-run M6 from zero plus the deleted-user-1 case. Spec 33a is written once Q17 is ruled and
+  then needs its own approval.
+  - **User ruling (2026-12-13): (A)** — "Q16 A" (said as Q16 before the renumbering below; it is this question). Upsert with explicit id 1 + `setval`, in one transaction. Spec written:
+    `ralph/specs/33a-seed-upsert.md` (queue item 33a, **not yet approved**). Manual check M7 added to REVIEW §7. Closed as a ruling.
+
+- **Q18 — spec 33 review N2: keep the driver error as `cause` in `connectWithRetry` (ruled).** The idea: `throw new Error(msg,
+  { cause: lastError })` so that the seed's `Seed: failed` line could show the driver code instead of `code: "none"`.
+  - **User ruling (2026-12-13): (A) won't fix.** Reasons, recorded so it is not re-raised: (1) no new information, because
+    `connectWithRetry` already logs every failed attempt with its message and code (e.g. `database "…" does not exist 3D000`) right
+    above the seed's last line; (2) it changes shared `src/` startup code that the backend uses, which needs new coverage before spec
+    34 and an Error Leakage review of every place that logs errors; (3) a chained `cause` makes the driver text (db name, db
+    username) travel further if a later change ever logs whole error objects. These errors are startup-only and go to container
+    logs, never to an HTTP client. Postgres never echoes the password, and the review counted 0 password/URI matches in the seed's
+    failure log. The `code: "none"` in the seed's last line stays, accepted. Closed.
+  - **Renumbered 2026-12-13 (reviewer):** these two were first written as Q16/Q17, but spec 34's run (4bdb902) had already
+    written a different Q16 (CORS foreign Origin, above). Final numbers: **Q17** = seed upsert (ruled A), **Q18** = error cause
+    (won't fix). AI-log entries call them Q16/Q17 (first) and Q18/Q19 (commit 2f1fe7e, a skipped number, corrected the same day).
+    Spec 33a moved **after** 34 (34 was implemented against spec 33, before 33a existed); 33a touches only `scripts/`, outside coverage.
 
 ## Notes for the next iteration
 
@@ -558,22 +618,6 @@ tidy it; no behaviour change.
   handler - a candidate row for spec 37's carried list, never fixed silently. 🟢 N5 — host-side probe trick for Node with no
   broker: `CLOUDAMQP_URL=amqps://nobody:placeholder@127.0.0.1:1/none PORT=3099 POSTGRES_DB_DEV=<probe> npx ts-node
   src/main/index.ts` starts degraded; on Windows `taskkill //T //F` the PID, or the probe database cannot be dropped.
-- **Q13 — spec 32 forced test edits beyond PROMPT.md's permitted list (ruled).** Making `FirewallRule.direction` and the IP use case's
-  `direction` parameter required (as the spec says) turns these existing tests red at compile/assert time, so setup had to change: (1)
-  `GetRulesUseCase.test.ts` and `api.test.ts` seed `FirewallRule` literals - each gains `direction: RuleDirection.ANY` (additions only);
-  (2) `PublishIpRulesUseCase.test.ts` five `execute(...)` calls gain the 4th arg `RuleDirection.ANY`; (3) `ipPublishing.test.ts:89` exact key list
-  gains `'direction'` (same pin as the named :65); (4) Python `test_rule_direction.py::test_the_existing_create_ip_contract_file...` strips
-  `direction` from the (now direction-carrying) create_ip.json before sending, to keep spec 31's "absent means any" proof. Alternative for (1)/(2):
-  optional field / defaulted parameter = weaker types or a production seam. (A) Accept all four as inside spec 32's named change (add to the
-  permitted list); (B) rule otherwise. Recommendation: (A).
-  - **User ruling (2026-12-09): (A).** All four edits are inside spec 32's named change. Closed.
-- **Q14 — spec 32: `api.test.ts:44` expected-payload addition (open; found by the spec 32 review).** In "should accept a valid
-  request, publish it and return 202" the `toMatchObject` expectation gains `direction: RuleDirection.ANY`. It is neither in spec 32
-  §6 nor in the Q13 addendum, which names only api.test.ts **seed fixtures**. It was not forced (the partial matcher passes without it)
-  and it only strengthens the test. (A) Accept it into the spec 32 addendum (one line in PROMPT.md); (B) revert it. Recommendation: (A).
-  Closes review finding 3 of spec 32.
-  - **User ruling (2026-12-09): (A)** — "Q14 A". The line stays; PROMPT.md's spec 32 addendum names `api.test.ts:44`. Closed.
-    Finding 3's remaining "Done when": the re-run's G5 lists it under its true name (expected payload, Q14).
 - **From the spec 32 review (2026-12-09):** N1 — `docs/AI convestion.txt` holds 8 credential-shaped CloudAMQP URLs (host and a
   username, password parts placeholders); the real broker and db passwords count **0** in the tree and in all history (control:
   1 each in `.env.dev`). Pre-existing, not this spec's 🟢. N2 — no test covers a whitespace-padded `" src"`; the reviewer's probe shows
@@ -593,16 +637,6 @@ pinned and asked, not changed.
   annotations included. 🟢 process. N2 — G6 (D) and (K) counts move with every later docs commit, because the log quotes its own
   patterns. To reproduce them, a reviewer runs (D) at the HEAD the log names and subtracts the later commits' own lines from (K). Implementers:
   name the HEAD each count was taken at. 🟢 process.
-- **Q15 — spec 33: `scripts/` was never linted with the TypeScript rules (ruled).** `npm run lint` (`eslint . --ext .ts`) did reach
-  `scripts/`, but the flat config's TS block matched `src/**/*.ts` only, so ESLint parsed `scripts/*.ts` as plain JavaScript with
-  none of the project rules (`npx eslint scripts/test-connection.ts` -> "File ignored because no matching configuration"). The old
-  seed had no TS-only syntax, so it never showed; the new seed's `enum` is a parse **error** under it. Linting `scripts/` properly
-  (TS parser, `project: tsconfig.scripts.json`) surfaces test-connection.ts's 8 pre-existing warnings (7 `no-console`, 1 return
-  type), against criterion 4's "warnings <= 3". (A) same rules, count them (fix the return type; 0 errors / 10 warnings, all
-  `no-console`: seed 3, test-connection 7; `src/` still 0); (B) turn `no-console` off for `scripts/` only; (C) keep the seed
-  free of TS syntax. Recommendation: (A).
-  - **User ruling (2026-12-12): (A)** — "Same rules, count them". Criterion 4 is read like for like: `src/` warnings 0, the
-    seed's 3 stay 3 (now all `no-console`), test-connection's 7 are newly visible, not added. Closed.
 - **From spec 33 (2026-12-12):** N1 — **Note for the user (not editable by the loop):** `.cursor/rules/FIREWALL_RULES.md:178` still
   lists `ConflictError` as an example TypeScript error class; it no longer exists (spec 33, ruling 18). Suggested text:
   "(`ValidationError`, `NotFoundError`, `ServiceUnavailableError`)". Line 161's naming example (`ValidationError`, `NotFoundError`)
@@ -626,31 +660,3 @@ pinned and asked, not changed.
   Later specs whose criteria run a full `up` should say "check the queue first". 🟢 process. N5 — PowerShell 5.1 strips inner double
   quotes passed to native exes, so `exec db sh -c '... "SELECT ..."'` prints nothing there; give users Git Bash for psql one-liners, or
   PowerShell's `Get-Content … | Set-Item env:` loader for env sourcing. 🟢 process.
-- **Q18 — spec 33 review N1: how should the seed handle "user 1 missing, id sequence moved on"? (ruled)** Today the seed reads, then
-  inserts, then checks the id. On a wrong id it exits 1, but the inserted row stays committed. Each later `up` adds another `Test User`
-  and fails again, and the seed can never recreate user 1 because the sequence only goes up (R10 control: users `1|2`). Options:
-  (A) **upsert + `setval` in one transaction**: insert user 1 with an explicit `id`, `ON CONFLICT (id) DO NOTHING` (drizzle
-  `onConflictDoNothing({ target: usersTable.id })`), then resync the sequence (`setval(pg_get_serial_sequence('users','id'), max(id))`,
-  guarding the empty-table case). It removes the failure mode: a deleted user 1 is recreated as 1, and re-runs stay idempotent and
-  atomic. This is the conventional seed pattern (Rails `reset_pk_sequence!`, Django `sqlsequencereset`). `users.id` is a plain `serial`
-  (alembic 0001), so an explicit id needs no OVERRIDING clause. It reverses spec 33 §3's "no sequence manipulation, no explicit id
-  insert". (B) **transaction + rollback on a wrong id**: no stray rows from now on, but every `up` still fails until someone steps in
-  (`nextval` is never rolled back), and rows left earlier stay. (C) leave it (🟢, dev only, loud). Neither (A) nor (B) deletes rows the
-  seed did not make. Recommendation: (A). Scope (user ruling 2026-12-13, option A of the N2 question): a new small spec **33a** carries
-  N1 only, placed after 33 and before 34 (it touches `scripts/` only, outside coverage, so spec 34 is unaffected; spec 37's README and M5
-  then describe and test the final seed). Re-run M6 from zero plus the deleted-user-1 case. Spec 33a is written once Q18 is ruled and
-  then needs its own approval.
-  - **User ruling (2026-12-13): (A)** — "Q16 A" (said as Q16 before the renumbering below; it is this question). Upsert with explicit id 1 + `setval`, in one transaction. Spec written:
-    `ralph/specs/33a-seed-upsert.md` (queue item 33a, **not yet approved**). Manual check M7 added to REVIEW §7. Closed as a ruling.
-- **Q19 — spec 33 review N2: keep the driver error as `cause` in `connectWithRetry` (ruled).** The idea: `throw new Error(msg,
-  { cause: lastError })` so that the seed's `Seed: failed` line could show the driver code instead of `code: "none"`.
-  - **User ruling (2026-12-13): (A) won't fix.** Reasons, recorded so it is not re-raised: (1) no new information, because
-    `connectWithRetry` already logs every failed attempt with its message and code (e.g. `database "…" does not exist 3D000`) right
-    above the seed's last line; (2) it changes shared `src/` startup code that the backend uses, which needs new coverage before spec
-    34 and an Error Leakage review of every place that logs errors; (3) a chained `cause` makes the driver text (db name, db
-    username) travel further if a later change ever logs whole error objects. These errors are startup-only and go to container
-    logs, never to an HTTP client. Postgres never echoes the password, and the review counted 0 password/URI matches in the seed's
-    failure log. The `code: "none"` in the seed's last line stays, accepted. Closed.
-  - **Renumbered 2026-12-13 (reviewer):** written as Q16/Q17, but spec 34's run (4bdb902) had already written a different Q16
-    (CORS foreign Origin, above). These are Q18 (seed) and Q19 (error cause); AI-log entries before this note call them Q16/Q17.
-    Spec 33a moved **after** 34 (34 was implemented against spec 33, before 33a existed); 33a touches only `scripts/`, outside coverage.

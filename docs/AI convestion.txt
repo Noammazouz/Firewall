@@ -23532,3 +23532,14 @@ already implemented against spec 33. Corrected:
    "Q16 A" before the renumbering), error cause = Q19 (won't fix). Renumbering note under Q19 in fix_plan; earlier entries in this log call
    them Q16/Q17. Spec 33a, PROMPT.md and REVIEW.md M7 updated to Q18/Q19.
 Next: review spec 34, then the 33a loop.
+
+
+SESSION - 2026-12-13 - fix_plan QUESTION NUMBERS CORRECTED (Opus 5.5; no code changed)
+=====================================================================================================
+User: "you didn't fix all of fix_plan with the numbers of the Q". Found: commit 2f1fe7e renumbered my questions to Q18/Q19 although
+only Q16 was taken (spec 34's run, CORS foreign Origin; grep of this log: that run wrote Q16 only), leaving no Q17. Also Q13-Q15 and
+the seed questions sat under "Notes for the next iteration", not "## Questions".
+Fixed: seed upsert = **Q17** (ruled A), error cause = **Q18** (won't fix), in ralph/fix_plan.md, PROMPT.md (order line), REVIEW.md (M7)
+and specs/33a-seed-upsert.md; the renumbering note under Q18 lists every name used (Q16/Q17 -> Q18/Q19 -> Q17/Q18). Q13, Q14, Q15, Q17,
+Q18 moved under "## Questions", which now holds Q1-Q18 in order. Check: a line-multiset diff of fix_plan.md vs HEAD shows only the 7
+renumbered lines changed (8 added; the note grew by one line), every other line moved unchanged.

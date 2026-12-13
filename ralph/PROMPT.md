@@ -71,7 +71,7 @@ Twelve small, independent-looking changes that touch the same few files — `ser
 26 JSON 400 body → 27 JSON 404 → 28 Node 24 image → 29 migrate service → 30 read/write limits
 → 31 direction: alembic + Python  (Python accepts the field first)
 → 32 direction: Node + GET + contracts  (only then Node sends it)
-→ 33 coverage: delete ConflictError, move seed.ts → 34 coverage 100% → 33a seed upsert (Q18) → 35 system test
+→ 33 coverage: delete ConflictError, move seed.ts → 34 coverage 100% → 33a seed upsert (Q17) → 35 system test
 → 36 Postman → 37 README + close-out
 ```
 
