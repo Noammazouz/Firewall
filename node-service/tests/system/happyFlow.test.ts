@@ -57,7 +57,8 @@ const HINT_CONSUMER_NOT_APPLYING: string = 'is python-rule-service running and b
  */
 const HINT_COMMAND_WRONG: string =
   'the consumer already applied the create, so this command was published or applied wrongly' +
-  ' - look for its operation_id in the backend and python-rule-service logs';
+  ' - look for its operation_id in the python-rule-service logs (the backend logs the request' +
+  ' line, not the id)';
 
 const UUID_PATTERN: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

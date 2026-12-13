@@ -470,6 +470,7 @@ needed. Then stop **without** emitting a completion promise.
 - **Spec 35a awaiting a ruling on Q19 (2026-12-13).** Parts A and B committed (a08af1f, a1acd1e, 047b568); criteria 1-12, 14 and 15 pass and
   G1-G10 hold (log "CLOSE-OUT SPEC 35a"). Criterion 13 fails only its wall-clock bound (22 s vs 20 s; the test itself fails at 10.0 s with the
   named message). Implemented left unticked, no promise, until Q19 is ruled. Q20 (hint wording) is open too, not blocking.
+  - **Resolved 2026-12-13:** user ruled Q19 (A) and Q20 (B) after the loop hit its 20-iteration limit; applied in the same session (log "SPEC 35a RE-RUN").
 
 ## Questions
 
@@ -656,6 +657,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   duration (jest `--json` `duration` <= `REQUEST_TIMEOUT_MS` + 10 s) - met, 10.0 s; (B) widen the wall-clock margin to e.g. + 20 s -
   met, 22 s; (C) something else. Recommendation: (A) - it measures what B2 is about (the request timeout, not jest's start-up).
   Criterion 13 is the only one not met as written; Implemented is left unticked until this is ruled.
+  - **User ruling (2026-12-13): (A)** — "for Q19 do A". Criterion 13 is judged by the test's own duration (jest `--json`
+    `duration` <= `REQUEST_TIMEOUT_MS` + 10 s), not the wall clock. Closed as a ruling.
 - **Q20 — spec 35a B1: the backend never logs the `operation_id` the new hint sends the reader to (open, no code change made).**
   The spec's B1 text has the `deactivate` / `delete` hint say "look for its operation_id in the backend and python-rule-service logs",
   and the test says exactly that. Under R23 (criterion 12b) the status step's id `a86a64d0-...` counted **0** in `logs backend` and
@@ -664,6 +667,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   nothing; (B) reword the hint to "in the python-rule-service logs (the backend logs the request line, not the id)" - a test-only
   change; (C) a later spec makes Node log the `operation_id` it publishes (production code, out of 35a's scope). Recommendation: (B)
   now, (C) as a carried row if wanted. Nothing changed; not blocking on its own.
+  - **User ruling (2026-12-13): (B)** — "Q20 do B". The `deactivate` / `delete` hint now points at the python-rule-service logs and says the
+    backend logs the request line, not the id (`HINT_COMMAND_WRONG`, test-only; docs/TESTING.md to match). (C) not taken. Closed as a ruling.
 
 ## Notes for the next iteration
 
