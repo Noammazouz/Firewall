@@ -3,7 +3,7 @@
 **Completion promise:** emit literally `<promise>COVERAGE-100-COMPLETE</promise>` — the tags are required.
 · **Max iterations:** 30
 
-**Depends on spec 33a, Reviewed** (was 33; spec 33a was inserted before this spec on 2026-12-13, Q16).
+**Depends on spec 33, Reviewed.**
 
 ## Why this exists
 
@@ -55,7 +55,7 @@ on `npx jest --coverage` fails below 100 and G3 runs it.
 
 ## Acceptance criteria (each needs pasted output in the log)
 
-1. ☐ Spec 33a Reviewed (paste the line).
+1. ☐ Spec 33 Reviewed (paste the line).
 2. ☐ Fresh per-file table at the start (paste) and at the end.
 3. ☐ `npx jest --coverage 2>&1 | grep "All files"` → `All files | 100 |` in the `% Stmts` column (paste the
    line exactly).

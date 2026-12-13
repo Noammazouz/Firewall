@@ -254,18 +254,18 @@ Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · 
     `closeout_seed_review_probe` 1|1 -> 1|1, dropped); every G6 row + control reproduces; real secrets 0 in diff/tree/history; reviewer
     mutations R9 (raw-SQL rules write in a non-seed script) and R10 (seed id guard off) red then green; gates and audits = baseline.
     Spec criterion 14 "611" -> "653" (docs-only typo).
-- **33a** — spec 33 review N1 (Q16 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
-Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **manual M7**
-  - [ ] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q16 (A); **not yet approved**
-  - [ ] Implemented (Sonnet)
-  - [ ] Manual M7 observed (user — REVIEW §7)
-  - [ ] Reviewed (Opus)
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
 Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
   - [x] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 34"): 8 new test files (+48 tests), no existing test touched, `src/` diff 0
     lines (no seam); `coverageThreshold` added; `npx jest --coverage` -> `All files | 100 | 94.93 | 99.42 | 100`, Node 569 / 38 suites;
     9 per-file mutations red then green, gate mutation exit 1; docs re-added (569 + 653 = 1222). Q16 (CORS foreign Origin is a 500) written.
+  - [ ] Reviewed (Opus)
+- **33a** — spec 33 review N1 (Q18 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
+Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **manual M7**
+  - [x] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q18 (A); **approved by the user 2026-12-13: "approve spec 33a"**
+  - [ ] Implemented (Sonnet)
+  - [ ] Manual M7 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
 - **35** — Item 8: Node-side happy-flow system test → `ralph/specs/35-node-system-test.md`
 Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker)**
@@ -626,7 +626,7 @@ pinned and asked, not changed.
   Later specs whose criteria run a full `up` should say "check the queue first". 🟢 process. N5 — PowerShell 5.1 strips inner double
   quotes passed to native exes, so `exec db sh -c '... "SELECT ..."'` prints nothing there; give users Git Bash for psql one-liners, or
   PowerShell's `Get-Content … | Set-Item env:` loader for env sourcing. 🟢 process.
-- **Q16 — spec 33 review N1: how should the seed handle "user 1 missing, id sequence moved on"? (open)** Today the seed reads, then
+- **Q18 — spec 33 review N1: how should the seed handle "user 1 missing, id sequence moved on"? (ruled)** Today the seed reads, then
   inserts, then checks the id. On a wrong id it exits 1, but the inserted row stays committed. Each later `up` adds another `Test User`
   and fails again, and the seed can never recreate user 1 because the sequence only goes up (R10 control: users `1|2`). Options:
   (A) **upsert + `setval` in one transaction**: insert user 1 with an explicit `id`, `ON CONFLICT (id) DO NOTHING` (drizzle
@@ -638,11 +638,11 @@ pinned and asked, not changed.
   (`nextval` is never rolled back), and rows left earlier stay. (C) leave it (🟢, dev only, loud). Neither (A) nor (B) deletes rows the
   seed did not make. Recommendation: (A). Scope (user ruling 2026-12-13, option A of the N2 question): a new small spec **33a** carries
   N1 only, placed after 33 and before 34 (it touches `scripts/` only, outside coverage, so spec 34 is unaffected; spec 37's README and M5
-  then describe and test the final seed). Re-run M6 from zero plus the deleted-user-1 case. Spec 33a is written once Q16 is ruled and
+  then describe and test the final seed). Re-run M6 from zero plus the deleted-user-1 case. Spec 33a is written once Q18 is ruled and
   then needs its own approval.
-  - **User ruling (2026-12-13): (A)** — "Q16 A". Upsert with explicit id 1 + `setval`, in one transaction. Spec written:
+  - **User ruling (2026-12-13): (A)** — "Q16 A" (said as Q16 before the renumbering below; it is this question). Upsert with explicit id 1 + `setval`, in one transaction. Spec written:
     `ralph/specs/33a-seed-upsert.md` (queue item 33a, **not yet approved**). Manual check M7 added to REVIEW §7. Closed as a ruling.
-- **Q17 — spec 33 review N2: keep the driver error as `cause` in `connectWithRetry` (ruled).** The idea: `throw new Error(msg,
+- **Q19 — spec 33 review N2: keep the driver error as `cause` in `connectWithRetry` (ruled).** The idea: `throw new Error(msg,
   { cause: lastError })` so that the seed's `Seed: failed` line could show the driver code instead of `code: "none"`.
   - **User ruling (2026-12-13): (A) won't fix.** Reasons, recorded so it is not re-raised: (1) no new information, because
     `connectWithRetry` already logs every failed attempt with its message and code (e.g. `database "…" does not exist 3D000`) right
@@ -651,3 +651,6 @@ pinned and asked, not changed.
     username) travel further if a later change ever logs whole error objects. These errors are startup-only and go to container
     logs, never to an HTTP client. Postgres never echoes the password, and the review counted 0 password/URI matches in the seed's
     failure log. The `code: "none"` in the seed's last line stays, accepted. Closed.
+  - **Renumbered 2026-12-13 (reviewer):** written as Q16/Q17, but spec 34's run (4bdb902) had already written a different Q16
+    (CORS foreign Origin, above). These are Q18 (seed) and Q19 (error cause); AI-log entries before this note call them Q16/Q17.
+    Spec 33a moved **after** 34 (34 was implemented against spec 33, before 33a existed); 33a touches only `scripts/`, outside coverage.

@@ -1,13 +1,14 @@
-# Spec 33a — the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction (Q16)
+# Spec 33a — the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction (Q18)
 
 **Completion promise:** emit literally `<promise>SEED-UPSERT-COMPLETE</promise>` — the tags are required. ·
 **Max iterations:** 15
 
-**Depends on spec 33, Reviewed.** Spec 34 depends on this spec, Reviewed (it sits between 33 and 34 in `fix_plan.md`).
+**Depends on spec 34, Reviewed** (it sits between 34 and 35 in `fix_plan.md`; spec 34 was implemented first, and 33a touches only
+`scripts/`, outside coverage — G3's `All files | 100 |` must still hold).
 
 ## Why this exists
 
-The spec 33 review found N1 (`ralph/fix_plan.md`, "From the spec 33 review"; Q16). Spec 33's seed reads, inserts, then checks the
+The spec 33 review found N1 (`ralph/fix_plan.md`, "From the spec 33 review"; Q18). Spec 33's seed reads, inserts, then checks the
 id. When user 1 is missing but the `users` id sequence has moved on (user 1 was deleted from a seeded volume), it:
 
 - inserts a `Test User` under id 2 (then 3, 4, … on each `up`), **commits it**, and exits 1, so a stray row accumulates on every
@@ -17,12 +18,12 @@ id. When user 1 is missing but the `users` id sequence has moved on (user 1 was 
 
 Reviewer evidence (R10 control, probe database): one failing run → `SELECT count(*), min(id) FROM users` → `1|2`.
 
-**User ruling Q16 (A), 2026-12-13:** upsert with explicit id 1 + `setval`, in one transaction. This is the conventional seed pattern:
+**User ruling Q18 (A), 2026-12-13:** upsert with explicit id 1 + `setval`, in one transaction. This is the conventional seed pattern:
 an idempotent upsert keyed on the identity that matters, then a resync of the sequence (Rails `reset_pk_sequence!`, Django
 `sqlsequencereset`). It **reverses** spec 33 §3's "no sequence manipulation, no explicit id insert" on purpose. `users.id` is a
 plain `serial` (alembic `0001_baseline`, `schema.ts:30`), so an explicit id needs no `OVERRIDING SYSTEM VALUE`.
 
-**Q17 (A), won't fix:** `connectWithRetry` is **not** touched; the seed's `code: "none"` on connection failures stays.
+**Q19 (A), won't fix:** `connectWithRetry` is **not** touched; the seed's `code: "none"` on connection failures stays.
 
 ## What to do — `node-service/scripts/seed.ts` only
 
@@ -52,7 +53,7 @@ not by editing it), no file under `src/`, no compose file, no Dockerfile, no pac
 
 ## Acceptance criteria (each needs pasted output in the log)
 
-1. ☐ Spec 33 Reviewed and Q16 ruled (paste both lines).
+1. ☐ Spec 34 Reviewed and Q18 ruled (paste both lines).
 2. ☐ Static: `grep -c "onConflictDoNothing" node-service/scripts/seed.ts` → `1`; `grep -c "setval" node-service/scripts/seed.ts` ≥ `1`;
    `grep -c "transaction" node-service/scripts/seed.ts` ≥ `1`; `grep -c "did not get id" node-service/scripts/seed.ts` → `0`;
    `grep -cE "\.returning\(\)" node-service/scripts/seed.ts` → `0`; `git diff <start>..HEAD --stat -- node-service/src node-service/tests
@@ -91,7 +92,7 @@ not by editing it), no file under `src/`, no compose file, no Dockerfile, no pac
 
 ## Out of scope
 
-`connectWithRetry` and anything under `src/` (Q17 won't fix); deleting or changing any row the seed did not create; seeding any other
+`connectWithRetry` and anything under `src/` (Q19 won't fix); deleting or changing any row the seed did not create; seeding any other
 table or user; production (no seed, no migration, no image change); compose, Dockerfiles, packages; the seed's `console` logging; tests
 (none change — spec 34 is the coverage spec).
 

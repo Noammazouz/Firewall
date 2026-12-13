@@ -23517,3 +23517,18 @@ throw inside vs outside the transaction), dev stack up with a queue check first,
 zero, delete user 1, `up -d` recreates it, pytest green; Git Bash for psql, per the spec 33 review's N5).
 Queue: 33a inserted between 33 and 34, **Approved unticked** (needs the user's approval). PROMPT.md: order diagram + probe/seed
 permission extended to 33a. Spec 34's "Depends on" and criterion 1 now name 33a. H5 lists M7.
+
+
+SESSION - 2026-12-13 - SPEC 33a APPROVED; QUEUE CORRECTION (Opus 5.5, planner/reviewer; no code changed)
+=====================================================================================================
+User: "approve spec 33a and spec 34 is already implemented". Checked: 4bdb902 "test(node): 100% Jest statement coverage ... (spec 34)"
+landed from another session between 8192993 (spec 33 review) and 0b44a75; fix_plan item 34 shows Implemented (569 / 38 suites, 100 stmts),
+Reviewed open. My previous entry had put 33a BEFORE 34 and edited spec 34's "Depends on" + criterion 1 to 33a - wrong, since 34 was
+already implemented against spec 33. Corrected:
+ - ralph/specs/34-coverage-100-statements.md restored to its 4bdb902 text (`git diff 4bdb902 -- <file>` -> 0 lines).
+ - fix_plan: item 33a moved after 34 (before 35), Approved ticked ("approve spec 33a"); spec 33a now depends on spec 34 Reviewed (it touches
+   only scripts/, outside coverage; G3's 100 % must still hold). PROMPT.md order: 33 -> 34 -> 33a -> 35.
+ - Number clash: spec 34's run had written its own Q16 (CORS foreign Origin 500). Mine renumbered: seed upsert = Q18 (ruled A; the user said
+   "Q16 A" before the renumbering), error cause = Q19 (won't fix). Renumbering note under Q19 in fix_plan; earlier entries in this log call
+   them Q16/Q17. Spec 33a, PROMPT.md and REVIEW.md M7 updated to Q18/Q19.
+Next: review spec 34, then the 33a loop.
