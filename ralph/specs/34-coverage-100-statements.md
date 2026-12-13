@@ -60,8 +60,8 @@ on `npx jest --coverage` fails below 100 and G3 runs it.
 3. ☐ `npx jest --coverage 2>&1 | grep "All files"` → `All files | 100 |` in the `% Stmts` column (paste the
    line exactly).
 4. ☐ `npx jest --coverage --coverageThreshold='{"global":{"statements":100}}'` exit 0; **mutation of the
-   gate:** comment out one new test → exit ≠ 0 with `coverage threshold for statements (100%) not met`;
-   revert.
+   gate:** comment out one new test → exit ≠ 0 with `Jest: Coverage for statements (NN%) does not meet "global"
+   threshold (100%)` (this Jest version's wording; amended by the spec 34 review, 2026-12-13); revert.
 5. ☐ `grep -rn "istanbul ignore\|c8 ignore\|v8 ignore" node-service/src | wc -l` → `0`;
    `git diff <start>..HEAD -- node-service/jest.config.js` → only `coverageThreshold` (paste).
 6. ☐ **One mutation per newly covered file** (table: file · one-line mutation · the test that went red ·

@@ -23555,3 +23555,143 @@ User closed the tab; `git restore ralph/fix_plan.md`. Then, as asked: Q10, Q11, 
 a user ruling under it). Remaining "(open" in fix_plan: none.
 Noted, not touched: node-service/src/main/env.ts shows an uncommitted change made outside this session (another session?) - left as is.
 Suggested to the user: turn off markdown format-on-save for this repo (it corrupts grep patterns in ralph/ files).
+
+
+SESSION - 2026-12-13 - SPEC 34 REVIEW: sent back (3 findings) (Opus 5.5, reviewer, ralph/REVIEW.md §0-§8) - 100% Jest statement coverage
+=====================================================================================================================================
+User: "Review spec 34 per ralph/REVIEW.md." Range reviewed: 8192993 (review spec 33 - pass) .. 4bdb902 (the spec 34 commit). The later
+commits 0b44a75..085560e are reviewer/planner docs (Q17/Q18, spec 33a) and touch no node-service path (`git diff --stat 4bdb902..HEAD --
+node-service | wc -l` -> 0).
+
+§0 PREFLIGHT (read this session with the Read tool) - one rule each that applies here:
+- AGENT.md: `npx jest --coverage` must read `All files | 100 |` (spec 34); "Ralph work is gated twice".
+- .cursor/rules/FIREWALL_RULES.md: Security Audit (12 categories + npm audit / pip-audit) before marking anything complete.
+- .cursor/rules/preflight.mdc: "Verify by executing, paste real output. A tick is a claim; output is evidence."
+- CLAUDE.local.md + .cursor/rules/tutor.mdc: tutor mode is mandatory unless suspended; suspended here only because H2 confirms ruling 23
+  (fix_plan H2 ✅ 2026-12-08). The reviewer writes only the log, fix_plan and (docs-only) spec text, and commits.
+- ralph/PROMPT.md: "Coverage is not proof - spec 34 especially"; every new guard gets a mutation run.
+- ralph/REVIEW.md: §3 "In spec 34, sample at least three newly covered files" with a mutation the implementer did not do.
+- docs/plans/closeout-ralph-plan.md: ruling 18, tests and never exclusions; ruling 10, 100% stmts is part of G3 from spec 34 on.
+- docs/plans/firewall-repo-todo-stages-1-12.md item 7, "Done when": `npx jest --coverage` prints `All files | 100 |` in % Stmts.
+- ralph/specs/34-coverage-100-statements.md: "New tests only; no existing test edited"; "Production code does not change".
+
+§1 ORIENT: 4bdb902 = 8 new test files, jest.config.js +1 line, README/AGENT/TESTING/test-all docs, fix_plan (Q16), AI log. Read the full
+diff and all 8 test files. Implementer entry: "CLOSE-OUT SPEC 34". First review of this spec.
+
+§2 RE-RUN (this session, exactly as written)
+  node-service: npx tsc --noEmit -> exit 0 ; npx tsc -p tsconfig.scripts.json --noEmit -> exit 0
+  npm run lint -> "✖ 1501 problems (1491 errors, 10 warnings)" exit 1 - ALL prettier/prettier, only in the 9 src files the implementer's
+      mutation harness rewrote (env.ts 591, RabbitMqCommandPublisher.ts 289, Logger.ts 206, connectWithRetry.ts 101, server.ts 88,
+      RulesController.ts 84, db.ts 64, schema.ts 54, QueryLogger.ts 14). `git ls-files --eol` -> those files `i/lf w/crlf`
+      (.gitattributes `* text=auto eol=lf`; .prettierrc endOfLine lf). Committed content is clean: `git show HEAD:node-service/<f> |
+      npx eslint --stdin --stdin-filename <f>` -> 0 errors / 0 warnings for all 9; `npx eslint . --ext .ts --rule
+      '{"prettier/prettier":["error",{"endOfLine":"auto"}]}'` -> "✖ 10 problems (0 errors, 10 warnings)" (= spec 33 baseline). -> FINDING 1.
+  npx jest --coverage -> exit 0; "All files | 100 | 94.93 | 99.42 | 100 |"; "Tests: 569 passed, 569 total"; "Test Suites: 38 passed, 38
+      total"; no file row below 100 in % Stmts; 0 warn/deprecation/open-handle lines in the output.
+  criterion 4 as written: npx jest --coverage --coverageThreshold='{"global":{"statements":100}}' -> exit 0, All files 100, 569 passed.
+  npm audit -> "19 moderate severity vulnerabilities" (baseline 19, dev-only) ; npm audit --omit=dev -> "found 0 vulnerabilities" (baseline 0)
+  python-rule-service (env sourced): mypy src -> "Success: no issues found in 45 source files" ; pytest tests/unit -q -rw -> "613 passed" ;
+      pytest -q -rw (db up) -> "653 passed" ; pip-audit -r requirements.txt -> "No known vulnerabilities found" ; alembic current ->
+      "0003_rule_direction (head)". All = baseline, no new warning.
+  Criteria re-run: c1 spec 33 Reviewed line present. c3 above. c5 `grep -rn "istanbul ignore\|c8 ignore\|v8 ignore" node-service/src | wc -l`
+      -> 0 (control, + `\|eslint-disable` -> 7); `git diff 8192993..HEAD -- node-service/jest.config.js` -> the one added line
+      `+  coverageThreshold: { global: { statements: 100 } },`. c8 `git diff 8192993..HEAD --stat -- node-service/src` -> no output.
+      c9 `git diff 8192993..HEAD -- '*test*' | grep -E '^-[^-]'` -> the two test-all comment lines (521 -> 569) only;
+      `--name-status -- node-service/tests` -> 8 x "A". c7 QueryLogger test present and passing (3/3). c10 pinned 500 test passes; Q16 in
+      fix_plan. c11 counts below. c2: START reproduced exactly by the reviewer (src/ identical at 8192993, so = HEAD minus the 8 new files):
+      `npx jest --coverage --coverageThreshold='{}' --testPathIgnorePatterns /node_modules/ /tests/system/ getRulesAndCors DatabaseInit
+      QueryLogger connectDatabaseWithRetry 'database/schema' staleEvents 'main/Logger' envLoading 2>&1 | awk -F'|' 'NF>5 && ($2 ~
+      /File|All files/ || $2+0<100)'` ->
+        All files 90.88 | 84.79 | 89.01 | 90.71 ; QueryLogger.ts 50 (9-12) ; connectWithRetry.ts 55 (62-100) ; db.ts 60 (39-44,57) ;
+        schema.ts 80 (42-53) ; server.ts 96.87 (40) ; RulesController.ts 94.59 (47,59) ; RabbitMqCommandPublisher.ts 98 (197,237) ;
+        Logger.ts 55.1 (76-80,96,135,140,144,148,153-186,204) ; env.ts 91.48 (34,465-473) ; Tests: 521 passed
+      = the implementer's START values. But the log's START command is not runnable as written and END is not pasted -> FINDING 2.
+
+§3 HUNT
+  Weakened tests: none. 0 existing test files modified; the only removed lines are two doc comments in scripts/test-all.*.
+  Differential (frozen code): src/ diff is 0 lines, so the Express app, the publisher and the repository are byte-identical at HEAD; no
+      differential run needed beyond criterion 8.
+  Spec defects: criterion 4 quoted an older Jest wording -> reviewer amended the spec text (docs-only), Note N2. No "Done when" needing
+      the VM sits in the loop's criteria; spec 34 has no manual item.
+  Tests that cannot fail - REVIEWER MUTATIONS (none of them the implementer's), each one line in src/, only the named suite run, reverted
+      with `git checkout -- <file>`, `git diff --stat -- src | wc -l` -> 0 after each:
+      R11 QueryLogger.ts:12 `Query: ${query}` -> `Query: ${query} ${JSON.stringify(params)}` (values in the message text, not the metadata)
+          -> QueryLogger.test.ts "Tests: 3 failed, 3 total"; reverted "3 passed".
+      R12 env.ts:468 appends `(got ${String(process.env[String(err.path[0])])})` (echo the rejected value) -> envLoading.test.ts "1 failed,
+          5 passed"; reverted "6 passed".
+      R13 connectWithRetry.ts:84 `attempt < config.DB_MAX_RETRIES` -> `<=` (waits after the last attempt) -> connectDatabaseWithRetry.test.ts
+          "1 failed, 4 passed"; reverted "5 passed".
+      R14 Logger.ts:167 `return String(arg);` -> `return '[unserializable]';` -> Logger.test.ts "1 failed, 18 passed"; reverted "19 passed".
+      GATE MUTATION (not the implementer's: they skipped schema.test.ts): `it(` -> `it.skip(` on Logger.test.ts "falls back to String() for
+          an object JSON.stringify cannot serialise (circular)" -> `npx jest --coverage` exit 1, "Logger.ts | 97.95 | … | 167",
+          "All files | 99.85", "Jest: Coverage for statements (99.85%) does not meet "global" threshold (100%)", "1 skipped, 568 passed";
+          reverted, `git diff --stat | wc -l` -> 0.
+  Hostile inputs: spec 34 adds no boundary (src/ 0 lines). The new tests themselves feed hostile values: PORT '70000-secret-marker' (no echo),
+      a foreign Origin (no echo), a password-like query parameter (not logged), broker error text with a password (not logged).
+  Two implementations of one rule: n/a (no contract or schema change). schema.test.ts pins the Drizzle unique index (user_id, type, value).
+  Echo and logging: new tests assert absence (9 `not.toContain`). No new log line in src/.
+  Compose and secrets: no compose change; secret counts in §4.
+  Scope creep: none. No dependency, no src change, no exclusion, no CORS change (Q16 only).
+  Stale docs: `grep -rnE "\b(521|1174|90\.88|85\.47|30 suites|454)\b" README.md AGENT.md docs/TESTING.md docs/QUICK_START.md
+      docs/ARCHITECTURE.md docs/API_EXAMPLES.md scripts/test-all.sh scripts/test-all.ps1` -> only docs/TESTING.md:309 (dated 2026-12-03 history
+      line, kept). Subtotals re-added against `jest --json` per suite (38 suites, 569): domain 2+21+20+11+82=136 ; application
+      1+2+8+5+29=45 ; integration 213 measured - 1 brokerUnavailable (own line) = 212 ; HTTP adapter 12 ; persistence 4+4+3+5+7+2+5=30 ;
+      messaging 39+2=41 ; broker startup 6 + 1 ; configuration 41+6=47 ; logger 19 ; rate-limit 3 ; routing 6 ; architecture 11 ->
+      136+45+212+12+30+41+6+1+47+19+3+6+11 = 569 ✓ ; 569 + 653 = 1222 ✓ (README, AGENT, TESTING agree).
+  Requirements in prose: "one mutation per newly covered file" - 9 files, 9 mutations ✓; "no existing test edited" ✓; "production code does
+      not change" ✓; the plan's PostgresRuleRepository / errorHandler / domain/errors rows were already 100 (START table) ✓.
+  Unrecorded notes: FINDING 1 (CRLF working tree; the log saw "M … CRLF/LF stat refresh" and said nothing about the failing lint). The previous
+      session's last log line ("env.ts shows an uncommitted change made outside this session") was this drift.
+
+§4 SECURITY AUDIT
+  4a Implementer's G6: present, its own section, 3 audits + 12 rows. All 24 commands re-run exactly as written (with `--cached`, the index =
+      HEAD; later commits touch no node-service path) and every count reproduces: r1 0 / c 9 ; r2 0 / c 3, tests 2 ; r3 9 ; r4 0 / c 0 (alt
+      control 1) ; r5 0 / c 14 ; r6 0 / c 15 ; r8 0 / c 2 ; r9 0 / c 2 ; r10 0 / c 7 ; r11 0 / c 2 ; r12 0 / c 7. Row 4's same-pattern control
+      matches nothing (disclosed in the log, with a different-pattern control instead) -> FINDING 3.
+  4b Reviewer's own, over every path of 8192993..4bdb902 minus the AI log (`git diff 8192993..4bdb902 -- . ':!docs/AI convestion.txt'`, called
+      D below; the AI log excluded because it quotes the patterns). (The reviewer's first attempt left the exclusion unquoted, so it was
+      split into two pathspecs and the AI log was counted. Those numbers were discarded; the ones below are from the quoted form.)
+  | # | Category | Command (exactly as run) -> count ; control -> count | Finding | Sev |
+  | 1 | Input Validation | `git diff 8192993..4bdb902 --stat -- node-service/src python-rule-service/src contracts | wc -l` -> 0 ; control r1c (tests) -> 9 | no new boundary; tests exercise existing Zod/X-User-Id paths | none |
+  | 2 | ReDoS | D `| grep -cE '^\+.*(new RegExp|\.match\(|\.test\(|re\.compile|toMatch\(/)'` -> 2 ; control `git grep -cE 'new RegExp|\.match\(|\.test\(|re\.compile|toMatch\(/' -- node-service python-rule-service | wc -l` -> 12 | both in Logger.test.ts, anchored, on fixed strings the test builds | none |
+  | 3 | Error Leakage | D `| grep -cE '^\+.*(err\.message|error\.message|\.stack)'` -> 1 ; control `git grep -cE 'err\.message|error\.message|\.stack' -- node-service/src | wc -l` -> 5 | the 1 is connectDatabaseWithRetry.test.ts reading the thrown message to assert it holds no 'pw'/'localhost'. Foreign-Origin generic 500: no echo (pinned), pre-existing, Q16 | 🟢 Low carried (Q16) |
+  | 4 | Injection | D `| grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)'` -> 0 ; same-pattern control `git log -p --format= -- 'docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)'` -> 78 | none |
+  | 5 | Path Traversal | D `| grep -cE '^\+.*(readFileSync|readFile\(|readdirSync|read_bytes\(|read_text\(|path\.join|createReadStream|open\()'` -> 0 ; control `git grep -cE 'readFileSync|readFile\(|readdirSync|read_bytes\(|read_text\(|path\.join|createReadStream|open\(' -- node-service python-rule-service | wc -l` -> 12 | none |
+  | 6 | XSS | D `| grep -cE '^\+.*(res\.send\(|innerHTML|\.html\(|res\.write\()'` -> 0 ; same-pattern control `git log -p --format= -- 'docs/AI convestion.txt' | grep -cE '^\+.*(res\.send\(|innerHTML|\.html\(|res\.write\()'` -> 33 | 400/500 bodies are the fixed envelope; the CORS test asserts no echo | none |
+  | 7 | Sensitive Data | P read from .env.dev, counted never printed: POSTGRES_PASSWORD diff 8192993..HEAD 0 / tracked tree 0 / all history (`git log -p --all`) 0, control .env.dev 1 ; CLOUDAMQP_URL 0 / 0 / 0, control 1 | the one URL in new lines is the fixture `amqps://user:<pw>@host/vhost`; fixtures S3cr3t-P@ssw0rd-do-not-log / hunter2-password are fake | none |
+  | 8 | Rate Limiting | D `| grep -cE '^\+.*(rateLimit\(|RATE_LIMIT|windowMs)'` -> 0 ; control `git grep -cE 'rateLimit\(|RATE_LIMIT|windowMs' -- node-service/src | wc -l` -> 2 | write 100 / read 1000 unchanged; carried row 12 (express.json before the limiters) and Q11 (OPTIONS) unchanged | none |
+  | 9 | CORS | D `| grep -ciE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control)'` -> 5 ; control `git grep -ciE 'cors\(|ALLOWED_ORIGINS|Access-Control' -- node-service | wc -l` -> 4 | 3 hits in getRulesAndCors.test.ts, 2 in fix_plan Q16; behaviour unchanged: a foreign Origin gets 500 and no ACAO header | 🟢 Low carried (Q16) |
+  | 10 | Dependencies | `git diff 8192993..4bdb902 --stat -- '**/package.json' '**/package-lock.json' '**/requirements*.txt' '**/Dockerfile' | wc -l` -> 0 ; control `git log --oneline -- node-service/package-lock.json | wc -l` -> 8 | audits = baseline (19 moderate dev-only / 0 / clean); Node 24 image unchanged; no new package | none |
+  | 11 | Authentication | `git diff 8192993..4bdb902 -- node-service/src | grep -ciE 'x-user-id|authoriz|bearer'` -> 0 ; control `git grep -ciE 'x-user-id|authoriz|bearer' -- node-service/src | wc -l` -> 3 | X-User-Id still unauthenticated, identity-before-format still open (🚫 carried); nothing worse | 🚫 carried |
+  | 12 | Logging | `git diff 8192993..4bdb902 -- node-service/src python-rule-service/src | grep -cE '^\+.*(logger\.|console\.|structlog|log\.(info|warn|error))'` -> 0 ; control `git grep -cE 'logger\.|console\.|structlog' -- node-service/src python-rule-service/src | wc -l` -> 13 | no new log line; QueryLogger proven count-only (c7 + R11) | none |
+  Severity summary: Critical 0, High 0, Medium 0, Low 1 (Q16, pre-existing, carried with its question). No send-back from §4b.
+
+§5 RULES COMPLIANCE
+  Hexagonal: no src change; tests in the matching adapters/main folders; `domain`/`application` untouched. ✓
+  Coding standards: new tests have explicit return types on helpers; `any` in new tests -> `grep -cE ':\s*any\b|as any\b|<any>'` 0; no
+      `.only`/`.skip`/`xit` -> 0 (control on a two-line sample -> 2). ✓
+  Type precision: RuleMode/RuleDirection/CommandType enums used in fixtures, not strings. ✓   Naming: <Noun>.test.ts. ✓
+  Error handling: unchanged; the CORS 500 envelope is {status, code, message} (pinned). ✓
+  Duplication: staleEvents test copies the publisher test's mock builders (disclosed; existing file may not be edited this spec) - Note N5. ⚠ ok.
+  Don'ts / Dependencies: none new. ✓   PDF/plan ambiguity: CORS -> Q16 written, not decided. ✓
+  Docs part of done: log entry ✓, CHANGELOG untouched ✓.   Git: Conventional commit on feature/closeout-stages-1-12; nothing pushed
+      (local 44 ahead of origin). ✓
+  Implementer's G1-G10: present with evidence. G3's lint line does not reproduce on the tree the implementer left (Finding 1).
+
+§6 CRITERIA vs the plan of record (item 7 "Done when")
+  | Criteria | Status | Evidence |
+  | `npx jest --coverage` prints `All files | 100 |` in % Stmts | ✅ Met | §2: "All files | 100 | 94.93 | 99.42 | 100 |", exit 0, threshold enforced (gate mutation exit 1) |
+  | (spec) 100% by tests, never exclusions (ruling 18) | ✅ Met | c5 0 ignores; collectCoverageFrom unchanged |
+  | (spec) every newly covered file has a red-capable test | ✅ Met | 9 implementer mutations + reviewer R11-R14 |
+  | (spec) evidence pasted per criterion | ⚠️ Partial | Findings 1-3: working-tree lint, criterion 2 tables, row 4 control - follow-up = the re-run |
+
+§7 MANUAL CHECKLIST: spec 34 has no manual item (REVIEW §7 lists none for it). Nothing to observe.
+
+VERDICT: SENT BACK (3 findings, all evidence or working tree; code and tests pass). Findings with "Done when" in ralph/fix_plan.md under item 34;
+Implemented unticked. A re-run needs no change to src/ or tests/. Reviewer also: amended spec 34 criterion 4's quoted Jest message
+(docs-only); Notes N1-N5 under "From the spec 34 review".
+Looked for and did not find: a src change; an exclusion or ignore pragma; a changed existing test; a test that only executes without
+asserting (every new file has a red mutation); a real network/db call in the new tests; a secret in diff/tree/history; a new dependency;
+a new warning in jest/pytest/mypy; a stale count.
+Reviewer's working-tree side effect: R11-R14 and the gate mutation were reverted with `git checkout --`, which also rewrote QueryLogger.ts,
+env.ts, connectWithRetry.ts, Logger.ts and Logger.test.ts with LF. 7 CRLF files remain for Finding 1.

@@ -257,10 +257,47 @@ Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · 
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
 Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
-  - [x] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 34"): 8 new test files (+48 tests), no existing test touched, `src/` diff 0
+  - [ ] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 34"): 8 new test files (+48 tests), no existing test touched, `src/` diff 0
     lines (no seam); `coverageThreshold` added; `npx jest --coverage` -> `All files | 100 | 94.93 | 99.42 | 100`, Node 569 / 38 suites;
     9 per-file mutations red then green, gate mutation exit 1; docs re-added (569 + 653 = 1222). Q16 (CORS foreign Origin is a 500) written.
+    **Unticked by the 2026-12-13 review (3 findings below, evidence/working-tree only).** The code and tests passed review: every gate
+    reproduces (100 stmts, 569/38, audits = baseline), the START table reproduces exactly, reviewer mutations R11-R14 + a gate mutation
+    red then green, all 24 G6 commands reproduce as written, real secrets 0 in diff/tree/history. A re-run needs **no commit to `src/` or
+    `tests/`**.
   - [ ] Reviewed (Opus)
+  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 34 REVIEW: sent back (3 findings)"):**
+    1. **The mutation harness left `src/` files CRLF in the working tree, so `npm run lint` fails on this machine; the log saw it and
+       called it harmless** (REVIEW §3 "Unrecorded notes"; §2 "a command that does not reproduce as written"). The harness restored each
+       mutated file "from a saved copy", written back with CRLF (Python text-mode write on Windows). `.gitattributes` pins `eol=lf` and
+       `.prettierrc.json` `endOfLine: "lf"`. Git normalises, so `git status` / `git diff --stat` show nothing. Prettier does not.
+       Evidence at review start: `git ls-files --eol node-service | grep -c "w/crlf"` -> **12** (exactly the 9 mutated `src/` files plus
+       3 new tests); `npm run lint` -> `✖ 1501 problems (1491 errors, 10 warnings)`, all `prettier/prettier`, only in those 9 files. The
+       committed blobs are clean: `git show HEAD:node-service/<f> | npx eslint --stdin --stdin-filename <f>` -> 0 errors for all 9, and
+       `--rule '{"prettier/prettier":["error",{"endOfLine":"auto"}]}'` -> `0 errors, 10 warnings`. The log's G3 says lint `0 errors`, and
+       criterion 6 says "git status shows "M" only from CRLF/LF stat refresh" without saying that a gate now fails. A later session already
+       read it as "an uncommitted change made outside this session" (log "fix_plan RESTORED", last line). The review's own reverts
+       (`git checkout --`) restored 5 of them; **7 remain**. Every later G3 on this machine will fail until this is fixed.
+       **Done when:** each remaining file is rewritten from the index. From the repo root, in Git Bash:
+       `for f in $(git ls-files --eol node-service | grep "w/crlf" | awk '{print $NF}'); do rm "$f" && git checkout -- "$f"; done`
+       (**no** `reset --hard` / `clean`). Then `git ls-files --eol node-service | grep -c "w/crlf"` -> `0` and `npm run lint` on
+       the working tree -> `0 errors`, both pasted. The harness rule goes under "Notes for the next iteration": restore with
+       `git checkout -- <file>` (or write bytes / `newline=''`), then check `git ls-files --eol` -> no `w/crlf`.
+    2. **Criterion 2: the per-file tables are not pasted as run** (spec: "each needs pasted output"; spec 32 finding 2 precedent). START is a
+       hand-condensed list under a command that cannot be run (`… | <rows below 100 in every column removed>`). END is one line plus a
+       sentence ("no file below 100 in % Stmts"). The values are right: the reviewer reproduced START exactly (`src/` is identical at
+       8192993, so the run equals HEAD minus the 8 new files) and END.
+       **Done when:** the re-run pastes, verbatim, the coverage table rows of a runnable command for START (e.g. the reviewer's
+       `npx jest --coverage --coverageThreshold='{}' --testPathIgnorePatterns /node_modules/ /tests/system/ getRulesAndCors DatabaseInit
+       QueryLogger connectDatabaseWithRetry 'database/schema' staleEvents 'main/Logger' envLoading 2>&1 | awk -F'|' 'NF>5 && ($2 ~
+       /File|All files/ || $2+0<100)'`, which prints `All files | 90.88 |` … and `Tests: 521 passed`) and for END (the same awk on
+       `npx jest --coverage`, which prints the header and `All files | 100 |` only).
+    3. **G6 row 4's control is a same-pattern grep that matches nothing** (PROMPT G6: "a same-pattern control that must match"; spec 32
+       finding 1 defined it). `git log -p --format= -- node-service/src node-service/scripts | grep -cE '^\+.*(sql`|\.raw\(|eval\(|execSync|spawn)'`
+       -> **0**. The log says so openly and offers a different-pattern control instead (`\.where\(|\.select\(` -> 1). A matching
+       same-pattern control exists: `git log -p --format= -- 'docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)'`
+       -> 78 at 4bdb902 (the log quotes the pattern). The other 23 commands reproduce as written.
+       **Done when:** the re-run's G6 restates row 4 with the row's own regex as the control, on a range where it matches, with its count
+       and the HEAD it was taken at. G1–G10 are restated for the re-run, with all three audits re-run.
 - **33a** — spec 33 review N1 (Q17 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
 Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **manual M7**
   - [x] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q17 (A); **approved by the user 2026-12-13: "approve spec 33a"**
@@ -660,3 +697,16 @@ pinned and asked, not changed.
   Later specs whose criteria run a full `up` should say "check the queue first". 🟢 process. N5 — PowerShell 5.1 strips inner double
   quotes passed to native exes, so `exec db sh -c '... "SELECT ..."'` prints nothing there; give users Git Bash for psql one-liners, or
   PowerShell's `Get-Content … | Set-Item env:` loader for env sourcing. 🟢 process.
+- **From the spec 34 review (2026-12-13):** N1 — **CRLF drift outside node-service too (older, not spec 34's):** `git ls-files --eol | grep -c
+  "w/crlf"` -> 57 at review start: 45 besides finding 1's 12. They are 33 `contracts/**/*.json`, 7 Python files from specs 31/32
+  (`conversion.py`, `models.py`, `add_rules_use_case.py`, `entities.py`, `enums.py`, `fake_rule_repository.py`, `test_rule_direction.py`),
+  2 `docs/` files and 3 `ralph/archive` files. No gate reads their endings today (Python 613/653 green, the JSON parses), so nothing fails.
+  The same `rm` + `git checkout --` loop over the whole repo clears them; the user's call. 🟢 N2 — spec 34 criterion 4 quoted an older Jest
+  wording (`coverage threshold for statements (100%) not met`). The real message is `Jest: Coverage for statements (NN%) does not meet
+  "global" threshold (100%)`. The implementer recorded this; the reviewer amended the spec text (docs-only). 🟢 N3 — `getRulesAndCors.test.ts`'s
+  JSDoc says the 400s are answered "reading nothing from the repository", but no test asserts it (a `SeedableRuleRepository` spy would). The
+  claim is true by inspection (the controller validates before calling the use case). 🟢 nit. N4 — still not covered, carried: the spec 32
+  review N2 whitespace-padded `" src"` direction test (not in spec 34's boxes); the spec 27 review's `routeNotFound.ts` JSDoc tidy and the
+  spec 33 review N3 `noRuleWrites.test.ts` JSDoc (spec 34 may not edit `src/` or existing tests). Spec 37 or a later spec. 🟢 N5 — the
+  implementer's note stands: `RabbitMqCommandPublisher.staleEvents.test.ts` copies the mock channel/connection builders of the existing
+  publisher test; extract them to `tests/fixtures/` when that file may be edited. 🟢
