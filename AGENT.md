@@ -162,9 +162,11 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml down
 Postgres is published on host port **5433** in dev (5432 inside the container).
 
 **Dev user 1 (spec 33):** `docker-compose.dev.yml` runs a one-shot `seed` service after `migrate`
-(`npm run db:seed` → `node-service/scripts/seed.ts`); `backend` waits for it to exit 0. It creates user 1
-only if missing (`Seed: user 1 already present - nothing to do` otherwise) and exits 1 on any error or if the
-new user does not get id 1. **Dev only** — the prod compose file has no `seed` (fixed test password).
+(`npm run db:seed` → `node-service/scripts/seed.ts`); `backend` waits for it to exit 0. It upserts user 1 with
+an explicit id (`INSERT ... ON CONFLICT (id) DO NOTHING`) and, only when it inserted, resyncs the `users` id
+sequence with `setval` in the same transaction (spec 33a, Q17): a deleted user 1 comes back as 1, the next default
+insert gets `max(id) + 1`, and a failure leaves nothing behind. `Seed: user 1 already present - nothing to do`
+(and no write at all) when it exists; exit 1 on any error. Rows the seed did not create are never touched. **Dev only** — the prod compose file has no `seed` (fixed test password).
 
 ## Environment files
 

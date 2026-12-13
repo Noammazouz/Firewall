@@ -306,7 +306,11 @@ Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
 - **33a** — spec 33 review N1 (Q17 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
 Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **manual M7**
   - [x] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q17 (A); **approved by the user 2026-12-13: "approve spec 33a"**
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 33a"): `scripts/seed.ts` is one transaction: insert user 1 with an explicit id,
+    `onConflictDoNothing({ target: id })`, explicit `.returning`, then `setval` (only when a row was inserted, never 0/NULL). The read-first select and the
+    "did not get id" branch are gone. All 13 criteria pass on probe databases (empty, N1 deleted-user-1 case, re-run leaves `last_value` 3|t) and on the dev
+    stack; mutations a, b, c1, c2 red/green as specified; Node 569 / 38 at 100 %, Python 613 / 653, mypy clean, lint 0 errors / 10 warnings (seed 3);
+    audits = baseline. AGENT.md and README updated. No change under `src/`, `tests/`, compose or packages.
   - [ ] Manual M7 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
 - **35** — Item 8: Node-side happy-flow system test → `ralph/specs/35-node-system-test.md`
@@ -721,3 +725,4 @@ pinned and asked, not changed.
   every mutation and count it only if tsc exits 0 and the named test fails on an assertion. 🟢 process. N2 — the re-run's G5 sentence for
   `git diff 4bdb902..HEAD -- node-service | wc -l` gives no number (measured 0). Write the count. 🟢 nit. N3 — the re-run loop was launched with
   33a's promise while 34 was first in the queue; the implementer re-ran 34 only and emitted no promise, which was correct. 33a is next. 🟢 process.
+- **From spec 33a (2026-12-13):** N1 — the spec's criterion 7 wording "no insert, no setval" on a re-run: the upsert still executes one `INSERT ... ON CONFLICT (id) DO NOTHING`, which writes no row, consumes no sequence value (`last_value` 3|t before and after) and runs no `setval`. The observable claim holds; the literal "no insert statement" would need the read-first select the spec removes (item 4). Reviewer to confirm that reading. 🟢 N2 — M7 is the user's (needs `down -v`, off-limits for the loop). N3 — the seed's compose comment (`docker-compose.dev.yml:77-84`) and README scripts table still say "creates user 1 only if missing" — true, left (compose is out of scope).

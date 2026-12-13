@@ -419,9 +419,11 @@ shows alembic's `Running upgrade X -> Y` lines for each migration it applied, an
 `Context impl PostgresqlImpl.` when the database was already at head.
 
 **Dev only: the `seed` service (spec 33).** After `migrate`, `docker-compose.dev.yml` runs a second one-shot
-service, `seed` (`npm run db:seed`, the backend's `builder` image). It creates user 1 if it is missing,
-because every write names a user and `rules.user_id` references `users.id`. On a seeded database it logs
-`Seed: user 1 already present - nothing to do` and exits 0, so a second `up` adds no user. `backend` starts
+service, `seed` (`npm run db:seed`, the backend's `builder` image). It upserts user 1 with an
+explicit id (since spec 33a) and resyncs the `users` id sequence in the same transaction, because every write names a
+user and `rules.user_id` references `users.id`: a deleted user 1 is recreated as 1, and the next ordinary insert gets
+the next free id. On a seeded database it logs `Seed: user 1 already present - nothing to do`, writes nothing and
+exits 0, so a second `up` adds no user. `backend` starts
 only after it exits 0. The production file has no `seed` service: the seed user has a fixed test password.
 
 **Host-only (no compose), e.g. against the dev database on port 5433:** run from `python-rule-service/`
