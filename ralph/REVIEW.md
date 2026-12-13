@@ -185,6 +185,18 @@ Reviewed while the spec's manual item is unobserved.**
 4. `python -m pytest -q` from `python-rule-service/` (env sourced) → green, with **no** manual seed step.
 5. `… up -d` again → `logs seed` shows "already present"; `SELECT count(*) FROM users` (via `exec db psql`) → `1`.
 
+### M7 — spec 33a: the seed recreates a deleted user 1 (Q16)
+
+Give the user Git Bash commands for `psql` one-liners (PowerShell 5.1 strips the inner quotes; spec 33 review N5). Check the queue
+first (`queue_status.py`): a full `up` starts the consumer.
+
+1. On the host: `docker compose --env-file .env.dev -f docker-compose.dev.yml down -v` (**destroys the dev volume** — the user runs it).
+2. `… up -d --build` → `… ps -a`: `migrate` and `seed` exited (0); `… logs seed` shows `Created user` with id 1.
+3. `… exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "DELETE FROM users WHERE id = 1"'` → `DELETE 1` (no rules
+   reference it on a fresh volume).
+4. `… up -d` → `seed` exited (0), `logs seed` shows a second `Created user` with id 1; `SELECT count(*), min(id) FROM users` → `1|1`.
+5. `python -m pytest -q` from `python-rule-service/` (env sourced) → green, with no manual seed step.
+
 ### M4 — spec 36: Postman Collection Runner
 
 1. Stack up (spec 29 flow). Postman → Import `docs/postman/firewall.postman_collection.json` and

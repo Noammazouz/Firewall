@@ -23503,3 +23503,17 @@ User asked how to fix the spec 33 review's 🟢 notes, then for best practice on
    Anyone who can read the logs can already `docker inspect` the env. But the per-attempt log lines already carry message + code, so N2
    adds nothing and costs shared-src changes. **User ruling: Q17 (A) won't fix**, reasons recorded in fix_plan.
  Files: ralph/fix_plan.md (Q16, Q17), this entry. No code, spec or rules file changed.
+
+
+SESSION - 2026-12-13 - Q16 RULED (A) + SPEC 33a WRITTEN (Opus 5.5, planner/reviewer; no code changed)
+=====================================================================================================
+User: "Q16 A". Recorded the ruling under Q16 in ralph/fix_plan.md and wrote ralph/specs/33a-seed-upsert.md: in scripts/seed.ts only,
+one transaction; insert user 1 with an explicit id + onConflictDoNothing({ target: usersTable.id }) + explicit .returning; setval
+(pg_get_serial_sequence('users','id'), max(id)) only when a row was inserted (a re-run writes nothing); remove the read-first select
+and the unreachable wrong-id branch; error path, logging and dev-only scope unchanged; Q17 (won't fix) keeps src/ untouched. 13 criteria:
+probe from empty with a collision proof (plain insert -> id 2), the N1 case (delete user 1 -> recreated, leftover 2 untouched, next
+insert 3), the sequence unchanged on a re-run, three mutations (no setval -> duplicate key; no onConflictDoNothing -> second run exit 1;
+throw inside vs outside the transaction), dev stack up with a queue check first, full gates + G6. Manual M7 added to REVIEW §7 (from
+zero, delete user 1, `up -d` recreates it, pytest green; Git Bash for psql, per the spec 33 review's N5).
+Queue: 33a inserted between 33 and 34, **Approved unticked** (needs the user's approval). PROMPT.md: order diagram + probe/seed
+permission extended to 33a. Spec 34's "Depends on" and criterion 1 now name 33a. H5 lists M7.

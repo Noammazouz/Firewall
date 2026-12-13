@@ -71,7 +71,7 @@ Twelve small, independent-looking changes that touch the same few files — `ser
 26 JSON 400 body → 27 JSON 404 → 28 Node 24 image → 29 migrate service → 30 read/write limits
 → 31 direction: alembic + Python  (Python accepts the field first)
 → 32 direction: Node + GET + contracts  (only then Node sends it)
-→ 33 coverage: delete ConflictError, move seed.ts → 34 coverage 100% → 35 system test
+→ 33 coverage: delete ConflictError, move seed.ts → 33a seed upsert (Q16) → 34 coverage 100% → 35 system test
 → 36 Postman → 37 README + close-out
 ```
 
@@ -94,8 +94,9 @@ authorization to:
 - run tests, scripts, `npm`, the Python interpreter, `python -m alembic current`
 - `docker compose build`, `up -d` (incl. `--build`, `--renew-anon-volumes`), `stop`, `start`, `ps`, `logs`,
   `run --rm` for the dev stack; `build` (never `up`) for the prod stack
-- create **and drop** a probe database **that you created** in the dev `db` container (specs 29, 31, 33) and run
-  alembic — including `downgrade` — **against that probe database only**; in spec 33 also `run --rm --no-deps seed`
+- create **and drop** a probe database **that you created** in the dev `db` container (specs 29, 31, 33, 33a) and run
+  alembic — including `downgrade` — **against that probe database only**; in specs 33 and 33a also `run --rm --no-deps seed`
+  (and, in 33a, plain `INSERT`/`DELETE` on that probe's `users` — criteria 5-7)
   against it (criterion 6)
 - run `docker compose … run --rm migrate` against the dev db (upgrade forward only)
 - **publish and consume real messages** only in specs **29** (the stack's own consumer), **32**

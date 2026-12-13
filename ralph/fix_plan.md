@@ -254,6 +254,12 @@ Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · 
     `closeout_seed_review_probe` 1|1 -> 1|1, dropped); every G6 row + control reproduces; real secrets 0 in diff/tree/history; reviewer
     mutations R9 (raw-SQL rules write in a non-seed script) and R10 (seed id guard off) red then green; gates and audits = baseline.
     Spec criterion 14 "611" -> "653" (docs-only typo).
+- **33a** — spec 33 review N1 (Q16 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
+Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **manual M7**
+  - [ ] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q16 (A); **not yet approved**
+  - [ ] Implemented (Sonnet)
+  - [ ] Manual M7 observed (user — REVIEW §7)
+  - [ ] Reviewed (Opus)
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
 Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
@@ -291,7 +297,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
-| H5 | REVIEW §7 manual checks M1–M6, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M4–M5 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M4, M5, M7 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -634,6 +640,8 @@ pinned and asked, not changed.
   N1 only, placed after 33 and before 34 (it touches `scripts/` only, outside coverage, so spec 34 is unaffected; spec 37's README and M5
   then describe and test the final seed). Re-run M6 from zero plus the deleted-user-1 case. Spec 33a is written once Q16 is ruled and
   then needs its own approval.
+  - **User ruling (2026-12-13): (A)** — "Q16 A". Upsert with explicit id 1 + `setval`, in one transaction. Spec written:
+    `ralph/specs/33a-seed-upsert.md` (queue item 33a, **not yet approved**). Manual check M7 added to REVIEW §7. Closed as a ruling.
 - **Q17 — spec 33 review N2: keep the driver error as `cause` in `connectWithRetry` (ruled).** The idea: `throw new Error(msg,
   { cause: lastError })` so that the seed's `Seed: failed` line could show the driver code instead of `code: "none"`.
   - **User ruling (2026-12-13): (A) won't fix.** Reasons, recorded so it is not re-raised: (1) no new information, because
