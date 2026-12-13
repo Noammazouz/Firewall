@@ -398,8 +398,8 @@ Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **nee
 - **35a** — (A) Q16: a foreign `Origin` answers 403 `CORS_ORIGIN_DENIED` (logged at `warn`), not the generic 500; (B) system-test hardening from
   the spec 35 review notes N1-N4 → `ralph/specs/35a-cors-origin-403.md`
 Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker, part B)**; no manual item
-  - [ ] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q16 (A); part B added the same day at the user's request (N1-N4 had been
-    put on spec 35 after it was Reviewed). Placed before 36 because Postman (36) and the README (37) document status codes. **Not yet approved.**
+  - [x] Approved (user, in the loop session 2026-12-13: "I approved it") — written 2026-12-13 by the reviewer (Opus) after Q16 (A); part B added the same day at the user's request (N1-N4 had been
+    put on spec 35 after it was Reviewed). Placed before 36 because Postman (36) and the README (37) document status codes. Approved by the user 2026-12-13.
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
@@ -465,6 +465,7 @@ needed. Then stop **without** emitting a completion promise.
 
 - **Spec 35a not yet approved** (2026-12-13). Its "Approved (user)" box is unticked and the item says **Not yet approved**; no work
   started. Tick Approved (and confirm H4 for part B), then re-run the loop.
+  - **Resolved 2026-12-13:** the user approved spec 35a in the loop session ("I approved it"). No longer blocking.
 
 ## Questions
 
