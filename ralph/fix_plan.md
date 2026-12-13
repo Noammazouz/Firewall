@@ -463,6 +463,9 @@ needed. Then stop **without** emitting a completion promise.
 - **Spec 32 awaiting a ruling on Q13 (2026-12-09).** Work committed, criteria 1-11 pass (log "CLOSE-OUT SPEC 32"); G5 forbids the promise while edits outside the permitted list stand. Implemented left unticked until Q13 is ruled.
   - **Resolved 2026-12-09:** user ruled Q13 (A); PROMPT.md's permitted list carries the spec 32 addendum. No longer blocking.
 
+- **Spec 35a not yet approved** (2026-12-13). Its "Approved (user)" box is unticked and the item says **Not yet approved**; no work
+  started. Tick Approved (and confirm H4 for part B), then re-run the loop.
+
 ## Questions
 
 Append here when the plan is genuinely ambiguous and the reading changes the structure of the work.
