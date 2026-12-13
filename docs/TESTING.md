@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**1174 tests across two services.** They are separate toolchains with different rules about
+**1222 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **521** across 30 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **569** across 38 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **613** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 521 tests, 30 suites
+## Node service — 569 tests, 38 suites
 
 ### Test Structure
 
@@ -54,6 +54,8 @@ node-service/tests/
 │   ├── main/
 │   │   ├── env.test.ts              # ENV-keyed database selection, broker names per ENV, credential handling
 │   │   ├── rateLimitConstants.test.ts # RATE_LIMIT.WRITE 100 / READ 1000, read > 5x agent polls
+│   │   ├── envLoading.test.ts       # Spec 34: .env files loaded outside test mode; invalid variable -> exit(1), no value echoed; non-validation errors rethrown
+│   │   ├── Logger.test.ts           # Spec 34: dev/prod level + format, console.* takeover, restoreConsole, circular objects
 │   │   ├── brokerStartup.test.ts    # Degraded start when the broker is down; missing settings still fail fast
 │   │   └── routingKeysContract.test.ts # ROUTING_SUFFIXES == contracts/routing-keys.json (shared with Python)
 │   └── adapters/
@@ -61,13 +63,19 @@ node-service/tests/
 │       │   └── bodyParserErrors.test.ts # isBodyParserError: accepts the two body-parser types only
 │       ├── database/
 │       │   ├── Database.test.ts         # Singleton guard on the connection handle
-│       │   └── connectWithRetry.test.ts # Connection-failure messages are never empty
+│       │   ├── DatabaseInit.test.ts     # Spec 34: init() stores one handle, idempotent, unset on failure
+│       │   ├── connectWithRetry.test.ts # Connection-failure messages are never empty
+│       │   ├── connectDatabaseWithRetry.test.ts # Spec 34: retry loop, fixed vs exponential waits, give-up (fake timers)
+│       │   ├── QueryLogger.test.ts      # Spec 34: query text + parameter COUNT only, never a value
+│       │   └── schema.test.ts           # Spec 34: rules -> users foreign key and the (user_id, type, value) unique index
 │       └── out/messaging/
-│           └── RabbitMqCommandPublisher.test.ts  # amqplib replaced by jest.mock - no connection
+│           ├── RabbitMqCommandPublisher.test.ts  # amqplib replaced by jest.mock - no connection
+│           └── RabbitMqCommandPublisher.staleEvents.test.ts # Spec 34: late channel event ignored; stale connection close failure warned
 │
 └── integration/adapters/in/http/
     ├── api.test.ts                  # Full request/response cycle via supertest
     ├── malformedBody.test.ts        # Spec 26: malformed JSON -> 400 INVALID_JSON, >100 KB -> 413, no echo, warn-only log, 500 still generic
+    ├── getRulesAndCors.test.ts      # Spec 34: GET /rules 400s (bad ?type=, no identity); foreign Origin -> 500 pinned (Q16)
     ├── unknownRoute.test.ts         # Spec 27: any unmatched path or method -> JSON 404 ROUTE_NOT_FOUND, path never echoed
     ├── rateLimits.test.ts           # Spec 30: separate read (1000) and write (100) counters, 429 body, each write method counts as a write
     ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
@@ -79,12 +87,12 @@ node-service/tests/
 
 ### What is NOT covered
 
-`PostgresRuleRepository` has **no automated tests**. Since spec 22 (Project 9) it is read-only -
-`findAll`, `findByType` and `toDomain`'s port-value string-to-number conversion; the write methods
-and their error translations are gone (Python is the only writer). Every suite runs against
-`InMemoryRuleRepository`, so the SQL of the read path is verified only by hand: spec 22's log entry
-shows `GET /rules` answered from the real dev database. Worth knowing before treating a green run as
-proof that a change to that class is safe.
+`PostgresRuleRepository`'s **SQL** has no automated test against a real database. Its row-to-rule mapping
+(`findAll`, `findByType`, the port string-to-number conversion, `direction`) is tested with the `Database`
+handle replaced by a stub (`PostgresRuleRepository.test.ts`), so a green run proves the mapping, not the
+query. The read path against Postgres is verified by hand - spec 22's log entry shows `GET /rules`
+answered from the real dev database. The same goes for `connectDatabaseWithRetry` and `Database.init`
+(spec 34): their logic is tested with `postgres` / Drizzle replaced, never with a live server.
 
 ### Tests need no database
 
@@ -510,10 +518,12 @@ jobs:
 
 ## Coverage Goals
 
-Target coverage (not enforced yet):
-- **Domain layer**: 100% (pure logic, easy to test)
-- **Application layer**: 95%+ (core business logic)
-- **Adapters layer**: 80%+ (includes infrastructure)
+**100% statement coverage, enforced (spec 34).** `jest.config.js` carries
+`coverageThreshold: { global: { statements: 100 } }`, so `npx jest --coverage` exits non-zero
+below 100 (`Jest: Coverage for statements (99.71%) does not meet "global" threshold (100%)`).
+There is no exclusion: `src/main/index.ts` (the composition root) is the one file left out of
+`collectCoverageFrom`, as before, and `grep -rn "istanbul ignore\|c8 ignore\|v8 ignore" node-service/src`
+finds nothing. Branch coverage is not a target (measured 94.93% at spec 34).
 
 ## Summary
 

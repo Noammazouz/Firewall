@@ -257,7 +257,9 @@ Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · 
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
 Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 34"): 8 new test files (+48 tests), no existing test touched, `src/` diff 0
+    lines (no seam); `coverageThreshold` added; `npx jest --coverage` -> `All files | 100 | 94.93 | 99.42 | 100`, Node 569 / 38 suites;
+    9 per-file mutations red then green, gate mutation exit 1; docs re-added (569 + 653 = 1222). Q16 (CORS foreign Origin is a 500) written.
   - [ ] Reviewed (Opus)
 - **35** — Item 8: Node-side happy-flow system test → `ralph/specs/35-node-system-test.md`
 Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker)**
@@ -425,6 +427,15 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   I rejected. (A) Accept both as inside spec 31's named change (and add them to the permitted list); (B) rule otherwise.
   Recommendation: (A).
   - **User ruling (2026-12-09): (A).** Both edits are inside spec 31's named change (schema head `0003_rule_direction`; `_SpyUseCase.execute` gains `direction`). Closed. Spec 32's Node change will hit the same class of issue only in Node, where its list already names the files.
+
+- **Q16 — a foreign `Origin` is answered with a generic 500 (found by spec 34, criterion 10; pre-existing, NOT changed).**
+  `server.ts` calls `callback(new Error('Not allowed by CORS'))`; the plain `Error` reaches `errorHandler`'s generic branch, so a
+  browser request from an origin outside `CONSTANTS.ALLOWED_ORIGINS` gets **500** `{status:'error', ...}` with no
+  `Access-Control-Allow-Origin` header (pinned by `getRulesAndCors.test.ts`; the body echoes neither the origin nor the CORS text).
+  A client mistake answered as a server fault, and the generic branch logs it at `error` with the stack. (A) a later spec: a
+  `CorsOriginDeniedError` -> 403 `CORS_ORIGIN_DENIED`, logged at `warn`, plus the test's expectation updated by name; (B) accept
+  and document. Recommendation: (A), a small spec of its own (it changes a named response). Needed before spec 37's README if it
+  documents the status codes.
 
 ## Notes for the next iteration
 

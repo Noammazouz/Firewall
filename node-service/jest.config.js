@@ -7,6 +7,7 @@ module.exports = {
   collectCoverageFrom: ['src/**/*.ts', '!src/**/*.d.ts', '!src/main/index.ts'],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],
+  coverageThreshold: { global: { statements: 100 } },
   moduleFileExtensions: ['ts', 'js', 'json'],
   // verbose:true prints a line per individual test AND keeps redrawing a "RUNS" block for
   // every in-flight suite. In any terminal that does not handle the cursor repositioning -
