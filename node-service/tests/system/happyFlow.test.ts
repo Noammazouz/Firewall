@@ -110,9 +110,13 @@ function readOperationId(response: JsonResponse): string {
   return body.operation_id;
 }
 
-/** True for the error `fetch` raises when `AbortSignal.timeout` fires. */
+/**
+ * True for the error `fetch` raises when `AbortSignal.timeout` fires: a `DOMException` named
+ * `TimeoutError`. Checked by name, not `instanceof Error` - the `DOMException` comes from Node's own
+ * realm, not jest's test context, so `instanceof` is false there (seen in spec 35a criterion 13).
+ */
 function isTimeoutError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'TimeoutError';
+  return isRecord(error) && error.name === 'TimeoutError';
 }
 
 async function request(
