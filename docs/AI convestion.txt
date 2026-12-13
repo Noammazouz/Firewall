@@ -24519,3 +24519,119 @@ G6 SECURITY AUDIT (own section)
  Severity: nothing found. Carried note: the dev compose restarts the backend on any file edit in node-service/ (nodemon) - a test run during an edit sees "fetch failed".
 
 Retro prompts for the user: hardest part was the nodemon restarts during the mutation run; concept: bounded polling with a named failure beats a jest timeout.
+
+SESSION - 2026-12-13 - SPEC 35 REVIEW: sent back (3 findings) (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8) - Node happy-flow system test
+Range: 9921949 (review 33a pass)..891c122. Commits: c5da644 (H4 observed), 17fc633 (test + script + docs), 891c122 (log fix-up). Verdict: CODE PASSES, EVIDENCE SENT BACK.
+
+§0 PREFLIGHT (Read tool, this session)
+ AGENT.md - "npm run test:system ... not part of npm test or test-all" (line 46, this spec's own line, checked against the script).
+ FIREWALL_RULES.md - Security Audit: "Review code against checklist" with all 12 categories; "Docs Is Part of Done" (the log is the record - finding 1).
+ preflight.mdc - "Never stub or mock past a real failure": the test was re-run against the real broker/Python, never mocked.
+ CLAUDE.local.md + tutor.mdc - tutor mode suspended only via H2 (ruling 23 confirmed 2026-12-08); Security Audit as its own step on every pass.
+ ralph/PROMPT.md - G6 "a same-pattern control that must match"; G9 "any point you had to interpret is under Questions".
+ ralph/REVIEW.md - §4a: a row whose command does not reproduce as written is automatically a finding.
+ docs/plans/closeout-ralph-plan.md ruling 19; firewall-repo-todo-stages-1-12.md item 8 "Done when: passes with the stack up, fails clearly (not hangs) with Python stopped".
+ ralph/specs/35-node-system-test.md - criteria 1-10, "each needs pasted output in the log".
+
+§1 ORIENT
+ git diff --stat 9921949..HEAD -> 8 files: AGENT.md +1, README.md +3, docs/TESTING.md +7, jest.config.js +2, package.json +1, tests/system/happyFlow.test.ts +203 (new),
+ AI log, fix_plan. Full diff read. Implementer entry "CLOSE-OUT SPEC 35" read. First review (no previous findings).
+ 891c122 ("spec 35 log - row 5 same-pattern control that matches") edits lines 24025-24026 = the "CLOSE-OUT SPEC 33a" entry (heading 23921, next heading 24045) -> finding 1.
+
+§2 RE-RUN (exactly as written)
+ C1: fix_plan spec 34 "[x] Reviewed (Opus) — 2026-12-13 first review sent back ...; re-review pass (log "SPEC 34 RE-REVIEW: pass")".
+ C2: npx jest --listTests | grep -c "tests/system" -> 0
+ C3: npm run test:system -- --listTests | grep -c "happyFlow" -> 1
+ C4: npm test -> Test Suites: 38 passed, 38 total / Tests: 569 passed, 569 total; npx jest --coverage 2>&1 | grep "All files" -> All files | 100 | 94.93 | 99.42 | 100
+ C5: docker compose ... ps -a -> backend running Up About an hour; db running Up About an hour (healthy); migrate exited Exited (0); python-rule-service running; seed exited Exited (0).
+     queue_status.py -> messages=0 consumers=1 (checked first). SYSTEM_TEST_BASE_URL=http://localhost:3000 npm run test:system twice:
+     run 1 Tests: 1 passed, 1 total / Time: 9.691 s / exit 0 wall 12s ; run 2 Tests: 1 passed, 1 total / Time: 7.64 s / exit 0 wall 10s
+ C6: stop python-rule-service -> npm run test:system -> exit 1 wall 41s (Time: 37.771 s < 150 s jest timeout), Tests: 1 failed, message:
+     "create: rule 203.0.113.110 did not reach the expected state within 30 s - is python-rule-service running and bound to the queue?"
+     start -> service.ready=1 after 5s -> Tests: 1 passed -> curl -s -H "X-User-Id: 1" ".../rules?type=ip" | grep -o "203.0.113.110" | wc -l -> 0; queue messages=0 consumers=1.
+     Self-heal visible in the Python log: after the restart create_rules (the queued one), delete_rules (self-heal), then create_rules / set_rule_status / delete_rules.
+ C7: implementer's mutation (test polls another IP) not repeated; reviewer mutation R23 below instead (breaks the system, not the test).
+ C8: reviewer fetch tap, no repo change - scratchpad tap_fetch.js:
+       const original = globalThis.fetch;
+       globalThis.fetch = async (url, init) => { const res = await original(url, init);
+         if (res.status === 202) { const body = await res.clone().json().catch(() => ({}));
+           process.stderr.write(`TAP ${init && init.method} ${String(url).replace(/^.*\/api\/firewall/, '')} 202 ${body.operation_id}\n`); }
+         return res; };
+     NODE_OPTIONS="--require <scratch>/tap_fetch.js" npm run test:system ->
+       TAP POST /ips 202 d086a0a8-79d3-4674-be63-48e7e3578e16 / TAP PATCH /rules/status 202 43fc060d-9213-4ded-a2b7-7f6170289e21 / TAP DELETE /rules 202 dd22c954-2779-463a-9e35-279cdef14ec3 / Tests: 1 passed
+     logs python-rule-service (ANSI stripped) | grep message.persisted ->
+       command_type=create_rules operation_id=d086a0a8-79d3-4674-be63-48e7e3578e16 / set_rule_status 43fc060d-9213-4ded-a2b7-7f6170289e21 / delete_rules dd22c954-2779-463a-9e35-279cdef14ec3 -> all three match.
+ C9: grep (implementer's) reproduces: README.md:467, README.md:694, AGENT.md:46, docs/TESTING.md:126.
+ C10: git diff 9921949..HEAD -- node-service/package.json node-service/package-lock.json | grep -E '^[+-][^+-]' ->
+       +    "test:system": "jest tests/system --runInBand --testPathIgnorePatterns=/node_modules/",
+ Gates: npx tsc --noEmit exit 0; npx tsc -p tsconfig.scripts.json exit 0; npm run lint -> ✖ 10 problems (0 errors, 10 warnings) (= baseline);
+  npm audit -> 19 moderate severity vulnerabilities (baseline, dev-only); npm audit --omit=dev -> found 0 vulnerabilities;
+  python -m mypy src -> Success: no issues found in 45 source files; pytest tests/unit -q -rw -> 613 passed; pytest -q -rw -> 653 passed (no warnings);
+  pip-audit -r requirements.txt -> No known vulnerabilities found; alembic current -> 0003_rule_direction (head);
+  git ls-files --eol node-service | grep -c "w/crlf" -> 0 (repo-wide 45 = spec 34 review N1, unchanged).
+
+§3 HUNT
+ Weakened tests: git diff 9921949..HEAD --name-status -- '*test*' | grep -vc '^A' -> 0 (only the new file). Nothing weakened.
+ Frozen code: git diff 9921949..HEAD -- node-service/src node-service/scripts python-rule-service contracts docker-compose.dev.yml docker-compose.prod.yml | wc -l -> 0.
+ Tests that cannot fail: reviewer mutation R23 (not the implementer's): RulesController.ts:77 execute(ids, active, userId) -> execute(ids, true || active, userId); tsc 0;
+  waited for /health (nodemon restart) -> Tests: 1 failed, "deactivate: rule 203.0.113.110 did not reach the expected state within 30 s - ..." (Time 40.146 s). RED.
+  Leftover right after the red run -> 0 (afterAll cleanup worked). git checkout -- the file; git diff --stat | wc -l -> 0; w/crlf 0; /health; Tests: 1 passed; leftover 0. GREEN.
+ Spec defects: c8 asks for the test run's 202 ids but the spec does not make the test expose them - satisfiable without a code change (tap above), so not a spec
+  amendment; the implementer substituted a curl round trip silently (finding 3).
+ Hostile inputs / two implementations: no new boundary (test is a client; src diff 0).
+ Fixture: git grep -l '203\.0\.113\.110' HEAD -- node-service python-rule-service docs/postman -> only happyFlow.test.ts; inside this phase's .90-.129.
+ Echo and logging: no src change; the test's own stderr write is the thrown error's message on cleanup failure only.
+ Compose and secrets: no compose change; row 7 below.
+ Scope creep: none (no new package, no src, not in test-all - as the spec says).
+ Stale docs: counts unchanged (569 / 38, 653); grep "test:system" pasted above; TESTING.md's "30 s deadline, 500 ms interval" = POLL_DEADLINE_MS / POLL_INTERVAL_MS; jest timeout 4*30+30 = 150 s.
+ Requirements in prose: bounded poll + named step ✓, jest timeout > sum stated ✓ (comment), afterAll best effort + comment on queued creates ✓, fetch / no any / type guards ✓.
+ Unrecorded notes: fixed cause text on every step; no per-fetch timeout; Prettier on line 193 (fix_plan spec 35 review N1-N6).
+
+§4 SECURITY AUDIT (own step)
+ 4a implementer's G6: present, but rows 1, 3, 6, 8-12 are prose with no command/count, row 2 has no control, row 4 names no files, row 5's control reads 0 and its fix landed in the
+    33a entry (finding 1), row 7 has no tree/history count -> finding 2.
+ 4b reviewer, HEAD 891c122, range 9921949..HEAD (T=node-service/tests/system/happyFlow.test.ts), each command as run:
+ 1 Input validation: grep -cE 'process\.env\.' $T -> 2 (SYSTEM_TEST_BASE_URL / _USER_ID, host-side dev tool, build a URL and a header only); ctl grep -rcE 'process\.env\.' node-service/src/main/env.ts -> 18. No new server boundary (src diff 0). 🟢 none
+ 2 ReDoS: git diff 9921949..HEAD -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp|/\^?\[|RegExp =)' -> 1 (UUID_PATTERN); ctl git log -p --format= -- node-service/src | grep -cE '^\+.*(new RegExp|/\^?\[|RegExp =)' -> 1.
+   Timed: 100000 'a' 0.19 ms; '0'x8 + 100000 '-' 0.05 ms; ('0'x8+'-')x12000 0.09 ms. Anchored, fixed-width classes, no nesting. 🟢 none
+ 3 Error leakage: grep -cE 'err\.message|error\.message|\.stack' $T -> 1 (afterAll stderr, the test's own error); ctl same on node-service/scripts/test-connection.ts -> 2. No response path changed. 🟢 none
+ 4 Injection: git diff 9921949..HEAD -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function|execSync)' -> 0; ctl git log -p --format= | grep -cE '<same>' -> 141. 🟢 none
+ 5 Path traversal: git diff 9921949..HEAD -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.(join|resolve)|open\()' -> 0;
+   ctl grep -cE 'readFile|readdirSync|read_bytes|path\.join' node-service/tests/unit/application/use-cases/PublishWriteUseCases.test.ts -> 3. 🟢 none
+ 6 XSS: git diff ... ':!docs/AI convestion.txt' | grep -cE '^\+.*(\)\.json\(|\.send\(|innerHTML)' -> 0; ctl grep -cE '\)\.json\(|\.send\(|innerHTML' node-service/src/adapters/in/http/middleware/errorHandler.ts -> 5.
+   (res\.(send|json|render) matches nothing in this codebase, ctl 0 in all node-service/src history - not usable.) 🟢 none
+ 7 Sensitive data: python -I <scratch>/g6_secrets35.py 9921949 (counts only; reads CLOUDAMQP_URL's password and POSTGRES_PASSWORD from .env.dev; counts str.count over
+   git diff 9921949..HEAD, git grep -I -h -e . HEAD, git log -p --all --format=, and .env.dev) ->
+   amqp_password diff 0 tree 0 history 0 control(.env.dev) 1 / postgres_password diff 0 tree 0 history 0 control(.env.dev) 1.
+   git diff ... ':!docs/AI convestion.txt' | grep -ciE '^\+.*(password|secret|token|amqps?://|api.?key)' -> 0; ctl grep -ciE '<same>' node-service/src/main/env.ts -> 26. 🟢 none
+ 8 Rate limiting: grep -cE "request\('(POST|PATCH|DELETE)'" $T -> 5 call sites (≤ 4 writes + 1 cleanup per run, < 100); ctl grep -cE "request\('GET'" $T -> 1 (≤ ~4x60 polls per run, < 1000).
+   Host IP, not the VM's counter. Limiters unchanged (src diff 0); body-parser order still carried (row 12). 🟢 none
+ 9 CORS: git diff 9921949..HEAD -- node-service/src | grep -ci cors -> 0; ctl grep -ci cors node-service/src/adapters/in/http/server.ts -> 5. Q16 (foreign Origin 500) still open. 🟢 unchanged
+ 10 Dependencies: package diff = the script line only (C10); npm audit 19 moderate dev-only, --omit=dev 0, pip-audit clean = baseline; image unchanged. 🟢 none
+ 11 Authentication: grep -c 'X-User-Id' $T -> 1 (the test sends the carried header); ctl grep -rci 'x-user-id' node-service/src/adapters/in | awk -F: '{s+=$2} END{print s}' -> 1.
+   X-User-Id unauthenticated + identity-before-format: 🚫 carried, nothing worse. 
+ 12 Logging: git diff ... ':!docs/AI convestion.txt' | grep -cE '^\+.*(console\.|logger\.|stderr\.write)' -> 1 (test cleanup stderr); ctl git log -p --format= -- node-service/scripts | grep -cE '<same>' -> 28.
+   No service log line added. 🟢 none
+ Severity: no Critical/High/Medium. Lows are the N-notes.
+
+§5 RULES COMPLIANCE
+ Hexagonal: src diff 0 ✓. Coding: no any (grep 0; ctl 3 in src history), explicit return types on every named function; 4 pollRule arrow callbacks contextually typed (N4 nit).
+ Type precision: IpRule.mode/.direction are string in a black-box client (N4 nit). Naming/constants ✓ (POLL_* / JEST_TIMEOUT_MS / TEST_IP named). Errors: n/a (no src).
+ Duplication: one poll helper ✓. Dependencies: none new ✓. Ambiguity: c8 substituted without a Question ✗ (finding 3).
+ Docs part of done: entry exists ✓, but 891c122 edited a reviewed entry ✗ (finding 1). Git: Conventional ✓, branch feature/closeout-stages-1-12 ✓,
+ 17fc633 not on origin (origin tip 71e3018) ✓. G1-G10 reproduced in the entry: present; G3 eol command has "...", G5 has no command, G6 incomplete ✗ (findings 2, 3).
+
+§6 CRITERIA vs PLAN ITEM 8 "Done when"
+ | npm run test:system passes with the stack up | ✅ Met | C5, two runs 12 s / 10 s wall |
+ | fails clearly (not hangs) with Python stopped | ✅ Met | C6, exit 1 in 41 s naming `create` and the cause |
+ | testPathIgnorePatterns + test:system script (ruling 19) | ✅ Met | C2 0 / C3 1 / C10 |
+ | cleans up even on failure | ✅ Met | R23 red run -> leftover 0 (afterAll); C6 restart -> self-heal -> 0 |
+ | evidence in the log (spec "each needs pasted output") | ⚠️ Partial | findings 1-3 - follow-up: spec 35 re-run, log only |
+
+§7 MANUAL: spec 35 has no manual item in REVIEW §7 (M1-M7 cover 29, 30, 32, 33, 33a, 36, 37). Nothing to observe; H4 for this spec observed by the user 2026-12-13 (entry above).
+
+§8 VERDICT: SENT BACK (3 findings, fix_plan spec 35 "Review findings"): 1 891c122 rewrote the 33a entry (row 5 replaced, row 6 deleted) and left spec 35's row 5 unfixed;
+ 2 G6 rows not reproducible / no matching controls / row 7 without tree+history; 3 c5, c8 (silent substitution), c10, G3, G5 described instead of pasted.
+ Implemented unticked; a re-run changes only docs/AI convestion.txt (restore the two 33a lines, then a new append-only re-run entry).
+Looked for and did not find: a weakened or changed existing test; a src / Python / compose / contracts change; a new dependency; a fixture IP collision; a secret in
+ the diff, tree or history; an audit above baseline; a new lint or pytest warning; a hang (every failure named its step within 41 s); a rule left behind after red or green runs.

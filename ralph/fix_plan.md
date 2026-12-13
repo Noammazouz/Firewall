@@ -348,8 +348,42 @@ Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **man
 - **35** — Item 8: Node-side happy-flow system test → `ralph/specs/35-node-system-test.md`
 Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker)**
   - [x] Approved (user, H2)
-  - [x] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 35"): `tests/system/happyFlow.test.ts` + `test:system` script; all 10 criteria pass (2 consecutive passes, Python-stopped failure names the step in 38 s, mutation red/green); Node 569 / 38 at 100 %, Python 613 / 653, audits = baseline.
-  - [ ] Reviewed (Opus)
+  - [ ] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 35"): `tests/system/happyFlow.test.ts` + `test:system` script; all 10 criteria pass (2 consecutive passes, Python-stopped failure names the step in 38 s, mutation red/green); Node 569 / 38 at 100 %, Python 613 / 653, audits = baseline.
+    **Unticked by the 2026-12-13 review (3 findings below, log/evidence only).** The code passed review: criteria 2-8 reproduce live (2 passes 12 s /
+    10 s wall; Python stopped -> exit 1 in 41 s naming `create`; restart -> pass, leftover 0; the test's own three 202 ids = Python's three
+    `message.persisted` ids), reviewer mutation R23 (status route always `active: true`) red at `deactivate` then green, `afterAll` cleaned up after
+    the red run, `src/`/Python/compose/contracts diff 0, no existing test changed, gates and audits = baseline, real secrets 0 in diff/tree/history.
+    A re-run needs **no change under `node-service/` or the docs it edited** — only `docs/AI convestion.txt`.
+  - [ ] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35 REVIEW: sent back (3 findings)").
+  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 35 REVIEW: sent back (3 findings)"):**
+    1. **Commit 891c122 rewrote a reviewed spec's log entry instead of spec 35's** (REVIEW §5 "Docs part of done"; §4a). Titled "spec 35 log - row 5
+       same-pattern control that matches", it edits lines 24025-24026, which belong to "CLOSE-OUT SPEC 33a" (heading line 23921, reviewed in 9921949):
+       33a's row 5 (`grep -cE 'readFile|…' $S -> 0 ; control … node-service/tests (summed) -> 13`) is replaced by spec 35's row text, and 33a's
+       row 6 (XSS) is **deleted**. Evidence: `git show 891c122 | grep -c '^-.*6 XSS'` -> 1; `grep -n "^CLOSE-OUT SPEC 33a (" "docs/AI convestion.txt"`
+       -> 23921, the next heading is 24045. Spec 35's own row 5 (the "CLOSE-OUT SPEC 35" entry) still says its control "printed 0 … (control not
+       matching …)", so the row 891c122 meant to fix is unfixed. (Its corrected control reproduces: `grep -cE "readFile|readdirSync|read_bytes|path\.join"
+       node-service/tests/unit/application/use-cases/PublishWriteUseCases.test.ts` -> 3.)
+       **Done when:** the two 33a lines are restored byte-for-byte —
+       `git diff 9921949 HEAD -- 'docs/AI convestion.txt' | grep -c '^@@ -2402'` -> 0 (no hunk inside the 33a entry) — and spec 35's row 5 is restated
+       with the matching control in the re-run's own entry (append-only: earlier entries are history and are never edited).
+    2. **G6 does not reproduce as written** (REVIEW §4a; spec 29 F2 / 30 F3 / 32 F1 / 34 F3 / 33a F1 precedent). Rows 1, 3, 6, 8, 9, 10, 11, 12 are prose
+       with no command and no count; row 2 has no control; row 4's "over the 3 files -> 0 each" names no files; row 5's control reads 0 (finding 1); row 7
+       has no whole-tree or all-history count of the real secrets (REVIEW §4b row 7 minimum; the spec 33a re-review N1 asked for the counting script's body
+       in the row). The reviewer's rows, each with a matching same-pattern control, are in the review entry (e.g. row 6 needs `\)\.json\(` — Node always
+       writes `res.status(..).json(..)`, so `res\.(send|json)` matches nothing anywhere, control 0).
+       **Done when:** the re-run's G6 restates all 12 rows for `9921949..HEAD`, each command and each same-pattern control on its own line exactly as run,
+       with its real count (≥ 1 for every control) and the HEAD it was taken at; row 7 pastes the body of a count-only script (secret read from `.env.dev`,
+       never printed) and its diff / tree / history / control counts. All three audits re-run; G1–G10 restated.
+    3. **Criteria described instead of pasted, and one substituted silently** (spec: "each needs pasted output in the log"; spec 32 F2 / 34 F2 / 33a F2;
+       PROMPT G9). c5: the spec says "`ps -a` pasted" — the log gives a summary. c8: the spec asks for the passing **test run's** three `operation_id`s
+       matched to its 202 bodies; the log substitutes a manual curl round trip on `203.0.113.111` without a Question, while G9 says "no ambiguity decided
+       silently". The test discards its 202 ids, but they are observable without a code change: the reviewer's `NODE_OPTIONS="--require <scratch>/tap_fetch.js"
+       npm run test:system` printed `d086a0a8-…`, `43fc060d-…`, `dd22c954-…`, exactly the next three `message.persisted` ids (source in the review entry).
+       c10: the `package.json` diff is described. G3's eol command is written `git ls-files --eol ... | grep -c` (does not run); G5 gives no command or count.
+       **Done when:** the re-run pastes, run this pass: `… ps -a` verbatim; c8 for the test's own run (the tap, or a Question if another reading is
+       wanted) with the 202 ids and the three persisted ids side by side; `git diff 9921949..HEAD -- node-service/package.json node-service/package-lock.json
+       | grep -E '^[+-][^+-]'` output; `git ls-files --eol node-service | grep -c "w/crlf"` with its count; G5 as `git diff 9921949..HEAD --name-status --
+       '*test*'` with its output.
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**
   - [x] Approved (user, H2)
@@ -778,3 +812,13 @@ pinned and asked, not changed.
   same-pattern control (`grep -rci 'x-user-id' node-service/src/adapters/in` -> 1). Accepted because disclosed; a control that reads 0 is not a control. 🟢
   N3 — reviewer mutation R22: `setval(…, false)` (off-by-one: is_called false) -> probe from empty `1|f`, plain insert **duplicate key on users_pkey**
   (red); reverted -> `1|t`, insert -> 2 (green). Criterion 5's collision proof catches it.
+- **From the spec 35 review (2026-12-13):** N1 — the poll's failure text always ends "is python-rule-service running and bound to the queue?", also for
+  `deactivate` / `delete`, where Python ran the create fine (R23 showed it at `deactivate`, the cause there was Node). Naming the step keeps it diagnosable;
+  a per-step hint would be better. 🟢 N2 — `fetch` has no per-request timeout: a gateway that accepts the connection and never answers ends in jest's bare
+  150 s timeout, not the named message. A stopped gateway fails fast (`fetch failed`). 🟢 N3 — `tests/` is in ESLint's `ignores` and no format gate reads it;
+  `happyFlow.test.ts:193` is not Prettier-formatted (`npx prettier --check "tests/**/*.ts"` -> 9 files, 8 pre-existing). 🟢 pre-existing class. N4 — the
+  test types `IpRule.mode` / `.direction` as `string` and four `pollRule` callbacks have no explicit return type (contextually typed; lint never sees
+  tests). A black-box client asserting wire values may keep `string`; FIREWALL_RULES says "always" for return types. 🟢 nit. N5 — a `node-service/` file
+  edit while the stack is up restarts `backend` (nodemon on the bind mount); a mutation run must wait for `/health` after the edit and after the revert. 🟢
+  process. N6 — criterion 8 is easiest with a fetch tap preloaded from outside the repo (`NODE_OPTIONS=--require`), no test change; the reviewer's source
+  is in the review entry. 🟢 process.
