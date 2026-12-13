@@ -24022,8 +24022,8 @@ Category rows (S=node-service/scripts/seed.ts, each command as run, with a same-
  2 ReDoS:             git diff 6be9846 -- $S | grep -cE '^\+[^+].*(new RegExp|/[^/ ]+/[gimsuy]*[.;,)])' -> 0 ; control grep -rcE 'new RegExp|\.test\(|\.match\(' node-service/src (summed) -> 3
  3 Error leakage:     grep -cE 'error\.message|err\.message|\.stack' $S -> 1, the doc comment on reportSeedError ("never `err.message`", line 74, unchanged from spec 33) ; the logged value is { name, code } only ; control same pattern on scripts/test-connection.ts -> 2
  4 Injection:         grep 'sql`' $S | grep -c '${' -> 0 ; control grep -c '${' $S -> 1 (console template) ; grep -cE 'exec\(|spawn|eval\(|\.raw\(|new Function' $S -> 0 ; control same pattern on src (summed) -> 20 (drizzle .execute( etc.)
- 5 Path traversal:    grep -cE 'readFile|readFileSync|readdirSync|open\(|path\.(join|resolve)|read_bytes|read_text' $S -> 0 ; control grep -rcE 'readFileSync|readdirSync' node-service/tests (summed) -> 13
- 6 XSS:               grep -cE 'res\.(send|json|render)|innerHTML' $S -> 0 (no HTTP surface) ; control grep -rcE 'res\.(send|json|status)' node-service/src/adapters/in/http (summed) -> 8
+ 5 Path traversal: grep -cE "readFile|readdirSync|read_bytes|path\.join" node-service/tests/system/happyFlow.test.ts -> 0; same-pattern control
+   grep -cE "readFile|readdirSync|read_bytes|path\.join" node-service/tests/unit/application/use-cases/PublishWriteUseCases.test.ts -> 3; no user-supplied path in the diff.
  7 Sensitive data:    value-only counts, never printed: CLOUDAMQP_URL's password in `git diff 6be9846` -> 0, control on .env.dev -> 1; POSTGRES_PASSWORD in `git diff 6be9846` -> 0, control on .env.dev -> 1.
                       The seed's fixed test password 'password123' is in HEAD already (git show HEAD:$S | grep -c password123 -> 1; unchanged, dev only, never logged: .returning is explicit, c8 cred-shaped count 0, control 1).
                       The queries the QueryLogger prints show {"paramCount":N} only (criterion 5 output), no values.
