@@ -306,13 +306,40 @@ Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
 - **33a** — spec 33 review N1 (Q17 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
 Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **manual M7**
   - [x] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q17 (A); **approved by the user 2026-12-13: "approve spec 33a"**
-  - [x] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 33a"): `scripts/seed.ts` is one transaction: insert user 1 with an explicit id,
+  - [ ] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 33a"): `scripts/seed.ts` is one transaction: insert user 1 with an explicit id,
     `onConflictDoNothing({ target: id })`, explicit `.returning`, then `setval` (only when a row was inserted, never 0/NULL). The read-first select and the
     "did not get id" branch are gone. All 13 criteria pass on probe databases (empty, N1 deleted-user-1 case, re-run leaves `last_value` 3|t) and on the dev
     stack; mutations a, b, c1, c2 red/green as specified; Node 569 / 38 at 100 %, Python 613 / 653, mypy clean, lint 0 errors / 10 warnings (seed 3);
     audits = baseline. AGENT.md and README updated. No change under `src/`, `tests/`, compose or packages.
-  - [ ] Manual M7 observed (user — REVIEW §7)
-  - [ ] Reviewed (Opus)
+    **Unticked by the 2026-12-13 review (2 findings below, evidence only).** The code passed review: criteria 2-10 reproduce as written (probes
+    `closeout_seed33a_review_probe_*`, dropped), reviewer mutation R21 (setval runs on every run) red then green, gates and audits = baseline, real
+    secrets 0 in diff/tree/history, M7 observed. A re-run needs **no change to `scripts/`, `src/`, `tests/`, compose or packages**.
+  - [x] Manual M7 observed (user — REVIEW §7) — **observed 2026-12-13 in the first review** (log "SPEC 33a REVIEW: sent back", §7 verbatim): `down -v` ->
+    `up -d --build` -> migrate + seed exited (0), `Created user: {"id":1,...}` 13:48:26; user 1 deleted by hand (`DELETE 1`, count 0) -> plain `up -d` ->
+    seed exited (0), second `Created user: {"id":1,...}` 13:52:58 after `setval`, users `1|1`; `pytest -q` 653 passed, no manual seed step. The code M7
+    exercises is final (the findings are evidence-only), so it need not be repeated.
+  - [ ] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 33a REVIEW: sent back (2 findings)").
+  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 33a REVIEW: sent back (2 findings)"):**
+    1. **G6 does not reproduce as written** (REVIEW §4a; spec 34 finding 3 and spec 30 finding 3 precedent). (a) Row 4's second control is logged as
+       "control same pattern on src (summed) -> 20 (drizzle .execute( etc.)". The same pattern on src matches nothing:
+       `grep -rcE 'exec\(|spawn|eval\(|\.raw\(|new Function' node-service/src | awk -F: '{s+=$2} END{print s}'` -> **0** (and `grep -rE … | wc -l` -> 0).
+       The 20 only comes from a different pattern: `grep -rcE 'execute\(' node-service/src | awk -F: '{s+=$2} END{print s}'` -> 20 (`exec\(` needs the
+       paren right after `exec`, so `.execute(` never matches). A same-pattern control that matches exists:
+       `git log -p --format= | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function)'` -> 133 at 27aadf4. (b) Row 7 gives descriptions, not
+       commands ("CLOUDAMQP_URL's password in `git diff 6be9846` -> 0, control on .env.dev -> 1"), and no whole-tree or all-history count (REVIEW §4b
+       row 7 minimum). Rows 1, 2, 5 and 6 say "(summed)" without the summing command; they reproduce with `| awk -F: '{s+=$2} END{print s}'`.
+       **Done when:** the re-run's G6 restates all 12 rows for `6be9846..HEAD`, each command and each **same-pattern** control on its own line exactly as
+       run (summing included), with its real count and the HEAD it was taken at; row 4's control matches (≥ 1) with the row's own regex; row 7 gives a
+       runnable count-only command (the secret read from `.env.dev` inside the command, never printed) for the diff, the tree (`git grep -c -F`) and all
+       history (`git log -p --all`), with the `.env.dev` control. All three audits re-run; G1–G10 restated.
+    2. **Criterion 12 described instead of pasted** (spec: "each needs pasted output in the log"; spec 32 finding 2 / spec 34 finding 2 precedent). The
+       log gives the command `grep -rnE "did not get id|does not get id|already present|db:seed|moved on|sequence" README.md AGENT.md docs/*.md
+       scripts/test-all.* node-service/package.json docker-compose.dev.yml node-service/scripts/*.ts`, then a prose summary for "Before" and "After".
+       Run as written it prints **21** lines at HEAD; at the start (`git grep -nE "<same pattern>" 6be9846 -- README.md AGENT.md 'docs/*.md'
+       'scripts/test-all.*' node-service/package.json docker-compose.dev.yml 'node-service/scripts/*.ts' | wc -l`) **24**. The conclusion stands (the
+       reviewer reproduced it: no current-tense line still describes the wrong-id exit).
+       **Done when:** the re-run pastes, verbatim, the full output of that grep at `6be9846` (via `git grep … 6be9846 -- …`) and at HEAD, and marks
+       which lines changed and which were left as still true.
 - **35** — Item 8: Node-side happy-flow system test → `ralph/specs/35-node-system-test.md`
 Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker)**
   - [x] Approved (user, H2)
@@ -343,7 +370,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
-| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M4, M5, M7 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4, M5 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -726,3 +753,16 @@ pinned and asked, not changed.
   `git diff 4bdb902..HEAD -- node-service | wc -l` gives no number (measured 0). Write the count. 🟢 nit. N3 — the re-run loop was launched with
   33a's promise while 34 was first in the queue; the implementer re-ran 34 only and emitted no promise, which was correct. 33a is next. 🟢 process.
 - **From spec 33a (2026-12-13):** N1 — the spec's criterion 7 wording "no insert, no setval" on a re-run: the upsert still executes one `INSERT ... ON CONFLICT (id) DO NOTHING`, which writes no row, consumes no sequence value (`last_value` 3|t before and after) and runs no `setval`. The observable claim holds; the literal "no insert statement" would need the read-first select the spec removes (item 4). Reviewer to confirm that reading. 🟢 N2 — M7 is the user's (needs `down -v`, off-limits for the loop). N3 — the seed's compose comment (`docker-compose.dev.yml:77-84`) and README scripts table still say "creates user 1 only if missing" — true, left (compose is out of scope).
+- **From the spec 33a review (2026-12-13):** N1 — implementer's N1 **confirmed**: "writes nothing" on a re-run means no row and no sequence change; executing
+  `INSERT … ON CONFLICT (id) DO NOTHING` is the only form item 4 allows. Not a finding. N2 — **criterion 7 cannot catch a `setval` that runs on every run**:
+  in its state `max(id)` = `last_value` = 3, so an unconditional `setval(max)` leaves `3|t` too. Reviewer mutation R21 (the `if (user === undefined) return`
+  guard removed; tsc 0) on a probe with the sequence ahead of `max(id)` (users {1,2}, `last_value` 3): real code `3|t` -> `3|t`, mutant `3|t` -> **`2|t`**,
+  red; reverted, green. The behaviour is right; a later seed spec should use a sequence-ahead state for its "re-run writes nothing" check. 🟢 N3 — REVIEW §7
+  M7 step 3's `exec db sh -c '… "DELETE …"'` fails in PowerShell 5.1 (inner quotes stripped -> `ERROR: syntax error at end of input`, nothing deleted; the
+  two SELECTs print nothing). A form that works in PowerShell: `"DELETE FROM users WHERE id = 1;" | docker compose … exec -T db sh -c 'psql -U $POSTGRES_USER
+  -d $POSTGRES_DB -tA'` (SQL on stdin, no inner double quotes). Env loading for pytest in PowerShell: `Get-Content ..\.env.dev, .env.dev | Where-Object { $_
+  -match '^\s*[A-Za-z_][A-Za-z0-9_]*=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$($k.Trim())" $v.Trim().Trim('"').Trim("'") }`. Use
+  both in spec 37's README and in later manual checks. 🟢 process. N4 — the `db.transaction` callback (`async tx => …`) has no explicit return type;
+  `@typescript-eslint/explicit-function-return-type` allows typed function expressions, so lint is silent. FIREWALL_RULES says "always". 🟢 nit, a later
+  touch of the seed may annotate it. N5 — a re-run never resyncs a sequence that is *behind* `max(id)` (e.g. someone inserted an explicit id by hand while
+  user 1 existed): by design (spec 33a item 3, "a re-run writes nothing"); dev only. 🟢

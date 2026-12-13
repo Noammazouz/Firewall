@@ -24040,3 +24040,126 @@ N1 - spec 33a criterion 7 says a re-run does "no insert, no setval". With one-st
      is proven; the literal "no insert statement" would need the read-first select the spec removes on purpose (item 4). Reviewer: confirm that reading, or rule otherwise. 🟢
 N2 - M7 (REVIEW §7) is the user's: from zero `up -d --build` leaves user 1; delete user 1 by hand, plain `up -d` recreates it. Not run here (needs `down -v`, which is off-limits for the loop).
 N3 - PowerShell 5.1 note unchanged from spec 33 N5; all psql one-liners here were run from Git Bash.
+
+================================================================================
+SESSION - 2026-12-13 - SPEC 33a REVIEW: sent back (2 findings) (Opus 5.5, reviewer, ralph/REVIEW.md §0-§8) - dev seed upsert + setval (Q17 A)
+================================================================================
+Reviewed commit 27aadf4 ("CLOSE-OUT SPEC 33a"), start 6be9846. Verdict: SENT BACK, 2 findings, both evidence-only. The code passed review; M7 observed.
+
+§0 Preflight (read with the tool this session): AGENT.md (Ralph work gated twice; Reviewed is the reviewer's box) · FIREWALL_RULES.md (Security Audit
+its own step, npm audit + pip-audit + 12 categories) · preflight.mdc (verify by executing; a tick is a claim) · CLAUDE.local.md + tutor.mdc (tutor mode
+mandatory; suspended here only because fix_plan H2 confirms ruling 23) · ralph/PROMPT.md (G6: same-pattern control that must match) · ralph/REVIEW.md (§7 is a
+stop) · docs/plans/closeout-ralph-plan.md (ruling 18 seed in scripts/, ruling 27 manual checks) · docs/plans/firewall-repo-todo-stages-1-12.md (item 7) ·
+ralph/specs/33a-seed-upsert.md · ralph/fix_plan.md (33a item, Q17, Q18).
+
+§1 Orient: git log 6be9846..HEAD -> 1 commit, 27aadf4 feat(seed): ... (spec 33a, Q17). Files: AGENT.md, README.md, docs/AI convestion.txt,
+node-service/scripts/seed.ts, ralph/fix_plan.md. Full diff read. Implementer entry "CLOSE-OUT SPEC 33a" read. First review (no earlier findings).
+
+§2 Re-run (this session):
+ c2  grep -c onConflictDoNothing -> 1 ; setval -> 2 ; transaction -> 2 ; "did not get id" -> 0 ; grep -cE "\.returning\(\)" -> 0 ;
+     git diff 6be9846..HEAD --stat -- node-service/src node-service/tests docker-compose.dev.yml docker-compose.prod.yml node-service/Dockerfile node-service/package.json | wc -l -> 0
+ c3  npx tsc --noEmit -> exit 0 ; npx tsc -p tsconfig.scripts.json -> exit 0 ; npm run lint -> "✖ 10 problems (0 errors, 10 warnings)" ;
+     npx eslint scripts/seed.ts -> "✖ 3 problems (0 errors, 3 warnings)" (no-console 26, 65, 69)
+ c4  npx jest tests/unit/architecture/noRuleWrites.test.ts -> Tests: 11 passed, 11 total ; git diff 6be9846..HEAD --stat -- '*test*' '*tests*' | wc -l -> 0
+ c5  probe closeout_seed33a_review_probe_c5 (pre-count LIKE 'closeout_seed33a%' -> 0): migrate 3 "Running upgrade" lines, exit 0; seed -> insert ... on
+     conflict ("id") do nothing returning "id","name","usersRoles" {"paramCount":4} / SELECT setval(...) {"paramCount":0} / Created user:
+     {"id":1,"name":"Test User","role":"admin"}, exit 0; count,min -> 1|1; plain INSERT ... RETURNING id -> 2; seed -> "Seed: user 1 already present -
+     nothing to do", exit 0; count -> 2
+ c6  probe _c6: default inserts -> 1 2; DELETE 1; seq 2|t; seed -> Created user id 1, exit 0; array_agg -> {1,2}; plain insert -> 3
+ c7  same probe: seq before 3|t; seed -> already present, exit 0; seq after 3|t; count 3
+ c8  seed on closeout_seed33a_review_nodb -> exit=1, `Seed: failed {"name":"Error","code":"none"}`; grep -cE 'password123|amqps?://|postgres(ql)?://[^ ]*:[^ ]*@'
+     on the output -> 0, control on .env.dev -> 1. Probes dropped: SELECT count(*) FROM pg_database WHERE datname LIKE 'closeout_seed33a%' -> 0
+ c10 queue first: PYTHONPATH=src python scripts/queue_status.py -> messages=0 consumers=1. users before 1|1 seq 1; up -d --build -> migrate Exited (0), seed
+     Exited (0), backend running; logs seed -> "Seed: user 1 already present - nothing to do"; users after 1|1 seq 1
+ c11 python -m pytest -q -rw -> 653 passed in 22.52s ; tests/unit -q -rw -> 613 passed in 8.20s ; no warnings
+ Gates: npm test -> Test Suites: 38 passed, 38 total / Tests: 569 passed, 569 total ; npx jest --coverage | grep "All files" ->
+     "All files | 100 | 94.93 | 99.42 | 100" ; python -m mypy src -> Success: no issues found in 45 source files ; alembic current -> 0003_rule_direction (head)
+ Audits: npm audit -> 19 moderate severity vulnerabilities ; npm audit --omit=dev -> found 0 vulnerabilities ; pip-audit -r requirements.txt -> No known
+     vulnerabilities found. = phase baseline.
+ CRLF: git ls-files --eol node-service | grep -c "w/crlf" -> 0 (before and after the reviewer mutation).
+
+§3 Hunt:
+ Weakened tests: no test file changed (0). Differential: seed behaviour on a re-run compared against the pre-spec claim - see R21.
+ Tests that cannot fail / reviewer mutation R21 (not done by the implementer): removed `if (user === undefined) { return undefined; }` so setval runs on
+   every run; npx tsc -p tsconfig.scripts.json -> 0. Probe with the sequence AHEAD of max(id) (seed, two default inserts 2,3, DELETE id 3 -> users {1,2},
+   seq 3|t). Real code: seq before 3|t max 2 -> already present -> after 3|t. Mutant: before 3|t max 2 -> setval logged -> after 2|t RED. Reverted with
+   git checkout -- node-service/scripts/seed.ts; git diff --stat | wc -l -> 0; file i/lf w/lf; real code again 3|t -> 3|t GREEN. Criterion 7 as written
+   (max = last_value = 3) cannot see this mutant -> Note N2.
+ Spec defects: implementer N1 (re-run still executes the ON CONFLICT insert) - confirmed as the intended reading, no amendment. Criterion 7's state - N2.
+ Hostile inputs / two implementations: no new boundary (the seed reads no client input; POSTGRES_DB_DEV is config). N/A.
+ Echo and logging: QueryLogger prints {"paramCount":N} only (c5 output); Created user logs id/name/role only.
+ Scope creep: none (only seed.ts + docs; src/tests/compose/Dockerfile/package diff 0).
+ Stale docs: grep -rnE "did not get id|does not get id|already present|db:seed|only if (it is )?missing" over README, AGENT.md, docs/*.md, scripts/test-all.*,
+   package.json, compose: README:469 "Create dev user 1 if missing (idempotent ...)" true; docker-compose.dev.yml:79-80 "creates user 1 only if it is missing"
+   true (compose out of scope); docs/QUICK_START.md:54 true; AGENT.md:165-169 / README:422-426 describe the upsert. No line describes the wrong-id exit.
+ Requirements in prose: empty-table form named in the log (GREATEST(COALESCE(MAX(id),1),1)); seed warnings 3; leftover row 2 untouched (c6) - all done.
+ Unrecorded notes: none hidden; implementer N1-N3 recorded.
+ FINDING 2 (criterion 12): the log gives the grep then prose "Before:/After:". Run as written: 21 lines at HEAD; git grep -nE "<same pattern>" 6be9846 --
+   <same paths> | wc -l -> 24. Not pasted.
+
+§4 Security Audit (own step)
+ 4a implementer's G6: present, 12 rows, audits pasted. Reproduced as written: r1 0 ctl 6 · r2 0 ctl 3 · r3 1 ctl 2 · r4 `grep 'sql`' $S | grep -c '${'` 0 ctl 1
+   · r5 0 ctl 13 · r6 0 ctl 8 · r8 0 ctl 2 · r9 0 ctl 2 · r11 0 / 1 / 0 · r12 0 ctl 3 (summed rows need `| awk -F: '{s+=$2} END{print s}'`, not written).
+   FINDING 1: r4's second control `grep -rcE 'exec\(|spawn|eval\(|\.raw\(|new Function' node-service/src` (summed) -> 0, logged 20; 20 is
+   `grep -rcE 'execute\(' node-service/src` (summed), a different pattern. Matching same-pattern control: git log -p --format= | grep -cE
+   '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function)' -> 133 at 27aadf4. r7 written as descriptions, no tree/history count.
+ 4b reviewer's audit (scope: 6be9846..HEAD):
+ | Category | Finding | Severity |
+ | Input Validation | no client input; grep -cE 'req\.|process\.argv|process\.env' seed.ts -> 0 (ctl 6 on controllers) | none |
+ | ReDoS | no regex added: git diff 6be9846 -- seed.ts | grep -cE '^\+[^+].*(new RegExp|/[^/ ]+/[gimsuy]*[.;,)])' -> 0 (ctl 3 on src) | none |
+ | Error Leakage | failure logs {name, code} only: c8 output `{"name":"Error","code":"none"}`; no HTTP surface | none |
+ | Injection | setval SQL constants only: grep 'sql`' seed.ts | grep -c '${' -> 0 (ctl grep -c '${' seed.ts -> 1); insert parameterised ($1..$4) | none |
+ | Path Traversal | no file I/O in seed.ts (r5 0, ctl 13) | none |
+ | XSS | no HTTP response (r6 0, ctl 8) | none |
+ | Sensitive Data | real db + broker passwords, counted by a python -I script reading .env.dev (never printed): diff 0 / tree 0 / all history 0,
+   control .env.dev 1 each; password123: 1 removed + 1 added line in seed.ts (moved, dev-only, pre-existing); .returning explicit; c5/c8 logs 0 values | 🟢 pre-existing |
+ | Rate Limiting | no HTTP surface; server.ts untouched (src diff 0); carried row 12 body-parser order unchanged | none |
+ | CORS | src diff 0; Q16 foreign-Origin 500 still carried | none (carried) |
+ | Dependencies | 19 moderate dev-only / 0 / clean = baseline; package.json diff 0; Node 24 image unchanged | none |
+ | Authentication | X-User-Id unchanged (src/adapters/in diff 0); 🚫 carried rows 1, 1a unchanged; seed writes users only (insert(usersTable) 1, rulesTable 0) | carried |
+ | Logging | 4 console lines, fixed text; grep -E 'console\.' seed.ts | grep -ci password -> 0 (ctl 3); console.error only on failure | none |
+ No Critical/High/Medium. G6 evidence problems = finding 1.
+
+§5 Rules compliance
+ Hexagonal: scripts/seed.ts imports src/main/env + src/adapters/database only (as spec 33); no domain/application change. Coding: explicit return types on
+ seed() and reportSeedError(); the transaction callback is inferred (lint allows typed function expressions) -> Note N4 nit. No any. Type precision:
+ SeedExitCode enum kept; created is {id,name,role} | undefined, not a sentinel. Naming unchanged. Error handling: top-level .catch -> fixed message.
+ Duplication: none. Don'ts: no silent catch; SEED_USER_ID constant. Dependencies: none new. Ambiguity: implementer raised N1 instead of deciding silently.
+ Docs: AI log entry present; CHANGELOG not touched (spec 37). Git: Conventional `feat(seed):`, branch feature/closeout-stages-1-12,
+ git branch -r --contains HEAD | wc -l -> 0, status clean. Implementer G1-G10: present; G6 = finding 1; G2 c12 = finding 2.
+
+§6 Criteria Self-Check (plan item 7 + Q17 ruling + spec 33a)
+ | Criteria | Status | Evidence |
+ | Q17 (A): upsert explicit id 1 + setval, one transaction | ✅ Met | seed.ts:30-62; c5/c6; mutation c (implementer), R21 |
+ | A deleted user 1 comes back as 1, no stray row | ✅ Met | c6 {1,2}; M7 step 4 `1|1` |
+ | Re-run writes nothing | ✅ Met | c7 3|t -> 3|t; R21 real code 3|t -> 3|t with seq ahead |
+ | Next default insert does not collide | ✅ Met | c5 -> 2, c6 -> 3 |
+ | Item 7 "Done when" `All files | 100 |` still holds | ✅ Met | coverage 100 / 94.93 / 99.42 / 100 |
+ | Docs describe the new seed | ✅ Met | AGENT.md:164-169, README:421-427; grep above |
+ | Evidence pasted as run (G2 c12, G6) | ⚠️ Partial | findings 1, 2 -> re-run |
+ | M7 manual | ✅ Met | §7 below |
+
+§7 Manual M7 (user, 2026-12-13, verbatim excerpts; queue checked first: messages=0 consumers=1)
+ Step 1 (PowerShell): `docker compose --env-file .env.dev -f docker-compose.dev.yml down -v` ->
+   "✔ Container firewall-noammazouz-dev-python-rule-service-1 Removed / backend-1 Removed / seed-1 Removed / migrate-1 Removed / db-1 Removed /
+    ✔ Volume firewall-noammazouz-dev_db_data Removed / ✔ Network firewall-noammazouz-dev_default Removed"
+ Step 2: `up -d --build` -> "✔ Volume firewall-noammazouz-dev_db_data Created ... ✔ Container firewall-noammazouz-dev-db-1 Healthy 9.6s /
+   migrate-1 Exited 11.2s / python-rule-service-1 Started 11.5s / seed-1 Exited 17.3s / backend-1 Started 15.7s".
+   `ps -a` -> backend "Up Less than a second", db "Up 14 seconds (healthy)", migrate "Exited (0) 7 seconds ago", python-rule-service "Up 6 seconds",
+   seed "Exited (0) 1 second ago". `logs seed` -> "2026-12-13 13:48:26 [debug] : Query: insert into "users" (...) on conflict ("id") do nothing returning
+   "id", "name", "usersRoles" {"paramCount":4}" / "Query: SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT GREATEST(COALESCE(MAX(id), 1), 1)
+   FROM users)) {"paramCount":0}" / "2026-12-13 13:48:26 [info] : Created user: {"id":1,"name":"Test User","role":"admin"}"
+ Step 3, first attempt (PowerShell, the REVIEW §7 text as written): SELECT -> (no output); DELETE -> "ERROR:  syntax error at end of input / LINE 1: DELETE";
+   SELECT -> (no output). Nothing deleted (PowerShell 5.1 strips inner quotes, spec 33 review N5). Second attempt, SQL on stdin
+   (`"<sql>;" | docker compose ... exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -tA'`): "1|1" / "DELETE 1" / "0".
+ Step 4: `up -d` -> "✔ Container firewall-noammazouz-dev-migrate-1 Exited 2.3s / seed-1 Exited 7.7s", backend Running. `ps -a` -> seed "Exited (0) Less
+   than a second ago", backend "Up 4 minutes". `logs seed` -> second run "2026-12-13 13:52:58 [debug] : Query: insert ... on conflict ("id") do nothing ..." /
+   "Query: SELECT setval(...)" / "2026-12-13 13:52:58 [info] : Created user: {"id":1,"name":"Test User","role":"admin"}". SELECT count(*), min(id) -> "1|1".
+ Step 5: env loaded with the PowerShell Get-Content | Set-Item loader; `venv\Scripts\python -m pytest -q` -> "653 passed in 14.65s".
+ M7 OBSERVED. The code M7 exercises is final (both findings are evidence-only), so a re-review need not repeat it.
+
+§8 Verdict: SENT BACK (2 findings, ralph/fix_plan.md 33a "Review findings"). Implemented unticked; Manual M7 observed ticked; Reviewed unticked.
+ Notes added (fix_plan "From the spec 33a review"): N1 implementer's N1 confirmed; N2 criterion 7 blind to an always-on setval (R21); N3 PowerShell-safe
+ psql and env-loader forms for M7 / spec 37; N4 transaction callback return type nit; N5 re-run never resyncs a sequence behind max(id), by design.
+ Looked for and did not find: a test change; a src/compose/package change; a password or URI in any seed log line; a real secret in diff/tree/history;
+ a stale current-tense line about the wrong-id exit; a new warning; an audit above baseline; a left-over probe database; a CRLF file in node-service.
