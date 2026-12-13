@@ -257,7 +257,7 @@ Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · 
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
 Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 34"): 8 new test files (+48 tests), no existing test touched, `src/` diff 0
+  - [x] Implemented (Sonnet) — re-run 2026-12-13 (log "CLOSE-OUT SPEC 34 RE-RUN"): findings 1-3 closed, no src/tests change (CRLF restored from the index, lint 0 errors; START/END tables pasted; row 4 own-regex control 79). First pass: 2026-12-13 (log "CLOSE-OUT SPEC 34"): 8 new test files (+48 tests), no existing test touched, `src/` diff 0
     lines (no seam); `coverageThreshold` added; `npx jest --coverage` -> `All files | 100 | 94.93 | 99.42 | 100`, Node 569 / 38 suites;
     9 per-file mutations red then green, gate mutation exit 1; docs re-added (569 + 653 = 1222). Q16 (CORS foreign Origin is a 500) written.
     **Unticked by the 2026-12-13 review (3 findings below, evidence/working-tree only).** The code and tests passed review: every gate
@@ -710,3 +710,4 @@ pinned and asked, not changed.
   spec 33 review N3 `noRuleWrites.test.ts` JSDoc (spec 34 may not edit `src/` or existing tests). Spec 37 or a later spec. 🟢 N5 — the
   implementer's note stands: `RabbitMqCommandPublisher.staleEvents.test.ts` copies the mock channel/connection builders of the existing
   publisher test; extract them to `tests/fixtures/` when that file may be edited. 🟢
+- **From the spec 34 re-run (2026-12-13):** mutation-harness rule — restore a mutated file with `git checkout -- <file>` (or write bytes / `newline=''`), then check `git ls-files --eol node-service | grep -c "w/crlf"` -> 0; never write the saved copy back in Windows text mode.

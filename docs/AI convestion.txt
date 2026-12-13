@@ -23695,3 +23695,96 @@ asserting (every new file has a red mutation); a real network/db call in the new
 a new warning in jest/pytest/mypy; a stale count.
 Reviewer's working-tree side effect: R11-R14 and the gate mutation were reverted with `git checkout --`, which also rewrote QueryLogger.ts,
 env.ts, connectWithRetry.ts, Logger.ts and Logger.test.ts with LF. 7 CRLF files remain for Finding 1.
+
+
+============================================================================================================================
+SESSION - 2026-12-13 - CLOSE-OUT SPEC 34 RE-RUN (Sonnet 5.5, ralph loop iteration 1): the 3 review findings; no src/ or tests/ change
+============================================================================================================================
+
+Preflight (G1) - read this iteration with the Read tool: ralph/PROMPT.md (G1-G10, audit never deferred), AGENT.md (Node gates incl. `npx jest --coverage`),
+.cursor/rules/FIREWALL_RULES.md (docs are part of done; 12-category Security Audit), .cursor/rules/preflight.mdc (verify by executing),
+CLAUDE.local.md (tutor mode suspended by ruling 23; audit is its own step), ralph/fix_plan.md, ralph/specs/34-coverage-100-statements.md.
+Queue note: the loop was started with the promise SEED-UPSERT-COMPLETE (spec 33a), but the first unchecked "Implemented" item is spec 34
+(sent back, 3 findings), and 33a may not start before 34 is Reviewed. So this pass re-runs spec 34 only; no promise for 33a is true.
+
+WHAT / WHY / BEST PRACTICE
+What: closed the 3 findings of "SPEC 34 REVIEW: sent back" - (1) the working tree had 7 `src/`/`tests/` files with CRLF endings (left by the mutation harness),
+which made `npm run lint` fail on this machine; rewritten from the index. (2) criterion 2's START / END tables pasted verbatim from a runnable command.
+(3) G6 row 4's same-pattern control restated on a range where it matches. No file under node-service/src or node-service/tests changed (git status clean after).
+Why: REVIEW §2/§3 - a command that does not reproduce as written, and an unrecorded failing gate. Best practice: Yes - restore from the index, never reset --hard / clean.
+
+FINDING 1 - CRLF (before / after, run this pass from the repo root, Git Bash)
+$ git ls-files --eol node-service | grep -c "w/crlf"        -> 7 at start (db.ts, schema.ts, RulesController.ts, server.ts, RabbitMqCommandPublisher.ts, schema.test.ts, envLoading.test.ts)
+$ for f in $(git ls-files --eol node-service | grep "w/crlf" | awk '{print $NF}'); do rm "$f" && git checkout -- "$f"; done
+$ git ls-files --eol node-service | grep -c "w/crlf"        -> 0
+$ cd node-service && npm run lint                            -> "10 problems (0 errors, 10 warnings)"   (all no-console in scripts/, Q15 baseline)
+$ git status --short | wc -l                                 -> 0
+Harness rule (also in fix_plan Notes): restore a mutated file with `git checkout -- <file>` (or write bytes / newline=''), then check `git ls-files --eol` has no `w/crlf`.
+
+FINDING 2 - criterion 2, verbatim, both from a runnable command (cd node-service; PYTHONIOENCODING=utf-8)
+START: npx jest --coverage --coverageThreshold='{}' --testPathIgnorePatterns /node_modules/ /tests/system/ getRulesAndCors DatabaseInit QueryLogger connectDatabaseWithRetry 'database/schema' staleEvents 'main/Logger' envLoading 2>&1 | awk -F'|' 'NF>5 && ($2 ~ /File|All files/ || $2+0<100)'
+---------------------------------|---------|----------|---------|---------|--------------------------------------
+File                             | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+---------------------------------|---------|----------|---------|---------|--------------------------------------
+All files                        |   90.88 |    84.79 |   89.01 |   90.71 |
+ adapters/database               |   59.42 |    60.71 |   41.66 |   60.29 |
+  QueryLogger.ts                 |      50 |      100 |       0 |      50 | 9-12
+  connectWithRetry.ts            |      55 |    66.66 |      60 |   56.41 | 62-100
+  db.ts                          |      60 |       25 |      50 |      60 | 39-44,57
+  schema.ts                      |      80 |      100 |       0 |      80 | 42-53
+ adapters/in/http                |   96.87 |       75 |     100 |   96.87 |
+  server.ts                      |   96.87 |       75 |     100 |   96.87 | 40
+ adapters/in/http/controllers    |   97.56 |       75 |     100 |   97.56 |
+  RulesController.ts             |   94.59 |       75 |     100 |   94.59 | 47,59
+ adapters/out/messaging          |   98.03 |    93.33 |   94.44 |   98.01 |
+  RabbitMqCommandPublisher.ts    |      98 |    93.33 |   94.44 |   97.97 | 197,237
+ main                            |   80.89 |    84.05 |   80.35 |   80.89 |
+  Logger.ts                      |    55.1 |    42.85 |   41.17 |    55.1 | 76-80,96,135,140,144,148,153-186,204
+  env.ts                         |   91.48 |    94.54 |   97.22 |   91.48 | 34,465-473
+(same run's summary, grep -E "^(Tests|Test Suites):": Test Suites: 30 passed, 30 total / Tests: 521 passed, 521 total)
+END: npx jest --coverage 2>&1 | awk -F'|' 'NF>5 && ($2 ~ /File|All files/ || $2+0<100)'   (exit 0; the awk keeps only the header and rows below 100 in % Stmts -> none)
+---------------------------------|---------|----------|---------|---------|-------------------
+File                             | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+---------------------------------|---------|----------|---------|---------|-------------------
+---------------------------------|---------|----------|---------|---------|-------------------
+$ npx jest --coverage 2>&1 | grep "All files"  -> All files                        |     100 |    94.93 |   99.42 |     100 |
+$ same run: Test Suites: 38 passed, 38 total / Tests: 569 passed, 569 total
+
+FINDING 3 - G6 row 4, own-regex control (HEAD 6c5f620 before this entry; the AI log quotes the pattern, so the count rises with later docs commits)
+$ git diff 8192993..4bdb902 -- node-service | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function)'                          -> 0
+$ git log -p --format= -- 'docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function)'                   -> 79  (same regex, must match: it does)
+
+G1-G10 (this pass)
+G1 Preflight - above. G2 findings 1-3 run this pass - above. G4 nothing stubbed; db up (Running), no mock past a failure.
+G3 Gates: npx tsc --noEmit -> exit 0 ; npm run lint -> 10 problems (0 errors, 10 warnings) ; npm test -> Test Suites: 38 passed, 38 total / Tests: 569 passed, 569 total ;
+   npx jest --coverage -> All files | 100 | 94.93 | 99.42 | 100 | (exit 0) ; python -m mypy src -> Success: no issues found in 45 source files ;
+   pytest tests/unit -q -rw -> 613 passed (no warnings) ; pytest -q -rw (db up) -> 653 passed (no warnings) ; python -m alembic current -> 0003_rule_direction (head).
+G5 No test touched: `git status --short` empty after the CRLF restore; git diff 4bdb902..HEAD -- node-service | wc -l is docs-free of tests (no node-service edit this pass).
+G7 Rules compliance: no code written; nothing to fence. G8 Docs: this entry + fix_plan note; stale grep not needed (no count changed; 569 / 653 / 1222 re-measured above).
+G9 Ambiguity: the loop promise names spec 33a while the queue's first open item is 34 - recorded above, not decided silently; no seam added.
+G10 Committed: see end of entry.
+
+G6 SECURITY AUDIT (own section; range 8192993..4bdb902 = the spec 34 diff, nothing in node-service changed since; commands as run from the repo root; HEAD 6c5f620)
+Automated: $ cd node-service && npm audit -> 19 moderate severity vulnerabilities (baseline 19, dev-only) ; npm audit --omit=dev -> found 0 vulnerabilities (baseline 0) ;
+           $ cd python-rule-service && venv/Scripts/pip-audit -r requirements.txt -> No known vulnerabilities found.
+ 1 Input Validation: git diff 8192993..4bdb902 --stat -- node-service/src | wc -l -> 0   (control: git diff 8192993..4bdb902 --stat -- node-service/tests | wc -l -> 9)
+ 2 ReDoS: git diff 8192993..4bdb902 -- node-service/src | grep -cE '^\+.*(new RegExp|\.match\(|\.test\()' -> 0   (control: git grep -cE 'new RegExp|\.match\(|\.test\(' -- node-service/src | wc -l -> 3)
+          git diff 8192993..4bdb902 -- node-service/tests | grep -cE '^\+.*(toMatch\(/|new RegExp)' -> 2 (tests only, fixed strings)
+ 3 Error Leakage: git diff 8192993..4bdb902 -- node-service/tests | grep -cE '^\+.*not\.toContain' -> 9 (new tests assert absence); Q16 (CORS 500) pre-existing 🟢, carried.
+ 4 Injection: git diff 8192993..4bdb902 -- node-service | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function)' -> 0
+          control, same regex: git log -p --format= -- 'docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function)' -> 79 at 6c5f620
+ 5 Path Traversal: git diff 8192993..4bdb902 -- node-service | grep -cE '^\+.*(readFileSync|readFile\(|readdirSync|read_bytes|read_text|path\.join|createReadStream)' -> 0
+          control: git log -p --format= -- node-service | grep -cE '^\+.*(readFileSync|readFile\(|readdirSync|read_bytes|read_text|path\.join|createReadStream)' -> 14
+ 6 XSS: git diff 8192993..4bdb902 -- node-service | grep -cE '^\+.*(res\.send\(|innerHTML|\.html\()' -> 0
+          control: git log -p --format= -- node-service/src | grep -cE '^\+.*(res\.send\(|res\.status\(.*\)\.json\(|innerHTML)' -> 15
+ 7 Sensitive Data (counted, never printed; P read from .env.dev): POSTGRES_PASSWORD diff/tree/history = 0 / 0 / 0, control .env.dev = 1 ;
+          CLOUDAMQP_URL diff/tree/history = 0 / 0 / 0, control .env.dev = 1  (git diff 8192993..4bdb902 | grep -cF -- "$P" ; git grep -cF -- "$P" | wc -l ; git log -p --all --format= | grep -cF -- "$P")
+ 8 Rate Limiting: git diff 8192993..4bdb902 -- node-service/src | grep -cE 'RATE_LIMIT' -> 0   (control: git grep -cE 'RATE_LIMIT' -- node-service/src | wc -l -> 2)
+ 9 CORS: git diff 8192993..4bdb902 -- node-service/src | grep -cE 'cors|ALLOWED_ORIGINS' -> 0   (control: git grep -ciE 'cors|ALLOWED_ORIGINS' -- node-service/src | wc -l -> 2)
+10 Dependencies: git diff 8192993..4bdb902 --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0   (control: git log --oneline -- node-service/package.json | wc -l -> 7)
+11 Authentication: git diff 8192993..4bdb902 -- node-service/src | grep -ciE 'x-user-id|authorization' -> 0   (control: git grep -ciE 'x-user-id' -- node-service/src | wc -l -> 2); X-User-Id still unauthenticated (🚫 carried).
+12 Logging: git diff 8192993..4bdb902 -- node-service/src | grep -cE '^\+.*logger\.' -> 0   (control: git grep -cE 'logger\.(warn|error|info)' -- node-service/src | wc -l -> 7)
+Also: grep -rn 'istanbul ignore\|c8 ignore\|v8 ignore' node-service/src | wc -l -> 0   (control: grep -rn 'eslint-disable' node-service/src | wc -l -> 7)
+Severity: Critical 0, High 0, Medium 0, Low 1 (Q16, pre-existing, carried). No change since the first pass; the code is the code the reviewer passed.
+
+Notes for the next iteration: (1) 45 non-node CRLF files remain outside this spec (review N1, the user's call). (2) The queue's next item is 33a, but only after spec 34 is Reviewed by Opus.
