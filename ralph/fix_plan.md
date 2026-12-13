@@ -306,7 +306,10 @@ Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
 - **33a** — spec 33 review N1 (Q17 A): the dev seed becomes an upsert with explicit id 1 + `setval`, in one transaction → `ralph/specs/33a-seed-upsert.md`
 Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **manual M7**
   - [x] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q17 (A); **approved by the user 2026-12-13: "approve spec 33a"**
-  - [ ] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 33a"): `scripts/seed.ts` is one transaction: insert user 1 with an explicit id,
+  - [x] Implemented (Sonnet) — re-run 2026-12-13 (log "CLOSE-OUT SPEC 33a RE-RUN"): findings 1-2 closed, no code change (`scripts/`, `src/`, `tests/`, compose,
+    packages diff 0). F1: G6 restated, 12 rows for `6be9846..HEAD` (HEAD 40e7a4d), each command and same-pattern control on its own line with its count (row 4 control 137, row 7
+    runnable via `python -I`, diff/tree/history 0, `.env.dev` control 1); three audits = baseline. F2: criterion 12's grep pasted verbatim at `6be9846` (24) and HEAD (25), changed vs
+    left lines marked. First pass: 2026-12-13 (log "CLOSE-OUT SPEC 33a"): `scripts/seed.ts` is one transaction: insert user 1 with an explicit id,
     `onConflictDoNothing({ target: id })`, explicit `.returning`, then `setval` (only when a row was inserted, never 0/NULL). The read-first select and the
     "did not get id" branch are gone. All 13 criteria pass on probe databases (empty, N1 deleted-user-1 case, re-run leaves `last_value` 3|t) and on the dev
     stack; mutations a, b, c1, c2 red/green as specified; Node 569 / 38 at 100 %, Python 613 / 653, mypy clean, lint 0 errors / 10 warnings (seed 3);

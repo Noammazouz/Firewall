@@ -24163,3 +24163,185 @@ node-service/scripts/seed.ts, ralph/fix_plan.md. Full diff read. Implementer ent
  psql and env-loader forms for M7 / spec 37; N4 transaction callback return type nit; N5 re-run never resyncs a sequence behind max(id), by design.
  Looked for and did not find: a test change; a src/compose/package change; a password or URI in any seed log line; a real secret in diff/tree/history;
  a stale current-tense line about the wrong-id exit; a new warning; an audit above baseline; a left-over probe database; a CRLF file in node-service.
+
+================================================================================
+CLOSE-OUT SPEC 33a RE-RUN (2026-12-13, Sonnet 5.5 as implementer, ralph loop iteration 1 of the re-run) - review findings 1 and 2 (evidence only)
+================================================================================
+Start 6be9846 (spec 34 re-review pass). Reviewed commit 27aadf4, review commit 40e7a4d (HEAD at the start of this pass).
+This pass changes NO code: git diff 27aadf4..HEAD --stat -- node-service/scripts node-service/src node-service/tests docker-compose.dev.yml
+docker-compose.prod.yml node-service/Dockerfile node-service/package.json -> empty before this entry's commit.
+Preflight (G1): AGENT.md (audit is its own step; baseline compare) / FIREWALL_RULES.md (docs part of done, 12-category audit) / preflight.mdc (verify by
+executing, paste output) / CLAUDE.local.md (an unreproducible audit is a send-back) / ralph/PROMPT.md (G6: exact command + same-pattern control that matches) /
+ralph/fix_plan.md (first unchecked Implemented = 33a, item before it (34) Reviewed; findings 1-2) / ralph/REVIEW.md §1-§4 / ralph/specs/33a read with the tool.
+
+--- Finding 2: criterion 12, pasted verbatim (run this pass) ---
+Command as written in the first entry, at 6be9846 via git grep with the same paths:
+$ git grep -nE "did not get id|does not get id|already present|db:seed|moved on|sequence" 6be9846 -- README.md AGENT.md 'docs/*.md' 'scripts/test-all.*' node-service/package.json docker-compose.dev.yml 'node-service/scripts/*.ts' | wc -l
+24
+BEFORE 6be9846:AGENT.md:61:`tsconfig.scripts.json` (base config + `scripts/**/*`, `rootDir: "."`, `noEmit`), which `npm run db:seed` /
+BEFORE 6be9846:AGENT.md:165:(`npm run db:seed` → `node-service/scripts/seed.ts`); `backend` waits for it to exit 0. It creates user 1
+BEFORE 6be9846:AGENT.md:166:only if missing (`Seed: user 1 already present - nothing to do` otherwise) and exits 1 on any error or if the
+BEFORE 6be9846:AGENT.md:167:new user does not get id 1. **Dev only** — the prod compose file has no `seed` (fixed test password).
+BEFORE 6be9846:README.md:289:e.g. `db:seed`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DB_HOST` inside the container is already `db`, not `localhost`, so th
+BEFORE 6be9846:README.md:422:service, `seed` (`npm run db:seed`, the backend's `builder` image). It creates user 1 if it is missing,
+BEFORE 6be9846:README.md:424:`Seed: user 1 already present - nothing to do` and exits 0, so a second `up` adds no user. `backend` starts
+BEFORE 6be9846:README.md:467:| `npm run db:seed`                 | Create dev user 1 if missing (idempotent; compose's dev `seed` service runs it on every `up`) |
+BEFORE 6be9846:docker-compose.dev.yml:77:  # `npm run db:seed` by hand. This runs it on every `up`, after `migrate` has built the schema.
+BEFORE 6be9846:docker-compose.dev.yml:96:    command: npm run db:seed
+BEFORE 6be9846:docs/ARCHITECTURE.md:85:treats that list as the **steps every request passes, not a sequence**: all five write handlers
+BEFORE 6be9846:docs/ARCHITECTURE.md:188:| 6 | `apply_delete_rules_command_use_case.py:26` | `record_if_new` inserts the ledger row (first) | already present → `DUPLICATE`, acked, n
+BEFORE 6be9846:docs/QUICK_START.md:54:Every `/api/firewall/*` endpoint requires an **`x-user-id` header** - rules are scoped per user. Without it you get `{"status":"error","code":"V
+BEFORE 6be9846:docs/SECURITY_AUDIT.md:431:`src/adapters/database/db.ts` had `logger: true` on the Drizzle client, which logs full SQL parameter values for every query - including `us
+BEFORE 6be9846:docs/TESTING.md:324:Gaps found and closed: bullet 4 had no consumer-level test of the failure sequence; bullet 5 covered delete / status redelivery and
+BEFORE 6be9846:docs/plans/closeout-ralph-plan.md:36:| `db:seed` runs `tsx src/adapters/database/seed.ts` | `node-service/package.json` |
+BEFORE 6be9846:docs/plans/pdf-compliance-plan.md:194:| 3 Node write endpoints publish via `CommandPublisher` (no amqplib in routes); format (Zod) → auth header (`X-User-Id`) → `o
+BEFORE 6be9846:docs/plans/project7-ralph-plan.md:335:Three consequences the specs have to account for:
+BEFORE 6be9846:docs/plans/project8-ralph-plan.md:123:  recognized duplicate is acknowledged because its intended effect is already present."*)
+BEFORE 6be9846:node-service/package.json:17:    "db:seed": "ts-node -P tsconfig.scripts.json scripts/seed.ts",
+BEFORE 6be9846:node-service/scripts/seed.ts:33:    console.log(`Seed: user ${SEED_USER_ID} already present - nothing to do`);
+BEFORE 6be9846:node-service/scripts/seed.ts:53:  // The table was empty but its id sequence had moved on: say so and fail rather than leave the
+BEFORE 6be9846:node-service/scripts/seed.ts:54:  // dev user under an id nothing expects. No sequence manipulation, no explicit id insert.
+BEFORE 6be9846:node-service/scripts/seed.ts:57:      `Seed: the new user did not get id ${SEED_USER_ID} (the users id sequence has moved on) - failing`
+$ git grep -nE "<same pattern>" HEAD -- README.md AGENT.md 'docs/*.md' 'scripts/test-all.*' node-service/package.json docker-compose.dev.yml 'node-service/scripts/*.ts' | wc -l      (HEAD = 40e7a4d, tree clean)
+25
+AFTER  HEAD:AGENT.md:61:`tsconfig.scripts.json` (base config + `scripts/**/*`, `rootDir: "."`, `noEmit`), which `npm run db:seed` /
+AFTER  HEAD:AGENT.md:165:(`npm run db:seed` → `node-service/scripts/seed.ts`); `backend` waits for it to exit 0. It upserts user 1 with
+AFTER  HEAD:AGENT.md:167:sequence with `setval` in the same transaction (spec 33a, Q17): a deleted user 1 comes back as 1, the next default
+AFTER  HEAD:AGENT.md:168:insert gets `max(id) + 1`, and a failure leaves nothing behind. `Seed: user 1 already present - nothing to do`
+AFTER  HEAD:README.md:289:e.g. `db:seed`, `lint`, `lint:fix`, `format`, `test:connection` all work this way (`DB_HOST` inside the container is already `db`, not `localhost`, so the a
+AFTER  HEAD:README.md:422:service, `seed` (`npm run db:seed`, the backend's `builder` image). It upserts user 1 with an
+AFTER  HEAD:README.md:423:explicit id (since spec 33a) and resyncs the `users` id sequence in the same transaction, because every write names a
+AFTER  HEAD:README.md:425:the next free id. On a seeded database it logs `Seed: user 1 already present - nothing to do`, writes nothing and
+AFTER  HEAD:README.md:469:| `npm run db:seed`                 | Create dev user 1 if missing (idempotent; compose's dev `seed` service runs it on every `up`) |
+AFTER  HEAD:docker-compose.dev.yml:77:  # `npm run db:seed` by hand. This runs it on every `up`, after `migrate` has built the schema.
+AFTER  HEAD:docker-compose.dev.yml:96:    command: npm run db:seed
+AFTER  HEAD:docs/ARCHITECTURE.md:85:treats that list as the **steps every request passes, not a sequence**: all five write handlers
+AFTER  HEAD:docs/ARCHITECTURE.md:188:| 6 | `apply_delete_rules_command_use_case.py:26` | `record_if_new` inserts the ledger row (first) | already present → `DUPLICATE`, acked, no e
+AFTER  HEAD:docs/QUICK_START.md:54:Every `/api/firewall/*` endpoint requires an **`x-user-id` header** - rules are scoped per user. Without it you get `{"status":"error","code":"VALI
+AFTER  HEAD:docs/SECURITY_AUDIT.md:431:`src/adapters/database/db.ts` had `logger: true` on the Drizzle client, which logs full SQL parameter values for every query - including `users
+AFTER  HEAD:docs/TESTING.md:324:Gaps found and closed: bullet 4 had no consumer-level test of the failure sequence; bullet 5 covered delete / status redelivery and
+AFTER  HEAD:docs/plans/closeout-ralph-plan.md:36:| `db:seed` runs `tsx src/adapters/database/seed.ts` | `node-service/package.json` |
+AFTER  HEAD:docs/plans/pdf-compliance-plan.md:194:| 3 Node write endpoints publish via `CommandPublisher` (no amqplib in routes); format (Zod) → auth header (`X-User-Id`) → `oper
+AFTER  HEAD:docs/plans/project7-ralph-plan.md:335:Three consequences the specs have to account for:
+AFTER  HEAD:docs/plans/project8-ralph-plan.md:123:  recognized duplicate is acknowledged because its intended effect is already present."*)
+AFTER  HEAD:node-service/package.json:17:    "db:seed": "ts-node -P tsconfig.scripts.json scripts/seed.ts",
+AFTER  HEAD:node-service/scripts/seed.ts:12: * back as 1 even when the `users` id sequence has moved on, then moves the sequence past the
+AFTER  HEAD:node-service/scripts/seed.ts:54:    // An explicit id does not advance the serial sequence. Resync it to the highest id so the
+AFTER  HEAD:node-service/scripts/seed.ts:59:      sql`SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT GREATEST(COALESCE(MAX(id), 1), 1) FROM users))`
+AFTER  HEAD:node-service/scripts/seed.ts:65:    console.log(`Seed: user ${SEED_USER_ID} already present - nothing to do`);
+$ grep -rnE "did not get id|does not get id|already present|db:seed|moved on|sequence" README.md AGENT.md docs/*.md scripts/test-all.* node-service/package.json docker-compose.dev.yml node-service/scripts/*.ts | wc -l
+21     (the review's "21 at HEAD": the shell glob docs/*.md does not reach docs/plans/, git grep's pathspec does: 25 - 4 docs/plans lines = 21; the 24 at 6be9846 include the same 4 plan lines, so 20 by the shell glob)
+Which lines changed / which were left (current-tense seed description in bold):
+ CHANGED  AGENT.md:165-168   (24 -> 25 rows overall: the old 165-167 "creates user 1 only if missing ... exits 1 ... if the new user does not get id 1" is gone; the new text describes the upsert + setval in one transaction, the same "already present" fixed line, no write on a re-run)
+ CHANGED  README.md:422-425  (old 422/424 "It creates user 1 if it is missing ... a second up adds no user" -> "It upserts user 1 with an explicit id (since spec 33a) and resyncs the users id sequence in the same transaction ...")
+ CHANGED  node-service/scripts/seed.ts  (old 33 / 53 / 54 / 57: read-first "already present", the "sequence has moved on - failing" comment and message; new 12 / 54 / 59 / 65: the upsert, its sequence comment, the setval, the same fixed "already present" line)
+ LEFT, still true: AGENT.md:61 (tsconfig note naming db:seed), README.md:289 (db:seed runs inside the container), README.md:469 (scripts table "Create dev user 1 if missing (idempotent; ...)" - still exactly what it does),
+                   docker-compose.dev.yml:77,96 (comment + command: the seed runs on every up - compose is out of scope and still true), node-service/package.json:17 (the script), docs/ARCHITECTURE.md:85,188 /
+                   docs/QUICK_START.md:54 / docs/SECURITY_AUDIT.md:431 / docs/TESTING.md:324 / docs/plans/pdf-compliance-plan.md:194 / project7 and project8 plans (unrelated hits on "sequence" / "already present";
+                   docs/plans/closeout-ralph-plan.md:36 is a dated plan quote of the old tsx command, a plan of record, left)
+ No current-tense line still describes the wrong-id exit:
+$ grep -rnE "did not get id|does not get id" README.md AGENT.md docs/*.md node-service/scripts | grep -v "AI convestion" | wc -l
+0
+$ grep -cE "did not get id|does not get id" "docs/AI convestion.txt"      (control: the same pattern on the log, where old quotes live)
+9     (at HEAD 40e7a4d, before this entry; this entry adds more quotes of the pattern)
+
+--- Finding 1: G6 restated, all 12 rows, for 6be9846..HEAD (HEAD = 40e7a4d), run this pass ---
+S = node-service/scripts/seed.ts. Every command exactly as run (from the repo root); every control is the SAME pattern on a path or range where it must match.
+Diff scope: git diff 6be9846..HEAD --stat | tail -8 ->  AGENT.md | 8 +-  README.md | 8 +-  docs/AI convestion.txt | 247 +++  node-service/scripts/seed.ts | 79 +++---  ralph/fix_plan.md | 53 +++-  / 5 files changed, 349 insertions(+), 46 deletions(-)
+== row 1 Input Validation
+grep -cE 'req\.|process\.argv|process\.env' node-service/scripts/seed.ts
+   count: 0
+grep -rcE 'req\.|process\.argv|process\.env' node-service/src/adapters/in/http/controllers | awk -F: '{s+=$2} END{print s}'
+   count: 6
+== row 2 ReDoS
+git diff 6be9846..HEAD -- node-service/scripts/seed.ts | grep -cE '^\+[^+].*(new RegExp|/[^/ ]+/[gimsuy]*[.;,)])'
+   count: 0
+git log -p --format= --all | grep -cE '^\+[^+].*(new RegExp|/[^/ ]+/[gimsuy]*[.;,)])'
+   count: 567
+== row 3 Error Leakage
+grep -cE 'error\.message|err\.message|\.stack' node-service/scripts/seed.ts
+   count: 1
+grep -cE 'error\.message|err\.message|\.stack' node-service/scripts/test-connection.ts
+   count: 2
+== row 4 Injection
+git diff 6be9846..HEAD -- node-service/scripts/seed.ts | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function)'
+   count: 0
+git log -p --format= | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function)'
+   count: 137
+grep 'sql`' node-service/scripts/seed.ts | grep -c '${'
+   count: 0
+grep -c '${' node-service/scripts/seed.ts
+   count: 1
+== row 5 Path Traversal
+grep -cE 'readFile|readFileSync|readdirSync|open\(|path\.(join|resolve)|read_bytes|read_text' node-service/scripts/seed.ts
+   count: 0
+grep -rcE 'readFileSync|readdirSync' node-service/tests | awk -F: '{s+=$2} END{print s}'
+   count: 13
+== row 6 XSS
+grep -cE 'res\.(send|json|render)|innerHTML' node-service/scripts/seed.ts
+   count: 0
+grep -rcE 'res\.(send|json|status)' node-service/src/adapters/in/http | awk -F: '{s+=$2} END{print s}'
+   count: 8
+== row 8 Rate Limiting
+grep -cE 'express|listen\(' node-service/scripts/seed.ts
+   count: 0
+grep -c 'rateLimit(' node-service/src/adapters/in/http/server.ts
+   count: 2
+== row 9 CORS
+git diff 6be9846..HEAD --stat -- node-service/src | wc -l
+   count: 0
+grep -c 'cors(' node-service/src/adapters/in/http/server.ts
+   count: 2
+== row 11 Authentication
+git diff 6be9846..HEAD --stat -- node-service/src/adapters/in | wc -l
+   count: 0
+grep -c 'insert(usersTable)' node-service/scripts/seed.ts
+   count: 1
+grep -c 'rulesTable' node-service/scripts/seed.ts
+   count: 0
+grep -c 'X-User-Id' node-service/src/adapters/in/http/server.ts node-service/src/adapters/in/http/middleware/*.ts | awk -F: '{s+=$2} END{print s}'
+   count: 0
+== row 12 Logging
+grep -E 'console\.' node-service/scripts/seed.ts | grep -ci password
+   count: 0
+grep -ci password node-service/scripts/seed.ts
+   count: 3
+ (row 4's all-history control is 137 at 40e7a4d; the reviewer's 133 was at 27aadf4 - the log quotes the regex, so the count grows with each entry)
+ (row 11, third control: the first draft grepped 'X-User-Id' with the wrong case in server.ts/middleware and got 0. Same pattern, case-insensitive, over the real home of the header:)
+$ grep -rci 'x-user-id' node-service/src/adapters/in | awk -F: '{s+=$2} END{print s}'
+1     (node-service/src/adapters/in/http/utils/requestHelpers.ts; git diff 6be9846..HEAD --stat -- node-service/src/adapters/in | wc -l -> 0: the header handling is untouched, carried blocker)
+Row 7 (secrets read from .env.dev inside `python -I`, counted, never printed; script = /tmp/g6_secrets.py, three git commands + .env.dev read):
+$ python -I /tmp/g6_secrets.py
+POSTGRES_PASSWORD: diff 6be9846..HEAD=0 tree(git grep -F)=0 all-history(git log -p --all)=0 control .env.dev=1
+CLOUDAMQP_URL password: diff 6be9846..HEAD=0 tree(git grep -F)=0 all-history(git log -p --all)=0 control .env.dev=1
+ diff = `git diff 6be9846..HEAD` ; tree = `git grep -h -F -- <secret>` ; all-history = `git log -p --all --format=` ; control = the same secret counted in .env.dev (1 each, so the counter works).
+ password123 (the seed's fixed dev test password, in the repo before this spec): git diff 6be9846..HEAD -- node-service/scripts/seed.ts | grep -cE '^[+-].*password123' -> 2 (one removed + one added line: the literal moved
+ inside the new insert; dev only, never logged); git show HEAD:node-service/scripts/seed.ts | grep -c password123 -> 1.
+Audits (run this pass, cd node-service / python-rule-service):
+ npm audit -> "19 moderate severity vulnerabilities"          (baseline 19, dev-only glob/minimatch chain, fix needs --force)
+ npm audit --omit=dev -> "found 0 vulnerabilities"            (baseline 0)
+ python -m pip_audit -r requirements.txt -> "No known vulnerabilities found"   (baseline clean)
+Severity: nothing 🔴/🟠/🟡. 🟢 the fixed dev password in a dev-only script (pre-existing; prod has no seed). Carried rows (X-User-Id, identity before format, foreign-Origin 500) unchanged: src diff 0.
+
+--- G3 full gates (this pass, no code changed) ---
+npx tsc --noEmit -> exit 0 ; npx tsc -p tsconfig.scripts.json -> exit 0 ; npm run lint -> "✖ 10 problems (0 errors, 10 warnings)" (= baseline) ;
+npm test -> Test Suites: 38 passed, 38 total / Tests: 569 passed, 569 total ; npx jest --coverage -> "All files | 100 | 94.93 | 99.42 | 100" ;
+python -m mypy src -> Success: no issues found in 45 source files ; python -m pytest tests/unit -q -rw -> 613 passed in 11.84s ; python -m pytest -q -rw (db up, healthy) -> 653 passed in 18.33s (no warnings) ;
+python -m alembic current -> 0003_rule_direction (head) ; git ls-files --eol node-service | grep -c "w/crlf" -> 0.
+
+--- G1-G10 ---
+| G1 | Preflight block (above): AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, PROMPT.md, fix_plan.md, REVIEW.md, spec 33a read with the tool this iteration |
+| G2 | finding 1 (G6 restated) and finding 2 (c12 verbatim) run this pass; criteria 2-11 and 13 are unchanged code (diff 0) - their gates are re-run in G3 above; the criterion commands' output stays in the "CLOSE-OUT SPEC 33a" entry and the reviewer's c2-c11 re-run |
+| G3 | above |
+| G4 | nothing stubbed or mocked; real db (healthy), no probe needed (no behaviour changed); nothing Blocked |
+| G5 | git diff 6be9846..HEAD --stat -- '*test*' '*tests*' | wc -l -> 0 ; no test touched, none weakened or re-aimed |
+| G6 | the section above: 12 rows, same-pattern controls, row 7 runnable, three audits |
+| G7 | no code changed. Standing: seed.ts is a script (imports src/main/env + src/adapters/database only); explicit return types on seed() and reportSeedError(); the transaction callback is inferred (reviewer N4 nit, carried); no any, no bare except, no print; SeedExitCode enum; no duplication |
+| G8 | this entry; the stale-doc grep for the changed claim pasted in finding 2; counts unchanged: 569 Node + 653 Python = 1222 (AGENT.md:19, README.md:24), re-added; CHANGELOG: spec 37 only |
+| G9 | no new Question; no seam added to production code (src diff 0); implementer N1 confirmed by the reviewer as the intended reading |
+| G10 | committed as docs(ralph): spec 33a re-run ... on feature/closeout-stages-1-12; git status --short clean after; git branch -r --contains HEAD | wc -l -> 0 (not pushed) |
+
+--- Notes for the next iteration ---
+N1 - G6 row commands are most reliably reproduced by the script this pass used (counts only; the secret is read inside python -I). A reviewer pasting a row gets the logged number as long as HEAD is the one named;
+     the all-history controls (rows 2, 4) grow with every log entry, so each carries the HEAD it was taken at.
+N2 - Reviewer's N2 (criterion 7 cannot see a setval that runs on every re-run when max(id) = last_value) is a spec wording point for the reviewer; no change made here.
