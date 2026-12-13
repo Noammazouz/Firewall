@@ -246,8 +246,14 @@ Promise: `<promise>COVERAGE-CLEANUP-COMPLETE</promise>` · max iterations 20 · 
     Python 613 / 653, mypy clean; lint 0 errors / 10 warnings (Q15); audits = baseline. Worked on branch `spec33-closeout`
     (a worktree; the closeout branch was checked out in the main folder) — the user fast-forwards
     `feature/closeout-stages-1-12` to it.
-  - [ ] Manual M6 observed (user — REVIEW §7)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M6 observed (user — REVIEW §7) — **observed 2026-12-13 in the review** (log "SPEC 33 REVIEW: pass", §7 verbatim):
+    `down -v` -> `up -d --build` -> db Healthy, migrate exited 0, seed exited 0 with `Created user: {"id":1,...}`, backend started
+    0.25 s after seed finished (`docker inspect`); `pytest -q` 653 passed with no manual step; second `up` -> "already present",
+    users `1|1|1`.
+  - [x] Reviewed (Opus) — 2026-12-13 **pass** (log "SPEC 33 REVIEW: pass"): criteria 1-14 reproduced as written (probe
+    `closeout_seed_review_probe` 1|1 -> 1|1, dropped); every G6 row + control reproduces; real secrets 0 in diff/tree/history; reviewer
+    mutations R9 (raw-SQL rules write in a non-seed script) and R10 (seed id guard off) red then green; gates and audits = baseline.
+    Spec criterion 14 "611" -> "653" (docs-only typo).
 - **34** — Item 7 (second half): 100% Jest statement coverage → `ralph/specs/34-coverage-100-statements.md`
 Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
   - [x] Approved (user, H2)
@@ -283,7 +289,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
-| H5 | REVIEW §7 manual checks M1–M6, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M4–M6 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M6, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M4–M5 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -592,3 +598,14 @@ pinned and asked, not changed.
   N6 — `npm run build` writes into `dist/` without cleaning it, so a deleted module's old `.js` survives in a reused `dist/`
   (here `ConflictError.js`, `seed.js`); criterion 4 was proven with a fresh `--outDir`. The production image builds from a
   clean stage, so it is unaffected. 🟢
+- **From the spec 33 review (2026-12-13):** N1 — the seed's "new user did not get id 1" guard fails loudly (exit 1, backend stays
+  down) but is not atomic: the row it inserted stays, so while the condition lasts every `up` adds another `Test User` (R10 control:
+  users `1|2` after one failing run). A transaction rolled back on the wrong id would leave nothing; a later spec may do it, never
+  silently. 🟢 dev only. N2 — `Seed: failed` logs `code: "none"` for connection failures, because `connectWithRetry` rethrows a plain
+  `Error` after its attempts (the driver's `3D000` only appears in its own attempt lines). Harmless, but the `code` field is
+  uninformative on the most likely failure. 🟢 N3 — `noRuleWrites.test.ts:28` ("anywhere in src/") and `:63` ("in src/") JSDoc still
+  name src/ only; the scans cover scripts/ too. Spec 34 may tidy. 🟢 nit. N4 — criterion 12 and M6 start `python-rule-service`, which
+  consumes the dev queue, though PROMPT.md lists only specs 29/32/35 for consuming; the queue was `messages=0` (checked read-only first).
+  Later specs whose criteria run a full `up` should say "check the queue first". 🟢 process. N5 — PowerShell 5.1 strips inner double
+  quotes passed to native exes, so `exec db sh -c '... "SELECT ..."'` prints nothing there; give users Git Bash for psql one-liners, or
+  PowerShell's `Get-Content … | Set-Item env:` loader for env sourcing. 🟢 process.

@@ -144,7 +144,7 @@ In `docker-compose.dev.yml` only:
 13. ☐ The inline checker over `config --format json` (source pasted in the log): `seed` has no `ports`,
     `restart` = `no`, depends on `migrate` with `service_completed_successfully`; `backend` depends on
     `seed` with `service_completed_successfully`; the prod file's config has no `seed` service.
-14. ☐ `python -m pytest -q -rw` (db up) → 611 passed — the integration tests still find user 1.
+14. ☐ `python -m pytest -q -rw` (db up) → 653 passed (was "611", which predated specs 31/32; corrected by the spec 33 review) — the integration tests still find user 1.
 
 **Manual — not a loop criterion (REVIEW §7 M6):** from zero (`down -v`), `up -d --build` alone leaves
 user 1 (`seed exited (0)`), `pytest -q` green with no manual step; a second `up` adds no user.
