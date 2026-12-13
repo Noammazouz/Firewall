@@ -348,7 +348,7 @@ Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **man
 - **35** — Item 8: Node-side happy-flow system test → `ralph/specs/35-node-system-test.md`
 Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker)**
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 35"): `tests/system/happyFlow.test.ts` + `test:system` script; all 10 criteria pass (2 consecutive passes, Python-stopped failure names the step in 38 s, mutation red/green); Node 569 / 38 at 100 %, Python 613 / 653, audits = baseline.
   - [ ] Reviewed (Opus)
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**

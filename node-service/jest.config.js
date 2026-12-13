@@ -3,6 +3,8 @@ module.exports = {
   testEnvironment: 'node',
   roots: ['<rootDir>/tests', '<rootDir>/src'],
   testMatch: ['**/tests/**/*.test.ts'],
+  // tests/system/ needs the live stack (spec 35): run it with `npm run test:system`, never in `npm test`.
+  testPathIgnorePatterns: ['/node_modules/', '/tests/system/'],
   setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
   collectCoverageFrom: ['src/**/*.ts', '!src/**/*.d.ts', '!src/main/index.ts'],
   coverageDirectory: 'coverage',

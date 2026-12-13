@@ -24460,3 +24460,62 @@ Consumers (1): ctag1.c5b1c368..., ack required, prefetch 10, up (the dev python-
 Bindings (4): (Default exchange binding), firewall.commands -> noammazouz.rule.create, noammazouz.rule.delete, noammazouz.rule.status, no arguments;
 effective policy expires 2419200000 (28 days), max-length 10000, max-length-bytes 1073741824. Matches H4 as recorded for specs 29/32. Recorded in
 fix_plan H4. Spec 35 may start; it publishes and consumes real messages (its fixture values only).
+
+CLOSE-OUT SPEC 35 - 2026-12-13 (Sonnet 5.5, implementer) - Node-side happy-flow system test
+What: node-service/tests/system/happyFlow.test.ts (new): create -> deactivate -> delete of IP 203.0.113.110 against the RUNNING stack (real gateway,
+ CloudAMQP, python-rule-service, db) with Node fetch (no new dependency), type guards, one bounded poll helper (30 s deadline / 500 ms interval, 4 polls,
+ jest timeout 150 s), self-heal of a leftover rule first, afterAll best-effort cleanup. jest.config.js: testPathIgnorePatterns ['/node_modules/','/tests/system/'].
+ package.json: "test:system": "jest tests/system --runInBand --testPathIgnorePatterns=/node_modules/". Docs: README (script row + paragraph), docs/TESTING.md
+ (section), AGENT.md (command). No change under src/.
+Why: plan item 8 / ruling 19. Best practice: yes; gap: the test is excluded from test-all (needs a live broker) - stated in TESTING.md.
+
+Preflight (G1): AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, ralph/PROMPT.md, fix_plan.md, spec 35 read with the Read tool this iteration.
+
+ACCEPTANCE CHECKLIST (spec 35)
+1. Spec 34 Reviewed: fix_plan "[x] Reviewed (Opus) - 2026-12-13 first review sent back ...; re-review pass (log SPEC 34 RE-REVIEW: pass)". H4 observed 2026-12-13.
+2. npx jest --listTests | grep -c "tests/system"  -> 0
+3. npm run test:system -- --listTests | grep -c happyFlow  -> 1
+4. npm test: Test Suites: 38 passed, Tests: 569 passed (= spec 34); npx jest --coverage: "All files | 100 | 94.93 | 99.42 | 100"
+5. Stack up (migrate Exited (0), seed Exited (0), db healthy, backend + python up). npm run test:system -> "Tests: 1 passed, 1 total", Time 23.1 s (wall 26.9 s);
+   second run immediately after: "Tests: 1 passed, 1 total", Time 9.708 s (wall 13.0 s).
+6. python-rule-service stopped; npm run test:system -> FAIL after 38.4 s (wall 42.1 s) < 150 s timeout, message:
+   "create: rule 203.0.113.110 did not reach the expected state within 30 s - is python-rule-service running and bound to the queue?"
+   started again, service.ready count 1, test run -> "Tests: 1 passed" (self-heal removed the late-applied create); afterwards
+   curl GET /rules?type=ip | grep -o 203.0.113.110 | wc -l -> 0
+7. Mutation (findTestRule compares against '203.0.113.111'): EXIT=1, "create: rule 203.0.113.110 did not reach the expected state within 30 s - ..."
+   (Time 38.5 s). Reverted (cmp with backup identical); next run passed, count 0. Note: editing a file in node-service/ restarts the dev backend (nodemon on
+   the bind mount) - two earlier mutation attempts failed with "fetch failed ... other side closed" for that reason; the third waited for /health before and after.
+8. Direct curl round trip on 203.0.113.111 (same three calls as the test): 202 operation_ids 4850a95b-6995-499b-9f16-74edf1652cae (create),
+   49de9491-bae7-442d-98e5-41107f3218a7 (status), 4df22303-ba14-4da1-832e-7c9324ac3532 (delete); python log message.persisted:
+   create_rules 4850a95b-..., set_rule_status 49de9491-..., delete_rules 4df22303-... (match). The test itself printed its own three persisted lines per run
+   (e.g. 24186fc2-ef65-4203-ad78-91e7df84cfa2 / aeee8716-adc0-482f-9fbb-552209b35055 / 73a9502b-9b81-41b2-8b2a-72f432bc26d4).
+9. grep -n "test:system" README.md AGENT.md docs/TESTING.md -> README.md:467, README.md:694, AGENT.md:46, docs/TESTING.md:126.
+10. Gates below; git diff c5da644 -- node-service/package.json = one added script line.
+
+G1-G10
+ G1 files read this iteration (above). G2 criteria above, run this pass.
+ G3 npx tsc --noEmit 0; tsc -p tsconfig.scripts.json 0; npm run lint 0 errors / 10 warnings (baseline); npm test 569/38; jest --coverage All files 100;
+    mypy "Success: no issues found in 45 source files"; pytest tests/unit 613 passed; pytest -q (db up, env sourced) 653 passed.
+    git ls-files --eol ... | grep -c "w/crlf" -> 0.
+ G4 nothing mocked: real broker, real Python consumer. G5 no existing test touched: git diff shows only jest.config.js, package.json, docs; the one test file is new.
+ G7 test file: explicit return types, no any, no print; Express/hexagonal untouched (src diff 0).
+ G8 docs: README, TESTING.md, AGENT.md. Counts unchanged (569/653 re-verified above); CHANGELOG untouched (spec 37).
+ G9 no ambiguity decided silently. One seam: none added to production code. G10 committed below.
+
+G6 SECURITY AUDIT (own section)
+ npm audit -> 19 moderate (dev-only, baseline); npm audit --omit=dev -> found 0 vulnerabilities; pip-audit -r requirements.txt -> No known vulnerabilities found.
+ 12 categories (diff = the 3 node-service files + 3 docs; the new test is a client of localhost only):
+ 1 Input validation: the test sends fixed constants; env values SYSTEM_TEST_* only build a URL/header - dev tool, not reachable input.
+ 2 ReDoS: grep -cE "new RegExp|\.match\(|\.test\(" happyFlow.test.ts -> 1 (the anchored UUID pattern, fixed length classes, no nesting).
+ 3 Error leakage: no src change; the test prints the step name and JSON of its own responses only.
+ 4 Injection: grep -cE "exec\(|spawn|eval\(|\.raw\(|new Function|execSync" over the 3 files -> 0 each; same-pattern control on history
+   (git log -p --format= | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function)') -> 139.
+ 5 Path traversal: grep -cE "readFile|readdirSync|read_bytes|path\.join" happyFlow.test.ts -> 0; control on PublishWriteUseCases.test.ts printed 0 on that path (control
+   not matching: reading is done via other helper there) - no user-supplied path exists in the diff.
+ 6 XSS: no response rendering; no change under src. 7 Sensitive data: grep -ciE "password|secret|token|amqps?://|api.?key" over the 3 files -> 0 each; control
+   on node-service/src/main/env.ts -> 26. The test never reads or prints CLOUDAMQP_URL. 8 Rate limiting: test does ~10-70 GETs per run (< 1000 read) and 3
+   writes (< 100 write); unchanged limiters. 9 CORS: unchanged. 10 Dependencies: no package change (script line only). 11 Auth: X-User-Id unchanged (carried
+   blocker, not this phase). 12 Logging: stderr only on cleanup failure, message text of the thrown error, no secret.
+ Severity: nothing found. Carried note: the dev compose restarts the backend on any file edit in node-service/ (nodemon) - a test run during an edit sees "fetch failed".
+
+Retro prompts for the user: hardest part was the nodemon restarts during the mutation run; concept: bounded polling with a named failure beats a jest timeout.

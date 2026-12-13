@@ -120,6 +120,13 @@ npm run test:coverage
 
 Coverage reports are generated in the `coverage/` directory.
 
+### System test (live stack, spec 35)
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
+cd node-service && npm run test:system
+```
+`tests/system/happyFlow.test.ts` is excluded from `npm test` and from coverage (`testPathIgnorePatterns` in `jest.config.js`); the script overrides the ignore list for its own run. It needs the whole stack up (gateway, broker, `python-rule-service`, database), publishes **real** messages, and does a create -> deactivate -> delete round trip of `203.0.113.110`, polling `GET /api/firewall/rules?type=ip` (30 s deadline, 500 ms interval, per step). Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`). With Python stopped it fails at the `create` step after 30 s with a message naming the step and the likely cause; a create left queued is deleted by the next run's self-heal step. It is deliberately **not** in `scripts/test-all.*`, which must pass without a broker.
+
 ---
 
 ## Python service — 653 tests

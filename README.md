@@ -464,6 +464,7 @@ container** (see the `exec` form above) - project orchestration is the plain
 | `npm test`                        | Run all tests                                                     |
 | `npm run test:watch`              | Run tests in watch mode                                           |
 | `npm run test:coverage`           | Run tests with coverage report                                    |
+| `npm run test:system`             | Happy-flow system test against the **running stack** (spec 35)    |
 | `npm run lint` / `lint:fix`       | Check/fix code quality with ESLint                                |
 | `npm run format` / `format:check` | Format/check formatting with Prettier                             |
 | `npm run db:seed`                 | Create dev user 1 if missing (idempotent; compose's dev `seed` service runs it on every `up`) |
@@ -689,6 +690,8 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 ## Testing
 
 ✅ **569 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 653 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+
+**System test (needs the live stack, not part of `npm test`):** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `cd node-service && npm run test:system`. It creates, deactivates and deletes one IP rule (`203.0.113.110`) through the real gateway, the CloudAMQP broker, `python-rule-service` and the database, polling `GET /rules` for each result (30 s per step; a timeout names the step and asks whether the Python service is running). Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`, the seeded user). It consumes real queue messages.
 
 - **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
 - **Application layer**: 45 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)

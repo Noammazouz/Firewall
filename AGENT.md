@@ -43,6 +43,7 @@ npm install
 npx tsc --noEmit       # typecheck — must be clean
 npx tsc -p tsconfig.scripts.json   # typecheck src/ + scripts/ (seed, test-connection) — must be clean
 npm test               # jest — expect 569/569 across 38 suites
+npm run test:system    # live-stack happy flow (spec 35): needs `up -d --build` first, uses the real broker; not part of `npm test` or test-all
 npx jest --coverage    # must read `All files | 100 |` in % Stmts - jest.config.js `coverageThreshold` fails below it (spec 34)
 npm run lint
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
