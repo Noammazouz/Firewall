@@ -264,8 +264,13 @@ Promise: `<promise>COVERAGE-100-COMPLETE</promise>` · max iterations 30
     reproduces (100 stmts, 569/38, audits = baseline), the START table reproduces exactly, reviewer mutations R11-R14 + a gate mutation
     red then green, all 24 G6 commands reproduce as written, real secrets 0 in diff/tree/history. A re-run needs **no commit to `src/` or
     `tests/`**.
-  - [ ] Reviewed (Opus)
-  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 34 REVIEW: sent back (3 findings)"):**
+  - [x] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 34 REVIEW: sent back (3 findings)"); 2026-12-13
+    re-review **pass** (log "SPEC 34 RE-REVIEW: pass"): findings 1-3 reproduced closed as written (node-service CRLF 0, lint 0 errors;
+    START/END tables identical; row 4 control 79 at 6c5f620 + 4 = 83 at HEAD); node-service diff since 4bdb902 0 lines; every G6 row + control
+    reproduces; secrets 0 in re-run diff/tree/history; new reviewer mutations R18 (CORS allow-list inverted), R19 (publisher warn leaks broker
+    text), R20 (schema FK dropped) red then green, tsc 0 each; gate mutation 99.71% exit 1; gates and audits = baseline. No manual item.
+  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 34 REVIEW: sent back (3 findings)") — closed (confirmed by the
+    re-review, log "SPEC 34 RE-REVIEW: pass"):**
     1. **The mutation harness left `src/` files CRLF in the working tree, so `npm run lint` fails on this machine; the log saw it and
        called it harmless** (REVIEW §3 "Unrecorded notes"; §2 "a command that does not reproduce as written"). The harness restored each
        mutated file "from a saved copy", written back with CRLF (Python text-mode write on Windows). `.gitattributes` pins `eol=lf` and
@@ -711,3 +716,8 @@ pinned and asked, not changed.
   implementer's note stands: `RabbitMqCommandPublisher.staleEvents.test.ts` copies the mock channel/connection builders of the existing
   publisher test; extract them to `tests/fixtures/` when that file may be edited. 🟢
 - **From the spec 34 re-run (2026-12-13):** mutation-harness rule — restore a mutated file with `git checkout -- <file>` (or write bytes / `newline=''`), then check `git ls-files --eol node-service | grep -c "w/crlf"` -> 0; never write the saved copy back in Windows text mode.
+- **From the spec 34 re-review (2026-12-13):** N1 — a mutation that does not compile fails the whole suite under ts-jest (the reviewer's first
+  `if (false && …)` form on db.ts: TS2322, "4 failed, 4 total"). That looks red but proves nothing about the tests. Run `npx tsc --noEmit` on
+  every mutation and count it only if tsc exits 0 and the named test fails on an assertion. 🟢 process. N2 — the re-run's G5 sentence for
+  `git diff 4bdb902..HEAD -- node-service | wc -l` gives no number (measured 0). Write the count. 🟢 nit. N3 — the re-run loop was launched with
+  33a's promise while 34 was first in the queue; the implementer re-ran 34 only and emitted no promise, which was correct. 33a is next. 🟢 process.
