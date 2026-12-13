@@ -1,10 +1,17 @@
-# Spec 35a — Q16 (A): a foreign `Origin` is a 403, not a 500
+# Spec 35a — (A) a foreign `Origin` is a 403, not a 500 · (B) system-test hardening
 
 **Completion promise:** emit literally `<promise>CORS-403-COMPLETE</promise>` — the tags are required.
-· **Max iterations:** 15
+· **Max iterations:** 20
 
-**Depends on spec 35, Reviewed.** No broker, no VM, no manual check. Written 2026-12-13 by the reviewer (Opus)
-after the user ruled Q16 (A) ("about Q16 do A"). **Needs the user's approval** before the loop may start it.
+**Depends on spec 35, Reviewed.** Part A needs no broker. **Part B needs Docker Desktop (H3), the dev stack up
+and the queue checked empty with the bindings present (H4) — it publishes and consumes real messages**, like
+spec 35. No VM, no manual check. Written 2026-12-13 by the reviewer (Opus) after the user ruled Q16 (A) ("about
+Q16 do A"); part B added the same day at the user's request ("why not just put it in spec 35a?") — the spec 35
+review notes N1-N4, which had been placed on spec 35 after it was already Reviewed. **Needs the user's approval**
+before the loop may start it.
+
+Do part A first, then part B: the system test sends no `Origin`, so part A cannot change its outcome, and part B's
+live runs then prove both on the final code.
 
 ## Why this exists
 
@@ -67,6 +74,31 @@ updated (e.g. *"answers a foreign Origin with 403 CORS_ORIGIN_DENIED, granting i
 
 Coverage stays **100 % statements** (`jest.config.js` `coverageThreshold`).
 
+### 4. Part B — harden the system test (spec 35 review notes N1-N4)
+
+Only `node-service/tests/system/happyFlow.test.ts` changes. Its fixture IP (`203.0.113.110`), its three request
+payloads and its assertions stay; nothing is removed (PROMPT.md "spec 35a addendum").
+
+- **B1 — a hint per step (N1).** Today `pollRule` always ends "is python-rule-service running and bound to the
+  queue?". Under the spec 35 review's mutation R23 (Node's status route always sends `active: true`) the run failed
+  at `deactivate` with that text, though Python was up and had just applied the create. Each poll step gets its own
+  hint, as a named constant: `self-heal` and `create` keep the Python hint; `deactivate` and `delete` say the
+  consumer already applied the create, so the command was published or applied wrongly, and to look for that
+  `operation_id` in the backend and `python-rule-service` logs. So the step's 202 `operation_id` goes into the
+  message (`readOperationId`'s return value is used, not dropped).
+- **B2 — a timeout per request (N2).** `request()` calls `fetch` with no `signal`, so a gateway that accepts the
+  connection and never answers ends in jest's bare timeout, which spec 35 §2 forbids. Every `fetch` gets
+  `AbortSignal.timeout(REQUEST_TIMEOUT_MS)` (a named constant); on timeout the test fails with a message naming the
+  method, the path and "the gateway did not answer within N s", not a bare `AbortError`. `JEST_TIMEOUT_MS` is
+  recomputed to exceed the worst case (the polls plus the per-request timeouts), with the sum in its comment.
+- **B3 — Prettier (N3).** The file is formatted (`happyFlow.test.ts:193` today). Only this file; the 8 older test
+  files that fail `prettier --check` are not this spec's.
+- **B4 — precise types (N4).** `IpRule.mode: RuleMode` and `.direction: RuleDirection`, imported from
+  `src/domain/enums/`; `isIpRule` checks each value against its enum (`Object.values(RuleDirection).includes(…)`),
+  so a rule with an unknown value is not taken for the test rule. Every arrow function has an explicit return type
+  (five lack one today: `grep -nE "\b[a-z]+ =>" tests/system/happyFlow.test.ts` -> lines 117, 172, 183, 194, 198 at
+  891c122). The assertions use the enums (`toBe(RuleMode.BLACKLIST)`, `toBe(RuleDirection.ANY)`).
+
 ## Acceptance criteria (each needs pasted output in the log)
 
 1. ☐ Spec 35 Reviewed (paste the line).
@@ -95,13 +127,37 @@ Coverage stays **100 % statements** (`jest.config.js` `coverageThreshold`).
 10. ☐ Full gates G3 (incl. `npx jest --coverage`), audits vs the phase baseline (no new dependency:
     `git diff <start>..HEAD -- node-service/package.json node-service/package-lock.json` → empty); G1–G10.
 
+**Part B** (stack up, queue checked first with `queue_status.py` → `messages=0`):
+
+11. ☐ **Still passes, twice in a row:** `npm run test:system` → `Tests: 1 passed` twice; summary and wall time
+    pasted; afterwards `GET /api/firewall/rules?type=ip` has **0** rules with `203.0.113.110` (count pasted).
+12. ☐ **B1:** (a) `python-rule-service` stopped → exit ≠ 0, fails at `create` with the Python hint (pasted),
+    then started again, `service.ready`, the test passes; (b) R23 (`RulesController.ts` status call →
+    `execute(ids, true || active, userId)`, tsc 0, wait for `/health` after the edit — nodemon restarts the
+    backend) → fails at `deactivate` with the new hint **and** the status step's `operation_id` (pasted); restore
+    with `git checkout -- <file>`, `/health`, green.
+13. ☐ **B2:** a silent server, started in the background and stopped after:
+    `node -e "require('net').createServer(() => {}).listen(3999)"`; then
+    `SYSTEM_TEST_BASE_URL=http://localhost:3999 npm run test:system` → exit ≠ 0 within `REQUEST_TIMEOUT_MS` + 10 s,
+    with the named message; `grep -c "Exceeded timeout"` on its output → `0` (pasted).
+14. ☐ **B3 + B4:** `npx prettier --check tests/system/happyFlow.test.ts` → `All matched files use Prettier code
+    style!`; `grep -nE "(mode|direction): string" tests/system/happyFlow.test.ts` → no output;
+    `grep -nE "\b[a-z]+ =>" tests/system/happyFlow.test.ts` → no output (all pasted).
+15. ☐ **Nothing weakened:** `git diff <start>..HEAD -- node-service/tests/system/happyFlow.test.ts | grep -E
+    "^-.*(expect|toBe|TEST_IP|values:|mode:|ids:|active:)"` — each removed line pasted with the line that replaces
+    it (a `toBe('any')` → `toBe(RuleDirection.ANY)` swap is the same value); no `expect` lost; `TEST_IP` and the
+    three payloads identical. C8 with spec 35's fetch tap (`NODE_OPTIONS=--require <scratch>/tap_fetch.js`, source in
+    the "SPEC 35 REVIEW" log entry) → the three 202 ids = the three `message.persisted` ids.
+
 ## Out of scope
 
 Changing `ALLOWED_ORIGINS` or making it configurable; mounting `cors()` after the limiters, or any other
-middleware reorder (Q11, carried row 12); a body for `OPTIONS` other than the 403 JSON; anything in Python; the
-system test (spec 35) and Postman (spec 36).
+middleware reorder (Q11, carried row 12); a body for `OPTIONS` other than the 403 JSON; anything in Python;
+changes to the system test beyond B1-B4 (no new step, no second IP, not in `test-all`); Postman (spec 36).
 
 ## If blocked
 
-Nothing external is needed. If a test outside the named replacement goes red, it is an alarm (PROMPT.md "A red
+Part A needs nothing external. If a test outside the named replacement goes red, it is an alarm (PROMPT.md "A red
 existing test"): run the real app on its input, paste the outcome, and write a Question. Never edit the test.
+Part B: broker unreachable or bindings gone → **Blocked** with the redacted error (H4), as in spec 35; never mock
+the stack.

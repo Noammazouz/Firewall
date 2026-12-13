@@ -72,7 +72,7 @@ Twelve small, independent-looking changes that touch the same few files — `ser
 → 31 direction: alembic + Python  (Python accepts the field first)
 → 32 direction: Node + GET + contracts  (only then Node sends it)
 → 33 coverage: delete ConflictError, move seed.ts → 34 coverage 100% → 33a seed upsert (Q17) → 35 system test
-→ 35a CORS 403 (Q16) → 36 Postman → 37 README + close-out
+→ 35a CORS 403 (Q16) + system-test hardening → 36 Postman → 37 README + close-out
 ```
 
 **Limits lifted for this phase** (P9 fenced them off; the plan's rulings put them in scope): the catch-all
@@ -100,7 +100,7 @@ authorization to:
   against it (criterion 6)
 - run `docker compose … run --rm migrate` against the dev db (upgrade forward only)
 - **publish and consume real messages** only in specs **29** (the stack's own consumer), **32**
-  (criterion 9) and **35** (the system test), using this phase's fixture values
+  (criterion 9), **35** and **35a** part B (the system test), using this phase's fixture values
 - create, edit, move and delete files inside this repository
 - stage and commit with Conventional Commits messages
 
@@ -194,13 +194,15 @@ they name) and empty everywhere else.
 > **spec 35a addendum** (Q16 A, user ruling 2026-12-13): `getRulesAndCors.test.ts:67-73` — expected status 500 → 403, plus an
 > added `code` expectation (`CORS_ORIGIN_DENIED_CODE`) and its import; title updated; the `describe` title at :49 drops "pins
 > today's behaviour; see Question Q16". Its input (`GET /health`, `Origin: FOREIGN`) stays identical; the no-echo test at :75-80
-> is unchanged. Nothing else.
+> is unchanged. **Part B:** `tests/system/happyFlow.test.ts` changes as spec 35a B1-B4 say (per-step hints, per-request timeout,
+> Prettier, enum types); `TEST_IP`, the three payloads and every `expect` stay (`toBe('any')` -> `toBe(RuleDirection.ANY)` and
+> `toBe('blacklist')` -> `toBe(RuleMode.BLACKLIST)` are the same values). Nothing else.
 >
 > Nothing else may be deleted or changed.
 
 **Never mock or stub your way past a real failure.** Database down → start it
 (`docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db`). Broker unreachable in a spec
-that needs it (29, 32, 35) → **Blocked**. Test doubles are correct where a spec asks for one and a lie
+that needs it (29, 32, 35, 35a part B) → **Blocked**. Test doubles are correct where a spec asks for one and a lie
 anywhere a spec asks for a real dependency.
 
 **Never print a secret.** `CLOUDAMQP_URL` and `DATABASE_URI` carry passwords. Log, echo and paste only

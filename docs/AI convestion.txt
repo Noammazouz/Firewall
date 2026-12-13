@@ -24950,3 +24950,15 @@ Why: the user's rulings. Best practice: yes. A client error answered as 403 with
  (FIREWALL_RULES "Error Handling"; the body-parser branch is the precedent). Gap: cors() still runs before the limiters, so a foreign-Origin 403 is not
  rate-limited (Q11 / carried row 12, out of scope).
 Security: no code changed in this session. The spec requires no origin in any error, log or response (criterion 5, mutation c).
+
+SESSION - 2026-12-13 - CORRECTION: SPEC 35 FINDINGS 4-7 MOVED TO SPEC 35a PART B (Opus 5.5, reviewer; no code changed)
+What went wrong: the entry above ("SPEC 35 FINDINGS 4-7 + Q16 RULED (A)", commit 1c20c87) put review notes N1-N4 on spec 35 as "findings 4-7". By then the spec 35
+ re-run (2f95dc6, 8a80c47) and the re-review pass (850721f) had already landed: spec 35 was Implemented + Reviewed. I wrote from my own earlier review state without
+ re-reading git log. The loop takes the first item whose Implemented box is unticked, so it would never have come back to spec 35 and the findings would never
+ have been done. The user caught it ("spec 35 passed the review so adding those findings will mean nothing, why not just put it in spec 35a?" / "check again").
+Fix (user's choice): N1-N4 are now spec 35a part B (B1 per-step hints with the operation_id, B2 AbortSignal.timeout per request + silent-server proof on :3999,
+ B3 Prettier, B4 RuleMode/RuleDirection + explicit arrow return types), criteria 11-15, live like spec 35 (needs H4). fix_plan: the findings 4-7 block (27 lines)
+ removed from spec 35, which is left as its re-review closed it, plus a one-line pointer; queue item 35a renamed (A)+(B), max iterations 20, needs H4. PROMPT.md:
+ the queue order line, 35a part B allowed to publish/consume and listed as a broker spec, and the spec 35a addendum names the happyFlow.test.ts changes (TEST_IP,
+ payloads and every expect stay). Part A first, then B (the test sends no Origin, so A cannot change its outcome).
+Lesson: before writing to fix_plan, re-read git log and the item's boxes in the same turn; another session may have moved the queue.
