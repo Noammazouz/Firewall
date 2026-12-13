@@ -25413,3 +25413,148 @@ CRITERIA SELF-CHECK
  | Q20 (B) hint | ✅ Met | 12b output shows the new hint; backend 0 / python 2 |
 Result: every criterion and G1-G10 pass; Implemented ticked (Reviewed is the reviewer's). The loop itself had ended at its iteration limit, so the promise is stated
  here as true, not consumed by a loop.
+
+SESSION - 2026-12-13 - SPEC 35a REVIEW: sent back (2 findings) (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8) - CORS 403 + system-test hardening
+Range 1e10f41..9974d43 (code at 8854a5e; git diff 8854a5e..HEAD -- node-service python-rule-service contracts | wc -l -> 0).
+
+§0 PREFLIGHT (Read tool, this session)
+ AGENT.md - "npm test # expect 576/576 across 40 suites" (the count this spec changed; checked against every doc and script).
+ .cursor/rules/FIREWALL_RULES.md - Security Audit (MANDATORY): npm audit + pip-audit + all 12 categories, own step.
+ .cursor/rules/preflight.mdc - "Counts in docs are measured, never copied; after changing a test count grep every doc for the old one" (-> finding 1).
+ CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode suspended for this loop only because H2 confirms ruling 23 (fix_plan H2 ✅); reviewer writes only the entry, fix_plan, commit.
+ ralph/PROMPT.md - "spec 35a addendum": getRulesAndCors.test.ts:67-73 + :49 title, happyFlow B1-B4 only; G8 "grep every doc for the number you changed".
+ ralph/REVIEW.md - §3 "Stale docs" lists scripts/test-all.* explicitly; §7 no manual item for 35a.
+ docs/plans/closeout-ralph-plan.md / firewall-repo-todo-stages-1-12.md - item 7 row "CORS rejection with a foreign Origin" (coverage), item 8 system test; 35a comes from Q16 (A), not a plan item.
+ ralph/specs/35a-cors-origin-403.md - 15 criteria; ralph/fix_plan.md - Q16, Q19 (A), Q20 (B).
+
+§1 ORIENT
+ git log 1e10f41..HEAD: a08af1f fix(cors) / a1acd1e test(system) / 047b568 test(system) / c5efc7d docs(ralph) / 8854a5e test(system) / 9974d43 docs(ralph).
+ Full diff read (14 files, +818 -53). Implementer entries "CLOSE-OUT SPEC 35a" (24966) and "CLOSE-OUT SPEC 35a RE-RUN" (25333) read. First review of 35a.
+
+§2 RE-RUN (reviewer, this session)
+ node-service: npx tsc --noEmit exit 0; npx tsc -p tsconfig.scripts.json --noEmit exit 0; npm run lint -> ✖ 10 problems (0 errors, 10 warnings) (= baseline);
+  npm test -> Test Suites: 40 passed, 40 total / Tests: 576 passed, 576 total; npx jest --coverage | grep "All files" -> All files | 100 | 94.97 | 99.42 | 100 |;
+  npm audit -> 19 moderate severity vulnerabilities (baseline, dev-only); npm audit --omit=dev -> found 0 vulnerabilities; git ls-files --eol . | grep -c "w/crlf" -> 0.
+ python-rule-service (env sourced): mypy src -> Success: no issues found in 45 source files; pytest tests/unit -q -rw -> 613 passed in 8.67s; pytest -q -rw -> 653 passed in 15.56s
+  (no warnings); pip-audit -> No known vulnerabilities found; alembic current -> 0003_rule_direction (head). (`# type: ignore` 5, Python diff 0 - pre-existing.)
+ c1: fix_plan spec 35 "[x] Reviewed (Opus) — ... re-review **pass**"; 35a Approved ticked.
+ c2-c5: the implementer's cors_probe.ts extracted verbatim from log lines 25000-25067 into the scratchpad and run at 1e10f41 (scratch worktree, node_modules junction) and at HEAD:
+  NS=<ns> TS_NODE_PROJECT=<ns>/tsconfig.json TS_NODE_TRANSPILE_ONLY=1 npx ts-node <scratch>/cors_probe.ts   (console routes through the Logger here, prefix stripped with sed -E 's/^.*\] : //')
+  BEFORE vs the log's BEFORE table (lines 25069-25104): diff -> empty ("BEFORE = log verbatim").
+  head -22 BEFORE vs HEAD (no-Origin + allowed rows) -> identical. diff BEFORE HEAD | grep -c '^[<>]' -> 26 = 13 per side: the 11 foreign rows
+  (500 INTERNAL_SERVER_ERROR logs=error -> 403 CORS_ORIGIN_DENIED logs=warn, acao=no, published=0) + LOGS + LOG MESSAGES.
+  HEAD: BODIES evil.example.test=0 "Not allowed by CORS"=0 / LOGS evil.example.test=0 "Not allowed by CORS"=0 stack=0 / LOG MESSAGES (foreign): warn:Not found error | warn:Rejected cross-origin request
+  Live backend (nodemon at HEAD): GET/POST/OPTIONS foreign -> 403 403 403; ACAO lines 0; body {"status":"error","code":"CORS_ORIGIN_DENIED","message":"Cross-origin request not allowed"};
+  Origin http://localhost:3000 -> HTTP/1.1 200 OK + Access-Control-Allow-Origin: http://localhost:3000; no Origin -> 200;
+  logs backend --since T0: Rejected cross-origin request 5 / evil.example.test 0 / Not allowed by CORS 0 / Unexpected error 0;
+  line: backend-1 | 2026-12-13 17:17:12 [warn] : Rejected cross-origin request {"code":"CORS_ORIGIN_DENIED"}
+ c6: implementer's a/b/c1/c2 accepted as logged (tsc 0 each). Reviewer mutations (each tsc 0, git checkout -- restore, diff --stat 0, w/crlf 0):
+  R25 server.ts callback(new CorsOriginDeniedError()) -> callback(new Error('Not allowed by CORS')):
+      ● ...(spec 35a) › answers a foreign-Origin OPTIONS preflight ... / POST write ... / logs once at warn ... ; ● CORS › answers a foreign Origin with 403 CORS_ORIGIN_DENIED ...
+      Tests: 4 failed, 10 passed, 14 total -> restored Tests: 14 passed, 14 total
+  R26 errorHandler.ts + res.setHeader('Access-Control-Allow-Origin', String(req.headers.origin)); before the 403:
+      ● ... OPTIONS preflight ... / ... POST write ... / ● CORS › answers a foreign Origin with 403 ..., granting it no CORS header
+      Tests: 3 failed, 11 passed, 14 total -> restored 14 passed (the body no-echo test does not read headers - N2)
+ c7: 576 = 569 + 7 (4 corsOriginDenied + 3 corsErrors); All files | 100 |.
+ c8: grep -rnE "foreign.?Origin|Not allowed by CORS|CORS.*500|500.*CORS" README.md AGENT.md docs/*.md -> docs/SECURITY_AUDIT.md:233 (historical snippet + update note) /
+  docs/TESTING.md:80 (403) only. README 403 row present. Old count: grep -rnE "\b569\b|\b1222\b|38 suites|\b212 tests|HTTP adapter\*\*: 12" README.md AGENT.md docs/*.md scripts/test-all.* ->
+  scripts/test-all.ps1:107:    # ---- Node: 569 tests, needs no database ----...
+  scripts/test-all.sh:32:# ---- Node: 569 tests, needs no database ----...      -> FINDING 1 (the log's grep omitted scripts/)
+ c9: Q16 "Done by spec 35a" line present, ruling text unchanged. c10: package/lock/requirements diff 1e10f41..HEAD | wc -l -> 0.
+ Part B (queue first: PYTHONPATH=src venv/Scripts/python scripts/queue_status.py -> messages=0 consumers=1)
+ c11: run 1 exit=0 wall=10s | Tests: 1 passed, 1 total | Time: 8.232 s ; run 2 exit=0 wall=9s | Tests: 1 passed, 1 total | Time: 7.338 s ; 203.0.113.110 in GET ?type=ip -> 0
+ c12a: stop python-rule-service -> exit=1 wall=38s | Tests: 1 failed
+  create (operation_id 04428098-0738-4e92-9b62-d7fed5522b98): rule 203.0.113.110 did not reach the expected state within 30 s - is python-rule-service running and bound to the queue?
+  Exceeded timeout 0; start -> service.ready=1 after 4s -> exit=0 Tests: 1 passed; leftover 0
+ c12b: R23 RulesController.ts:77 execute(ids, true || active, userId), tsc 0, /health 200 after 6s -> exit=1 Tests: 1 failed
+  deactivate (operation_id d7fb2beb-e373-441b-9974-c8478c4227e1): rule 203.0.113.110 did not reach the expected state within 30 s - the consumer already applied the create,
+  so this command was published or applied wrongly - look for its operation_id in the python-rule-service logs (the backend logs the request line, not the id)
+  that id: python=2 backend=0 (Q20 B hint accurate). git checkout --; diff 0; /health 200 after 12s; exit=0 Tests: 1 passed; leftover 0; w/crlf 0
+ c13 (Q19 A): node -e "require('net').createServer(() => {}).listen(3999)" & ; SYSTEM_TEST_BASE_URL=http://localhost:3999 npm run test:system -- --json --outputFile=<scratch>/r13.json
+  -> exit=1 wall=18s; "GET http://localhost:3999/api/firewall/rules?type=ip: the gateway did not answer within 10 s"; Exceeded timeout: 0; test duration ms: 10012 | status: failed;
+  server killed, :3999 LISTENING 0. MET.
+ c14: npx prettier --check tests/system/happyFlow.test.ts -> All matched files use Prettier code style!; grep -nE "(mode|direction): string" -> rc=1; grep -nE "\b[a-z]+ =>" -> rc=1
+  (control at 1e10f41: 6).
+ c15: removed-line grep -> 8 (the 8 the log pairs with replacements); expect( 3 / 3; TEST_IP = '203.0.113.110', values: [TEST_IP], mode: 'blacklist', active: false identical.
+  Tap (<scratch>/tap_fetch.js = the log's source, lines 25212-25216): exit=0; TAP POST /ips 202 88ee5a0c-3339-4b3d-b5d8-b0d941136f6c / PATCH /rules/status 202
+  b914e7ce-108a-46d9-ad3f-d95580c97732 / DELETE /rules 202 19f7eecb-d9a9-4aa1-a4e0-14c3daa59cba; message.persisted: create_rules 88ee5a0c-... / set_rule_status b914e7ce-... /
+  delete_rules 19f7eecb-... -> 3/3.
+
+§3 HUNT
+ Weakened tests: git diff 1e10f41..HEAD --name-status -- '*test*' -> A corsOriginDenied.test.ts, M getRulesAndCors.test.ts, M happyFlow.test.ts, A corsErrors.test.ts.
+  getRulesAndCors: exactly the named replacement (import, describe title, it title, 500 -> 403, + code expect); input and :75-80 unchanged. happyFlow: c15. Outcome table diff 0.
+ Differential (frozen code): c2-c4 probe, 33 rows x 2 commits; only the 11 foreign rows differ.
+ Spec defects: B1 text and criterion 13 predated Q20 (B) / Q19 (A); notes added to the spec (docs-only) so a re-run does not revert the hint.
+ Tests that cannot fail: R25, R26 (not the implementer's) red then green.
+ Hostile inputs (live, Origin on GET /health): null / <script>alert(1)</script> / http://localhost:3000/ / HTTP://LOCALHOST:3000 / http://localhost:3000.evil.test /
+  https://<10 000 a>.test / %00 / http://localhost:3000%00 -> 403 each, acao 0, echo 0; " http://localhost:3000" -> 200 (OWS stripped = the allowed origin); empty Origin -> 200;
+  backend log: warn 8, script> 0, aaaaaaaaaa 0, error 0.
+ Two implementations: n/a (no Python change). Echo/logging: response + log carry fixed text and code only (c5, mutations c1/c2 and R26).
+ Compose and secrets: no compose change; secrets below. Scope creep: none (no new endpoint/dependency/reorder; afterAll timeout disclosed under G9, B2's intent).
+ Stale docs: FINDING 1 (scripts/test-all.* 569) and FINDING 2 (README:695 system-test paragraph: "a timeout names the step and asks whether the Python service is running" -
+  false for deactivate/delete since a1acd1e/8854a5e; no mention of operation_id or the 10 s request timeout; docs/TESTING.md:130 was updated). getRulesAndCors.test.ts:13-16
+  header comment false since a08af1f - outside the named replacement -> Question Q21.
+ Requirements in prose: spec §2 (no ACAO), §3 (nothing published, one warn / no error / no origin), B1 (operation_id used), B2 (sum in comment) - all present.
+ Unrecorded notes: none; the implementer recorded N1-N3.
+
+§4 SECURITY AUDIT
+ 4a: both implementer entries have their own G6 section with exact commands, counts and a same-pattern control per grep. Reviewer re-ran all 12 rows of the re-run entry
+  at its HEAD 8854a5e (X = -- . ':!docs/AI convestion.txt' ':!ralph'; H = git show 8854a5e:node-service/<file>):
+  r1 0 ctl 1 / r2 0 ctl 10 / r3 1 ctl 9 / r4 0 ctl 146 / r5 0 ctl 3 / r6 3 ctl 6 / r7b 0 ctl 26 / r8 0 ctl 18 / r9 3 ctl 6 / r10 0 ctl 12 / r11 0 ctl 4 / r12 1 / 1 ctl 6 -> all = log.
+  r7 script rebuilt verbatim from the log (lines 25284-25296; 1 print, counts only), python -I <scratch>/g6_secrets35a.py 1e10f41 ->
+   amqp_password diff 0 tree 0 history 0 control(.env.dev) 1 / postgres_password diff 0 tree 0 history 0 control(.env.dev) 1.
+ 4b:
+ | Category | Finding | Severity |
+ | Input Validation | Origin still checked only by cors() against CONSTANTS.ALLOWED_ORIGINS; the new code reads no request field (r1 0); hostile Origins -> 403 | 🟢 none |
+ | ReDoS | no new regex in src (r2 0; ctl 10) | 🟢 none |
+ | Error Leakage | 403 body is constants only; the old path logged err.message + stack (probe stack=11 -> 0) | 🟢 improvement |
+ | Injection | r4 0 (ctl 146); no SQL / exec | 🟢 none |
+ | Path Traversal | r5 0 (ctl 3); probe/tap/scripts live in scratch, outside the repo | 🟢 none |
+ | XSS | no client content in the 403 (`<script>` Origin -> echo 0); R26 shows a header echo would be caught | 🟢 none |
+ | Sensitive Data | secrets diff/tree/history 0/0/0, control 1; r7b 0 (ctl 26) | 🟢 none |
+ | Rate Limiting | limiters and order unchanged (r8 0); a foreign Origin is still answered by cors() before them and uncounted (Q11, carried row 12) | 🟢 carried |
+ | CORS | foreign -> 403 without ACAO on every method incl. OPTIONS; allowed echoed; ALLOWED_ORIGINS/credentials unchanged (r9 3 lines) | 🟢 improvement (Q16 closed) |
+ | Dependencies | 19 moderate dev-only / 0 prod / pip clean = baseline; no package change (r10 0); node:timers/promises is built-in; image unchanged | 🟢 none |
+ | Authentication | X-User-Id untouched (r11 0); identity-before-format still open (🚫 carried) - nothing worse | 🟢 carried |
+ | Logging | one new line, warn, {code} only; live: warn 13 across both probes, error 0, origin 0 | 🟢 improvement |
+ No Critical/High/Medium.
+
+§5 RULES COMPLIANCE
+ | Hexagonal | corsErrors.ts in adapters/in/http/middleware, imports nothing; domain/application diff 0; system test imports domain enums (tests may) | ✅ |
+ | Coding standards | explicit return types in src and the system test (c14); no any / console.log in src | ✅ |
+ | Type precision | RuleMode/RuleDirection in the test, isIpRule checks enum membership; CorsOriginDeniedError.code: string (literal type tighter - N1) | ✅ (nit) |
+ | Naming | <Type>Error, UPPER_SNAKE constants, error code constant | ✅ |
+ | Error handling | {status, code, message} via the central errorHandler | ✅ |
+ | Duplication | 403 branch mirrors the body-parser branch (2 branches, below the extraction rule) | ✅ |
+ | Don'ts | no Express types outside adapters, no silent catch (request() rethrows non-timeouts), no hardcoded literals (named constants) | ✅ |
+ | Dependencies | none new | ✅ |
+ | Ambiguity | Q19, Q20 written and ruled; mutation-form interpretations listed in G9 | ✅ |
+ | Docs part of done | AI log entries present; FINDINGS 1-2 (stale docs) | ❌ |
+ | Git | 6 Conventional commits on feature/closeout-stages-1-12; nothing on main; origin is 68 behind, 0 ahead (nothing pushed); status clean | ✅ |
+ | Implementer G1-G10 | both entries reproduce G1-G10 with evidence; G8 claimed "0 old counts left" but its grep omitted scripts/ (FINDING 1) | ⚠️ |
+
+§6 CRITERIA (spec 35a; plan item: Q16 ruling + spec 35 review N1-N4)
+ | Criteria | Status | Evidence |
+ | 1 Spec 35 Reviewed | ✅ Met | fix_plan line |
+ | 2-4 Before / after / differential | ✅ Met | probe at 1e10f41 and HEAD, BEFORE = log, 22 rows identical, 11 foreign 500 -> 403; live curls |
+ | 5 No echo, no stack, warn | ✅ Met | probe BODIES/LOGS 0; live log 0 leaks |
+ | 6 Mutations | ✅ Met | implementer a/b/c1/c2 + reviewer R25/R26 red then green, tsc 0, w/crlf 0 |
+ | 7 576 tests, 100 % | ✅ Met | npm test 576/40; All files 100 |
+ | 8 Docs | ⚠️ Partial | CORS docs correct; old Node count left in scripts/test-all.* (FINDING 1) |
+ | 9 Q16 marked done | ✅ Met | fix_plan |
+ | 10 Gates, audits, G1-G10 | ⚠️ Partial | gates/audits = baseline; G8 stale-doc grep incomplete (FINDINGS 1-2) |
+ | 11 Twice green, leftover 0 | ✅ Met | 8.2 s / 7.3 s |
+ | 12 B1 hints | ✅ Met | create hint (Python stopped); deactivate hint + id under R23; python 2 / backend 0 |
+ | 13 B2 timeout (Q19 A) | ✅ Met | duration 10 012 ms, named message, Exceeded timeout 0 |
+ | 14 B3 + B4 | ✅ Met | prettier clean; both greps rc=1 |
+ | 15 Nothing weakened + tap | ✅ Met | 8 removed lines paired; expect 3/3; tap 3/3 |
+ | (G8) README system-test paragraph true | ❌ Missing | FINDING 2 |
+ Follow-up: the two findings in fix_plan (re-run, docs only); Q21 for the user.
+
+§7 MANUAL CHECK: spec 35a has no manual item ("no manual item" in fix_plan; REVIEW §7 has no M for 35a). Nothing to observe.
+
+VERDICT: sent back (2 findings, docs only): 1 scripts/test-all.* still say "Node: 569 tests"; 2 README:695 system-test paragraph untrue since part B.
+ fix_plan: Implemented unticked, Review findings added with Done-when lines; Q21 (getRulesAndCors.test.ts header comment) asked; review notes N1-N5.
+ Spec 35a: Q19 / Q20 ruling notes added under B1 and criterion 13 (docs-only).
+ Looked for and did not find: a changed outcome on any no-Origin / allowed-Origin route; origin echo in body, header or log; a stack or error-level log for a foreign Origin;
+  a test edit outside the addendum; a new dependency; a middleware reorder; a secret in diff/tree/history; a G6 row that does not reproduce.

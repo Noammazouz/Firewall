@@ -400,9 +400,33 @@ Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **nee
 Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker, part B)**; no manual item
   - [x] Approved (user, in the loop session 2026-12-13: "I approved it") — written 2026-12-13 by the reviewer (Opus) after Q16 (A); part B added the same day at the user's request (N1-N4 had been
     put on spec 35 after it was Reviewed). Placed before 36 because Postman (36) and the README (37) document status codes. Approved by the user 2026-12-13.
-  - [x] Implemented (Opus 5.5 as implementer) — 2026-12-13 (log "CLOSE-OUT SPEC 35a" + "SPEC 35a RE-RUN"): a08af1f 403 `CORS_ORIGIN_DENIED`;
+  - [ ] Implemented (Opus 5.5 as implementer) — 2026-12-13 (log "CLOSE-OUT SPEC 35a" + "SPEC 35a RE-RUN"): a08af1f 403 `CORS_ORIGIN_DENIED`;
     a1acd1e / 047b568 / 8854a5e system-test hardening (B1-B4, Q20 B hint); criterion 13 met under Q19 (A). Node 576 / 40 suites, coverage 100.
-  - [ ] Reviewed (Opus)
+    **Unticked by the 2026-12-13 review (2 findings below, docs only).** The code passed review: criteria 1-15 reproduce as written (probe
+    BEFORE = the log byte for byte, 22 no-Origin / allowed rows identical, 11 foreign rows 500 -> 403; live backend 403 x3, warn 5, leaks 0;
+    system test 2 passes; Python stopped -> `create` hint; R23 -> `deactivate` hint, id python 2 / backend 0; silent server 10 012 ms; tap 3/3);
+    reviewer mutations R25 (callback back to a plain `Error`) and R26 (403 branch echoes the origin in ACAO) red then green; all 12 G6 rows +
+    controls reproduce; secrets 0/0/0; gates and audits = baseline. A re-run needs **no change under `node-service/src` or `node-service/tests`**
+    (unless Q21 is ruled (A)).
+  - [ ] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35a REVIEW: sent back (2 findings)").
+  - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 35a REVIEW: sent back (2 findings)"):**
+    1. **Stale Node test count in both test-all scripts** (REVIEW §3 "Stale docs" names `scripts/test-all.*`; spec criterion 8 "grep every doc
+       for the old Node test count"; the same class as spec 26 finding 1). The G8 grep `grep -rnE "\b569\b|\b1222\b|38 suites|212 tests" README.md
+       AGENT.md docs/*.md` left out `scripts/`. Evidence: `grep -rnE "\b569\b" scripts/test-all.sh scripts/test-all.ps1` ->
+       `scripts/test-all.ps1:107:    # ---- Node: 569 tests, needs no database` and `scripts/test-all.sh:32:# ---- Node: 569 tests, needs no database`;
+       measured `npm test` -> `Tests: 576 passed, 576 total`.
+       **Done when:** both lines say 576 (measured this pass); `grep -rnE "\b569\b|\b1222\b|38 suites" README.md AGENT.md docs/*.md scripts/test-all.sh
+       scripts/test-all.ps1` -> no output, pasted with the command; the re-run's G8 grep includes `scripts/test-all.*`.
+    2. **README's system-test paragraph made untrue by part B** (REVIEW §3 "Stale docs"; G8). `README.md:695` still says "(30 s per step; a timeout
+       names the step and asks whether the Python service is running)". Since a1acd1e / 8854a5e the `deactivate` / `delete` steps say the consumer
+       already applied the create and point at the python-rule-service logs (Q20 B), every message carries the step's `operation_id`, and every
+       request has a 10 s timeout with its own message. `docs/TESTING.md:130` was updated; the README was not. Evidence: reviewer run under R23 ->
+       `deactivate (operation_id d7fb2beb-…): … - the consumer already applied the create, so this command was published or applied wrongly - look for
+       its operation_id in the python-rule-service logs (the backend logs the request line, not the id)`.
+       **Done when:** README:695 states the per-step hints (self-heal / create -> is python-rule-service running; deactivate / delete -> the command
+       went wrong, look in the python-rule-service logs), the `operation_id` in the message and the 10 s per-request timeout, in line with
+       `docs/TESTING.md:130`; `grep -n "asks whether the Python service is running" README.md` -> no output; the re-run restates G1-G10 incl. G6
+       (all 12 rows with same-pattern controls, all three audits) for its own diff.
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**
   - [x] Approved (user, H2)
@@ -671,6 +695,13 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   - **User ruling (2026-12-13): (B)** — "Q20 do B". The `deactivate` / `delete` hint now points at the python-rule-service logs and says the
     backend logs the request line, not the id (`HINT_COMMAND_WRONG`, test-only; docs/TESTING.md to match). (C) not taken. Closed as a ruling.
 
+- **Q21 — spec 35a: `getRulesAndCors.test.ts:13-16` header comment is false since a08af1f (open; found by the implementer, spec 35a N1;
+  confirmed by the review).** It still says the CORS rejection is "pinned, not endorsed … should be a 403 is Question Q16 … this spec does not
+  change it". The named replacement (PROMPT "spec 35a addendum") covers the `describe` / `it` titles and the expectation, not this comment, so
+  the implementer rightly left it. (A) Add it to the spec 35a addendum as a comment-only edit (no assertion, no input), made in the 35a re-run;
+  (B) leave it for spec 37 / a later tidy. Recommendation: (A) - the re-run already touches docs, and a test comment that contradicts the test
+  misleads the next reader.
+
 ## Notes for the next iteration
 
 ### From the planning session (2026-12-08)
@@ -886,3 +917,11 @@ pinned and asked, not changed.
   endorsed ... this spec does not change it"; stale since a08af1f, but outside the named replacement, so not edited. A comment-only fix needs a
   ruling. 🟢 docs. N2 — mutation (a) as a one-liner (`false && ...`) breaks tsc narrowing; "drop the branch" is the valid form (log). 🟢 process.
   N3 — `instanceof Error` is false for fetch's `DOMException` inside jest's context; the system test checks `name` (047b568). 🟢 fixed.
+- **From the spec 35a review (2026-12-13):** N1 — `CorsOriginDeniedError.code` is typed `string`; `typeof CORS_ORIGIN_DENIED_CODE` would be
+  tighter (type precision). 🟢 nit. N2 — the no-echo test (`corsOriginDenied.test.ts`) reads `response.text` only. Reviewer mutation R26 (the 403
+  branch sets `Access-Control-Allow-Origin` to the request's origin) was caught by the three ACAO assertions, not by it, so headers are covered,
+  just elsewhere. 🟢 N3 — hostile `Origin` probe on the live backend: `null`, `<script>…`, trailing slash, upper case, `…3000.evil.test`, a 10 KB
+  host, `%00` -> 403, no echo, no ACAO, warn only (8 lines, 0 error); `" http://localhost:3000"` -> 200 (HTTP strips leading whitespace, so it *is*
+  the allowed origin); empty `Origin` -> 200 (treated as none; pre-existing). 🟢 N4 — Q20 (C) (Node logs the `operation_id` it publishes) was not
+  taken; spec 37's carried list should name it. 🟢 N5 — `.git/worktrees/pre35a` could not be deleted (Permission denied, OneDrive; same as spec 30
+  review N3); `git worktree list` shows only the main tree. 🟢

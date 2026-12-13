@@ -86,6 +86,8 @@ payloads and its assertions stay; nothing is removed (PROMPT.md "spec 35a addend
   consumer already applied the create, so the command was published or applied wrongly, and to look for that
   `operation_id` in the backend and `python-rule-service` logs. So the step's 202 `operation_id` goes into the
   message (`readOperationId`'s return value is used, not dropped).
+  *Amended by Q20 (B), user 2026-12-13: the `deactivate` / `delete` hint points at the **python-rule-service** logs only and says the
+  backend logs the request line, not the id (the backend never logs the `operation_id`).*
 - **B2 — a timeout per request (N2).** `request()` calls `fetch` with no `signal`, so a gateway that accepts the
   connection and never answers ends in jest's bare timeout, which spec 35 §2 forbids. Every `fetch` gets
   `AbortSignal.timeout(REQUEST_TIMEOUT_MS)` (a named constant); on timeout the test fails with a message naming the
@@ -140,6 +142,8 @@ payloads and its assertions stay; nothing is removed (PROMPT.md "spec 35a addend
     `node -e "require('net').createServer(() => {}).listen(3999)"`; then
     `SYSTEM_TEST_BASE_URL=http://localhost:3999 npm run test:system` → exit ≠ 0 within `REQUEST_TIMEOUT_MS` + 10 s,
     with the named message; `grep -c "Exceeded timeout"` on its output → `0` (pasted).
+    *Q19 (A), user 2026-12-13: "within" is the test's own duration (`-- --json --outputFile=…`, `duration` ≤ `REQUEST_TIMEOUT_MS` + 10 s),
+    not the wall clock, which includes jest / ts-jest start-up.*
 14. ☐ **B3 + B4:** `npx prettier --check tests/system/happyFlow.test.ts` → `All matched files use Prettier code
     style!`; `grep -nE "(mode|direction): string" tests/system/happyFlow.test.ts` → no output;
     `grep -nE "\b[a-z]+ =>" tests/system/happyFlow.test.ts` → no output (all pasted).
