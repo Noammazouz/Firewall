@@ -357,7 +357,8 @@ Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **nee
     10 s wall; Python stopped -> exit 1 in 41 s naming `create`; restart -> pass, leftover 0; the test's own three 202 ids = Python's three
     `message.persisted` ids), reviewer mutation R23 (status route always `active: true`) red at `deactivate` then green, `afterAll` cleaned up after
     the red run, `src/`/Python/compose/contracts diff 0, no existing test changed, gates and audits = baseline, real secrets 0 in diff/tree/history.
-    A re-run needs **no change under `node-service/` or the docs it edited** — only `docs/AI convestion.txt`.
+    Findings 1-3 need only `docs/AI convestion.txt`; findings 4-7 (review notes N1-N4, **promoted by the user 2026-12-13**) change
+    `node-service/tests/system/happyFlow.test.ts` only — nothing else under `node-service/` (`src/`, other tests, config, packages: diff 0).
   - [x] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35 REVIEW: sent back (3 findings)"); 2026-12-13 re-review **pass**
     (log "SPEC 35 RE-REVIEW: pass"): findings 1-3 closed as written (log at 9921949 a byte-identical prefix of HEAD; every re-run G6 command and control
     reproduces, row 7 script 0/0/0 control 1); code diff since the first review 0; criteria 2-10 re-run live (2 passes 8 s / 8 s; Python stopped -> exit 1 in
@@ -393,6 +394,39 @@ Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **nee
        wanted) with the 202 ids and the three persisted ids side by side; `git diff 9921949..HEAD -- node-service/package.json node-service/package-lock.json
        | grep -E '^[+-][^+-]'` output; `git ls-files --eol node-service | grep -c "w/crlf"` with its count; G5 as `git diff 9921949..HEAD --name-status --
        '*test*'` with its output.
+    *Findings 4-7 were review notes N1-N4, promoted to findings by the user 2026-12-13 ("promote N1-N4 to findings so the rerun fixes them"). They touch
+    only `happyFlow.test.ts`, which is spec 35's own new file, so they are not edits to an existing test. Because the test changes, the re-run repeats
+    criteria 5, 6, 7 and 8 live (C8 with the tap from the review entry), plus the review's mutation R23, and pastes the output.*
+    4. **The failure hint blames Python at every step** (review N1). `pollRule`'s message always ends "is python-rule-service running and bound to the
+       queue?". Under R23 (Node's status route always sends `active: true`) the run failed at `deactivate` with that text, but Python was up and had just
+       applied the create. **Done when:** each poll step gives its own hint as a named constant. `create` (and `self-heal`) keep the "is python-rule-service
+       running and bound to the queue?" hint. `deactivate` / `delete` say the consumer already applied the create, so the command was published or applied
+       wrongly, and to check the backend and `python-rule-service` logs for that `operation_id`. That needs the step's 202 `operation_id` in the message
+       (`readOperationId`'s return is used, not dropped). Evidence: C6 (Python stopped) still fails at `create` with the Python hint, and R23 fails at
+       `deactivate` with the new hint and the operation id. Both messages are pasted, then R23 is reverted and the test is green again.
+    5. **No per-request timeout** (review N2). `request()` calls `fetch` with no `signal`. A gateway that accepts the connection and never answers ends in
+       jest's bare 150 s timeout, which spec 35 §2 forbids ("never a bare jest timeout"). **Done when:** every `fetch` carries
+       `AbortSignal.timeout(REQUEST_TIMEOUT_MS)` (a named constant). On timeout the test fails with a message that names the method, the path and "the
+       gateway did not answer within N s", not with `AbortError` alone. `JEST_TIMEOUT_MS` is recomputed to exceed the worst case (polls + per-request
+       timeouts), with the sum written in the comment. Evidence: a silent server
+       `node -e "require('net').createServer(() => {}).listen(3999)"` (started in the background, stopped after), then
+       `SYSTEM_TEST_BASE_URL=http://localhost:3999 npm run test:system` -> exit ≠ 0 within `REQUEST_TIMEOUT_MS` + 10 s, with the named message and **no**
+       `Exceeded timeout` in the output (`grep -c "Exceeded timeout"` -> 0, pasted).
+    6. **Not Prettier-formatted** (review N3). `npx prettier --check tests/system/happyFlow.test.ts` -> `[warn] … Code style issues` (line 193).
+       **Done when:** the same command prints `All matched files use Prettier code style!`. Only this file is formatted; the 8 older unformatted test files
+       stay as they are (not this spec's).
+    7. **Loose types in the test** (review N4). `IpRule.mode` and `.direction` are `string`, and the four `pollRule` callbacks (`rule => …`) have no return
+       type. **Done when:** `mode: RuleMode` and `direction: RuleDirection` are imported from `src/domain/enums/`, and `isIpRule` checks each value against the
+       enum (`Object.values(RuleDirection).includes(…)`), so a rule with an unknown value is not counted as the test rule. Every arrow function has an
+       explicit return type. Evidence: `grep -nE "(mode|direction): string" tests/system/happyFlow.test.ts` -> no output, and
+       `grep -nE "\b[a-z]+ =>" tests/system/happyFlow.test.ts` -> no output, both pasted. The assertions use the enums
+       (`toBe(RuleDirection.ANY)`, `toBe(RuleMode.BLACKLIST)`).
+- **35a** — Q16 (A): a foreign `Origin` answers 403 `CORS_ORIGIN_DENIED` (logged at `warn`), not the generic 500 → `ralph/specs/35a-cors-origin-403.md`
+Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 15 · no broker, no manual item
+  - [ ] Approved (user) — written 2026-12-13 by the reviewer (Opus) after Q16 (A); placed before 36 because Postman (36) and the README (37)
+    document status codes. **Not yet approved.**
+  - [ ] Implemented (Sonnet)
+  - [ ] Reviewed (Opus)
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**
   - [x] Approved (user, H2)
@@ -592,6 +626,10 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   `CorsOriginDeniedError` -> 403 `CORS_ORIGIN_DENIED`, logged at `warn`, plus the test's expectation updated by name; (B) accept
   and document. Recommendation: (A), a small spec of its own (it changes a named response). Needed before spec 37's README if it
   documents the status codes.
+  - **User ruling (2026-12-13): (A)** — "about Q16 do A". Spec written: `ralph/specs/35a-cors-origin-403.md` (queue item 35a, after 35 and before 36,
+    **not yet approved**). The error lives in `adapters/in/http/middleware/corsErrors.ts`, beside `bodyParserErrors.ts`, not in `domain/errors/`
+    (CORS is HTTP). Reviewer probe at 891c122 widened the scope: `GET`, `POST` **and the preflight `OPTIONS`** with a foreign `Origin` all answer 500
+    and each logs "Not allowed by CORS" at `error`. The test change is named in PROMPT.md's "spec 35a addendum". Closed as a ruling.
 
 - **Q17 — spec 33 review N1: how should the seed handle "user 1 missing, id sequence moved on"? (ruled)** Today the seed reads, then
   inserts, then checks the id. On a wrong id it exits 1, but the inserted row stays committed. Each later `up` adds another `Test User`
@@ -821,7 +859,7 @@ pinned and asked, not changed.
   same-pattern control (`grep -rci 'x-user-id' node-service/src/adapters/in` -> 1). Accepted because disclosed; a control that reads 0 is not a control. 🟢
   N3 — reviewer mutation R22: `setval(…, false)` (off-by-one: is_called false) -> probe from empty `1|f`, plain insert **duplicate key on users_pkey**
   (red); reverted -> `1|t`, insert -> 2 (green). Criterion 5's collision proof catches it.
-- **From the spec 35 review (2026-12-13):** N1 — the poll's failure text always ends "is python-rule-service running and bound to the queue?", also for
+- **From the spec 35 review (2026-12-13):** *N1-N4 promoted to spec 35 findings 4-7 by the user 2026-12-13; N5-N6 stay notes.* N1 — the poll's failure text always ends "is python-rule-service running and bound to the queue?", also for
   `deactivate` / `delete`, where Python ran the create fine (R23 showed it at `deactivate`, the cause there was Node). Naming the step keeps it diagnosable;
   a per-step hint would be better. 🟢 N2 — `fetch` has no per-request timeout: a gateway that accepts the connection and never answers ends in jest's bare
   150 s timeout, not the named message. A stopped gateway fails fast (`fetch failed`). 🟢 N3 — `tests/` is in ESLint's `ignores` and no format gate reads it;

@@ -24928,3 +24928,25 @@ Range: 5fcdc98 (review: sent back)..8a80c47. Commits: 2f95dc6 (33a entry restore
 Looked for and did not find: an edit to any log line older than the re-run entry; a code, test, doc, compose or package change since the first review; a G6 command that does not
  reproduce as written; a control reading 0; a secret in the diff, tree or history; an audit above baseline; a new lint or pytest warning; a hang; a rule left behind after any run
  (C5, C6, C8, R24 red, R24 green all leftover 0); a push.
+
+SESSION - 2026-12-13 - SPEC 35 FINDINGS 4-7 + Q16 RULED (A) -> SPEC 35a WRITTEN (Opus 5.5, reviewer; no code changed)
+User: "promote N1-N4 to findings so the rerun fixes them, and about Q16 do A".
+1. Spec 35 review notes N1-N4 promoted to findings 4-7 in fix_plan (N5-N6 stay notes). All four touch only node-service/tests/system/happyFlow.test.ts (spec 35's own
+   new file, so not an existing-test edit): 4 per-step failure hints with the step's operation_id (R23 showed the fixed "is python-rule-service running" hint at
+   `deactivate`, where Node was the cause); 5 AbortSignal.timeout per fetch + a named message, proven against a silent TCP server on :3999 (no "Exceeded timeout");
+   6 prettier --check clean; 7 RuleMode / RuleDirection instead of string, enum-checked type guard, explicit return types on every arrow (grep "\b[a-z]+ =>" ->
+   5 lines today). Because the test changes, the re-run repeats criteria 5-8 live and mutation R23.
+2. Q16 ruled (A). Reviewer probe at 891c122 (running backend, Origin: https://evil.example.test): GET / POST / OPTIONS /health -> 500 each, no
+   Access-Control-Allow-Origin, body {"status":"error","code":"INTERNAL_SERVER_ERROR","message":"An unexpected error occurred"};
+   logs backend --since 1m | grep -c "Not allowed by CORS" -> 4 (error level, with stack). The preflight OPTIONS is affected too (not in the Q16 text).
+   Spec ralph/specs/35a-cors-origin-403.md written: CorsOriginDeniedError in adapters/in/http/middleware/corsErrors.ts (beside bodyParserErrors.ts; CORS is HTTP,
+   so not domain/errors/), no-argument constructor (the origin is client input and is never stored or logged), errorHandler branch -> 403 CORS_ORIGIN_DENIED +
+   logger.warn code only, still no ACAO header; 10 criteria incl. before/after probes, a no-Origin / allowed-Origin differential, mutations a-c, 100 % coverage,
+   docs (README:698, API_EXAMPLES:381, a 403 row in README's status table). Queue: 35a after 35, before 36 (Postman and the README document status codes);
+   Approved unticked - needs the user's approval.
+   PROMPT.md: queue order line gains "35a CORS 403 (Q16)"; "Limits lifted" names the 500 -> 403 change (spec 35a only); permitted replacements gain the
+   "spec 35a addendum" (getRulesAndCors.test.ts:67-73 status 500 -> 403 + code expectation + import, titles; input identical; :75-80 unchanged).
+Why: the user's rulings. Best practice: yes. A client error answered as 403 with a code and a warn-level log is the project's error-handling rule
+ (FIREWALL_RULES "Error Handling"; the body-parser branch is the precedent). Gap: cors() still runs before the limiters, so a foreign-Origin 403 is not
+ rate-limited (Q11 / carried row 12, out of scope).
+Security: no code changed in this session. The spec requires no origin in any error, log or response (criterion 5, mutation c).

@@ -72,13 +72,13 @@ Twelve small, independent-looking changes that touch the same few files — `ser
 → 31 direction: alembic + Python  (Python accepts the field first)
 → 32 direction: Node + GET + contracts  (only then Node sends it)
 → 33 coverage: delete ConflictError, move seed.ts → 34 coverage 100% → 33a seed upsert (Q17) → 35 system test
-→ 36 Postman → 37 README + close-out
+→ 35a CORS 403 (Q16) → 36 Postman → 37 README + close-out
 ```
 
 **Limits lifted for this phase** (P9 fenced them off; the plan's rulings put them in scope): the catch-all
 404 middleware (ruling 13), a **second rate limiter** (ruling 16), the **`direction` field** on the IP
 create contract in both services (rulings 4, 17), the `migrate` compose service (ruling 15), deleting
-`ConflictError` (ruling 18).
+`ConflictError` (ruling 18), the foreign-`Origin` response 500 → 403 `CORS_ORIGIN_DENIED` (Q16 A, spec 35a only).
 
 **Limits that still bind:** no DLQ, no retry backoff, no second queue, no second idempotency key, no
 operation-status API, no auth rewrite (`X-User-Id` stays — the 🚫 production blockers are carried, not
@@ -190,6 +190,11 @@ they name) and empty everywhere else.
 > **spec 32 addendum** (Q13, user ruling 2026-12-09): `GetRulesUseCase.test.ts` and `api.test.ts` seed fixtures gain `direction: RuleDirection.ANY` (additions only); `PublishIpRulesUseCase.test.ts`'s five `execute` calls gain the 4th argument; `ipPublishing.test.ts:89`'s key list gains `'direction'`; Python `test_rule_direction.py`'s create_ip.json test strips `direction` before sending. Nothing else.
 >
 > **spec 32 addendum 2** (Q14, user ruling 2026-12-09): `api.test.ts:44` — the expected payload of "should accept a valid request, publish it and return 202" gains `direction: RuleDirection.ANY` (an addition to a `toMatchObject` expectation, not a seed fixture). Nothing else.
+>
+> **spec 35a addendum** (Q16 A, user ruling 2026-12-13): `getRulesAndCors.test.ts:67-73` — expected status 500 → 403, plus an
+> added `code` expectation (`CORS_ORIGIN_DENIED_CODE`) and its import; title updated; the `describe` title at :49 drops "pins
+> today's behaviour; see Question Q16". Its input (`GET /health`, `Origin: FOREIGN`) stays identical; the no-echo test at :75-80
+> is unchanged. Nothing else.
 >
 > Nothing else may be deleted or changed.
 
