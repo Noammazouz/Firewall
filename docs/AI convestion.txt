@@ -24962,3 +24962,370 @@ Fix (user's choice): N1-N4 are now spec 35a part B (B1 per-step hints with the o
  the queue order line, 35a part B allowed to publish/consume and listed as a broker spec, and the spec 35a addendum names the happyFlow.test.ts changes (TEST_IP,
  payloads and every expect stay). Part A first, then B (the test sends no Origin, so A cannot change its outcome).
 Lesson: before writing to fix_plan, re-read git log and the item's boxes in the same turn; another session may have moved the queue.
+
+CLOSE-OUT SPEC 35a - 2026-12-13 (Opus 5.5 as implementer, ralph loop) - (A) foreign Origin -> 403 CORS_ORIGIN_DENIED · (B) system-test hardening (N1-N4)
+Start commit 1e10f41 (the user's approval recorded; code = 062679c). Commits: a08af1f (part A), a1acd1e (part B + docs), 047b568 (B2 guard fix), this log + fix_plan.
+What:
+ A. node-service/src/adapters/in/http/middleware/corsErrors.ts (new): CorsOriginDeniedError (no constructor argument; name, setPrototypeOf, readonly code),
+    CORS_ORIGIN_DENIED_CODE = 'CORS_ORIGIN_DENIED', CORS_ORIGIN_DENIED_MESSAGE = 'Cross-origin request not allowed'.
+    server.ts:41 callback(new CorsOriginDeniedError()) (+ its import; nothing else in server.ts, middleware order unchanged).
+    errorHandler.ts: one branch before the generic 500 -> 403 {status, code, fixed message}; logger.warn('Rejected cross-origin request', { code }) - no origin,
+    no stack, no err.message; no Access-Control-Allow-Origin.
+    Tests: getRulesAndCors.test.ts named replacement (PROMPT "spec 35a addendum"); new corsOriginDenied.test.ts (4: OPTIONS preflight, POST write, no echo, one warn / no error);
+    new tests/unit/adapters/in/http/corsErrors.test.ts (3: instanceof, name/message/code, pinned constants).
+ B. node-service/tests/system/happyFlow.test.ts only: B1 PollStep {name, operationId, hint}, HINT_CONSUMER_NOT_APPLYING (self-heal, create) and HINT_COMMAND_WRONG
+    (deactivate, delete), each 202 operation_id kept and put in the message; B2 AbortSignal.timeout(REQUEST_TIMEOUT_MS = 10 s) on the one fetch, a TimeoutError
+    becomes "<METHOD> <url>: the gateway did not answer within 10 s", JEST_TIMEOUT_MS = 4 x 40.5 s + 5 x 10 s + 10 s = 222 s (sum in its comment), afterAll gets
+    CLEANUP_TIMEOUT_MS = 25 s (its two requests can each take 10 s; jest's hook default is 5 s - noted, spirit of B2); B3 Prettier; B4 IpRule.mode: RuleMode,
+    .direction: RuleDirection, isIpRule checks both against Object.values(enum); arrow callbacks replaced by named typed predicates (isTestRule, isAbsent,
+    isPresent, isPresentAndInactive) and sleep = node:timers/promises setTimeout (built-in, no dependency).
+ Docs: README (403 row in the status table; test counts 569 -> 576, 1222 -> 1229; integration subtotal 212 -> 217; HTTP adapter 12 -> 15; line 698 CORS text;
+    :310 "it is 576 now"), AGENT.md (counts, 40 suites), docs/TESTING.md (counts, tree, 35a hints/timeout paragraph), docs/API_EXAMPLES.md:381, docs/SECURITY_AUDIT.md
+    (update note under the historical snippet).
+Why: Q16 ruled (A) - a client mistake was answered as a server fault and logged at error with a stack on every method incl. OPTIONS; spec 35 review notes N1-N4.
+Best practice: yes - the error is an HTTP-adapter concern beside bodyParserErrors (no domain change); fixed text only, the origin never stored, echoed or logged;
+ the browser still gets no CORS header. Gaps: Q19 (criterion 13's wall-clock margin), Q20 (the backend never logs operation_id; the hint's backend half finds nothing).
+
+Preflight (G1): read with the Read tool / cat this iteration: AGENT.md; .cursor/rules/FIREWALL_RULES.md ("Security Audit (MANDATORY)": all 12 categories every pass);
+ .cursor/rules/preflight.mdc (verify by executing, paste real output); CLAUDE.local.md (Security Audit is its own explicit step, proactively; tutor mode suspended
+ by plan ruling 23 / H2); ralph/PROMPT.md (named replacements only; never mock past a real failure); ralph/fix_plan.md; ralph/specs/35a-cors-origin-403.md.
+
+ACCEPTANCE CHECKLIST (spec 35a), every command run this pass
+ 1. Spec 35 Reviewed: fix_plan "  - [x] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35 REVIEW: sent back (3 findings)"); 2026-12-13 re-review **pass**".
+    35a Approved: "[x] Approved (user, in the loop session 2026-12-13: "I approved it")" (commit 1e10f41; the user said so in this session).
+ 2+3+4. Probe = the real app through buildTestApp (FakeCommandPublisher), 11 routes x {no Origin, allowed = CONSTANTS.ALLOWED_ORIGINS[0], foreign = https://evil.example.test}.
+    Before = src of 1e10f41 (git stash of the two src edits + corsErrors.ts moved out, run, restored; stash list empty after, tree = the change); after = a08af1f.
+    Run: NS=<node-service> TS_NODE_PROJECT=<node-service>/tsconfig.json TS_NODE_TRANSPILE_ONLY=1 npx ts-node <scratch>/cors_probe.ts   (body hash with UUIDs masked to <uuid>)
+    --- probe source (scratchpad, not in the repo) ---
+      // Spec 35a probe (criteria 2-5): every route of the real app (buildTestApp) x {no Origin, allowed, foreign}.
+      // Prints one row per request: method path origin-kind status code ACAO(yes/no) sha1(body) echo-counts.
+      // Also captures every logger call and prints level counts + echo counts (never the text itself).
+      // eslint-disable-next-line
+      const request = require(`${process.env.NS}/node_modules/supertest`);
+      import { createHash } from 'crypto';
+      const NS = process.env.NS as string;
+      /* eslint-disable @typescript-eslint/no-require-imports */
+      const { buildTestApp } = require(`${NS}/tests/fixtures/buildTestApp`);
+      const { FakeCommandPublisher } = require(`${NS}/tests/fixtures/FakeCommandPublisher`);
+      const { CONSTANTS } = require(`${NS}/src/main/env`);
+      const { Logger } = require(`${NS}/src/main/Logger`);
+      
+      type M = 'get' | 'post' | 'patch' | 'delete' | 'options';
+      const ROUTES: Array<[M, string, Record<string, unknown> | undefined]> = [
+        ['get', '/health', undefined],
+        ['get', '/api/firewall/rules', undefined],
+        ['get', '/api/firewall/rules?type=ip', undefined],
+        ['post', '/api/firewall/ips', { values: ['203.0.113.120'], mode: 'blacklist' }],
+        ['post', '/api/firewall/domains', { values: ['closeout-cors.example.test'], mode: 'blacklist' }],
+        ['post', '/api/firewall/ports', { values: [59120], mode: 'blacklist' }],
+        ['delete', '/api/firewall/rules', { ids: [1] }],
+        ['patch', '/api/firewall/rules/status', { ids: [1], active: false }],
+        ['get', '/no-such-route', undefined],
+        ['options', '/health', undefined],
+        ['options', '/api/firewall/ips', undefined],
+      ];
+      const FOREIGN = 'https://evil.example.test';
+      const ORIGINS: Array<[string, string | undefined]> = [
+        ['none', undefined],
+        ['allowed', CONSTANTS.ALLOWED_ORIGINS[0]],
+        ['foreign', FOREIGN],
+      ];
+      
+      async function main(): Promise<void> {
+        const logger = Logger.getInstance();
+        const calls: Array<[string, unknown[]]> = [];
+        for (const lvl of ['info', 'warn', 'error', 'debug']) {
+          const orig = logger[lvl].bind(logger);
+          logger[lvl] = (...a: unknown[]): void => {
+            calls.push([lvl, a]);
+            void orig;
+          };
+        }
+        let bodies = '';
+        for (const [kind, origin] of ORIGINS) {
+          for (const [m, path, body] of ROUTES) {
+            const pub = new FakeCommandPublisher();
+            const app = buildTestApp(pub);
+            let t = request(app)[m](path).set('X-User-Id', '1');
+            if (m === 'options') t = t.set('Access-Control-Request-Method', 'POST');
+            if (origin) t = t.set('Origin', origin);
+            const before = calls.length;
+            const r = body ? await t.send(body) : await t;
+            bodies += r.text;
+            const levels = calls.slice(before).map((c) => c[0]).join(',') || '-';
+            const h = createHash('sha1').update(r.text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>')).digest('hex').slice(0, 10);
+            const acao = r.headers['access-control-allow-origin'] === undefined ? 'no' : `yes(${r.headers['access-control-allow-origin'] === origin ? 'echo' : 'other'})`;
+            console.log(`${kind.padEnd(7)} ${m.toUpperCase().padEnd(7)} ${path.padEnd(28)} ${r.status} ${String(r.body?.code ?? '-').padEnd(22)} acao=${acao.padEnd(9)} published=${pub.calls.length} body=${h} logs=${levels}`);
+          }
+        }
+        const logged = JSON.stringify(calls);
+        const c = (s: string, x: string): number => s.split(x).length - 1;
+        console.log(`BODIES: evil.example.test=${c(bodies, 'evil.example.test')} "Not allowed by CORS"=${c(bodies, 'Not allowed by CORS')}`);
+        console.log(`LOGS: evil.example.test=${c(logged, 'evil.example.test')} "Not allowed by CORS"=${c(logged, 'Not allowed by CORS')} stack=${c(logged, 'stack')}`);
+        console.log(`LOG MESSAGES (foreign): ${[...new Set(calls.filter((x) => x[0] !== 'info').map((x) => `${x[0]}:${String(x[1][0])}`))].join(' | ')}`);
+      }
+      void main();
+    --- BEFORE (1e10f41) ---
+      none    GET     /health                      200 -                      acao=no        published=0 body=55a490e280 logs=info
+      none    GET     /api/firewall/rules          200 -                      acao=no        published=0 body=b299f2beb2 logs=info
+      none    GET     /api/firewall/rules?type=ip  200 -                      acao=no        published=0 body=db2ea44c86 logs=info
+      none    POST    /api/firewall/ips            202 -                      acao=no        published=1 body=beb1962018 logs=info
+      none    POST    /api/firewall/domains        202 -                      acao=no        published=1 body=beb1962018 logs=info
+      none    POST    /api/firewall/ports          202 -                      acao=no        published=1 body=beb1962018 logs=info
+      none    DELETE  /api/firewall/rules          202 -                      acao=no        published=1 body=beb1962018 logs=info
+      none    PATCH   /api/firewall/rules/status   202 -                      acao=no        published=1 body=beb1962018 logs=info
+      none    GET     /no-such-route               404 ROUTE_NOT_FOUND        acao=no        published=0 body=2d4facff67 logs=info,warn
+      none    OPTIONS /health                      204 -                      acao=no        published=0 body=da39a3ee5e logs=-
+      none    OPTIONS /api/firewall/ips            204 -                      acao=no        published=0 body=da39a3ee5e logs=-
+      allowed GET     /health                      200 -                      acao=yes(echo) published=0 body=55a490e280 logs=info
+      allowed GET     /api/firewall/rules          200 -                      acao=yes(echo) published=0 body=b299f2beb2 logs=info
+      allowed GET     /api/firewall/rules?type=ip  200 -                      acao=yes(echo) published=0 body=db2ea44c86 logs=info
+      allowed POST    /api/firewall/ips            202 -                      acao=yes(echo) published=1 body=beb1962018 logs=info
+      allowed POST    /api/firewall/domains        202 -                      acao=yes(echo) published=1 body=beb1962018 logs=info
+      allowed POST    /api/firewall/ports          202 -                      acao=yes(echo) published=1 body=beb1962018 logs=info
+      allowed DELETE  /api/firewall/rules          202 -                      acao=yes(echo) published=1 body=beb1962018 logs=info
+      allowed PATCH   /api/firewall/rules/status   202 -                      acao=yes(echo) published=1 body=beb1962018 logs=info
+      allowed GET     /no-such-route               404 ROUTE_NOT_FOUND        acao=yes(echo) published=0 body=2d4facff67 logs=info,warn
+      allowed OPTIONS /health                      204 -                      acao=yes(echo) published=0 body=da39a3ee5e logs=-
+      allowed OPTIONS /api/firewall/ips            204 -                      acao=yes(echo) published=0 body=da39a3ee5e logs=-
+      foreign GET     /health                      500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign GET     /api/firewall/rules          500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign GET     /api/firewall/rules?type=ip  500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign POST    /api/firewall/ips            500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign POST    /api/firewall/domains        500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign POST    /api/firewall/ports          500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign DELETE  /api/firewall/rules          500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign PATCH   /api/firewall/rules/status   500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign GET     /no-such-route               500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign OPTIONS /health                      500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      foreign OPTIONS /api/firewall/ips            500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      BODIES: evil.example.test=0 "Not allowed by CORS"=0
+      LOGS: evil.example.test=0 "Not allowed by CORS"=22 stack=11
+      LOG MESSAGES (foreign): warn:Not found error | error:Unexpected error
+    --- AFTER (a08af1f): diff vs BEFORE (no other line differs: the 22 no-Origin / allowed rows are byte-identical incl. body hashes) ---
+      23,33c23,33
+      < foreign GET     /health                      500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign GET     /api/firewall/rules          500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign GET     /api/firewall/rules?type=ip  500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign POST    /api/firewall/ips            500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign POST    /api/firewall/domains        500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign POST    /api/firewall/ports          500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign DELETE  /api/firewall/rules          500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign PATCH   /api/firewall/rules/status   500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign GET     /no-such-route               500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign OPTIONS /health                      500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      < foreign OPTIONS /api/firewall/ips            500 INTERNAL_SERVER_ERROR  acao=no        published=0 body=7287083893 logs=error
+      ---
+      > foreign GET     /health                      403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign GET     /api/firewall/rules          403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign GET     /api/firewall/rules?type=ip  403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign POST    /api/firewall/ips            403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign POST    /api/firewall/domains        403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign POST    /api/firewall/ports          403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign DELETE  /api/firewall/rules          403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign PATCH   /api/firewall/rules/status   403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign GET     /no-such-route               403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign OPTIONS /health                      403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      > foreign OPTIONS /api/firewall/ips            403 CORS_ORIGIN_DENIED     acao=no        published=0 body=9a96485eda logs=warn
+      35,36c35,36
+      < LOGS: evil.example.test=0 "Not allowed by CORS"=22 stack=11
+      < LOG MESSAGES (foreign): warn:Not found error | error:Unexpected error
+      ---
+      > LOGS: evil.example.test=0 "Not allowed by CORS"=0 stack=0
+      > LOG MESSAGES (foreign): warn:Not found error | warn:Rejected cross-origin request
+    Live dev backend (nodemon had reloaded a08af1f), curl:
+      GET foreign -> 403 / POST foreign -> 403 / OPTIONS foreign -> 403 ; curl -s -i -H "Origin: https://evil.example.test" .../health | grep -ciE "access-control-allow-origin" -> 0
+      body {"status":"error","code":"CORS_ORIGIN_DENIED","message":"Cross-origin request not allowed"} ; no-Origin GET /health -> 200
+ 5. No echo, no stack: probe BODIES evil.example.test=0 "Not allowed by CORS"=0; LOGS (every logger call captured) evil.example.test=0 "Not allowed by CORS"=0 stack=0
+    (before: "Not allowed by CORS"=22 stack=11); foreign rows log level = warn only. Live: docker compose ... logs --since 5m backend ->
+    Rejected cross-origin request 5 (my five foreign requests) / evil.example.test 0 / Not allowed by CORS 0 / Unexpected error 0;
+    line: backend-1  | 2026-12-13 16:26:54 [warn] : Rejected cross-origin request {"code":"CORS_ORIGIN_DENIED"}
+ 6. Mutations (from node-service; each: apply, npx tsc --noEmit, jest on the 3 CORS files, git checkout -- <file>, jest again, git diff --stat):
+    (a) first tried as `if (false && err instanceof ...)` -> tsc exit=2 (narrowing lost: TS2339 'code'), so not a valid mutation; re-done as "drop the branch" (the 12 lines
+        removed by a script) -> tsc exit=0;
+        ● CORS - a foreign Origin is answered 403 CORS_ORIGIN_DENIED (spec 35a) › answers a foreign-Origin OPTIONS preflight with 403, no CORS header, nothing published
+        ● CORS - a foreign Origin is answered 403 CORS_ORIGIN_DENIED (spec 35a) › answers a foreign-Origin POST write with 403, no CORS header, nothing published
+        ● CORS - a foreign Origin is answered 403 CORS_ORIGIN_DENIED (spec 35a) › logs once at warn with the code only - no error log, no origin, no stack
+        ● CORS › answers a foreign Origin with 403 CORS_ORIGIN_DENIED, granting it no CORS header      <- the replaced test fails on 403
+        Tests: 4 failed, 10 passed, 14 total -> restored: Tests: 14 passed, 14 total; diff --stat after restore: []
+    (b) -    logger.warn('Rejected cross-origin request', { code: err.code });  +    logger.error(...)   tsc exit=0
+        ● ... › logs once at warn with the code only - no error log, no origin, no stack ; Tests: 1 failed, 13 passed -> restored 14 passed; diff []
+    (c1) origin into the log: +    logger.warn('Rejected cross-origin request', { code: err.code, origin: req.headers.origin });   tsc exit=0
+        ● ... › logs once at warn with the code only - no error log, no origin, no stack ; Tests: 1 failed, 13 passed -> restored 14 passed; diff []
+    (c2) origin into the response message: +      message: `${CORS_ORIGIN_DENIED_MESSAGE}: ${String(req.headers.origin)}`,   tsc exit=0
+        ● ... › answers a foreign-Origin OPTIONS preflight ... / POST write ... / never echoes the origin or the old CORS error text in the response
+        ● CORS › does not echo the foreign Origin or the CORS error text in the response   (the unchanged :75-80 test)
+        Tests: 4 failed, 10 passed -> restored 14 passed; diff []
+    (The constructor takes no argument, so "origin into the error message" cannot be one line in corsErrors.ts; c1/c2 put it where it would leak.)
+    git ls-files --eol . | grep -c "w/crlf" (in node-service) -> 0
+ 7. npm test -> Test Suites: 40 passed, 40 total / Tests: 576 passed, 576 total (569 + 7 new: 4 corsOriginDenied + 3 corsErrors);
+    npx jest --coverage 2>&1 | grep "All files" -> All files | 100 | 94.97 | 99.42 | 100 |  (at 047b568)
+    Measured per file (npx jest --json, node <scratch>/count.js): integration 25+1+4+7+14+32+14+1+9+8+92+10 = 217; HTTP adapter 12+3 = 15; domain 136, application 45,
+    persistence 30, messaging 41, broker 6, configuration 41+6 = 47, logger 19, rate-limit 3, routing 6, architecture 11 -> 136+45+217+15+30+41+6+47+19+3+6+11 = 576 = TOTAL.
+    NOTE: README's integration subtotal said 212 at the start but measured 213 (217 - 4 new); its subtotals summed to 568, not 569. Now 217 and they sum to 576.
+ 8. Docs grep BEFORE: grep -rnE "foreign.?Origin|Not allowed by CORS|CORS.*500|500.*CORS" README.md AGENT.md docs/*.md ->
+      README.md:698 (... the CORS rejection of a foreign `Origin`, pinned as 500 today) / docs/API_EXAMPLES.md:381 foreign-`Origin` 500 ... /
+      docs/SECURITY_AUDIT.md:233 callback(new Error('Not allowed by CORS')); / docs/TESTING.md:78 ... foreign Origin -> 500 pinned (Q16)
+    AFTER (same command) ->
+      docs/SECURITY_AUDIT.md:233:      callback(new Error('Not allowed by CORS'));        <- the historical recommendation snippet, kept; an "Update (spec 35a)" note now follows it
+      docs/TESTING.md:80:    ├── corsOriginDenied.test.ts     # Spec 35a: foreign Origin -> 403 CORS_ORIGIN_DENIED ...
+    README.md:670 (new): | 403  | `CORS_ORIGIN_DENIED` - the request's `Origin` is not an allowed origin (fixed message, the origin is never echoed; no `Access-Control-Allow-Origin`) |
+    Old counts: grep -rnE "\b569\b|\b1222\b|38 suites|212 tests" README.md AGENT.md docs/*.md | wc -l -> 0 (README:310 "it is 569 now" also updated to 576).
+ 9. Q16 in fix_plan: "Done by spec 35a (2026-12-13, a08af1f) ..." appended under the ruling (ruling text unchanged).
+ 10. Gates and audits: see G3 / G6. git diff 1e10f41..HEAD -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0.
+ Part B (stack: backend running Up 58 minutes, db Up 3 hours (healthy), migrate Exited (0), python-rule-service running, seed Exited (0);
+  queue first: PYTHONIOENCODING=utf-8 PYTHONPATH=src venv/Scripts/python scripts/queue_status.py -> messages=0 consumers=1; again before the final pair -> messages=0 consumers=1)
+ 11. npm run test:system twice at 047b568: run 1 exit=0 wall=13s | Tests: 1 passed, 1 total | Time: 10.029 s ; run 2 exit=0 wall=14s | Tests: 1 passed, 1 total | Time: 11.12 s
+     curl -s -H 'X-User-Id: 1' '.../rules?type=ip' | grep -o '203.0.113.110' | wc -l -> 0
+     (an earlier pair at a1acd1e also passed, 68.7 s / 42.9 s, slowed by a concurrent full jest run.)
+ 12. (a) docker compose ... stop python-rule-service -> npm run test:system -> exit=1 wall=47s, Tests: 1 failed, Time: 43.407 s:
+         create (operation_id 4a04d581-7297-49bb-bcac-0539dfd8897e): rule 203.0.113.110 did not reach the expected state within 30 s - is python-rule-service running and bound to the queue?
+         Exceeded timeout: 0. start -> service.ready=1 after 4s -> exit=0, Tests: 1 passed (11.793 s); leftover 0.
+     (b) R23: sed -i '77s/execute(ids, active, userId)/execute(ids, true || active, userId)/' src/adapters/in/http/controllers/RulesController.ts; tsc=0; /health 200 ->
+         exit=1 wall=45s, Tests: 1 failed, Time: 41.773 s:
+         deactivate (operation_id a86a64d0-2d03-4dbe-bf9b-719ba6fedd68): rule 203.0.113.110 did not reach the expected state within 30 s - the consumer already applied the
+         create, so this command was published or applied wrongly - look for its operation_id in the backend and python-rule-service logs
+         That id: logs backend -> 0, logs python-rule-service -> 2 (command_type=set_rule_status, message.received + message.persisted)  -> Q20.
+         git checkout -- the file; git diff --stat | wc -l -> 0; /health 200 after 14s; exit=0 Tests: 1 passed (7.609 s); leftover 0; w/crlf 0; git status --short | wc -l -> 0.
+ 13. Silent server: (node -e "require('net').createServer(() => {}).listen(3999)" &); SYSTEM_TEST_BASE_URL=http://localhost:3999 npm run test:system; server killed after
+     (taskkill by its LISTENING pid; listeners after 0).
+     First run at a1acd1e: failed after 16 s but with the raw "TimeoutError: The operation was aborted due to timeout" - isTimeoutError used `instanceof Error`, false for
+     fetch's DOMException inside jest's context. Fixed by name (047b568). (An earlier attempt ran npm from the repo root, exit 127 - no test ran.)
+     At 047b568: exit=1 wall=22s | Tests: 1 failed | Time: 19.333 s | "GET http://localhost:3999/api/firewall/rules?type=ip: the gateway did not answer within 10 s" |
+     Exceeded timeout: 0 | raw TimeoutError: 0.  With --json: test duration 10025 ms | suite start->end 18399 ms | run start->suite start 607 ms.
+     NOT MET AS WRITTEN: 22 s > REQUEST_TIMEOUT_MS + 10 s = 20 s. The test fails at 10.0 s; the rest is npm/jest/ts-jest start-up, a fixed cost. -> Question Q19, Blocked.
+ 14. npx prettier --check tests/system/happyFlow.test.ts -> All matched files use Prettier code style!
+     grep -nE "(mode|direction): string" tests/system/happyFlow.test.ts -> (no output, rc=1)    [control at 1e10f41: 2]
+     grep -nE "\b[a-z]+ =>" tests/system/happyFlow.test.ts -> (no output, rc=1)    [control at 1e10f41: 114, 117, 172, 183, 194, 198]
+     Note: this grep also matches a TYPED arrow's return type ("): boolean =>" - line 114 at the start already had one), so arrows were replaced by named functions.
+ 15. git diff 1e10f41..HEAD -- node-service/tests/system/happyFlow.test.ts | grep -E "^-.*(expect|toBe|TEST_IP|values:|mode:|ids:|active:)" -> each with its replacement:
+      -  mode: string;                                                        -> +  mode: RuleMode;   (B4)
+      -  return (await listIpRules()).find((rule: IpRule): boolean => rule.value === TEST_IP);   -> find(isTestRule) + isTestRule: return rule.value === TEST_IP;
+      -        `${step}: rule ${TEST_IP} did not reach ...`                   -> `${step.name} (operation_id ${step.operationId}): rule ${TEST_IP} did not reach the` + ... ${step.hint}   (B1)
+      -        readOperationId(await request('DELETE', '/rules', { ids: [leftover.id] }));        -> const healId = readOperationId(await request('DELETE', '/rules', { ids: [leftover.id] }))
+      -      expect(appeared.mode).toBe('blacklist');                         -> expect(appeared.mode).toBe(RuleMode.BLACKLIST);   (same value)
+      -      expect(appeared.direction).toBe('any');                          -> expect(appeared.direction).toBe(RuleDirection.ANY);   (same value)
+      -      readOperationId(await request('PATCH', '/rules/status', { ids: [appeared.id], active: false }));  -> const deactivateId = readOperationId(...same request...)
+      -      readOperationId(await request('DELETE', '/rules', { ids: [appeared.id] }));        -> const deleteId = readOperationId(...same request...)
+     expect( count 1e10f41 / HEAD: 3 / 3. TEST_IP = '203.0.113.110' and the POST payload { values: [TEST_IP], mode: 'blacklist' } unchanged.
+     C8 tap (spec 35 review source, <scratch>/tap_fetch.js):
+       const original = globalThis.fetch;
+       globalThis.fetch = async (url, init) => { const res = await original(url, init);
+         if (res.status === 202) { const body = await res.clone().json().catch(() => ({}));
+           process.stderr.write(`TAP ${init && init.method} ${String(url).replace(/^.*\/api\/firewall/, '')} 202 ${body.operation_id}\n`); }
+         return res; };
+     NODE_OPTIONS="--require <scratch>/tap_fetch.js" npm run test:system -> exit=0
+       TAP POST /ips 202 c9ba6941-c631-4bc4-bd1f-f3ec95e55c0e / TAP PATCH /rules/status 202 d36d0c55-35e4-4f4e-a6cc-c16cecf456cd / TAP DELETE /rules 202 8d041bf5-6fdb-4c0c-9de6-4b9e7312b9f3
+     logs python-rule-service --since T0 | grep message.persisted ->
+       command_type=create_rules operation_id=c9ba6941-c631-4bc4-bd1f-f3ec95e55c0e / set_rule_status d36d0c55-35e4-4f4e-a6cc-c16cecf456cd / delete_rules 8d041bf5-6fdb-4c0c-9de6-4b9e7312b9f3 -> 3/3 match.
+
+GATES G1-G10
+ G1 ✅ Preflight above.
+ G2 ⚠️ criteria 1-12, 14, 15 run this pass with output above; 13 fails its wall-clock bound only -> Q19 (Blocked).
+ G3 ✅ at 047b568: npx tsc --noEmit exit=0; npx tsc -p tsconfig.scripts.json --noEmit exit=0; npm run lint -> ✖ 10 problems (0 errors, 10 warnings) (= baseline);
+     npx jest --coverage -> Test Suites: 40 passed, 40 total / Tests: 576 passed, 576 total / All files | 100 | 94.97 | 99.42 | 100 |;
+     python -m mypy src -> Success: no issues found in 45 source files; pytest tests/unit -q -rw -> 613 passed in 10.07s; pytest -q -rw (db up) -> 653 passed in 17.49s (no warnings).
+     npx prettier --check on the 6 changed .ts files -> All matched files use Prettier code style! (tests are eslint-ignored by the existing config: "File ignored because of a matching ignore pattern").
+ G4 ✅ nothing stubbed: part B ran on the real stack and broker; the only blockage (criterion 13's bound) is written up, not worked around.
+ G5 ✅ git diff 1e10f41..HEAD --name-status -- '*test*' ->
+      A node-service/tests/integration/adapters/in/http/corsOriginDenied.test.ts / M .../getRulesAndCors.test.ts / M node-service/tests/system/happyFlow.test.ts / A node-service/tests/unit/adapters/in/http/corsErrors.test.ts
+     getRulesAndCors.test.ts, every changed line (git diff ... | grep -E '^[+-][^+-]'):
+      +import { CORS_ORIGIN_DENIED_CODE } from '../../../../../src/adapters/in/http/middleware/corsErrors';
+      -describe('CORS (spec 34 pins today\'s behaviour; see Question Q16)', () => {   +describe('CORS', () => {
+      -  it('answers a foreign Origin with the generic 500 today, granting it no CORS header', ...   +  it('answers a foreign Origin with 403 CORS_ORIGIN_DENIED, granting it no CORS header', ...
+      -    expect(response.status).toBe(500);   +    expect(response.status).toBe(403);   +    expect(response.body.code).toBe(CORS_ORIGIN_DENIED_CODE);
+      = exactly the named replacement; input (GET /health, Origin: FOREIGN) and the :75-80 no-echo test unchanged. The file's header comment (lines 13-15, "pinned, not
+      endorsed ... this spec does not change it") is NOT edited - not in the named list; it is now stale -> Note for the user/reviewer.
+     happyFlow.test.ts: criterion 15 above (named in the addendum). Outcome table: git diff 1e10f41..HEAD -- python-rule-service/tests/unit/test_handler_outcome_table.py | wc -l -> 0.
+ G6 ✅ below.
+ G7 ✅ Hexagonal: corsErrors.ts in adapters/in/http/middleware (imports nothing); errorHandler/server stay in adapters; domain/application diff 0
+     (git diff 1e10f41..HEAD --stat -- node-service/src -> corsErrors.ts 28+, errorHandler.ts 13+, server.ts 3 +-; nothing else). The system test imports the two domain
+     enums (tests may). Explicit return types on every TS function (criterion 14 grep 0; tsc strict on the file exit 0). No any, no console.log, no new print/except.
+     Enums over strings (RuleMode/RuleDirection in the test). Naming: <Type>Error; constants UPPER_SNAKE. Duplication: the 403 branch mirrors the body-parser branch's
+     shape (status/code/message) - 2 branches, below the 3-file extraction rule.
+     Frozen code: importers of the changed modules: grep -rlE "from '.*(middleware/errorHandler|http/server|middleware/corsErrors)'" src tests scripts ->
+     src/adapters/in/http/server.ts, src/main/index.ts, tests/fixtures/buildTestApp.ts + the 3 CORS test files. index.ts/buildTestApp: changes on purpose only for a
+     foreign Origin (Q16 A); every other request proven unchanged by RUNNING the differential (criterion 4: 22 rows identical).
+ G8 ✅ this entry; stale-doc greps in criterion 8 (0 old counts left); subtotals re-added: 576 = sum of the 12 README buckets; 1229 = 576 + 653 (613 + 40).
+     CHANGELOG not touched (spec 37 only).
+ G9 ⚠️ Questions written: Q19 (criterion 13's bound), Q20 (hint names a backend log that has no id). Interpretations made and listed: mutation (a) as "drop the branch"
+     (the one-line form broke tsc); mutation (c) as c1 (log) + c2 (body), since the constructor takes no argument; criterion 14's grep met by named functions; afterAll
+     timeout added (B2 spirit). No seam added to production code for a test.
+ G10 ✅ Conventional commits on feature/closeout-stages-1-12: a08af1f fix(cors) / a1acd1e test(system) / 047b568 test(system) / docs(ralph) for this entry; git status --short clean after.
+
+G6 SECURITY AUDIT (own section) - HEAD 047b568, range 1e10f41..HEAD; X = -- . ':!docs/AI convestion.txt' ':!ralph' (the log and fix_plan quote the patterns)
+ Automated: npm audit -> "19 moderate severity vulnerabilities" (baseline, dev-only: glob <=14.0.5 ...); npm audit --omit=dev -> "found 0 vulnerabilities";
+  pip-audit -r requirements.txt -> "No known vulnerabilities found". All = baseline.
+ 1 Input validation
+   $ git diff 1e10f41..HEAD -- node-service/src | grep -cE '^\+.*req\.(header|headers)\b'                         -> 0   (no request field is read by the new code)
+   $ grep -rhoE 'req\.(header|headers)\b' node-service/src/adapters/in/http | wc -l                                -> 1   (control, same pattern)
+   $ git diff 1e10f41..HEAD -- node-service/src | grep -cE '^\+.*(req\.(body|query|params|headers)|origin)'       -> 5   (all 5 are comments or the fixed string "Cross-origin ...")
+   $ grep -cE 'req\.(body|query|params|headers)|origin' node-service/src/adapters/in/http/server.ts               -> 5   (control)
+   The origin is still checked only by cors() against CONSTANTS.ALLOWED_ORIGINS (unchanged). 🟢 none
+ 2 ReDoS
+   $ git diff 1e10f41..HEAD "${X[@]}" | grep -cE '^\+.*(new RegExp|/\^?\[|RegExp =)'                               -> 0
+   $ git log -p --format= -- node-service/src node-service/tests | grep -cE '^\+.*(new RegExp|/\^?\[|RegExp =)'      -> 10  (control, same pattern)   🟢 none
+ 3 Error leakage
+   $ git diff 1e10f41..HEAD -- node-service/src | grep -cE '^\+.*(err\.message|error\.message|\.stack|origin)'      -> 6   (comments + the fixed message constant; no read of err.message/stack)
+   $ grep -cE 'err\.message|error\.message|\.stack|origin' node-service/src/adapters/in/http/middleware/errorHandler.ts -> 11  (control)
+   The 403 replaces a generic 500 whose log carried err.message + stack (probe: stack=11 before, 0 after). Fixed body. 🟢 none (improvement)
+ 4 Injection
+   $ git diff 1e10f41..HEAD "${X[@]}" | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function|execSync)'       -> 0
+   $ git log -p --format= | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function|execSync)'                      -> 144 (control, whole history)   🟢 none
+ 5 Path traversal
+   $ git diff 1e10f41..HEAD "${X[@]}" | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.(join|resolve)|open\()'  -> 0
+   $ grep -cE 'readFile|readdirSync|read_bytes|path\.join' node-service/tests/unit/application/use-cases/PublishWriteUseCases.test.ts -> 3 (control)   🟢 none
+ 6 XSS
+   $ git diff 1e10f41..HEAD "${X[@]}" | grep -cE '^\+.*(\)\.json\(|\.send\(|innerHTML)'                            -> 3   (res.status(403).json({ fixed fields }) + two supertest .send(...) in tests)
+   $ grep -cE '\)\.json\(|\.send\(|innerHTML' node-service/src/adapters/in/http/middleware/errorHandler.ts          -> 6   (control)
+   The new body holds only constants; no-echo tests + mutation c2 prove the origin cannot reach it unnoticed. 🟢 none
+ 7 Sensitive data   (count-only script, prints counts only: python-rule-service/venv/Scripts/python -I <scratch>/g6_secrets35a.py 1e10f41, run from the repo root)
+   --- g6_secrets35a.py --- (body identical to spec 35's g6_secrets35.py)
+   import subprocess, sys
+   BASE = sys.argv[1]
+   def git(*args): return subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+   def env_value(name):
+       for line in open(".env.dev", encoding="utf-8"):
+           if line.startswith(name + "="): return line.split("=", 1)[1].strip().strip('"').strip("'")
+       return ""
+   amqp = env_value("CLOUDAMQP_URL"); amqp_pw = amqp.split("@")[0].rsplit(":", 1)[-1] if "@" in amqp else ""; pg_pw = env_value("POSTGRES_PASSWORD")
+   diff = git("diff", f"{BASE}..HEAD"); tree = git("grep", "-I", "-h", "-e", ".", "HEAD"); hist = git("log", "-p", "--all", "--format=")
+   envf = open(".env.dev", encoding="utf-8").read()
+   for label, secret in (("amqp_password", amqp_pw), ("postgres_password", pg_pw)):
+       assert secret, label
+       print(f"{label} diff {diff.count(secret)} tree {tree.count(secret)} history {hist.count(secret)} control(.env.dev) {envf.count(secret)}")
+   --- output ---
+   amqp_password diff 0 tree 0 history 0 control(.env.dev) 1
+   postgres_password diff 0 tree 0 history 0 control(.env.dev) 1
+   $ git diff 1e10f41..HEAD "${X[@]}" | grep -ciE '^\+.*(password|secret|token|amqps?://|api.?key)'               -> 0
+   $ grep -ciE 'password|secret|token|amqps?://|api.?key' node-service/src/main/env.ts                              -> 26  (control)   🟢 none
+ 8 Rate limiting
+   $ git diff 1e10f41..HEAD -- node-service/src | grep -ciE 'rateLimit|RATE_LIMIT|limiter'                          -> 1   (the hunk header "@@ -4,6 +4,7 @@ import rateLimit from ..." - context, not a change)
+   $ grep -ciE 'rateLimit|RATE_LIMIT|limiter' node-service/src/adapters/in/http/server.ts                           -> 18  (control)
+   Limiters and their order unchanged; a foreign-Origin request is still answered before them (cors() first), as before. 🟢 none
+ 9 CORS
+   $ git diff 1e10f41..HEAD -U0 -- node-service/src/adapters/in/http/server.ts | grep -cE '^[+-][^+-]'               -> 3   (import + the callback line, -1 +1)
+   $ git diff 1e10f41..HEAD -- node-service/src | grep -ci cors                                                     -> 18
+   $ grep -ci cors node-service/src/adapters/in/http/server.ts                                                      -> 6   (control)
+   ALLOWED_ORIGINS, credentials, methods, allowedHeaders unchanged; foreign -> 403 without Access-Control-Allow-Origin (criteria 3-4). 🟢 improvement (Q16 closed)
+ 10 Dependencies
+   $ git diff 1e10f41..HEAD -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l   -> 0
+   $ git diff 9921949..1e10f41 -- node-service/package.json | wc -l                                                 -> 12  (control: the spec 35 script line)
+   node:timers/promises is a Node built-in. Audits = baseline. 🟢 none
+ 11 Authentication
+   $ git diff 1e10f41..HEAD -- node-service/src | grep -ciE '^\+.*(X-User-Id|extractUserId|auth)'                   -> 0
+   $ grep -ciE 'X-User-Id|extractUserId|auth' server.ts RulesController.ts                                          -> 1 / 4  (control)
+   X-User-Id untouched (carried production blocker, out of scope). 🟢 none
+ 12 Logging
+   $ git diff 1e10f41..HEAD -- node-service/src | grep -cE '^\+.*logger\.(info|warn|error|debug)\('                 -> 1
+   $ git diff 1e10f41..HEAD -- node-service/src | grep -cE '^\+.*logger\.warn\(.*\{ code: err\.code \}\)'            -> 1   (that one line logs the code only)
+   $ grep -cE 'logger\.(info|warn|error|debug)\(' node-service/src/adapters/in/http/middleware/errorHandler.ts      -> 6   (control)
+   Origin never logged (probe LOGS evil.example.test=0; live backend log 0; mutation c1 red). An error-with-stack per foreign request is gone (log-flooding reduced). 🟢 improvement
+
+CRITERIA SELF-CHECK
+ | Part A 403 + warn, criteria 1-10 | ✅ Met | above |
+ | Part B B1-B4, criteria 11, 12, 14, 15 | ✅ Met | above; Q20 on the hint's backend half |
+ | Criterion 13 (silent server within 20 s) | ⚠️ Partial | named message, test fails at 10.0 s, wall 22 s -> Q19 |
+Notes for the user / reviewer: getRulesAndCors.test.ts header comment (lines 13-15) still says the 500 is pinned and "this spec does not change it" - stale, but outside
+ the named replacement, so left; a one-line comment fix needs a ruling. The probe and mutation scripts live in the session scratchpad, sources pasted above.
+Result: Implemented left UNTICKED, no promise - Blocked on Q19 (fix_plan "Blocked").

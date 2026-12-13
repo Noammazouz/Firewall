@@ -467,6 +467,10 @@ needed. Then stop **without** emitting a completion promise.
   started. Tick Approved (and confirm H4 for part B), then re-run the loop.
   - **Resolved 2026-12-13:** the user approved spec 35a in the loop session ("I approved it"). No longer blocking.
 
+- **Spec 35a awaiting a ruling on Q19 (2026-12-13).** Parts A and B committed (a08af1f, a1acd1e, 047b568); criteria 1-12, 14 and 15 pass and
+  G1-G10 hold (log "CLOSE-OUT SPEC 35a"). Criterion 13 fails only its wall-clock bound (22 s vs 20 s; the test itself fails at 10.0 s with the
+  named message). Implemented left unticked, no promise, until Q19 is ruled. Q20 (hint wording) is open too, not blocking.
+
 ## Questions
 
 Append here when the plan is genuinely ambiguous and the reading changes the structure of the work.
@@ -609,6 +613,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
     **not yet approved**). The error lives in `adapters/in/http/middleware/corsErrors.ts`, beside `bodyParserErrors.ts`, not in `domain/errors/`
     (CORS is HTTP). Reviewer probe at 891c122 widened the scope: `GET`, `POST` **and the preflight `OPTIONS`** with a foreign `Origin` all answer 500
     and each logs "Not allowed by CORS" at `error`. The test change is named in PROMPT.md's "spec 35a addendum". Closed as a ruling.
+  - **Done by spec 35a (2026-12-13, a08af1f):** `CorsOriginDeniedError` -> 403 `CORS_ORIGIN_DENIED`, logged at `warn` (code only), no
+    `Access-Control-Allow-Origin`; every method incl. `OPTIONS`; no-`Origin` and allowed-`Origin` requests unchanged (log "CLOSE-OUT SPEC 35a").
 
 - **Q17 — spec 33 review N1: how should the seed handle "user 1 missing, id sequence moved on"? (ruled)** Today the seed reads, then
   inserts, then checks the id. On a wrong id it exits 1, but the inserted row stays committed. Each later `up` adds another `Test User`
@@ -640,6 +646,24 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
     written a different Q16 (CORS foreign Origin, above). Final numbers: **Q17** = seed upsert (ruled A), **Q18** = error cause
     (won't fix). AI-log entries call them Q16/Q17 (first) and Q18/Q19 (commit 2f1fe7e, a skipped number, corrected the same day).
     Spec 33a moved **after** 34 (34 was implemented against spec 33, before 33a existed); 33a touches only `scripts/`, outside coverage.
+
+- **Q19 — spec 35a criterion 13: the 10 s margin is smaller than this machine's fixed start-up cost (open).** The criterion asks
+  `SYSTEM_TEST_BASE_URL=http://localhost:3999 npm run test:system` to exit non-zero "within `REQUEST_TIMEOUT_MS` + 10 s" = 20 s. It
+  fails with the named message ("GET http://localhost:3999/api/firewall/rules?type=ip: the gateway did not answer within 10 s",
+  `Exceeded timeout` 0), and jest's own `--json` puts the **test's** duration at **10 025 ms**, but the **wall** time is **22 s**: npm +
+  jest boot ~3.6 s and ts-jest compiling the suite ~8.4 s (suite start->end 18 399 ms) - a fixed cost, so a shorter
+  `REQUEST_TIMEOUT_MS` would not help (spec 35's runs show the same ~7-12 s overhead). Options: (A) read "within" as the test's own
+  duration (jest `--json` `duration` <= `REQUEST_TIMEOUT_MS` + 10 s) - met, 10.0 s; (B) widen the wall-clock margin to e.g. + 20 s -
+  met, 22 s; (C) something else. Recommendation: (A) - it measures what B2 is about (the request timeout, not jest's start-up).
+  Criterion 13 is the only one not met as written; Implemented is left unticked until this is ruled.
+- **Q20 — spec 35a B1: the backend never logs the `operation_id` the new hint sends the reader to (open, no code change made).**
+  The spec's B1 text has the `deactivate` / `delete` hint say "look for its operation_id in the backend and python-rule-service logs",
+  and the test says exactly that. Under R23 (criterion 12b) the status step's id `a86a64d0-...` counted **0** in `logs backend` and
+  **2** in `logs python-rule-service` (`message.received`, `message.persisted`): Node's request logger writes method, path and ip only,
+  and no Node log line carries the id. Options: (A) keep the wording (spec text) - the Python half is right, the backend half finds
+  nothing; (B) reword the hint to "in the python-rule-service logs (the backend logs the request line, not the id)" - a test-only
+  change; (C) a later spec makes Node log the `operation_id` it publishes (production code, out of 35a's scope). Recommendation: (B)
+  now, (C) as a carried row if wanted. Nothing changed; not blocking on its own.
 
 ## Notes for the next iteration
 
@@ -852,3 +876,7 @@ pinned and asked, not changed.
   calls the two `\bany\b` hits "comment words"; line 190 is the string literal `'any'` in `toBe()`. The count and the conclusion (no `: any` / `as any`) are
   right. 🟢 nit. N3 — reviewer mutation R24 (`PostgresRuleRepository.ts:37` reports `src` for `any`) failed at the `direction` assertion in 12 s, and
   `afterAll` removed the rule after an assertion failure too (R23 showed it after a poll failure).
+- **From the spec 35a run (2026-12-13):** N1 — `getRulesAndCors.test.ts` header comment (lines 13-15) still says the CORS 500 is "pinned, not
+  endorsed ... this spec does not change it"; stale since a08af1f, but outside the named replacement, so not edited. A comment-only fix needs a
+  ruling. 🟢 docs. N2 — mutation (a) as a one-liner (`false && ...`) breaks tsc narrowing; "drop the branch" is the valid form (log). 🟢 process.
+  N3 — `instanceof Error` is false for fetch's `DOMException` inside jest's context; the system test checks `name` (047b568). 🟢 fixed.
