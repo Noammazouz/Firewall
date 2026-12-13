@@ -400,7 +400,8 @@ Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **nee
 Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker, part B)**; no manual item
   - [x] Approved (user, in the loop session 2026-12-13: "I approved it") — written 2026-12-13 by the reviewer (Opus) after Q16 (A); part B added the same day at the user's request (N1-N4 had been
     put on spec 35 after it was Reviewed). Placed before 36 because Postman (36) and the README (37) document status codes. Approved by the user 2026-12-13.
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Opus 5.5 as implementer) — 2026-12-13 (log "CLOSE-OUT SPEC 35a" + "SPEC 35a RE-RUN"): a08af1f 403 `CORS_ORIGIN_DENIED`;
+    a1acd1e / 047b568 / 8854a5e system-test hardening (B1-B4, Q20 B hint); criterion 13 met under Q19 (A). Node 576 / 40 suites, coverage 100.
   - [ ] Reviewed (Opus)
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**

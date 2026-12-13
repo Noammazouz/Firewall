@@ -25329,3 +25329,87 @@ CRITERIA SELF-CHECK
 Notes for the user / reviewer: getRulesAndCors.test.ts header comment (lines 13-15) still says the 500 is pinned and "this spec does not change it" - stale, but outside
  the named replacement, so left; a one-line comment fix needs a ruling. The probe and mutation scripts live in the session scratchpad, sources pasted above.
 Result: Implemented left UNTICKED, no promise - Blocked on Q19 (fix_plan "Blocked").
+
+CLOSE-OUT SPEC 35a RE-RUN - 2026-12-13 (Opus 5.5 as implementer, same session; the loop had hit its 20-iteration limit) - user rulings Q19 (A), Q20 (B)
+What: user: "for Q19 do A and Q20 do B". Rulings recorded under Q19 / Q20 in ralph/fix_plan.md and the Blocked entry resolved. Q20 (B): HINT_COMMAND_WRONG in
+ node-service/tests/system/happyFlow.test.ts now ends "look for its operation_id in the python-rule-service logs (the backend logs the request line, not the id)";
+ docs/TESTING.md's system-test paragraph says the same. Q19 (A): criterion 13 judged by the test's own duration (jest --json). Commit 8854a5e. No src change
+ (git diff c5efc7d..HEAD --stat -- node-service/src | wc -l -> 0).
+Why: the backend never logs the operation_id (R23 run: 0 hits in logs backend, 2 in logs python-rule-service), so the old hint sent the reader half the wrong way;
+ the wall-clock bound measured jest/ts-jest start-up, not the request timeout B2 is about.
+Best practice: yes - a failure message should point only where the evidence is. Gap: (C) of Q20 (Node logging the operation_id it publishes) not taken; carried.
+Preflight (G1): ralph/PROMPT.md (every criterion and G1-G10 again on a re-run); FIREWALL_RULES.md "Security Audit (MANDATORY)" (12 rows, own section, every pass);
+ CLAUDE.local.md (audit proactively; tutor mode suspended for this loop's implementer by ruling 23); preflight.mdc (paste real output); ralph/fix_plan.md; spec 35a.
+
+ACCEPTANCE CHECKLIST (spec 35a), every command run this pass at 8854a5e
+ 1. Spec 35 Reviewed + 35a Approved: unchanged (see the first entry; fix_plan lines intact).
+ 2-5. cors_probe.ts (source in the first entry) at HEAD: 36 rows; diff vs the first pass's after-table (a08af1f) -> IDENTICAL; diff vs BEFORE (1e10f41) -> 13 lines
+    = the 11 foreign rows (500/error -> 403 CORS_ORIGIN_DENIED/warn) + the LOGS and LOG MESSAGES summary lines; the 22 no-Origin / allowed rows unchanged.
+    foreign GET /health 403 CORS_ORIGIN_DENIED acao=no published=0 logs=warn ; BODIES: evil.example.test=0 "Not allowed by CORS"=0 ;
+    LOGS: evil.example.test=0 "Not allowed by CORS"=0 stack=0 ; LOG MESSAGES (foreign): warn:Not found error | warn:Rejected cross-origin request
+ 6. Mutations (same scripts as the first entry): (a') drop the branch, tsc 0 -> 4 failed incl. "CORS › answers a foreign Origin with 403 CORS_ORIGIN_DENIED, granting
+    it no CORS header" -> restored 14 passed, diff []; (b) warn->error, tsc 0 -> 1 failed "logs once at warn ..." -> 14 passed, diff []; (c1) origin into the log,
+    tsc 0 -> 1 failed "logs once at warn ..." -> 14 passed, diff []; (c2) origin into the body, tsc 0 -> 4 failed incl. the unchanged "CORS › does not echo the foreign
+    Origin ..." -> 14 passed, diff []. git ls-files --eol . | grep -c "w/crlf" (node-service) -> 0.
+ 7. npx jest --coverage -> Test Suites: 40 passed, 40 total / Tests: 576 passed, 576 total / All files | 100 | 94.97 | 99.42 | 100 |
+ 8. grep -rnE 'backend and .?python-rule-service.? logs' README.md AGENT.md docs/*.md node-service/tests | wc -l -> 0 (control 'python-rule-service. logs|python-rule-service logs'
+    on docs/TESTING.md + tests/system -> 2). Counts unchanged since the first entry (no test added or removed).
+ 9. Q16 done line present; Q19 / Q20 ruling lines added.
+ 10. package / lock / requirements diff 1e10f41..HEAD | wc -l -> 0.
+ Part B (stack up: backend running, db healthy, migrate Exited (0), python-rule-service running, seed Exited (0); queue_status.py -> messages=0 consumers=1)
+ 11. run 1 exit=0 wall=21s | Tests: 1 passed, 1 total | Time: 16.822 s ; run 2 exit=0 wall=14s | Tests: 1 passed, 1 total | Time: 9.79 s ; leftover 0
+ 12a. python-rule-service stopped -> exit=1 wall=40s | Tests: 1 failed | Time: 36.759 s
+      create (operation_id 71b0fd1e-40f2-454b-920c-072aa361f7a9): rule 203.0.113.110 did not reach the expected state within 30 s - is python-rule-service running and bound to the queue?
+      Exceeded timeout: 0 ; started -> service.ready=1 after 4s -> exit=0 Tests: 1 passed (8.697 s) ; leftover 0
+ 12b. R23 (RulesController.ts:77 execute(ids, true || active, userId)), tsc=0, /health 200 after 8s -> exit=1 wall=40s | Tests: 1 failed | Time: 38.022 s
+      deactivate (operation_id ba114269-9767-42d9-8642-ec0d00283765): rule 203.0.113.110 did not reach the expected state within 30 s - the consumer already applied the
+      create, so this command was published or applied wrongly - look for its operation_id in the python-rule-service logs (the backend logs the request line, not the id)
+      id: logs python-rule-service -> 2 ; logs backend -> 0  (the hint is now accurate - Q20 B)
+      git checkout -- the file; diff after restore 0; /health 200 after 14s; exit=0 Tests: 1 passed (8.749 s); leftover 0
+ 13. (Q19 A) silent server on 3999, SYSTEM_TEST_BASE_URL=http://localhost:3999 npm run test:system -- --json --outputFile=<scratch>/r13.json -> exit=1 wall=18s
+      test duration ms: 10013 (limit REQUEST_TIMEOUT_MS + 10 s = 20000) | status: failed
+      message: Error: GET http://localhost:3999/api/firewall/rules?type=ip: the gateway did not answer within 10 s
+      Exceeded timeout: 0 | listeners after: 0.  MET (and this run's wall time, 18 s, also fits the original 20 s).
+ 14. npx prettier --check tests/system/happyFlow.test.ts -> All matched files use Prettier code style!; grep -nE "(mode|direction): string" -> no output (rc=1);
+      grep -nE "\b[a-z]+ =>" -> no output (rc=1); tsc --strict on the file -> 0.
+ 15. removed-line grep -> 8, the same 8 lines and replacements as the first entry (the hint change touches no pattern); expect( 3 / 3.
+      C8 tap: exit=0; TAP POST /ips 202 009f29ff-6418-4d61-8b65-14fe0640d92c / TAP PATCH /rules/status 202 4266b09d-a34c-4db1-9a7c-3d19483e71cd /
+      TAP DELETE /rules 202 3f8e03ef-17dd-413a-8411-8f3f110ebfd7 ; message.persisted: create_rules 009f29ff-... / set_rule_status 4266b09d-... / delete_rules 3f8e03ef-... -> 3/3.
+      leftover 0, git status 0.
+
+GATES G1-G10
+ G1 ✅ above. G2 ✅ criteria 1-15 run this pass, output above. G3 ✅ at 8854a5e: tsc --noEmit 0; tsc -p tsconfig.scripts.json 0; lint ✖ 10 problems (0 errors,
+  10 warnings) = baseline; jest --coverage 40 suites / 576 passed / All files 100; mypy "Success: no issues found in 45 source files"; pytest tests/unit "613 passed in
+  8.70s"; pytest (db up) "653 passed in 16.28s" (no warnings). G4 ✅ real stack and broker throughout. G5 ✅ git diff c5efc7d..HEAD --name-status -> M docs/TESTING.md,
+  M node-service/tests/system/happyFlow.test.ts, M ralph/fix_plan.md; the test change is the hint string only (-1 +2 lines, no expect/input); over the spec range
+  1e10f41..HEAD --name-status -- '*test*' -> the same 4 files as the first entry; outcome table diff 0. G6 ✅ below. G7 ✅ no src change; the test's hint is a named
+  constant. G8 ✅ this entry; TESTING.md updated; stale-hint grep 0 (criterion 8). G9 ✅ Q19 / Q20 ruled by the user; no new interpretation; no production seam.
+  G10 ✅ 8854a5e test(system) + this docs(ralph) commit on feature/closeout-stages-1-12; git status clean after.
+
+G6 SECURITY AUDIT (own section) - HEAD 8854a5e, range 1e10f41..HEAD; X = -- . ':!docs/AI convestion.txt' ':!ralph'; controls read via git show HEAD:<file> (H)
+ Automated: npm audit -> 19 moderate severity vulnerabilities (baseline, dev-only); npm audit --omit=dev -> found 0 vulnerabilities; pip-audit -r requirements.txt -> No known vulnerabilities found.
+ 1 Input validation: git diff 1e10f41..HEAD -- node-service/src | grep -cE '^\+.*req\.(header|headers)\b' -> 0 ; control git grep -hoE 'req\.(header|headers)\b' HEAD -- node-service/src/adapters/in/http | wc -l -> 1. 🟢 none
+ 2 ReDoS: git diff 1e10f41..HEAD "${X[@]}" | grep -cE '^\+.*(new RegExp|/\^?\[|RegExp =)' -> 0 ; control git log -p --format= -- node-service/src node-service/tests | grep -cE (same) -> 10. 🟢 none
+ 3 Error leakage: git diff 1e10f41..HEAD -- node-service/src | grep -cE '^\+.*(err\.message|error\.message|\.stack)' -> 1 (the comment "// err.message. No Access-Control-Allow-Origin is set ...");
+   control H errorHandler.ts | grep -cE 'err\.message|error\.message|\.stack' -> 9. 🟢 none
+ 4 Injection: git diff 1e10f41..HEAD "${X[@]}" | grep -cE '^\+.*(exec\(|spawn|eval\(|\.raw\(|new Function|execSync)' -> 0 ; control git log -p --format= | grep -cE (same) -> 146. 🟢 none
+ 5 Path traversal: git diff 1e10f41..HEAD "${X[@]}" | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.(join|resolve)|open\()' -> 0 ;
+   control H tests/unit/application/use-cases/PublishWriteUseCases.test.ts | grep -cE 'readFile|readdirSync|read_bytes|path\.join' -> 3. 🟢 none
+ 6 XSS: git diff 1e10f41..HEAD "${X[@]}" | grep -cE '^\+.*(\)\.json\(|\.send\(|innerHTML)' -> 3 (the fixed 403 .json + two supertest .send in tests) ; control H errorHandler.ts -> 6. 🟢 none
+ 7 Sensitive data: python-rule-service/venv/Scripts/python -I <scratch>/g6_secrets35a.py 1e10f41 (body in the first entry, unchanged) ->
+   amqp_password diff 0 tree 0 history 0 control(.env.dev) 1 / postgres_password diff 0 tree 0 history 0 control(.env.dev) 1 ;
+   git diff 1e10f41..HEAD "${X[@]}" | grep -ciE '^\+.*(password|secret|token|amqps?://|api.?key)' -> 0 ; control H src/main/env.ts -> 26. 🟢 none
+ 8 Rate limiting: git diff 1e10f41..HEAD -- node-service/src | grep -E '^[+-][^+-]' | grep -ciE 'rateLimit|RATE_LIMIT|limiter' -> 0 ; control H server.ts -> 18. 🟢 none
+ 9 CORS: git diff 1e10f41..HEAD -U0 -- node-service/src/adapters/in/http/server.ts | grep -cE '^[+-][^+-]' -> 3 (import + the callback line) ; control H server.ts | grep -ci cors -> 6.
+   Foreign -> 403, no ACAO (criteria 2-5). 🟢 improvement
+ 10 Dependencies: package/lock/requirements diff 1e10f41..HEAD | wc -l -> 0 ; control git diff 9921949..1e10f41 -- node-service/package.json | wc -l -> 12. 🟢 none
+ 11 Authentication: git diff 1e10f41..HEAD -- node-service/src | grep -ciE '^\+.*(X-User-Id|extractUserId|auth)' -> 0 ; control H RulesController.ts -> 4. 🟢 none (X-User-Id carried)
+ 12 Logging: git diff 1e10f41..HEAD -- node-service/src | grep -cE '^\+.*logger\.(info|warn|error|debug)\(' -> 1 ; of which '^\+.*logger\.warn\(.*\{ code: err\.code \}\)' -> 1 ;
+   control H errorHandler.ts -> 6. Origin never logged (probe 0, mutation c1 red). 🟢 improvement
+
+CRITERIA SELF-CHECK
+ | Part A, criteria 1-10 | ✅ Met | re-run above |
+ | Part B, criteria 11-15 | ✅ Met | 13 under the Q19 (A) ruling: test duration 10.0 s <= 20 s |
+ | Q20 (B) hint | ✅ Met | 12b output shows the new hint; backend 0 / python 2 |
+Result: every criterion and G1-G10 pass; Implemented ticked (Reviewed is the reviewer's). The loop itself had ended at its iteration limit, so the promise is stated
+ here as true, not consumed by a loop.
