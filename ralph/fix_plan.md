@@ -348,7 +348,11 @@ Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **man
 - **35** — Item 8: Node-side happy-flow system test → `ralph/specs/35-node-system-test.md`
 Promise: `<promise>SYSTEM-TEST-COMPLETE</promise>` · max iterations 20 · **needs H4 (live broker)**
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet) — 2026-12-13 (log "CLOSE-OUT SPEC 35"): `tests/system/happyFlow.test.ts` + `test:system` script; all 10 criteria pass (2 consecutive passes, Python-stopped failure names the step in 38 s, mutation red/green); Node 569 / 38 at 100 %, Python 613 / 653, audits = baseline.
+  - [x] Implemented (Sonnet) — re-run 2026-12-13 (log "CLOSE-OUT SPEC 35 RE-RUN"): findings 1-3 closed, no change under `node-service/` or elsewhere but the log:
+    F1 the 33a entry restored (2f95dc6, `grep -c '^@@ -2402'` -> 0); F2 G6 restated, 12 rows for `9921949..HEAD`, every control >= 1, row 7 script body + counts 0/0/0 (control 1);
+    F3 criteria 5, 8 (the test's own 3 x 202 ids = the 3 `message.persisted` ids, via a fetch tap outside the repo), 10, eol count 0, G5 command pasted. Criteria 1-10 re-run live (2 passes 13.5 s / 12.1 s wall;
+    Python stopped -> exit 1 in 39 s naming `create`; mutation red/green; leftover 0); Node 569 / 38 at 100 %, Python 613 / 653, audits = baseline.
+    First pass: 2026-12-13 (log "CLOSE-OUT SPEC 35"): `tests/system/happyFlow.test.ts` + `test:system` script; all 10 criteria pass (2 consecutive passes, Python-stopped failure names the step in 38 s, mutation red/green); Node 569 / 38 at 100 %, Python 613 / 653, audits = baseline.
     **Unticked by the 2026-12-13 review (3 findings below, log/evidence only).** The code passed review: criteria 2-8 reproduce live (2 passes 12 s /
     10 s wall; Python stopped -> exit 1 in 41 s naming `create`; restart -> pass, leftover 0; the test's own three 202 ids = Python's three
     `message.persisted` ids), reviewer mutation R23 (status route always `active: true`) red at `deactivate` then green, `afterAll` cleaned up after
