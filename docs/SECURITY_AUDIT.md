@@ -243,6 +243,11 @@ app.use(cors({
 3. Use `ALLOWED_ORIGINS` from `env.ts` (already defined)
 4. Add tests for CORS behavior
 
+> **Update (spec 35a, 2026-12-13):** the callback no longer raises a plain `Error` (which `errorHandler` answered
+> with a generic 500, logged at `error` with a stack). It raises `CorsOriginDeniedError`
+> (`adapters/in/http/middleware/corsErrors.ts`), answered **403 `CORS_ORIGIN_DENIED`** with a fixed message, logged
+> at `warn` with the code only - the origin is never echoed or logged. The snippet above is the original recommendation.
+
 ---
 
 #### Finding #2: No Rate Limiting

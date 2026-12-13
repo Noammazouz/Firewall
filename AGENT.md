@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 1222 (569 Node + 653 Python). Starts the dev database if it is not already
+One command for all 1229 (576 Node + 653 Python). Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -42,7 +42,7 @@ cd node-service
 npm install
 npx tsc --noEmit       # typecheck — must be clean
 npx tsc -p tsconfig.scripts.json   # typecheck src/ + scripts/ (seed, test-connection) — must be clean
-npm test               # jest — expect 569/569 across 38 suites
+npm test               # jest — expect 576/576 across 40 suites
 npm run test:system    # live-stack happy flow (spec 35): needs `up -d --build` first, uses the real broker; not part of `npm test` or test-all
 npx jest --coverage    # must read `All files | 100 |` in % Stmts - jest.config.js `coverageThreshold` fails below it (spec 34)
 npm run lint
@@ -98,7 +98,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 | Suite | Docker |
 |---|---|
-| Node, all 569 | not needed (nor a broker) |
+| Node, all 576 | not needed (nor a broker) |
 | Python unit, 613 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
 

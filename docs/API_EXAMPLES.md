@@ -378,5 +378,5 @@ Reads never use up the write budget and writes never use up the read budget, so 
 ```
 
 with `RateLimit-*` headers on every response that passes through a limiter. The malformed-body 400, the
-foreign-`Origin` 500 and `OPTIONS` answers carry no `RateLimit-*` header: the body is parsed (and CORS runs)
+foreign-`Origin` 403 (`CORS_ORIGIN_DENIED`) and `OPTIONS` answers carry no `RateLimit-*` header: the body is parsed (and CORS runs)
 before the limiters, so those are not counted.

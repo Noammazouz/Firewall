@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**1222 tests across two services.** They are separate toolchains with different rules about
+**1229 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **569** across 38 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **576** across 40 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **613** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 569 tests, 38 suites
+## Node service — 576 tests, 40 suites
 
 ### Test Structure
 
@@ -60,7 +60,8 @@ node-service/tests/
 │   │   └── routingKeysContract.test.ts # ROUTING_SUFFIXES == contracts/routing-keys.json (shared with Python)
 │   └── adapters/
 │       ├── in/http/
-│       │   └── bodyParserErrors.test.ts # isBodyParserError: accepts the two body-parser types only
+│       │   ├── bodyParserErrors.test.ts # isBodyParserError: accepts the two body-parser types only
+│       │   └── corsErrors.test.ts       # Spec 35a: CorsOriginDeniedError - instanceof, name, fixed code and message
 │       ├── database/
 │       │   ├── Database.test.ts         # Singleton guard on the connection handle
 │       │   ├── DatabaseInit.test.ts     # Spec 34: init() stores one handle, idempotent, unset on failure
@@ -75,7 +76,8 @@ node-service/tests/
 └── integration/adapters/in/http/
     ├── api.test.ts                  # Full request/response cycle via supertest
     ├── malformedBody.test.ts        # Spec 26: malformed JSON -> 400 INVALID_JSON, >100 KB -> 413, no echo, warn-only log, 500 still generic
-    ├── getRulesAndCors.test.ts      # Spec 34: GET /rules 400s (bad ?type=, no identity); foreign Origin -> 500 pinned (Q16)
+    ├── getRulesAndCors.test.ts      # Spec 34: GET /rules 400s (bad ?type=, no identity); CORS: allowed Origin echoed, foreign -> 403 (spec 35a)
+    ├── corsOriginDenied.test.ts     # Spec 35a: foreign Origin -> 403 CORS_ORIGIN_DENIED (OPTIONS, POST), nothing published, one warn, no echo
     ├── unknownRoute.test.ts         # Spec 27: any unmatched path or method -> JSON 404 ROUTE_NOT_FOUND, path never echoed
     ├── rateLimits.test.ts           # Spec 30: separate read (1000) and write (100) counters, 429 body, each write method counts as a write
     ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
@@ -125,7 +127,7 @@ Coverage reports are generated in the `coverage/` directory.
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
 cd node-service && npm run test:system
 ```
-`tests/system/happyFlow.test.ts` is excluded from `npm test` and from coverage (`testPathIgnorePatterns` in `jest.config.js`); the script overrides the ignore list for its own run. It needs the whole stack up (gateway, broker, `python-rule-service`, database), publishes **real** messages, and does a create -> deactivate -> delete round trip of `203.0.113.110`, polling `GET /api/firewall/rules?type=ip` (30 s deadline, 500 ms interval, per step). Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`). With Python stopped it fails at the `create` step after 30 s with a message naming the step and the likely cause; a create left queued is deleted by the next run's self-heal step. It is deliberately **not** in `scripts/test-all.*`, which must pass without a broker.
+`tests/system/happyFlow.test.ts` is excluded from `npm test` and from coverage (`testPathIgnorePatterns` in `jest.config.js`); the script overrides the ignore list for its own run. It needs the whole stack up (gateway, broker, `python-rule-service`, database), publishes **real** messages, and does a create -> deactivate -> delete round trip of `203.0.113.110`, polling `GET /api/firewall/rules?type=ip` (30 s deadline, 500 ms interval, per step). Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`). With Python stopped it fails at the `create` step after 30 s with a message naming the step, its 202 `operation_id` and the likely cause (spec 35a: `self-heal` / `create` point at `python-rule-service`; `deactivate` / `delete` say the consumer already applied the create, so look for that `operation_id` in the backend and `python-rule-service` logs). Every request has a 10 s timeout (`REQUEST_TIMEOUT_MS`): a gateway that accepts the connection and never answers fails with "the gateway did not answer within 10 s", not jest's bare timeout; a create left queued is deleted by the next run's self-heal step. It is deliberately **not** in `scripts/test-all.*`, which must pass without a broker.
 
 ---
 
