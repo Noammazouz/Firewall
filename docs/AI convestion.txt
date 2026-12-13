@@ -24345,3 +24345,111 @@ python -m alembic current -> 0003_rule_direction (head) ; git ls-files --eol nod
 N1 - G6 row commands are most reliably reproduced by the script this pass used (counts only; the secret is read inside python -I). A reviewer pasting a row gets the logged number as long as HEAD is the one named;
      the all-history controls (rows 2, 4) grow with every log entry, so each carries the HEAD it was taken at.
 N2 - Reviewer's N2 (criterion 7 cannot see a setval that runs on every re-run when max(id) = last_value) is a spec wording point for the reviewer; no change made here.
+
+================================================================================
+SESSION - 2026-12-13 - SPEC 33a RE-REVIEW: pass (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8) - re-run de7bd34 (findings 1-2, evidence only)
+================================================================================
+Reviewed commit de7bd34 ("CLOSE-OUT SPEC 33a RE-RUN"); code reviewed in 27aadf4; first review 40e7a4d. Start 6be9846. Verdict: PASS.
+
+§0 Preflight (read with the tool this session): AGENT.md (Ralph work gated twice; Reviewed is the reviewer's box) · FIREWALL_RULES.md (Security Audit
+its own step: npm audit + pip-audit + 12 categories) · preflight.mdc (verify by executing; a tick is a claim) · CLAUDE.local.md + tutor.mdc (tutor mode
+mandatory; suspended here only because fix_plan H2 confirms ruling 23, 2026-12-08) · ralph/PROMPT.md (G6: exact command + same-pattern control that must
+match; G2 every criterion run this pass) · ralph/REVIEW.md (§2 run the log's commands exactly as written; §7 is a stop) · ralph/specs/33a-seed-upsert.md
+(13 criteria, M7) · ralph/fix_plan.md (33a item, findings 1-2, H2, H5, Blocked).
+
+§1 Orient: git log 40e7a4d..HEAD -> de7bd34 only. git diff 40e7a4d..HEAD --stat -> docs/AI convestion.txt +182, ralph/fix_plan.md 5 +-.
+ git diff 27aadf4..HEAD --stat -- node-service python-rule-service docker-compose.dev.yml docker-compose.prod.yml | wc -l -> 0 (code = what the first review
+ passed). Re-run entry read in full; findings 1-2 read in fix_plan. fix_plan diff: only the Implemented tick + its text.
+
+§2 Re-run (this session; db, backend, python-rule-service up)
+ Finding 2 (criterion 12), as written:
+  git grep -nE "<pattern>" 6be9846 -- README.md AGENT.md 'docs/*.md' 'scripts/test-all.*' node-service/package.json docker-compose.dev.yml 'node-service/scripts/*.ts' | wc -l -> 24
+  same at HEAD (de7bd34) -> 25 ; shell-glob grep -rnE ... | wc -l -> 21 (the re-run's explanation: docs/*.md glob vs git pathspec reaching docs/plans - holds)
+  Both outputs diffed (first 110 chars per line) against the log's BEFORE/AFTER blocks: identical (BEFORE_MATCH, AFTER_MATCH).
+  grep -rnE "did not get id|does not get id" README.md AGENT.md docs/*.md node-service/scripts | grep -v "AI convestion" | wc -l -> 0 ;
+  control git show 40e7a4d:"docs/AI convestion.txt" | grep -cE "<same>" -> 9 (= logged). CHANGED/LEFT marking checked: README:469 "if missing (idempotent)"
+  still true. CLOSED.
+ Finding 1 (G6), every command exactly as logged (HEAD de7bd34):
+  r1 0 / ctl 6 · r2 0 / ctl (git log -p --all) 570 (logged 567 at 40e7a4d; grows with each entry quoting the regex, as the re-run said) · r3 1 / ctl 2 ·
+  r4 0 / ctl git log -p --format= -> 139 now, `git log -p --format= 40e7a4d | grep -cE '<same>'` -> 137 = logged (same regex, matches) · r4 sql`${ 0 / ctl 1 ·
+  r5 0 / ctl 13 · r6 0 / ctl 8 · r8 0 / ctl 2 · r9 0 / ctl 2 · r11 0 / 1 / 0 / 0 (disclosed non-matching control) / case-insensitive ctl 1 ·
+  r12 0 / ctl 3 · password123 in seed diff 2, at HEAD 1.
+  r7: /tmp/g6_secrets.py READ before running (reads .env.dev, prints counts only, asserts len>=6); python -I /tmp/g6_secrets.py ->
+  "POSTGRES_PASSWORD: diff 6be9846..HEAD=0 tree(git grep -F)=0 all-history(git log -p --all)=0 control .env.dev=1" / "CLOUDAMQP_URL password: ... 0 / 0 / 0 /
+  control 1" = logged. Body not pasted in the log -> Note N1. All 12 rows present (Dependencies = the three audits). CLOSED.
+ Criteria re-run on fresh probes (closeout_seed33a_rr_*; pre-count 0):
+  c2  grep -c onConflictDoNothing 1 · setval 2 · transaction 2 · "did not get id" 0 · grep -cE "\.returning\(\)" 0 · src/tests/compose/Dockerfile/package --stat | wc -l 0
+  c3  npx tsc --noEmit exit 0 · npx tsc -p tsconfig.scripts.json exit 0 · npm run lint "✖ 10 problems (0 errors, 10 warnings)" · npx eslint scripts/seed.ts "✖ 3 problems (0 errors, 3 warnings)"
+  c4  npx jest tests/unit/architecture/noRuleWrites.test.ts -> Tests: 11 passed, 11 total ; git diff 6be9846..HEAD --stat -- '*test*' '*tests*' | wc -l -> 0
+  c5  CREATE DATABASE; migrate 3 "Running upgrade", exit 0; seed -> Created user: {"id":1,"name":"Test User","role":"admin"}, exit 0; count,min 1|1;
+      plain INSERT ... RETURNING id -> 2; seed -> "Seed: user 1 already present - nothing to do", exit 0; count 2
+  c6  migrate exit 0; default inserts -> 1 2; DELETE 1; seq 2|t; seed -> Created user id 1, exit 0; array_agg {1,2}; plain insert -> 3
+  c7  seq before 3|t; seed -> already present, exit 0; seq after 3|t; count 3
+  c8  seed on closeout_seed33a_rr_nodb -> exit 1, `Seed: failed {"name":"Error","code":"none"}`; secret-shaped lines 0, control on .env.dev 1.
+      Probes dropped: SELECT count(*) FROM pg_database WHERE datname LIKE 'closeout_seed33a_rr%' -> 0
+  c9  implementer's a/b/c1/c2 + first review's R21 on record; this review's own mutation R22 in §3.
+  c10 queue first: PYTHONPATH=src python scripts/queue_status.py -> messages=0 consumers=1. users before 1|1 seq 1; up -d --build exit 0; ps -a: migrate
+      Exited (0), seed Exited (0), backend/db/python-rule-service Up; logs seed -> "Seed: user 1 already present - nothing to do"; users after 1|1 seq 1
+  c11 python -m pytest -q -rw -> 653 passed in 15.68s ; tests/unit -q -rw -> 613 passed in 7.98s ; no warnings
+  c12 = finding 2 above. c13 = gates + §4.
+ Gates: npm test -> Test Suites: 38 passed, 38 total / Tests: 569 passed, 569 total ; npx jest --coverage | grep "All files" -> "All files | 100 | 94.93 |
+  99.42 | 100" ; python -m mypy src -> Success: no issues found in 45 source files (5 `# type: ignore[valid-type]`, each with its reason, messages.py) ;
+  alembic current -> 0003_rule_direction (head).
+ Audits: npm audit -> 19 moderate severity vulnerabilities ; npm audit --omit=dev -> found 0 vulnerabilities ; pip-audit -r requirements.txt -> No known
+  vulnerabilities found. = phase baseline.
+
+§3 Hunt
+ Weakened tests: '*test*' diff 0. Differential: no code change since the reviewed code (diff 0). Spec defects: none new (first review's N2 on criterion 7 stands).
+ Tests that cannot fail - reviewer mutation R22 (not done by the implementer nor the first review): setval(..., false) (is_called false, off-by-one);
+  tsc -p tsconfig.scripts.json 0. Probe from empty: mutant seq 1|f, plain insert -> ERROR duplicate key value violates unique constraint "users_pkey"
+  RED. git checkout -- node-service/scripts/seed.ts; git diff --stat | wc -l 0; seed.ts i/lf w/lf. Real code: seq 1|t, plain insert 2 GREEN. Probes dropped (0).
+ Hostile inputs / two implementations: no new boundary. Echo and logging: QueryLogger {"paramCount":N} only; Created user id/name/role only.
+ Compose and secrets: no compose config printed; re-run diff URI-shaped lines 0 (ctl .env.dev 1); password123 2 lines in the re-run entry = the pre-existing
+  dev test literal inside quoted grep patterns.
+ Scope creep: none (docs only). Stale docs: the re-run changed no doc but the log/fix_plan; first review's grep stands; counts 569 + 653 = 1222 (AGENT.md:19).
+ Requirements in prose / unrecorded notes: re-run G2 states openly that criteria 2-11 were not re-run (no code change) - same as the spec 34 re-run that
+  passed; this review ran them. Row 11's 0-count control disclosed -> Note N2.
+
+§4 Security Audit (own step)
+ 4a implementer's G6: present, 12 rows, each command on its own line with count and HEAD, same-pattern controls, three audits, severity. Reproduced (§2).
+ 4b reviewer's audit (scope 6be9846..HEAD; code = 27aadf4):
+ | Category | Finding | Severity |
+ | Input Validation | no client input: grep -cE 'req\.|process\.argv|process\.env' seed.ts 0 (ctl 6 on controllers) | none |
+ | ReDoS | no regex added: seed diff 0 (ctl 570 all-history) | none |
+ | Error Leakage | c8 output `{"name":"Error","code":"none"}` only; no HTTP surface | none |
+ | Injection | setval constants only: grep 'sql`' seed.ts | grep -c '${' 0 (ctl 1); insert parameterised (paramCount 4); R22 log line paramCount 0 | none |
+ | Path Traversal | no file I/O in seed.ts (0, ctl 13) | none |
+ | XSS | no HTTP response (0, ctl 8) | none |
+ | Sensitive Data | real db + broker passwords: diff 0 / tree 0 / all history 0, control .env.dev 1 each (python -I script, counts only); .returning explicit;
+   probe logs 0 secret-shaped lines; password123 dev-only pre-existing | 🟢 pre-existing |
+ | Rate Limiting | src diff 0; rateLimit( 2 in server.ts; carried row 12 body-parser order unchanged | none |
+ | CORS | src diff 0; Q16 foreign-Origin 500 still carried | none (carried) |
+ | Dependencies | 19 moderate dev-only / 0 / clean = baseline; package.json diff 0 | none |
+ | Authentication | adapters/in diff 0; X-User-Id + identity-before-format still 🚫 carried (prod blocker); seed writes users only (rulesTable 0) | carried |
+ | Logging | console lines fixed text; grep -E 'console\.' seed.ts | grep -ci password 0 (ctl 3) | none |
+ No Critical/High/Medium.
+
+§5 Rules compliance: hexagonal unchanged (seed imports src/main/env + src/adapters/database only); explicit return types on seed()/reportSeedError();
+ transaction callback inferred (first review N4, carried 🟢); no any; SeedExitCode enum; no new dependency; no ambiguity decided silently; AI log entry present;
+ CHANGELOG untouched (spec 37); commits Conventional on feature/closeout-stages-1-12, not pushed (branch -r --contains HEAD 0), status clean.
+ Implementer G1-G10 restated in the re-run entry with evidence.
+
+§6 Criteria Self-Check (plan item 7 + Q17 + spec 33a)
+ | Criteria | Status | Evidence |
+ | Q17 (A): upsert explicit id 1 + setval, one transaction | ✅ Met | seed.ts:30-62; c5/c6; mutations c, R21, R22 |
+ | A deleted user 1 comes back as 1, no stray row | ✅ Met | c6 {1,2}; M7 step 4 1|1 |
+ | Re-run writes nothing | ✅ Met | c7 3|t -> 3|t; c10 seq 1 -> 1 |
+ | Next default insert does not collide | ✅ Met | c5 -> 2, c6 -> 3; R22 red |
+ | Item 7 "Done when" All files | 100 | still holds | ✅ Met | coverage 100 / 94.93 / 99.42 / 100 |
+ | Docs describe the new seed | ✅ Met | finding 2 grep, 0 wrong-id lines |
+ | Evidence pasted as run (G2 c12, G6) | ✅ Met | findings 1-2 reproduced as written |
+ | M7 manual | ✅ Met | first review §7 (verbatim, 2026-12-13), code diff 27aadf4..HEAD = 0 |
+
+§7 Manual M7: observed by the user 2026-12-13 in the first review (log "SPEC 33a REVIEW: sent back", §7, verbatim): from zero Created user id 1; after
+ DELETE 1 a plain up -d -> second Created user id 1, users 1|1; pytest -q 653 passed, no manual seed step. The code it exercised is unchanged
+ (git diff 27aadf4..HEAD over node-service/python-rule-service/compose = 0), so it is not repeated.
+
+§8 Verdict: PASS. fix_plan 33a Reviewed ticked; notes "From the spec 33a re-review" N1 (row 7 script body not in the log, /tmp), N2 (row 11 zero control,
+ disclosed), N3 (R22). Next in the queue: spec 35 (needs H4: queue empty, four bindings present).
+ Looked for and did not find: a code/test/compose/package change in the re-run; a logged count that does not reproduce; a pasted BEFORE/AFTER line that
+ differs from git grep; a secret or URI in the re-run text; an audit above baseline; a new warning; a left-over probe database; a mutation the tests miss.

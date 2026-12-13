@@ -321,7 +321,9 @@ Promise: `<promise>SEED-UPSERT-COMPLETE</promise>` · max iterations 15 · **man
     `up -d --build` -> migrate + seed exited (0), `Created user: {"id":1,...}` 13:48:26; user 1 deleted by hand (`DELETE 1`, count 0) -> plain `up -d` ->
     seed exited (0), second `Created user: {"id":1,...}` 13:52:58 after `setval`, users `1|1`; `pytest -q` 653 passed, no manual seed step. The code M7
     exercises is final (the findings are evidence-only), so it need not be repeated.
-  - [ ] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 33a REVIEW: sent back (2 findings)").
+  - [x] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 33a REVIEW: sent back (2 findings)"); 2026-12-13 re-review **pass**
+    (log "SPEC 33a RE-REVIEW: pass"): findings 1-2 closed as written, criteria 2-12 re-run on fresh probes, reviewer mutation R22 red/green, M7 stands
+    (code diff `27aadf4..HEAD` = 0).
   - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 33a REVIEW: sent back (2 findings)"):**
     1. **G6 does not reproduce as written** (REVIEW §4a; spec 34 finding 3 and spec 30 finding 3 precedent). (a) Row 4's second control is logged as
        "control same pattern on src (summed) -> 20 (drizzle .execute( etc.)". The same pattern on src matches nothing:
@@ -769,3 +771,10 @@ pinned and asked, not changed.
   `@typescript-eslint/explicit-function-return-type` allows typed function expressions, so lint is silent. FIREWALL_RULES says "always". 🟢 nit, a later
   touch of the seed may annotate it. N5 — a re-run never resyncs a sequence that is *behind* `max(id)` (e.g. someone inserted an explicit id by hand while
   user 1 existed): by design (spec 33a item 3, "a re-run writes nothing"); dev only. 🟢
+- **From the spec 33a re-review (2026-12-13):** N1 — G6 row 7's command is `python -I /tmp/g6_secrets.py`; the script reproduced this session (counts
+  0/0/0, control 1, prints counts only - read before running), but it lives in `/tmp` and its body is not in the log, so a later reviewer may not have it.
+  From the next spec on, paste the counting script's body (it holds no secret) in the G6 row, or keep it under the scratchpad and quote it. 🟢 process.
+  N2 — row 11's first control (`grep -c 'X-User-Id' … server.ts middleware/*.ts`) matched 0; the implementer disclosed it and added a matching
+  same-pattern control (`grep -rci 'x-user-id' node-service/src/adapters/in` -> 1). Accepted because disclosed; a control that reads 0 is not a control. 🟢
+  N3 — reviewer mutation R22: `setval(…, false)` (off-by-one: is_called false) -> probe from empty `1|f`, plain insert **duplicate key on users_pkey**
+  (red); reverted -> `1|t`, insert -> 2 (green). Criterion 5's collision proof catches it.
