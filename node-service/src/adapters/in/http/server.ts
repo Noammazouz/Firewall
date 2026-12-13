@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit';
 import { requestLogger } from './middleware/requestLogger';
 import { errorHandler } from './middleware/errorHandler';
 import { routeNotFound } from './middleware/routeNotFound';
+import { CorsOriginDeniedError } from './middleware/corsErrors';
 import { CONSTANTS } from '../../../main/env';
 
 /** HTTP methods that only read: they count against the read limit; every other method is a write. */
@@ -37,7 +38,7 @@ export function createServer(firewallRoutes: Router): Express {
         if ((CONSTANTS.ALLOWED_ORIGINS as readonly string[]).includes(origin)) {
           callback(null, true);
         } else {
-          callback(new Error('Not allowed by CORS'));
+          callback(new CorsOriginDeniedError());
         }
       },
       credentials: true,

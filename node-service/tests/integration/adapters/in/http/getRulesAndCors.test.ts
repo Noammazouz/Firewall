@@ -4,6 +4,7 @@ import { FakeCommandPublisher } from '../../../../fixtures/FakeCommandPublisher'
 import { buildTestApp } from '../../../../fixtures/buildTestApp';
 import { SeedableRuleRepository } from '../../../../fixtures/SeedableRuleRepository';
 import { CONSTANTS } from '../../../../../src/main/env';
+import { CORS_ORIGIN_DENIED_CODE } from '../../../../../src/adapters/in/http/middleware/corsErrors';
 
 /**
  * Spec 34: two HTTP paths no earlier suite reached, through the real app (`buildTestApp`).
@@ -46,7 +47,7 @@ describe('GET /api/firewall/rules - rejected requests', () => {
   });
 });
 
-describe('CORS (spec 34 pins today\'s behaviour; see Question Q16)', () => {
+describe('CORS', () => {
   const app = buildTestApp(new FakeCommandPublisher());
   const ALLOWED = CONSTANTS.ALLOWED_ORIGINS[0];
   const FOREIGN = 'https://evil.example.test';
@@ -64,10 +65,11 @@ describe('CORS (spec 34 pins today\'s behaviour; see Question Q16)', () => {
     expect(response.status).toBe(200);
   });
 
-  it('answers a foreign Origin with the generic 500 today, granting it no CORS header', async () => {
+  it('answers a foreign Origin with 403 CORS_ORIGIN_DENIED, granting it no CORS header', async () => {
     const response = await request(app).get('/health').set('Origin', FOREIGN);
 
-    expect(response.status).toBe(500);
+    expect(response.status).toBe(403);
+    expect(response.body.code).toBe(CORS_ORIGIN_DENIED_CODE);
     expect(response.headers['access-control-allow-origin']).toBeUndefined();
     expect(response.body.status).toBe('error');
   });
