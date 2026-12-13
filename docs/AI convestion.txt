@@ -25558,3 +25558,11 @@ VERDICT: sent back (2 findings, docs only): 1 scripts/test-all.* still say "Node
  Spec 35a: Q19 / Q20 ruling notes added under B1 and criterion 13 (docs-only).
  Looked for and did not find: a changed outcome on any no-Origin / allowed-Origin route; origin echo in body, header or log; a stack or error-level log for a foreign Origin;
   a test edit outside the addendum; a new dependency; a middleware reorder; a secret in diff/tree/history; a G6 row that does not reproduce.
+
+SESSION - 2026-12-13 - Q21 RULED (A) (Opus 5.5, reviewer; no code changed)
+User: "Q21 A". getRulesAndCors.test.ts:14-16 header comment (CORS "pinned ... answers 500 ... Question Q16 ... this spec does not change it", false since a08af1f)
+ may be rewritten in the spec 35a re-run, comment lines only.
+Changed: ralph/PROMPT.md "spec 35a addendum 2" (comment lines 14-16 only; no assertion, input, title or import); ralph/fix_plan.md Q21 ruling line, spec 35a
+ review finding 3 with its Done-when (grep "answers 500|Question Q16|does not change it" -> 15, 16 now; no output after), and the Implemented note's exception.
+Why: a test comment that contradicts its test misleads the next reader; the re-run is already a docs pass. No security-relevant change (docs/rules text only).
+Next: re-run spec 35a (findings 1-3).

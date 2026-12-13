@@ -407,7 +407,7 @@ Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs 
     system test 2 passes; Python stopped -> `create` hint; R23 -> `deactivate` hint, id python 2 / backend 0; silent server 10 012 ms; tap 3/3);
     reviewer mutations R25 (callback back to a plain `Error`) and R26 (403 branch echoes the origin in ACAO) red then green; all 12 G6 rows +
     controls reproduce; secrets 0/0/0; gates and audits = baseline. A re-run needs **no change under `node-service/src` or `node-service/tests`**
-    (unless Q21 is ruled (A)).
+    (Q21 ruled (A): the one exception is finding 3's comment-only edit in `getRulesAndCors.test.ts`).
   - [ ] Reviewed (Opus) — 2026-12-13 first review **sent back** (log "SPEC 35a REVIEW: sent back (2 findings)").
   - **Review findings (2026-12-13, Opus — `docs/AI convestion.txt` "SPEC 35a REVIEW: sent back (2 findings)"):**
     1. **Stale Node test count in both test-all scripts** (REVIEW §3 "Stale docs" names `scripts/test-all.*`; spec criterion 8 "grep every doc
@@ -427,6 +427,12 @@ Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs 
        went wrong, look in the python-rule-service logs), the `operation_id` in the message and the 10 s per-request timeout, in line with
        `docs/TESTING.md:130`; `grep -n "asks whether the Python service is running" README.md` -> no output; the re-run restates G1-G10 incl. G6
        (all 12 rows with same-pattern controls, all three audits) for its own diff.
+    3. **Stale header comment in `getRulesAndCors.test.ts` (Q21, ruled (A) 2026-12-13).** Lines 14-16 still say the CORS rejection answers 500 and
+       that Q16 is open; since a08af1f it is 403 `CORS_ORIGIN_DENIED`. Evidence: `grep -nE "answers 500|Question Q16|does not change it"
+       node-service/tests/integration/adapters/in/http/getRulesAndCors.test.ts` -> 15, 16.
+       **Done when:** the comment states the 403 (PROMPT.md "spec 35a addendum 2"); that grep -> no output; `git diff <re-run start>..HEAD --
+       node-service/tests/integration/adapters/in/http/getRulesAndCors.test.ts | grep -E '^[+-][^+-]'` pasted, every line a ` * ` comment line;
+       `npx jest getRulesAndCors` -> all passed, count unchanged; G5 lists it under addendum 2.
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**
   - [x] Approved (user, H2)
@@ -701,6 +707,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   the implementer rightly left it. (A) Add it to the spec 35a addendum as a comment-only edit (no assertion, no input), made in the 35a re-run;
   (B) leave it for spec 37 / a later tidy. Recommendation: (A) - the re-run already touches docs, and a test comment that contradicts the test
   misleads the next reader.
+  - **User ruling (2026-12-13): (A)** — "Q21 A". PROMPT.md carries "spec 35a addendum 2" (comment lines 14-16 only). Done in the 35a re-run as
+    review finding 3. Closed as a ruling.
 
 ## Notes for the next iteration
 

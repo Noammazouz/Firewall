@@ -198,6 +198,11 @@ they name) and empty everywhere else.
 > Prettier, enum types); `TEST_IP`, the three payloads and every `expect` stay (`toBe('any')` -> `toBe(RuleDirection.ANY)` and
 > `toBe('blacklist')` -> `toBe(RuleMode.BLACKLIST)` are the same values). Nothing else.
 >
+> **spec 35a addendum 2** (Q21 A, user ruling 2026-12-13): `getRulesAndCors.test.ts:14-16`, the header comment's point 2 (the CORS
+> rejection "pinned, not endorsed … answers 500 … Question Q16 … this spec does not change it") is rewritten to say what is true now:
+> a foreign `Origin` is answered 403 `CORS_ORIGIN_DENIED` (spec 35a, Q16 A). **Comment lines only** - no assertion, no input, no
+> `describe` / `it` title, no import changes. Nothing else.
+>
 > Nothing else may be deleted or changed.
 
 **Never mock or stub your way past a real failure.** Database down → start it
