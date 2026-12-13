@@ -24453,3 +24453,10 @@ match; G2 every criterion run this pass) · ralph/REVIEW.md (§2 run the log's c
  disclosed), N3 (R22). Next in the queue: spec 35 (needs H4: queue empty, four bindings present).
  Looked for and did not find: a code/test/compose/package change in the re-run; a logged count that does not reproduce; a pasted BEFORE/AFTER line that
  differs from git grep; a secret or URI in the re-run text; an audit above baseline; a new warning; a left-over probe database; a mutation the tests miss.
+
+SESSION - 2026-12-13 - H4 OBSERVED FOR SPEC 35 (Opus 5.5, reviewer; no code changed)
+User's CloudAMQP screenshots, refreshed 16:45:56 and 16:46:01: queue noammazouz.rules (classic, durable, idle); Ready 0, Unacked 0, Total 0;
+Consumers (1): ctag1.c5b1c368..., ack required, prefetch 10, up (the dev python-rule-service, running since the 33a re-review's up -d --build);
+Bindings (4): (Default exchange binding), firewall.commands -> noammazouz.rule.create, noammazouz.rule.delete, noammazouz.rule.status, no arguments;
+effective policy expires 2419200000 (28 days), max-length 10000, max-length-bytes 1073741824. Matches H4 as recorded for specs 29/32. Recorded in
+fix_plan H4. Spec 35 may start; it publishes and consumes real messages (its fixture values only).

@@ -374,7 +374,7 @@ of record). See Questions.
 | H1 | Commit or stash the todo file and this session's Ralph files; cut `feature/closeout-stages-1-12` from the tip of `feature/complete-commands` | ✅ files were committed (5d24296); branch cut by the spec 26 implementer from that tip, 2026-12-08 — see Q3 |
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
-| H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 |
+| H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 · **spec 35: observed by the user 2026-12-13 16:45:56-16:46:01** (CloudAMQP screenshots): `noammazouz.rules` classic, durable, idle; Ready 0 / Unacked 0 / Total 0; Consumers 1 (the dev `python-rule-service`, up); Bindings (4) = (Default exchange binding) + `firewall.commands` -> `noammazouz.rule.create` / `.delete` / `.status`, no arguments; policy `expires 2419200000` (28 d), `max-length 10000` |
 | H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4, M5 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
