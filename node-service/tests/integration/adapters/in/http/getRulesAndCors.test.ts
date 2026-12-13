@@ -11,9 +11,9 @@ import { CORS_ORIGIN_DENIED_CODE } from '../../../../../src/adapters/in/http/mid
  *
  * 1. `GET /rules` rejecting bad input - an unknown `?type=` and a missing identity - with the
  *    centralised `{status, code, message}` 400, and reading nothing from the repository.
- * 2. The CORS rejection. What it does TODAY is pinned, not endorsed: the origin callback
- *    receives a plain `Error`, so `errorHandler`'s generic branch answers 500. Whether it
- *    should be a 403 is Question Q16 in ralph/fix_plan.md - this spec does not change it.
+ * 2. The CORS rejection. A foreign `Origin` is answered 403 `CORS_ORIGIN_DENIED`: the origin
+ *    callback receives a `CorsOriginDeniedError`, which `errorHandler` maps to that 403 with
+ *    no CORS header (spec 35a, Q16 A).
  */
 describe('GET /api/firewall/rules - rejected requests', () => {
   let app: Express;
