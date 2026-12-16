@@ -2,6 +2,65 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.1.0] - 2026-12-16
+
+**Stage 1-12 close-out** (`ralph/specs/26`-`37`, plan `docs/plans/closeout-ralph-plan.md`). JSON errors on every
+path, a current Node LTS image, a schema migration and dev seed that run themselves, separate read / write
+rate limits, a `direction` on IP rules, 100% Jest statement coverage, a Node system test, a Postman
+collection, and a README that goes from a fresh clone to a running stack. Version `5.1.0` (user ruling Q2 A,
+2026-12-16): additive - no answer a correct client relied on changes; the changed answers below replaced a
+500 or an HTML page. **Production stays blocked** by the carried rows 1 and 1a (README warning).
+
+### Added
+- **`direction` on IP rules** (specs 31, 32): `POST /api/firewall/ips` takes an optional `direction` (`src` /
+  `dst` / `any`, default `any`), Node puts it in every IP create command, `GET /rules` returns it on every
+  rule. Alembic `0003_rule_direction` adds `rules.direction` (`NOT NULL DEFAULT 'any'`, downgrade written).
+  Domain and port rules always store `any` and reject the field; port rules match the destination port
+  only; the unique key stays `(user_id, type, value)`. New contract files `contracts/commands/valid/create_ip_with_direction.json`
+  and two `invalid/` direction files.
+- **One-shot `migrate` compose service** in both compose files (spec 29): `alembic upgrade head` once `db`
+  is healthy; `backend` and `python-rule-service` start only after it exits 0. The dev `db` got the prod
+  healthcheck, and `migrations/env.py` applies `alembic.ini`'s logging so `logs migrate` shows the upgrade.
+- **Dev-only `seed` compose service** (spec 33, Q10; upsert since spec 33a, Q17): creates user 1 after
+  `migrate` (explicit id + `setval`, one transaction), idempotent; `backend` waits for it. No seed in prod.
+- **Read rate limiter** (spec 30): GET / HEAD get their own per-IP counter, **1000 / 15 min**
+  (`CONSTANTS.RATE_LIMIT.READ`), so the kernel agent's 5 s poll is never starved by writes.
+- **JSON 404 for unknown routes** (spec 27): `404 ROUTE_NOT_FOUND`, fixed message, the path never echoed.
+- **Node system test** `node-service/tests/system/happyFlow.test.ts` (specs 35, 35a): create / deactivate /
+  delete one IP rule through the live stack and broker; `npm run test:system`, not part of `npm test`.
+- **Postman collection** `docs/postman/` (spec 36): v2.1 collection + `dev` environment, a test script per
+  request, checked by `tests/unit/docs/postmanCollection.test.ts`.
+- **100% Jest statement coverage, enforced** (specs 33, 34): `coverageThreshold` in `jest.config.js`; 48
+  new tests, no file excluded, no `istanbul ignore`.
+
+### Changed
+- **A malformed JSON body is `400 INVALID_JSON`** (was 500), **an oversized body `413 PAYLOAD_TOO_LARGE`**
+  (was 500), on every method, logged at `warn` without the body (spec 26).
+- **An unknown route answers JSON `404 ROUTE_NOT_FOUND`** instead of Express's HTML page (spec 27).
+- **A foreign `Origin` is `403 CORS_ORIGIN_DENIED`** (was a generic 500 with a stack log line), logged at
+  `warn`, no `Access-Control-Allow-Origin` (spec 35a, Q16 A).
+- **The write limit (100 / 15 min / IP) now counts writes only** (POST / PATCH / DELETE and any other method
+  but OPTIONS); before, one limiter counted every request (spec 30). `OPTIONS` is answered by `cors()`
+  before both limiters (Q11 A).
+- **Node image `node:24-alpine`** in both Dockerfile stages (was `node:20-alpine`, EOL April 2026; spec 28).
+- **`npm run db:seed` / `test:connection` run under `ts-node -P tsconfig.scripts.json`** (was `tsx`, which
+  no `package.json` installed since 2026-11-01 - Q9 A); `npm run lint` lints `scripts/` with the TS rules (Q15 A).
+- **Dev compose `test` / `test-debug` mount `contracts/` and `docs/` read-only** (Q5 A, Q25 A).
+- **`npm audit fix`** (no `--force`, spec 37a, Q23): lockfile only, 3 dev `semver` entries.
+
+### Removed
+- **`ConflictError` and its 409 branch** in `errorHandler.ts` (spec 33): nothing threw it since 5.0.0;
+  duplicates are Python's asynchronous outcome.
+- **`node-service/src/adapters/database/seed.ts`** - moved to `node-service/scripts/seed.ts`, outside the
+  server code and the coverage scope (spec 33).
+
+### Security
+- `npm audit --omit=dev` **0**; `pip-audit -r requirements.txt` clean; full `npm audit` **19 moderate,
+  dev-only**, accepted in writing (Q23): `minimatch` / `glob` and the jest / nodemon chain that pulls them;
+  none is in the production tree, and no in-range release fixes them (list in `ralph/fix_plan.md`, "Accepted (Q23)").
+- Carried, unchanged: `X-User-Id` is unauthenticated and the write routes check format before identity -
+  **production blockers** (`docs/plans/project9-ralph-plan.md` "After Project 9", rows 1 and 1a).
+
 ## [5.0.0] - 2026-12-03
 
 **Project 9 - complete rule command processing.** Every firewall-configuration write now goes

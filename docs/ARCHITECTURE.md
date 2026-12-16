@@ -6,7 +6,7 @@ mutation and database reads. Be able to explain why there is one configuration w
 response does not mean that the database mutation has already completed."*
 
 Every `file:line` below was re-checked with `sed -n` against the code on branch
-`feature/complete-commands` on 2026-12-03 (spec 25). Line numbers drift; the quoted text is the
+`feature/closeout-stages-1-12` on 2026-12-16 (close-out spec 37; first checked 2026-12-03, spec 25). Line numbers drift; the quoted text is the
 anchor — if a line number no longer matches, search for the quote.
 
 ---
@@ -19,7 +19,8 @@ flowchart LR
 
     subgraph Node["node-service - gateway and reader"]
         direction TB
-        MW["server.ts: CORS, express.json, write + read rate limiters"]
+        MW["server.ts: CORS (foreign Origin 403), express.json (400 INVALID_JSON / 413), requestLogger, writeLimiter 100 + readLimiter 1000 per 15 min (429)"]
+        NF["routeNotFound.ts: catch-all after the routes, 404 ROUTE_NOT_FOUND"]
         Zod["validation/schemas.ts: Zod format check, 400 on failure - runs FIRST"]
         Auth["requestHelpers.ts extractUserId: X-User-Id header, 400 if missing - runs SECOND"]
         UC["Publish...UseCase + commandHelpers.ts: operation_id = randomUUID"]
@@ -27,6 +28,7 @@ flowchart LR
         Resp["responseHelpers.ts: 202 status accepted + operation_id"]
         Read["GetRulesUseCase -> PostgresRuleRepository: SELECT only"]
         MW --> Zod --> Auth --> UC --> Pub --> Resp
+        MW -.->|"no route matched"| NF
     end
 
     subgraph Broker["CloudAMQP"]
@@ -59,6 +61,8 @@ flowchart LR
     end
 
     DB[("PostgreSQL: rules, processed_operations, users")]
+    Mig[["compose one-shot: migrate - alembic upgrade head, before backend and python-rule-service start (spec 29)"]]
+    Mig -- "schema" --> DB
 
     Client -- "POST /ips, /domains, /ports; DELETE /rules; PATCH /rules/status" --> MW
     Resp -- "202 or 400 / 503" --> Client
@@ -78,7 +82,14 @@ This diagram **adds detail** the brief's picture does not show: the three routin
 bindings to the one queue (Task 0), the steps inside each service (Zod, auth header, `operation_id`,
 confirmed + routed publish; strict parse, routing-key check, trusted conversion, dispatch, ledger),
 the ack arrow back to the queue (sent only after the commit), and the transaction box around the
-three use cases (Task 2). The dashed arrow is the only database access Node still has.
+three use cases (Task 2). The dashed arrow to PostgreSQL is the only database access Node still has.
+
+**Added by the Stage 1-12 close-out (specs 26-35a, 2026-12-08..16):** the `server.ts` box now names the
+body-parser answers (400 `INVALID_JSON`, 413 `PAYLOAD_TOO_LARGE`), the foreign-`Origin` 403 and the two
+independent rate limiters (writes 100, reads 1000 per 15 min per IP - `GET /rules` passes the read limiter
+too); the dashed arrow to `routeNotFound.ts` is the catch-all 404 for any path no route matches; the
+`migrate` box is the one-shot compose service that brings the schema to alembic head before `backend` and
+`python-rule-service` start (dev also runs a one-shot `seed` for user 1 after it, not drawn).
 
 **The order of Node's two checks (what the code does, and the brief's numbering).** The brief's
 Task 3 lists *"1. Authenticate/authorize … 2. Validate the complete HTTP request format"*. The code
@@ -87,7 +98,7 @@ run the Zod format check **first** and read `X-User-Id` **second** (user ruling 
 
 | Route | Zod `safeParse` | `extractUserId` |
 |---|---|---|
-| `POST /ips` | `IpController.ts:14` | `IpController.ts:24` |
+| `POST /ips` | `IpController.ts:15` | `IpController.ts:25` |
 | `POST /domains` | `DomainController.ts:14` | `DomainController.ts:24` |
 | `POST /ports` | `PortController.ts:14` | `PortController.ts:24` |
 | `DELETE /rules` | `RulesController.ts:20` | `RulesController.ts:30` |
@@ -106,12 +117,12 @@ Observable effect: with a bad body **and** no header the client gets the format 
 
 | Responsibility (brief) | Owner | Where (file:line) | Deliberately does **not** |
 |---|---|---|---|
-| **HTTP / authentication** | Node | `node-service/src/adapters/in/http/server.ts:71-74` — `app.use(express.json());` / `app.use(requestLogger);` / `app.use(writeLimiter);` / `app.use(readLimiter);`; `node-service/src/adapters/in/http/utils/requestHelpers.ts:5` — `const userId = Number(req.headers['x-user-id']);`; routes `node-service/src/adapters/in/http/routes/firewallRoutes.ts:15-21` | Authenticate anyone. `X-User-Id` is a trusted header (the "existing API rules" of the brief; carried 🟠 High, post-P9 list); it is read **after** the Zod check (§1 table) — a production blocker, post-P9 list. It does not decide ownership — Python does, in SQL. |
-| **Request-format validation** | Node | `node-service/src/adapters/in/http/validation/schemas.ts:21` — `const ruleIdSchema = z.number().int().min(1).max(MAX_RULE_ID);` and the five schemas at `:23-60` (`.min(1)`, `.max(MAX_ITEMS_PER_COMMAND, …)`); used e.g. at `node-service/src/adapters/in/http/controllers/IpController.ts:14` — `const parsed = addIpSchema.safeParse(req.body);`; value objects in the `Publish…UseCase`s | Check that ids exist or belong to the user, or that a rule is a duplicate — those are semantic, answered later by Python. A format failure is a **400 before anything is published**. |
+| **HTTP / authentication** | Node | `node-service/src/adapters/in/http/server.ts:72-75` — `app.use(express.json());` / `app.use(requestLogger);` / `app.use(writeLimiter);` / `app.use(readLimiter);`; `node-service/src/adapters/in/http/utils/requestHelpers.ts:5` — `const userId = Number(req.headers['x-user-id']);`; routes `node-service/src/adapters/in/http/routes/firewallRoutes.ts:15-21` | Authenticate anyone. `X-User-Id` is a trusted header (the "existing API rules" of the brief; carried 🟠 High, post-P9 list); it is read **after** the Zod check (§1 table) — a production blocker, post-P9 list. It does not decide ownership — Python does, in SQL. |
+| **Request-format validation** | Node | `node-service/src/adapters/in/http/validation/schemas.ts:22` — `const ruleIdSchema = z.number().int().min(1).max(MAX_RULE_ID);` and the five schemas at `:24-65` (`.min(1)`, `.max(MAX_ITEMS_PER_COMMAND, …)`); used e.g. at `node-service/src/adapters/in/http/controllers/IpController.ts:15` — `const parsed = addIpSchema.safeParse(req.body);`; value objects in the `Publish…UseCase`s | Check that ids exist or belong to the user, or that a rule is a duplicate — those are semantic, answered later by Python. A format failure is a **400 before anything is published**. |
 | **Queue transport** | Node (publish) + CloudAMQP (route, hold) + Python (consume, ack) | `node-service/src/adapters/out/messaging/RabbitMqCommandPublisher.ts:60` — `const routingKey = this.routingKeyFor(command.command_type);`, `:72` — `mandatory: true,`, `:78` — `await channel.waitForConfirms();`; `python-rule-service/src/adapters/inbound/rabbitmq/consumer.py:121` — `await channel.set_qos(prefetch_count=self._prefetch_count)`, `:125` — `self._queue = await channel.get_queue(self._queue_name, ensure=True)` | Build a routing key from client input (it comes from the `command_type` enum, `node-service/src/main/env.ts:383-386`); create the queue or bindings (a human does, `docs/BROKER_SETUP.md`); retry with backoff, dead-letter, or a second queue (brief scope). `amqplib` is imported only in `adapters/out/messaging/`. |
 | **Command processing** | Python | `python-rule-service/src/adapters/inbound/rabbitmq/handler.py:209` — `command = to_command(message.body, message.routing_key, expected_routing_key)`; `:104` — `if routing_key is None or not check_routing_key(message, routing_key, expected_routing_key):`; `python-rule-service/src/adapters/inbound/rabbitmq/dispatch.py:44-50` — `match command:` → one use case per family | Put rule behaviour in the RabbitMQ adapter: the adapter validates, converts and dispatches; duplicates, ownership and not-found are decided in the three `Apply…CommandUseCase`s. |
-| **Configuration mutation** | Python — the **only** writer of `rules` | `python-rule-service/src/adapters/inbound/rabbitmq/handler.py:165` — `with session_factory() as session, session.begin():`; `python-rule-service/src/adapters/outbound/persistence/postgres_rule_repository.py:51` — `.on_conflict_do_nothing(index_elements=["user_id", "type", "value"])`, `:66` and `:75` — `.where(RuleRow.id.in_([rule_id.value for rule_id in ids]), RuleRow.user_id == user_id)` | Commit inside a repository (the handler's `session.begin()` owns commit and rollback); touch a row another user owns (the `user_id` is in every WHERE). Python also owns the schema (alembic, `python-rule-service/migrations/`). |
-| **Database reads** | Node (for `GET /rules`) | `node-service/src/adapters/out/persistence/PostgresRuleRepository.ts:13-27` — `findAll` / `findByType`, each `.where(eq(rulesTable.userId, userId))`; port `node-service/src/application/ports/out/RuleRepositoryPort.ts:12-15` (reads only) | Write `rules`. The port has no write method and `node-service/tests/unit/architecture/noRuleWrites.test.ts` fails if a `rulesTable` insert/update/delete reappears in `src/` or `scripts/`. (`node-service/scripts/seed.ts:38` inserts into `users`, not `rules`.) |
+| **Configuration mutation** | Python — the **only** writer of `rules` | `python-rule-service/src/adapters/inbound/rabbitmq/handler.py:165` — `with session_factory() as session, session.begin():`; `python-rule-service/src/adapters/outbound/persistence/postgres_rule_repository.py:52` — `.on_conflict_do_nothing(index_elements=["user_id", "type", "value"])`, `:67` and `:76` — `.where(RuleRow.id.in_([rule_id.value for rule_id in ids]), RuleRow.user_id == user_id)` | Commit inside a repository (the handler's `session.begin()` owns commit and rollback); touch a row another user owns (the `user_id` is in every WHERE). Python also owns the schema (alembic, `python-rule-service/migrations/`). |
+| **Database reads** | Node (for `GET /rules`) | `node-service/src/adapters/out/persistence/PostgresRuleRepository.ts:13-27` — `findAll` / `findByType`, each `.where(eq(rulesTable.userId, userId))`; port `node-service/src/application/ports/out/RuleRepositoryPort.ts:12-15` (reads only) | Write `rules`. The port has no write method and `node-service/tests/unit/architecture/noRuleWrites.test.ts` fails if a `rulesTable` insert/update/delete reappears in `src/` or `scripts/`. (`node-service/scripts/seed.ts:32` inserts into `users`, not `rules`.) |
 
 ---
 
@@ -121,10 +132,10 @@ In this code the rules about *what may be written* live in one place:
 
 - **Duplicates** — `ApplyCreateRulesCommandUseCase` → `AddRulesUseCase` checks `find_duplicate`, and the
   insert is backed by `ON CONFLICT (user_id, type, value) DO NOTHING`
-  (`postgres_rule_repository.py:51`) on the unique index from
+  (`postgres_rule_repository.py:52`) on the unique index from
   `python-rule-service/migrations/versions/0001_baseline.py:37`.
 - **Ownership** — every DELETE / UPDATE has `RuleRow.user_id == user_id` in its WHERE
-  (`postgres_rule_repository.py:66`, `:75`); a foreign id behaves exactly like a missing one (plan ruling 2).
+  (`postgres_rule_repository.py:67`, `:76`); a foreign id behaves exactly like a missing one (plan ruling 2).
 - **The ledger** — every use case calls `record_if_new` first
   (`apply_create_rules_command_use_case.py:41`, `apply_delete_rules_command_use_case.py:26`,
   `apply_set_rule_status_command_use_case.py:26`).
@@ -212,12 +223,17 @@ scope of these phases"*). A client that needs certainty reads the authoritative 
 
 | Failure | Detected where | How the client learns of it |
 |---|---|---|
-| Malformed body, bad type, empty / >100-item array, id outside 1..2147483647, port outside 1..65535 — **checked first** | Node Zod `schemas.ts:21-60` (called at `IpController.ts:14` etc., §1 table) | **HTTP 400** |
+| Malformed body, bad type, empty / >100-item array, id outside 1..2147483647, port outside 1..65535 — **checked first** | Node Zod `schemas.ts:22-65` (called at `IpController.ts:15` etc., §1 table) | **HTTP 400** |
 | Missing / non-numeric `X-User-Id` — **checked second**, so only a request with a valid body reaches it (production blocker, §1) | Node `requestHelpers.ts:6-7` | **HTTP 400** `VALIDATION_ERROR` |
 | Invalid IPv4 / domain value | Node value objects in the `Publish…UseCase` | **HTTP 400** (`INVALID_IPV4` / `INVALID_DOMAIN`) |
 | Broker unreachable, negative confirm | Node `RabbitMqCommandPublisher.ts:85` | **HTTP 503** `Unable to publish command to the message broker` |
 | No binding for the routing key (unroutable) | Node `RabbitMqCommandPublisher.ts:99-106` | **HTTP 503** `Command could not be routed to the message queue` |
-| Rate limit exceeded (writes: 100 / 15 min; reads - GET and HEAD: 1000 / 15 min; separate counters, spec 30) | Node `server.ts` (`writeLimiter` / `readLimiter`) | **HTTP 429** `RATE_LIMIT_EXCEEDED` |
+| Body is not valid JSON (any method, spec 26) | Node `express.json()` → `errorHandler.ts` (`isBodyParserError`) | **HTTP 400** `INVALID_JSON` (fixed message, the body is never echoed) |
+| Body over Express's 100 KB limit (spec 26) | Node `express.json()` → `errorHandler.ts` | **HTTP 413** `PAYLOAD_TOO_LARGE` |
+| No route matches the path and method (spec 27) | Node `routeNotFound.ts`, mounted at `server.ts:84` after the routes | **HTTP 404** `ROUTE_NOT_FOUND` (the path is never echoed) |
+| `Origin` header not an allowed origin (spec 35a) | Node `server.ts` `cors()` callback → `CorsOriginDeniedError` | **HTTP 403** `CORS_ORIGIN_DENIED` (no `Access-Control-Allow-Origin`) |
+| Write rate limit exceeded - POST / PATCH / DELETE (and any other method but OPTIONS): 100 / 15 min / IP (spec 30) | Node `server.ts:74` `writeLimiter` | **HTTP 429** `RATE_LIMIT_EXCEEDED` |
+| Read rate limit exceeded - GET / HEAD: 1000 / 15 min / IP, its own counter (spec 30) | Node `server.ts:75` `readLimiter` | **HTTP 429** `RATE_LIMIT_EXCEEDED` |
 | Ids not found / not owned by the user | Python `apply_delete…:33`, `apply_set_rule_status…:32` | **log only** — `message.rejected code=RULES_NOT_FOUND` (after a 202) |
 | Some ids not found (partial) | Python, same use cases | **log only** — `message.persisted` with `not_found_count` / `not_found_ids` |
 | Rule already exists | Python `AddRulesUseCase` + `ON CONFLICT` | **log only** — `rules_saved` lower than `values_received` |

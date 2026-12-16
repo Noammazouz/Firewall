@@ -2,7 +2,7 @@
 
 ## Run the Server
 
-Copy each `.env.example` to `.env.dev` and fill in real values first - both at the repo root (shared database credentials) and in `node-service/` (this service's own settings).
+Copy each `.env.example` to `.env.dev` and fill in real values first - at the repo root (shared database and broker credentials), in `node-service/` and in `python-rule-service/` (each service's own settings). The full from-zero list is the [README's "Run it from zero"](../README.md#run-it-from-zero-dev-stack).
 
 From the **repo root**:
 
@@ -20,7 +20,7 @@ That command brings up **three** long-running containers: `backend` (the API), `
 then do `python-rule-service` (after `migrate`) and `backend` (after both) start, so there is no manual
 schema or seed step. `ps -a` lists both as `exited 0`, which is expected. The Python service publishes no ports and serves no traffic — it validates
 its configuration, confirms Postgres is reachable, logs `service.ready`, then connects to RabbitMQ
-(CloudAMQP, via `CLOUDAMQP_URL` in the root `.env.dev`) and consumes `create_rules` commands. It
+(CloudAMQP, via `CLOUDAMQP_URL` in the root `.env.dev`) and consumes the three command families (`create_rules`, `delete_rules`, `set_rule_status`). It
 needs real broker credentials, and it writes a row for each valid message it receives. A quiet log
 after `consumer.started` just means the queue is empty:
 
@@ -38,7 +38,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml logs python-rule-se
 
 ## Run the tests
 
-All 215, both services, one command — it starts the database if it is down:
+All 1238 (585 Node + 653 Python), both services, one command — it starts the database if it is down:
 
 ```bash
 ./scripts/test-all.sh      # Git Bash / Linux / CI
@@ -141,7 +141,7 @@ Postgres and the Python service too, so they are deliberately not npm scripts:
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build   # start with hot reload
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db        # just the database
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test   # run the test suite
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test   # Node suite in a container - can time out under load; the host run below is the gate
 docker compose --env-file .env.dev -f docker-compose.dev.yml down            # stop the stack
 ```
 

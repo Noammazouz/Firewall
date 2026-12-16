@@ -122,6 +122,8 @@ rulings**; this file numbers them and adds the loop's process rulings. Companion
 22. **Item 11 (AI chat records under `docs/ai/`) is "Undecided"** in the plan of record. It gets **no
     spec** and is a Question for the user in `ralph/fix_plan.md`. Until the user rules, the existing rule
     stands: every pass appends to `docs/AI convestion.txt`.
+    **Ruled 2026-12-16 (H6, Q1 A): keep the compiled `docs/AI convestion.txt`.** No `docs/ai/`, no
+    rules-file change; past entries are never rewritten.
 
 ### Process rulings (carried from Project 9 — confirm at H2)
 
@@ -233,3 +235,57 @@ newcomer README test.
 1. You: H1 (branch) and approve spec 26 + confirm ruling 23 (H2).
 2. Run spec 26: `/ralph-loop:ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise "JSON-400-COMPLETE" --max-iterations 15`.
 3. Review it in a fresh chat: `Review spec 26 per ralph/REVIEW.md.` Then 27, 28, … one at a time.
+
+---
+
+## How the loop actually went (closing section, 2026-12-16)
+
+Fifteen specs (26-37, plus 33a and 35a written by the reviewer after a ruling, and 37a after Q23), each
+implemented in a `/ralph-loop` session (or an interactive implementer session when the loop hit its limit)
+and reviewed against `ralph/REVIEW.md` in a fresh session. **Of the fourteen reviewed before this close-out,
+ten were sent back at least once** after the implementer said it was done; 27, 28, 33 and 37a passed their
+first review (28 and 37a after a ruling-driven re-run). **No review in this phase found a behaviour bug in shipped code** - every send-back
+was evidence that did not reproduce as written, a doc made stale by the spec, or a requirement written in
+prose and narrowed. Spec 37 (this close-out) is awaiting its review and M5 at the time of writing.
+
+| Spec | Passes (implement + reviews) | What the reviews found | Why the loop missed it |
+|---|---|---|---|
+| 26 JSON 400 + baseline | 2 + 2 | Stale Node count (454) in both `scripts/test-all.*`; a G6 row's pasted output did not match its command (1 line shown, 6 printed) | The stale-doc grep covered README / docs / AGENT.md only; output was summarised, not pasted |
+| 27 JSON 404 | 1 + 1 | Pass. Notes: G6 greps in table cells with `\|` do not reproduce; `routeNotFound.ts` JSDoc tidy | — |
+| 28 Node 24 image | 2 + 1 | Pass after Q5 (A): the compose `test` service never mounted `contracts/` - pre-existing, found by the spec's own container criterion | — (a spec criterion found a pre-existing gap and the implementer wrote a Question instead of working around it) |
+| 29 migrate service | 3 + 2 | A prod compose comment made false by the spec ("unlike dev"); G6 controls did not reproduce (a count of 3 for 2, a regex matching its own quote in the log). M1 found `tsx: not found` (Q9) | Comments next to a changed block were not re-read; a grep whose pattern the log quotes matches itself |
+| 30 read / write limits | 2 + 2 | Criterion 6 not met (AGENT.md never stated the limits; the spec's grep never run); ARCHITECTURE line still named the removed `limiter`; OPTIONS bypass undocumented (Q11); G6 controls without paths | A criterion's command was replaced by a different check; docs quoting the old middleware were not grepped by name |
+| 31 direction: Python | 2 + 2 | Stale integration count (36 → 40) in AGENT.md | The stale grep searched a phrase, not the bare number |
+| 32 direction: Node | 3 + 2 | G6 controls that could match nothing and a deferred audit in the Q13 pass; five criteria described instead of pasted; a test edit outside the permitted list mislabelled (Q14) | A ruling-closure pass was treated as too small to need G1-G10; "the reviewer can reproduce it" was mistaken for evidence |
+| 33 ConflictError + seed | 1 + 1 | Pass (after the spec was amended for Q9 / Q10 and re-approved; Q15 lint scope ruled). N1: the seed's wrong-id guard was not atomic → spec 33a | — |
+| 34 coverage 100% | 2 + 2 | The mutation harness left 12 files CRLF, so `npm run lint` failed on this machine while the log said 0 errors; per-file tables summarised; a row-4 control that matched 0 | Restoring files in Windows text mode; git normalises line endings, so `git status` hid it |
+| 33a seed upsert | 2 + 2 | G6 control matching 0 under a different pattern's count; criterion 12 described | Same evidence class as 29 / 30 / 34 |
+| 35 system test | 2 + 2 | Commit 891c122 rewrote a reviewed spec's log entry; G6 rows as prose; criterion 8 substituted silently | An edit aimed at "the row-5 line" matched an older entry's text; append-only was a convention, not a check |
+| 35a CORS 403 + hardening | 3 + 2 | Stale Node count (569) in `scripts/test-all.*` again; README system-test paragraph made untrue by part B; a test header comment still saying 500 (Q21) | The G8 grep again left out `scripts/`; prose describing the changed test was not grepped |
+| 36 Postman | 3 + 3 | "Every rule `type === 'ip'`" narrowed to the one found rule without a Question; G6 written with shorthands (`D`, `h`, "(same)") and evidence in a vanished scratchpad - twice | A requirement inside prose (§1 item 3) had no numbered box; shorthands felt like evidence to the writer |
+| 37a npm audit fix | 2 + 1 | Pass. Criterion 8's container run never green (wall-clock timeouts, pre-existing) - Q26 (A), carried to the README | — (the implementer proved it pre-existing on the old lockfile) |
+| 37 close-out | 1 + pending | — | — |
+
+**What was missed and why, in one line each:** (1) *evidence that does not reproduce as written* - specs 26,
+29, 30, 32, 33a, 34, 35, 36 (×2): commands shortened after running, controls with a different pattern or
+matching 0, results summarised, helper scripts left in a session scratchpad. It cost more re-runs than every
+other cause together. (2) *docs made stale by the spec itself* - 26, 29, 30, 31, 35a: the stale-doc grep
+searched old totals or phrases in a fixed file list instead of the bare number and every file that names it
+(`scripts/test-all.*` twice). (3) *requirements in prose without a box* - 30 (criterion's own command), 36
+(every rule): narrowed silently instead of a Question. (4) *working-tree side effects* - 34 (CRLF): a gate
+that passed in the log failed on the machine. (5) *append-only history broken once* - 35.
+
+**What worked:** the Implemented / Reviewed pair and the manual checks M1-M4, M6, M7 observed by the user (M1
+found Q9, which no automated gate could, because `db_data` kept the seeded row); Questions instead of silent
+readings - 26 Questions, every structural change ruled by the user (Q5, Q6, Q9, Q10, Q12-Q17, Q19-Q21, Q23,
+Q25, Q26); the named test-replacement list (every test edit in the phase is named in PROMPT.md); reviewer
+mutations (R1-R32), each red then green; the frozen-code differentials (status codes changed only on the
+rows a spec named). No dependency was added; `npm audit --omit=dev` stayed 0 and `pip-audit` clean all phase.
+
+**What to keep:** everything above, plus the rule from spec 36 on: every G6 command and its same-pattern
+control written out in full, on its own line, at a named commit, with no file outside the repo.
+**What to change next time:** make the G6 table a script committed to the repo (`scripts/audit-g6.sh`, its
+output pasted) rather than hand-typed commands - most send-backs were transcription; run the stale-doc grep
+for the bare old number over `git ls-files '*.md' 'scripts/*'`, not a hand-picked list; give every
+requirement in a spec's prose a numbered box when the spec is written; check that a new log entry's diff
+touches only lines after the previous entry (`git diff` of `docs/AI convestion.txt` has one hunk, at the end).

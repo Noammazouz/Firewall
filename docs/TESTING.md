@@ -221,6 +221,13 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
+**Close-out spec 37, 2026-12-16 (measured with `jest --json` and `pytest --collect-only`):** Node 585 = Domain 136 +
+Application 45 + HTTP integration 217 + HTTP adapter 15 + Persistence 30 + Messaging 41 + Broker startup 6 +
+Configuration 47 + Logger 19 + Rate-limit constants 3 + Routing contract 6 + Architecture guard 11 + Postman files 9
+(the README's Testing list, by layer). **The Node per-file tables in sections 1-4 below are as of Project 9 spec 22
+(449) and list only the files that existed then**; the files the close-out added are in the tree above. Python 653 =
+613 unit + 40 integration; section 5's table is current (rows re-added: 649 + 3 + 1 = 653). Repo total 585 + 653 = 1238.
+
 Counts below were **measured with `jest --json` and `pytest --collect-only` on 2026-10-14**, not
 copied from an older version of this file. Re-measure rather than edit by hand when they change.
 (Spec 20, 2026-11-23: the Domain-layer and Python tables were re-measured with `jest` and
@@ -292,8 +299,8 @@ every negative test.
 | `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
 | `test_rule_command_messages.py` | 21 | nothing - the three command messages: discrimination per branch, strict rejections, hostile inputs (5000-deep nesting, a 100 000-id list rejected by the bound, duplicate keys) |
-| `test_command_contract.py` | 86 | nothing - every file in `contracts/commands/` (7 valid, 32 invalid) through the Python contract, through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) and, since spec 21, through `handle_message` (valid -> `APPLIED`; invalid -> `REJECTED` with `expected_code`) |
-| `test_handler_outcome_table.py` | 40 | nothing - every `contracts/commands/` file through the handler = its table row (spec 21 changed 13 rows: 6 valid files now `APPLIED`, 7 `rejected_by: domain` files now carry the value object's code; the spec 21 re-run added 3 rows for the over-the-bound files; the spec 22 amendment, 2026-12-02, added 2 more - ip / domain; spec 31 added 2 more - `ip_direction_up`, `port_with_direction`) |
+| `test_command_contract.py` | 89 | nothing - every file in `contracts/commands/` (8 valid, 32 invalid; spec 32 added `valid/create_ip_with_direction.json`, +3) through the Python contract, through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) and, since spec 21, through `handle_message` (valid -> `APPLIED`; invalid -> `REJECTED` with `expected_code`) |
+| `test_handler_outcome_table.py` | 41 | nothing - every `contracts/commands/` file through the handler = its table row (spec 21 changed 13 rows: 6 valid files now `APPLIED`, 7 `rejected_by: domain` files now carry the value object's code; the spec 21 re-run added 3 rows for the over-the-bound files; the spec 22 amendment, 2026-12-02, added 2 more - ip / domain; spec 31 added 2 more - `ip_direction_up`, `port_with_direction`; spec 32 added 1 - `create_ip_with_direction`) |
 | `test_command_bounds_and_log_pins.py` | 24 | nothing - the bound of 100 per command (101 rejected at the contract for every family and never reaching SQL, exactly 100 applied, counted as sent, the 65 535-id and 11 000-port probes), the `not_found_*` fields on a `RULES_NOT_FOUND` rejection, and pins for duplicate lookup by type, `values_received` and status-id de-duplication |
 | `test_value_objects.py` | 57 | nothing - `IPv4Address` / `Domain` / `Port` / `RuleId` `parse` Ok and Err, `bool` rejected, `_js_trim` vs `str.strip`, bounded error text (a huge int included), the `Port` / `RuleId` constructor guards, ReDoS timing on 10 hostile inputs |
 | `test_value_object_contract.py` | 82 | nothing - the Python half of the cross-language contract (`contracts/value-object-cases.json`) |
