@@ -530,13 +530,19 @@ Promise: `<promise>CLOSEOUT-COMPLETE</promise>` · max iterations 20 · **needs 
     test:system 1/1, leftover 0; test-all exit 0; every G6 row + control reproduces, row 7 0/0/0/0 control 1/1; reviewer mutations R33-R35
     (broken path / in-page anchor / cross-file anchor in a README copy) red; code + test diff 0. A re-run changes **only** `README.md`,
     `docs/plans/closeout-ralph-plan.md`, the log and this file — no code, compose, test, lockfile or other doc.
-  - [ ] Manual M5 observed (user — REVIEW §7) — **observed 2026-12-16 in the review, 2 deviations** (log "SPEC 37 REVIEW: sent back", §7
+  - [x] Manual M5 observed (user — REVIEW §7) — **re-checked 2026-12-16 in the re-review, 0 deviations** (log "SPEC 37 RE-REVIEW: pass", §7
+    verbatim): the user re-read README steps 5-6 (lines 90-110) as the newcomer of the first run; on "wait / ready signal / Empty reply = retry",
+    "PowerShell test command + what to install" and "anything else to guess", user verbatim: "1 yes 2 yes 3 none".
+    First run: **observed 2026-12-16 in the review, 2 deviations** (log "SPEC 37 REVIEW: sent back", §7
     verbatim): fresh clone of 2d6f225 (local, origin is 19 behind) + `down -v`, PowerShell, env files copied from the examples; `up -d --build`
     -> db healthy, migrate + seed exited (0), `Created user` id 1, backend + python running, no manual step; first `curl.exe /health` ->
     `curl: (52) Empty reply from server` (backend listening only at 14:40:20, ~12 s after `up` returned), retried -> `{"status":"ok"}` + empty
     rule lists. User on the four candidate points: "1,2 no I don't. 3 yes 4 yes" -> findings 1 and 2 below. **Re-check at the re-review:** the
     user reads the fixed steps 5 and 6 and confirms (the stack-up behaviour is unchanged: code / compose diff 0, so no second from-zero run).
-  - [ ] Reviewed (Opus) — 2026-12-16 first review **sent back** (log "SPEC 37 REVIEW: sent back (3 findings)").
+  - [x] Reviewed (Opus) — 2026-12-16 first review **sent back** (log "SPEC 37 REVIEW: sent back (3 findings)"); 2026-12-16 re-review **pass**
+    (log "SPEC 37 RE-REVIEW: pass"): findings 1-3 closed as written (F1 grep 92 / 98; F2 grep 1; F3 grep no output, new facts match fix_plan);
+    criteria 1-10 re-run (links 40 / 28 / 0 missing, anchors 12 + 3 / 0); Node 585 / 41 at 100 %, Python 613 / 653, mypy clean, test:system 1/1,
+    test-all exit 0; audits = baseline; every G6 row + control reproduces, row 7 0 everywhere (control 1/1); reviewer mutations R36-R38 red; M5 0 deviations.
   - **Review findings (2026-12-16, Opus — `docs/AI convestion.txt` "SPEC 37 REVIEW: sent back (3 findings)"):**
     1. **README step 5 does not say the backend needs time after `up -d` returns** (M5, user: "3 yes"). The newcomer ran step 5's curls at once:
        `curl.exe http://localhost:3000/health` -> `curl: (52) Empty reply from server` (same for `/api/firewall/rules`), with `ps -a` showing
@@ -570,7 +576,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 · **spec 35: observed by the user 2026-12-13 16:45:56-16:46:01** (CloudAMQP screenshots): `noammazouz.rules` classic, durable, idle; Ready 0 / Unacked 0 / Total 0; Consumers 1 (the dev `python-rule-service`, up); Bindings (4) = (Default exchange binding) + `firewall.commands` -> `noammazouz.rule.create` / `.delete` / `.status`, no arguments; policy `expires 2419200000` (28 d), `max-length 10000` |
-| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4 ✅ 2026-12-16 (spec 36 second re-review) · M5 ⏳ observed 2026-12-16 in the spec 37 review with 2 deviations (findings 1-2); re-check at the re-review |
+| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4 ✅ 2026-12-16 (spec 36 second re-review) · M5 ✅ 2026-12-16 (spec 37 re-review: "1 yes 2 yes 3 none"; first run had 2 deviations, findings 1-2, closed) |
 | H6 | Rule on the two Questions below (item 11, version number) | ✅ 2026-12-16, user verbatim: "Q1 A, Q2 A" — keep the compiled `docs/AI convestion.txt`; close-out version `5.1.0` |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -1239,3 +1245,13 @@ Other notes:
   spot-checked the refs spec 37 did not touch (handler 226 / 235 / 257 / 264, consumer 197-198, outcomes 45-47, env.ts 383-386, __main__ 93,
   requestHelpers 5 / 6-7, responseHelpers 13): all describe the quoted line. 🟢 process.
 - N5 — the stack's logs after the M5 run contain neither real password (count-only: amqp 0, pg 0; control `.env.dev` 1/1). 🟢
+
+### From the spec 37 re-review (2026-12-16)
+
+- N1 — `docs/plans/closeout-ralph-plan.md` "How the loop actually went" still says "Spec 37 (this close-out) is awaiting its review and M5 at the
+  time of writing", and its table has no spec 37 row (finding 3: "add spec 37's own row result once reviewed"). The reviewer may not edit that
+  file beyond typos, so it is left for the user: suggested row "37 README + close-out | 2 + 2 | M5: no wait before step 5, no PowerShell test
+  command; one inaccurate close-out sentence | a README is only tested by a newcomer following it (M5), which the loop cannot do". 🟢 docs.
+- N2 — README step 5's "15 s or more" is one M5 measurement, not a bound (the implementer said so). 🟢
+- N3 — the spec 37 review's N1 housekeeping still applies if `C:\Users\mazou\m5-fresh` exists (it holds a real `.env.dev`). 🟢
+- N4 — the branch is 22 commits ahead of `origin/feature/closeout-stages-1-12`; nothing pushed (PROMPT.md). Push / PR to `main` is the user's call. 🟢

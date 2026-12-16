@@ -27979,3 +27979,125 @@ G1-G10
 
 Not covered by the checklist: N3 (README:286 backticked link, pre-existing) left as is - optional, out of the findings' scope. M5 re-check (the user
 reads steps 5 and 6) is the reviewer's, REVIEW §7.
+
+====================================================================================================
+SESSION - 2026-12-16 - SPEC 37 RE-REVIEW: pass (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8)
+====================================================================================================
+Range 51bc739..90019b3 (work 8db7414: README.md + docs/plans/closeout-ralph-plan.md; log/fix_plan 90019b3). Verdict: PASS. Findings 1-3 closed as
+written; M5 re-check 0 deviations (user verbatim below). Reviewed + Manual M5 ticked in fix_plan.
+
+§0 PREFLIGHT (Read tool, this session; one rule each)
+- ralph/REVIEW.md - §7 "a stop, not a step": nothing for §8 written until the user answered M5.
+- AGENT.md - gate 6: a spec is done only when Reviewed is ticked.
+- .cursor/rules/FIREWALL_RULES.md - Security Audit (MANDATORY) on a docs-only pass too: §4.
+- .cursor/rules/preflight.mdc - "Verify by executing": every finding / criterion re-run below.
+- CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode suspended only because H2 confirmed ruling 23 (2026-12-08).
+- ralph/PROMPT.md - review findings are additional acceptance criteria for the re-run.
+- docs/plans/closeout-ralph-plan.md (ruling 21) + firewall-repo-todo-stages-1-12.md item 10 "Done when: following only the README on a clean machine
+  brings the stack up" (= M5).
+- ralph/specs/37-readme-and-closeout.md - Q26 addendum (no promise of a green `run --rm test`).
+
+§1 ORIENT
+$ git diff --stat 51bc739..HEAD -> README.md 13, docs/AI convestion.txt 298, docs/plans/closeout-ralph-plan.md 6, ralph/fix_plan.md 9 (4 files).
+Implementer entry "CLOSE-OUT SPEC 37 RE-RUN" read in full; previous review's findings 1-3 (fix_plan item 37) read.
+
+§2 RE-RUN (as the log wrote them)
+F1: grep -n "Firewall API listening" README.md -> 92, 98 (inside "Run it from zero", 57-126); sed of step 5 = the log's paste (wait, ts-node under
+    nodemon, ready line, "(52) Empty reply ... wait and retry", `logs backend` in the block, before the curls).
+F2: sed -n '/^## Run it from zero/,/^## Decisions/p' README.md | grep -c "test-all.ps1" -> 1. Claims checked: pytest is in
+    python-rule-service/requirements.txt (mypy is in requirements-dev.txt, test-all does not run it); test-all.sh:24-25 / .ps1:30 use
+    python-rule-service/venv; both `up -d db` (sh:42, ps1:121); "Running locally" anchor resolves.
+F3: grep -n "No review in this phase found a behaviour bug" docs/plans/closeout-ralph-plan.md -> no output (rc=1); new sentence's facts vs fix_plan:
+    M1 observed in the spec 29 re-review with `tsx: not found` (fix_plan 82-86), Q9 (A) ruled into spec 33 -> correct.
+c1: 18 [x] Reviewed / Manual M1-M4 lines (42 ... 509); H6 line 574 "Q1 A, Q2 A".   c2: 1.
+c3: seven grep -nF -> 133-139; "^## " -> 13 headings, Decisions 127 < API Endpoints 570.
+c4: 21 lines; alembic upgrade head -> 86, 88 ("do not ... by hand"), 507, 529 (host-only table).
+c5: "40 relative links, 28 with a path, 0 missing []"; "12 in-page anchors, 0 unresolved; 3 cross-file anchors, 0 unresolved".
+c6: git diff --stat 7371dd4 -- docs/ARCHITECTURE.md node-service/src python-rule-service | wc -l -> 0 (refs verified as a set in the first review; nothing moved).
+c7: package.json "version": "5.1.0"; CHANGELOG [5.1.0] 2026-12-16 / [5.0.0] 2026-12-03; 5\.0\.0 grep -> 11 (history).
+c8: errorHandler.ts:42 isBodyParserError; ConflictError sum 0; PostgresRuleRepository any-count 0; 🚫 count 3; rows 1/1a diff 0.
+c9: counts grep 21 (= log); ConflictError|seed path|tsx|node:20 -> project9-migration-analysis.md:20, :78 only; malformed/500 -> 0;
+    run --rm test -> README 363, 807, 813, QUICK_START 144, all with the Q26 wording.
+c10 / gates:
+  node-service: npx tsc --noEmit -> 0; npx tsc -p tsconfig.scripts.json -> 0; npm run lint -> ✖ 10 problems (0 errors, 10 warnings);
+    npx jest --coverage -> All files | 100 | 94.97 | 99.42 | 100 ; Test Suites: 41 passed, 41 total ; Tests: 585 passed, 585 total;
+    npm audit -> 19 moderate severity vulnerabilities; npm audit --omit=dev -> found 0 vulnerabilities; w/crlf -> 0.
+  python-rule-service (env sourced): mypy src -> Success: no issues found in 45 source files (5 `# type: ignore[valid-type]`, each with a reason);
+    pytest tests/unit -q -rw -> 613 passed in 6.69s; pytest -q -rw -> 653 passed in 13.65s; pip_audit -> No known vulnerabilities found;
+    alembic current -> 0003_rule_direction (head).
+  queue_status.py -> messages=0 consumers=1; npm run test:system -> Tests: 1 passed, 1 total, Time 7.905 s, exit=0; leftover 203.0.113.110 -> 0.
+  "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh -> node-service PASS / python-rule-service PASS / All suites passed. exit=0.
+  No new warning. Audits = phase baseline (19 / 0 / clean).
+
+§3 HUNT
+- Weakened tests: git diff 51bc739..HEAD --name-status -- '*test*' | wc -l -> 0. Code/compose/scripts/lockfile/other docs diff -> 0.
+- Differential: no component changed - nothing to diff.
+- Spec defects: none.
+- Tests that cannot fail (reviewer mutations on README copies in the scratchpad; README.md untouched, git status 0):
+  R36 step-6 anchor #running-locally-faster-iteration -> ...-iterations -> "12 in-page anchors, 1 unresolved" (red);
+  R37 step 6 without " or `.\scripts\test-all.ps1` (Windows PowerShell)" -> F2 grep 0 (red);
+  R38 lines with "Firewall API listening" removed -> F1 grep 0 (red). Unmutated: 0 unresolved / 1 / 2 (green).
+- Hostile inputs / two implementations / echo: no code.
+- Compose and secrets: no compose config printed; the implementer's pasted backend log line is cut at 160 chars with the app's own `****` mask.
+- Scope creep: none (README steps 5-6, one close-out sentence).
+- Stale docs: c9; step 6's host requirements match the scripts.
+- Requirements in prose: finding 3's "add spec 37's own row once reviewed" - not the implementer's (not now); reviewer may not edit the plan -> Note N1.
+- Unrecorded notes: none new from the implementer; reviewer notes N1-N4 in fix_plan.
+
+§4 SECURITY AUDIT (its own step)
+4a. Implementer's G6 present: 12 rows, literal commands, same-pattern controls, row 7 script inline. Reproduced as written (range 51bc739..8db7414,
+    CP = node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations; whole diff excl. log / CP / control 5d24296..7560d2a):
+    r1 0/0/3, r2 0/0/35, r3 0/0/9, r4 0/0/14, r5 0/0/10, r6 0/0/5, r8 0/0/13, r9 0/0/26, r11 0/0/46, r12 0/0/22; r10 0, control 23;
+    8db7414..HEAD package/code diff 0. r7: g6_secrets.py rebuilt verbatim from the log body, `python -I g6_secrets.py 51bc739 5d24296` (HEAD 90019b3) ->
+    diff 0/0, whole phase 0/0, working tree 0/0, tree 0/0, history 0/0, control .env.dev 1/1; credential-URL regex on README + closeout plan -> 0,
+    control .env.example 1. Every number = the log.
+4b. Reviewer's table:
+| Category | Finding | Severity |
+|---|---|---|
+| Input Validation | no code (r1 0/0) | none |
+| ReDoS | no regex added (r2 0/0) | none |
+| Error Leakage | no code; step 5 quotes a log line, not a response (r3 0/0) | none |
+| Injection | no code, no SQL (r4 0/0) | none |
+| Path Traversal | no file read added (r5 0/0) | none |
+| XSS | no response code (r6 0/0) | none |
+| Sensitive Data | 0 in diff / phase / working tree / tree / history, control 1/1; URL regex 0, control 1 | none |
+| Rate Limiting | r8 0/0; README limits text unchanged (1000 / 100) | none (🟡 carried row 12) |
+| CORS | r9 0/0 | none |
+| Dependencies | r10 0; npm audit 19 moderate dev-only = baseline, --omit=dev 0, pip-audit clean | 🟡 carried (Q23) |
+| Authentication | r11 0/0; X-User-Id unchanged; README top warning unchanged | 🚫 carried (rows 1/1a) |
+| Logging | r12 0/0; no log line added | none |
+No Critical / High.
+
+§5 RULES COMPLIANCE
+| Rule | Result |
+|---|---|
+| Hexagonal boundaries / import fences / coding standards / type precision / naming / errors / duplication / Don'ts | no code change (diff 0) |
+| Dependencies | none new (r10 0) |
+| PDF / plan ambiguity | none decided silently; G9 "15 s or more" stated as an observation |
+| Docs part of done | implementer entry present; CHANGELOG untouched in the re-run (correct) |
+| Git | 8db7414 "docs: ...", 90019b3 "docs(ralph): ..." Conventional; branch feature/closeout-stages-1-12; nothing pushed (remote contains 8db7414: 0); main 26bfe28 untouched |
+| Implementer's G1-G10 | present, each with evidence |
+
+§6 CRITERIA vs the plan of record (todo item 10)
+| Criteria | Status | Evidence |
+|---|---|---|
+| Run order near the top: env files -> compose up, migrate runs itself | ✅ Met | README 57-112; c4; first M5 run: no manual step |
+| Agent URL http://192.168.56.1:3000/api/firewall/rules | ✅ Met | c2 = 1; README 114-125 |
+| Decisions / deviations table, 7 rows | ✅ Met | c3, 133-139 before "## API Endpoints" (570) |
+| Done when: following only the README on a clean machine brings the stack up | ✅ Met | M5 first run (stack up, no manual step) + re-check "1 yes 2 yes 3 none" |
+| Spec Part B (ARCHITECTURE, CHANGELOG 5.1.0, close-out, carried list, item 11 = Q1 A) | ✅ Met | c6-c9; F3 closed. Follow-up (🟢, user): spec 37 row in the close-out table (Note N1) |
+
+§7 MANUAL M5 (re-check; the review stopped here until answered)
+Asked: read README lines 90-110 (steps 5-6) as the newcomer of the first run. (1) Step 5: would you know to wait, how to tell it is ready, and that
+`curl: (52) Empty reply` means retry? (2) Step 6: in PowerShell, would you know which command runs every test and what must be installed first?
+(3) Anything else in steps 1-6 where you would still guess?
+User, verbatim: "1 yes 2 yes 3 none"
+M5 result: 0 deviations -> pass (first run 2026-12-16: stack up with no manual step; its 2 deviations were findings 1-2, now closed). No second
+from-zero run: code / compose diff since the first M5 run is 0.
+
+Looked for and did not find: a weakened or changed test; any code / compose / lockfile change; a broken link or anchor; a step-6 claim the scripts
+contradict (pytest location, venv path, db start); a wrong fact in the corrected close-out sentence; a secret in diff, tree or history; a G6 row
+that does not reproduce.
+
+fix_plan: item 37 Manual M5 + Reviewed ticked; H5 M5 ✅; Notes "From the spec 37 re-review" N1-N4 (N1: the close-out table's spec 37 row and the
+"awaiting its review" sentence are left for the user - outside the reviewer's write scope).
