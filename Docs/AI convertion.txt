@@ -6626,5 +6626,94 @@ Gates:
 | G9 | (a) open-literal scan of kernel/firewall_module.c: only pre-existing lines with closed/continued literals, none new; (b) no new macro/arithmetic: ARRAY_SIZE yields size_t, passed to unsigned int param n (value 2, constant, no -Wconversion issue for a constant expression); (c) no new static functions; firewall_hooks is used in init and exit.
 
 ================================================================================
+SESSION - 2026-12-16 - SPEC 12 REVIEW: pass
+================================================================================
+§0 Preflight. Read this session: AGENT.md (hook path: no alloc/sleep; every kernel API cited against v7.0),
+ralph/PROMPT.md and REVIEW.md (the manual phase runs only after §2-§5 are clean), closeout-ralph-plan.md
+(ruling 8: LOCAL_OUT as well as PRE_ROUTING; ruling 12: array of two ops, nf_register_net_hooks),
+ralph/specs/12-kernel-local-out-hook.md, kernel-repo-todo-stages-1-12.md item 1b + its "Done when".
+
+§1 Orient. <start> = c323e5c. Commits: 30872b7 feat(kernel) (+39/-11, kernel/firewall_module.c only),
+0901a64 docs(ralph) (log + tick). Full diff read; implementer entry "SPEC 12 IMPLEMENTATION (pass 1)" read.
+
+§2 Static re-check (re-run by the reviewer, Git Bash).
+ 1. grep -A7 '^- \*\*11\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed' -> 1
+ 2. grep -nE 'NF_INET_[A-Z_]+' -> 377 NF_INET_PRE_ROUTING, 383 NF_INET_LOCAL_OUT (both in firewall_hooks[])
+ 3. grep -nE 'nf_(un)?register_net_hooks?\(' -> 899 register (ARRAY_SIZE wraps to 900), 928 unregister (929)
+ 4. grep -nw firewall_hook -> no output
+ 5. exit order: nf_unregister_net_hooks 928 < genl_unregister_family 935 < synchronize_rcu 937 < free 938
+ 6. grep -c NF_IP_PRI_FIRST -> 2
+ 7. diff hunks start at new lines 355, 373, 895, 902, 928; firewall_hook_func spans 289-353 -> untouched
+ 8. git diff --stat c323e5c..HEAD -- protocol header, firewall-agent, deploy, tests, README.md -> empty
+ 9. scope: kernel/firewall_module.c, ralph/fix_plan.md, Docs/AI convertion.txt
+API verification (raw v7.0 source fetched by the reviewer):
+ | nf_register_net_hooks(net, const reg*, unsigned n) | net/netfilter/core.c:584; on error unregisters the i hooks already
+ |   registered (597-600) -> "no hook cleanup after registration" holds; returns int (0 / -errno)
+ | nf_unregister_net_hooks(net, const reg*, unsigned hookcount) | core.c:604, void
+ | NF_INET_LOCAL_OUT | include/uapi/linux/netfilter.h (enum nf_inet_hooks)
+ | __ip_local_out() | net/ipv4/ip_output.c:102: ip_hdr(skb), then nf_hook(NFPROTO_IPV4, NF_INET_LOCAL_OUT, ...) at :120 ->
+ |   header at the network header as at PRE_ROUTING; hook body reads neither state nor skb->dev -> A4 holds
+Compiler-eye: added lines have no line over 80 columns, no trailing whitespace, no open literal (only 3 added
+ lines contain a quote: two comment lines, one pr_err); ARRAY_SIZE is the constant 2 -> unsigned int, no new
+ statics (firewall_hooks used in init and exit). Nothing that fails -Werror / W=1.
+
+§3 Hunt. Weakened tests: no test file touched. Tests that cannot fail: M1 mutation (below) turns the dst check
+ red. Error paths: registration is the last init step; failure -> err_family -> family unregistered -> ruleset
+ freed; the call undoes its own partial registrations. Concurrency: unload order hooks -> family -> RCU -> free
+ kept. Hostile inputs: none new (no parsing). Ordering/protocol/fail-safe: unchanged. Scope creep: none.
+ Spec defects: see Questions Q8 (ping prints no EPERM text). False claims: none ("written, not run").
+ Low (carried, 🟢): implementer's G6 table lists 3 rows and G9(a) states a scan without the command; redone above.
+
+§4 Security audit (12 rows). Input validation: no change (hook body + parsing diff-frozen). Bounds/overflow: no
+ change (no arithmetic added). Memory safety: no new allocation; free once on every init path. Concurrency: unload
+ order grep above; hooks are RCU readers unchanged. Privilege: no change (GENL_ADMIN_PERM, deploy/ untouched,
+ stat empty). Fail-safe: fail-open header case untouched. Error leakage: new pr_err prints only an errno. Log
+ injection/flooding: drop logs stay ratelimited and now come from both hooks (M12 block 4 shows repeated lines
+ ~1 s apart, i.e. ratelimited). Secrets: none. Network exposure: LOCAL_OUT consequences (any blocks outgoing;
+ port rules apply to own outgoing traffic, e.g. the API port) documented in the code comment; README is spec 16.
+ Dependencies / kernel boundary: no change. No finding.
+
+§5 Rules compliance. Kernel style: checkpatch 0 errors, 3 warnings all pre-existing (kzalloc_obj, ST_CHECK macro,
+ OOM message), none in the spec 12 diff. pr_fmt kept; hook path unchanged (no alloc/sleep/lock); every kernel API
+ cited (§2); no HTTP/JSON/file code; protocol header untouched; Conventional Commits on the branch; no push, no
+ main. G1-G9 table present in the implementer's entry with evidence.
+
+§6 Manual M12 (VM, kernel 7.0.0-30-generic; outputs from the user).
+ 1. W=1 build -> no output (the compiler-differs / clock-skew lines are filtered noise); checkpatch:
+    firewall_protocol.h "no obvious style problems"; firewall_module.c "total: 0 errors, 3 warnings, 947 lines checked"
+    (kzalloc_obj, macro with flow control, unnecessary OOM message - all outside the spec 12 diff). OK
+ 2. dir-dst: UDP sendto 1.1.1.1 -> "[Errno 1] Operation not permitted"; dmesg "dropped 10.0.2.15 -> 1.1.1.1 (ip rule: dst)"
+    (the VM's own packet, dropped at LOCAL_OUT); ping 8.8.4.4 3/3 0% loss; srcversion F49A3A474DEA8AC887CA829 =
+    the .ko built after the .c. OK. DEVIATION: iputils 20250605 prints no "Operation not permitted" and waits out -W2
+    (real 2.061s, "1 packets transmitted, 0 received, 100% packet loss") although the send itself returns EPERM
+    (UDP, same drop line). The M12 / plan wording about ping's message is wrong for this iputils (Q8); the kernel
+    behaviour is proven by sendto + dmesg.
+ 3. dir-src: sendto ok; dmesg "dropped 1.1.1.1 -> 10.0.2.15 (ip rule: src)" (reply dropped at PRE_ROUTING), ping
+    1.1.1.1 100% loss, 8.8.4.4 0%. dir-any: sendto EPERM; "dropped 10.0.2.15 -> 1.1.1.1 (ip rule: any)", 8.8.4.4 0%. OK
+ 4. probe valid -> "ruleset installed: generation 4, 1 ip (1 any, 0 src, 0 dst), 1 port" (valid = 8.8.8.8 any + port 5555);
+    nc 127.0.0.1 5555 exit 1 with "dropped 127.0.0.1 -> 127.0.0.1 dport 5555 (port rule)"; nc 5556 exit 0
+    ("succeeded"); ping 8.8.8.8 100% loss. OK
+ 5. 20 x (rmmod; insmod; fw-probe dir-any) under `ping -f -c 200000 8.8.4.4` (still running at the end, killed with
+    pkill): "loaded lines: 20 unloaded lines: 20", "bad lines: 0" (BUG|WARNING|Oops|refcount). OK
+ 6. Mutation M1 (ARRAY_SIZE(firewall_hooks) -> 1 at lines 900 and 929): dir-dst -> "sendto ok", no dropped line = RED;
+    restored from /tmp (grep -c ARRAY_SIZE = 2) -> "sendto: [Errno 1] Operation not permitted" = GREEN.
+    Windows `git status --short` / `git diff --stat` empty afterwards. OK
+ 7. deploy/install.sh -> agent active, "sync ok: sent=0 ...", "ruleset installed: generation 14, 0 ip (0 any, 0 src,
+    0 dst), 0 port", srcversion F49A3A474DEA8AC887CA829. OK
+
+§7 Criteria against the plan of record (item 1, "Done when").
+ | module builds clean (make -C kernel) | ✅ | §6 block 1 (W=1 clean, checkpatch 0 errors)
+ | dst 1.1.1.1: outgoing packet fails at once with EPERM at LOCAL_OUT | ✅ (send returns EPERM) | §6 block 2; ping's text is not printed by iputils 20250605 (Q8)
+ | src 1.1.1.1: sent, reply dropped at PRE_ROUTING, timeout | ✅ | §6 block 3
+ | any: both | ✅ | §6 block 3
+ | 8.8.4.4 unaffected | ✅ | blocks 2, 3
+ | second hook registered/unregistered, init error path | ✅ | §2 API table, criteria 3 and 5, block 5, mutation block 6
+ | selftest / probe all cases / agent items | ⚠️ | specs 11 (M11 observed) and 13-14
+ | "sudo ./fw-probe passes" with agent / README lock-out warning | ⚠️ | spec 14 / spec 16
+
+§8 VERDICT: PASS. No 🔴/🟠/🟡 findings; one 🟢 log-documentation finding carried forward; one spec/plan wording
+defect (Q8) recorded for the user. Manual M12 observed, Reviewed ticked.
+
+================================================================================
 END OF LOG
 ================================================================================

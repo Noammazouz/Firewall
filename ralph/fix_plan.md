@@ -47,8 +47,8 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>SPEC12-LOCAL-OUT-COMPLETE</promise>` · max iterations 8 · **manual M12**
   - [x] Approved (user, H2 — 2026-12-08)
   - [x] Implemented (Sonnet) — 2026-12-16 pass 1 (log "SPEC 12 IMPLEMENTATION (pass 1)")
-  - [ ] Manual M12 observed (user — REVIEW §6)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M12 observed (user — REVIEW §6) — 2026-12-16, blocks 1–7 ✅ (log "SPEC 12 REVIEW: pass" §6)
+  - [x] Reviewed (Opus) — 2026-12-16 **pass** (log "SPEC 12 REVIEW: pass"); 1 Low log finding carried; Q8 raised
 
 - **13** — Item 1c (first half): the agent parses and validates `direction`; fixture; `test_rules.c` →
   `ralph/specs/13-agent-parse-direction.md`
@@ -134,6 +134,18 @@ Continue with the rest of the spec rather than guessing.
   closed: v7.0 `genetlink.c` parses `REPLACE_RULES` with `NL_VALIDATE_STRICT` (no `.validate`), `nlattr.c`
   passes `validate` unchanged into the nested array, and the `NLA_U8` length check rejects 2 bytes; M11
   block 5 observed `dir-u16` rejected.
+
+### From the spec 12 review (2026-12-16) — for the user
+
+- **Q8 — `ping` prints no "Operation not permitted" on this VM (iputils 20250605).** M12 block 2: the kernel
+  drops the outgoing packet at `LOCAL_OUT` and the send returns EPERM (a UDP `sendto` shows it, dmesg shows
+  `dropped 10.0.2.15 -> 1.1.1.1 (ip rule: dst)`), but `ping -c1 -W2` just waits out `-W2` and prints
+  "100% packet loss". The plan's Done-when ("fails at once with Operation not permitted"), REVIEW §6 M12 steps
+  2-3 and **spec 15's `ping_outcome()` classifier** (`"Operation not permitted"` in ping's stdout/stderr ->
+  `'eperm'`) assume the text. As written, spec 15's P3a would classify `dst` as `'timeout'` and fail in M15.
+  Options: (A) change spec 15's classifier to detect EPERM from a UDP `sendto` (ping only for `'reply'`)
+  before spec 15 is run — recommended; (B) first check whether another ping invocation prints it. Needs your
+  ruling, and the spec 15 / REVIEW M12, M14 wording edited, before spec 15.
 
 ### From the planning session (2026-12-08) — for the user
 
