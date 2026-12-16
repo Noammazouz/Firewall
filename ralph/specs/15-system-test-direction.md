@@ -9,9 +9,15 @@ Start of spec (`<start>`): `git log -1 --format=%h --grep="docs(ralph): review s
 
 Plan item 2: `tests/system_test.py` must show a direction change through the whole chain (app → agent
 → kernel → verdict). The two directions are told apart by **how** a ping fails:
-- `dst X` drops the VM's own echo request at `LOCAL_OUT` (spec 12) → `ping` fails **at once** with
-  `sendmsg: Operation not permitted` (EPERM);
-- `src X` lets the request out and drops X's reply at `PRE_ROUTING` → `ping` **times out**.
+- `dst X` drops the VM's own outgoing packet at `LOCAL_OUT` (spec 12) → the **send itself fails** with
+  `EPERM` (Python: `PermissionError` from `socket.sendto`);
+- `src X` lets the packet out and drops X's reply at `PRE_ROUTING` → the send succeeds, `ping` **times out**.
+
+**`ping`'s own text is not used to detect EPERM (Q8 (A), user, 2026-12-16).** M12 observed that the VM's
+iputils (`20250605`) swallows the send error: it prints no `Operation not permitted`, just waits out `-W` and
+reports `100% packet loss`, while a UDP `sendto` to the same address raises `EPERM` at once (and dmesg shows
+the `LOCAL_OUT` drop). So EPERM is read from a UDP `sendto`; `ping` is used only to tell `reply` from
+`timeout`. A drop is by address, so UDP and ICMP get the same verdict.
 
 **A conflict in the plan text, resolved by the user (Q4 (A), 2026-12-08).** The plan names
 `dst 1.1.1.1` for P3a "after P3". But P1 already created `1.1.1.1` (no direction → `any`) and keeps it
@@ -35,9 +41,17 @@ switches by delete + create, P3c cleans up.
 def ping_outcome(host: str) -> str:
     """'reply', 'eperm' (dropped on the way out) or 'timeout' (no reply)."""
 ```
-Runs `ping -4 -n -c 1 -W PING_WAIT_S host` (list form, never a shell, `SUBPROCESS_TIMEOUT_S`): exit 0 →
-`'reply'`; `"Operation not permitted"` in **stdout or stderr** → `'eperm'`; anything else (including a
-subprocess error or timeout) → `'timeout'`. `ping()` and `ping_once_ok()` are unchanged.
+Two observations, in this order (standard library only, `socket` is already imported):
+1. **Send probe:** one UDP datagram — `socket.socket(AF_INET, SOCK_DGRAM)`, `settimeout(...)`,
+   `sendto(b"x", (host, UDP_PROBE_PORT))` inside `try`/`finally: close()`, with a named constant
+   `UDP_PROBE_PORT = 9` (the discard port; nothing listens, nothing is expected back). `except
+   PermissionError` → return `'eperm'` (the kernel dropped it on the way out). Any other `OSError`
+   (network unreachable, …) is **not** `'eperm'`: fall through to step 2.
+2. **Reply probe:** `ping -4 -n -c 1 -W PING_WAIT_S host` (list form, never a shell,
+   `SUBPROCESS_TIMEOUT_S`): exit 0 → `'reply'`; anything else (non-zero exit, a subprocess error or
+   timeout) → `'timeout'`. The text of ping's output is **never** inspected.
+
+`ping()` and `ping_once_ok()` are unchanged.
 
 ### C. GET helper
 
@@ -82,19 +96,23 @@ Register them in `main()`'s `steps` between P3 and P4:
 ### G. Unchanged
 
 P1–P5 bodies, `ping()`, `connect()`, the listeners, the argument parsing, the exit status. (With spec 12,
-P2's `ping` of `TEST_IP` now fails with EPERM instead of a timeout; `ping_once_ok()` is still `False` and
-the loss is still `100%` — M15 confirms the loss line parses.)
+P2's `ping` of `TEST_IP` is dropped at `LOCAL_OUT`; iputils then still prints `100% packet loss` — observed
+in M12 block 2 — so `ping_once_ok()` stays `False` and the loss stays `100%`; M15 confirms.)
 
 ## Acceptance criteria (Git Bash, repo root — paste each command and its output in the log)
 
 1. `grep -A7 '^- \*\*14\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'` → `1`.
 2. `python -m py_compile tests/system_test.py; echo $?` → `0` (syntax only, not a run — PROMPT.md).
-3. `grep -nE '^DIR_IP = "1\.0\.0\.1"' tests/system_test.py` → 1 line;
+3. `grep -nE '^DIR_IP = "1\.0\.0\.1"' tests/system_test.py` → 1 line (and `UDP_PROBE_PORT = 9` beside it);
    `grep -nE 'def (ping_outcome|rule_direction|p3a_|p3b_|p3c_)' tests/system_test.py` → 5 lines.
 4. `grep -nE '"P3[abc] ' tests/system_test.py` → 3 lines, between the `"P3 port rule enforced"` and
    `"P4 deactivate ip rule"` lines (line numbers increase).
 5. `grep -n '"eperm"' tests/system_test.py` → the classifier and P3a; `grep -n '"timeout"' tests/system_test.py`
    → the classifier and P3b (plus the existing `connect()` lines).
+5a. EPERM comes from the send, not from ping's text: `grep -nE 'PermissionError|sendto\(|UDP_PROBE_PORT' tests/system_test.py`
+   → the constant, the `sendto`, and `except PermissionError` inside `ping_outcome`;
+   `grep -ni 'not permitted' tests/system_test.py` → **no output** (no match on ping's wording, not even in a
+   comment that is read as the test).
 6. `grep -nE '"direction": ?"(dst|src)"' tests/system_test.py` → the two POST payloads.
 7. P0 guards `DIR_IP`: `grep -n 'DIR_IP' tests/system_test.py` → includes an absence check and a ping
    inside `p0_preflight` (paste the function).

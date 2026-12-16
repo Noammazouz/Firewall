@@ -146,6 +146,11 @@ Continue with the rest of the spec rather than guessing.
   Options: (A) change spec 15's classifier to detect EPERM from a UDP `sendto` (ping only for `'reply'`)
   before spec 15 is run — recommended; (B) first check whether another ping invocation prints it. Needs your
   ruling, and the spec 15 / REVIEW M12, M14 wording edited, before spec 15.
+  **Answer (user, 2026-12-16): (A).** Spec 15 §B, the "Why" paragraph, §G and criteria 3 / 5a rewritten: EPERM
+  is read from a UDP `sendto` (`PermissionError`), `ping` only separates `reply` / `timeout`, ping's text is
+  never matched. **Still to align (wording only, no code):** `ralph/REVIEW.md` M12 steps 2–4 and M14 steps 4–5
+  (read "ping → EPERM" as "UDP `sendto` → EPERM / `dropped … (ip rule: …)` in dmesg"), spec 14 line 105 and
+  spec 17 §10.10 / its criterion 6 (`Operation not permitted` is not printed by this ping).
 
 ### From the planning session (2026-12-08) — for the user
 
