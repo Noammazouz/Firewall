@@ -449,11 +449,17 @@ Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual 
     with no request) and R29 (`X-User-Id` dropped from one request) red then green; frozen-code diff 0; no existing test changed; every logged G6
     count reproduces once its shorthand is expanded at e549bdd; secrets 0/0/0 (control 2); gates = baseline, `npm audit` 20 = lockfile drift.
     A re-run changes **only** the `?type=ip` request's test script (finding 1) and the log (finding 2) — nothing under `node-service/` or the docs.
-  - [ ] Manual M4 observed (user — REVIEW §7) — **deferred by the user 2026-12-16: "defer M4 to the re-review"** (finding 1 changes the
+  - [x] Manual M4 observed (user — REVIEW §7) — **deferred by the user 2026-12-16: "defer M4 to the re-review"** (finding 1 changes the
     collection, so the Runner must run on the final file). **Deferred again at the 2026-12-16 re-review: "defer M4 to the next re-review"**
-    (the collection is final at 4b4b96c; the open finding is log-only, so a Runner run on that file counts).
-  - [ ] Reviewed (Opus) — 2026-12-16 first review **sent back** (log "SPEC 36 REVIEW: sent back (2 findings)"); 2026-12-16 re-review **sent
-    back** (log "SPEC 36 RE-REVIEW: sent back (1 finding)").
+    (the collection is final at 4b4b96c; the open finding is log-only, so a Runner run on that file counts). **Observed 2026-12-16 in the
+    second re-review** (log "SPEC 36 RE-REVIEW 2: pass", §7): both files imported, `dev` = `baseUrl` http://localhost:3000 + `userId` 1 only;
+    Runner (Functional, Local, 15/15, 1 iteration, `dev`) ran 14:00:03 -> All 19 / Passed 19 / Failed 0 / Skipped 0 / Errors 0, 5 s 18 ms; every
+    lookup on attempt 1; afterwards `GET /rules` -> 0 rules with 203.0.113.120 / closeout-postman.example.test / 59120.
+  - [x] Reviewed (Opus) — 2026-12-16 first review **sent back** (log "SPEC 36 REVIEW: sent back (2 findings)"); 2026-12-16 re-review **sent
+    back** (log "SPEC 36 RE-REVIEW: sent back (1 finding)"); 2026-12-16 second re-review **pass** (log "SPEC 36 RE-REVIEW 2: pass"):
+    re-review finding 1 closed as written (every G6 row + control copy-pasted at 42e3c1c gives the logged count, row 7 script 0/0/0 control 2,
+    G1 one rule per file); re-run 2 append-only, nothing outside the log; reviewer mutation R32 (`operation_id` out of "Delete port rule") red
+    then green; gates and audits = baseline; M4 observed.
   - **Re-review findings (2026-12-16, Opus — log "SPEC 36 RE-REVIEW: sent back (1 finding)"):** first-review finding 1 is **closed** (reviewer:
     `node -e` check -> `true`; the collection's real scripts run live in folder order 19/19 passed, leftover 0; reviewer mutation "one domain rule
     leaked into the `ip` group" -> HEAD script red, 65a366e script green). A re-run changes **only** `docs/AI convestion.txt` (a new entry) and
@@ -515,7 +521,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 · **spec 35: observed by the user 2026-12-13 16:45:56-16:46:01** (CloudAMQP screenshots): `noammazouz.rules` classic, durable, idle; Ready 0 / Unacked 0 / Total 0; Consumers 1 (the dev `python-rule-service`, up); Bindings (4) = (Default exchange binding) + `firewall.commands` -> `noammazouz.rule.create` / `.delete` / `.status`, no arguments; policy `expires 2419200000` (28 d), `max-length 10000` |
-| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4, M5 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4 ✅ 2026-12-16 (spec 36 second re-review) · M5 ⏳ |
 | H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`

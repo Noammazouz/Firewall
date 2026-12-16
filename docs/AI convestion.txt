@@ -26416,3 +26416,82 @@ G8 Docs: this entry + fix_plan. Stale-doc grep: grep -rnE "\b576\b|\b1229\b|40 s
 G9 Ambiguity: none. Seams added to production code: none.
 G10 Conventional Commit on feature/closeout-stages-1-12 (docs(ralph): spec 36 re-run 2 ...), git status --short clean after it, never pushed.
 Manual M4 stays UNTICKED - deferred by the user "to the next re-review" (collection final at 4b4b96c). Reviewed stays unticked.
+
+SESSION - 2026-12-16 - SPEC 36 RE-REVIEW 2: pass (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8) - Postman collection (item 9)
+Range: 42e3c1c (re-review) .. 02a3fa3 (HEAD before this entry). Spec 36 commit since the re-review: 02a3fa3 docs(ralph) (re-run 2, log only).
+
+§0 PREFLIGHT (Read tool, this session) - file: one rule that applies
+  AGENT.md: Ralph work gated twice; the reviewer runs its own 12-row audit. FIREWALL_RULES.md: Security Audit is mandatory (npm audit + pip-audit
+  + 12 categories). preflight.mdc: verify by executing, a tick is a claim. CLAUDE.local.md + tutor.mdc: tutor mode suspended only via H2 /
+  ruling 23 (confirmed 2026-12-08). ralph/PROMPT.md: G6 = exact command as run + count, "never `...`". ralph/REVIEW.md: §7 is a stop.
+  closeout-ralph-plan.md ruling 20 (no newman, Runner = M4) + 27 (GUI checks are manual); todo item 9 "Done when: Collection Runner all green
+  against the dev stack; README says how to import"; ralph/specs/36-postman-collection.md (§1 item 3 as amended by Q22 A).
+
+§1 ORIENT: git diff 42e3c1c..HEAD --stat -> docs/AI convestion.txt (+77), ralph/fix_plan.md (1 line: Implemented ticked).
+  git diff 42e3c1c..HEAD -- 'docs/AI convestion.txt' | grep -cE '^-[^-]' -> 0 (append-only; one hunk @@ -26339,3 +26339,80 @@).
+  git diff 42e3c1c..HEAD --stat -- docs/postman node-service python-rule-service README.md contracts docker-compose.dev.yml docker-compose.prod.yml | wc -l -> 0.
+  git diff 4b4b96c..HEAD --stat -- docs/postman | wc -l -> 0 (collection final at 4b4b96c). Read "CLOSE-OUT SPEC 36 RE-RUN 2" and re-review finding 1.
+
+§2 RE-RUN (this session; stack up: backend, db healthy, python-rule-service)
+  npx tsc --noEmit -> exit 0 | npm run lint -> ✖ 10 problems (0 errors, 10 warnings) | npm test -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total
+  npm audit -> 20 moderate severity vulnerabilities (carried, spec 37a) | npm audit --omit=dev -> found 0 vulnerabilities
+  npx jest --coverage | grep "All files" -> All files | 100 | 94.97 | 99.42 | 100 |
+  python -m mypy src -> Success: no issues found in 45 source files | pytest -q -rw -> 653 passed | pip-audit -r requirements.txt -> No known vulnerabilities found
+  alembic current -> 0003_rule_direction (head)
+  pytest tests/unit -q -rw -> 613 passed (3/3 on a quiet machine); 1 failed, 612 passed in 4/4 runs made while `npx jest --coverage` ran concurrently:
+    FAILED tests/unit/test_value_objects.py::test_the_domain_pattern_is_fast_on_hostile_input (assert 0.0614 < 0.05). Pre-existing timing test,
+    already carried as spec 30 review N1; spec 36 changes no Python. Not a finding.
+  Criterion 2 -> ok. Criterion 3 npx jest tests/unit/docs/postmanCollection.test.ts -> Tests: 9 passed, 9 total. Criterion 7 grep -n "Postman" README.md
+  -> 709, 726, 728, 731. First-review finding 1's node -e -> true.
+  Re-review finding 1 (G6 written in full): every row and control of the re-run 2 entry copy-pasted from the log, from the repo root:
+    rows 1-6, 8, 9, 11, 12 diff/control -> 0/30, 1/55, 0/122, 0/71, 0/72, 0/47, 0/64, 0/58, 0/41, 0/164; row 10 -> 0 / 8;
+    row 7b grep -ciE ... -> 0 / 0 / 4; row 7 script body pasted verbatim into a scratch file, python -I from the repo root ->
+    "secrets read: 2 | diff: 0 | tree: 0 | history: 0 | control (.env.dev itself): 2"; git check-ignore -q .env.dev -> ignored.
+    All equal the logged counts. G1 names one rule for each of the 7 files. G5 command -> 0; G8 grep -> 0; eol w/crlf -> 0. CLOSED.
+
+§3 HUNT
+  Weakened tests: no test file in 42e3c1c..HEAD (diff is the log + one fix_plan line). Frozen code: diff 0 outside the log (§1).
+  Mutation (reviewer, not run before): R32 "Delete port rule" test script, operation_id -> operationId on its two lines (sed on lines 687/691) ->
+  npx jest tests/unit/docs/postmanCollection.test.ts -> Tests: 1 failed, 8 passed, 9 total; git checkout -- the file -> git diff --stat 0,
+  w/crlf 0 -> 9 passed. The per-write check covers the last write request, not only the first.
+  Hostile inputs / two implementations / echo / scope creep: no new boundary, no code. Stale docs: no count or name changed (585 + 653 = 1238).
+  Requirements in prose: none open. Unrecorded notes: the timing test above (already carried, spec 30 N1).
+
+§4 SECURITY AUDIT (own step; range 65a366e..42e3c1c as logged, + 42e3c1c..HEAD = log only)
+  4a implementer: own G6 section, 12 rows each with a full command + same-pattern control (all >= 1), row 7 script body inline, 3 audits - every
+     line reproduces as written (§2). No finding.
+  4b reviewer: 1 Input Validation 0 (control 30) | 2 ReDoS 1 = the added pm.test( line, no regex (control 55) | 3 Error Leakage 0 (122) |
+     4 Injection 0 (71) | 5 Path Traversal 0 (72), structure test still two fixed paths | 6 XSS 0 (47) | 7 Sensitive Data diff/tree/history 0, control 2;
+     postman files 0 / 0, .env.example 4 | 8 Rate Limiting 0 (64), read 1000 / write 100, body-parser order carried | 9 CORS 0 (58) |
+     10 Dependencies package files diff 0; npm 20 moderate dev-only (🟡 carried -> spec 37a, Q23) / --omit=dev 0 / pip-audit clean |
+     11 Authentication 0 (41), X-User-Id 🚫 carried, nothing worse | 12 Logging 0 (164).
+     Seen live in M4: 999.1.1.1 -> 400 INVALID_IPV4 (the echo is carried post-P9 #17 🟢). No Critical/High; nothing new.
+
+§5 RULES COMPLIANCE: hexagonal / coding standards / type precision / naming / error handling / duplication / Don'ts - no code in this range;
+  dependencies none new; ambiguity none resolved silently; docs - implementer entry present, CHANGELOG untouched (spec 37); git - Conventional
+  commits on feature/closeout-stages-1-12, not pushed; G1-G10 reproduced with evidence.
+
+§6 CRITERIA (todo item 9 "Done when" + spec 36)
+  Collection Runner all green against the dev stack | ✅ Met | M4 below: 19/19 passed, 0 failed
+  README says how to import | ✅ Met | README 726-731
+  Spec criteria 1-9 | ✅ Met | §2; criterion 6 live in the earlier reviews and again by the Runner
+  First-review findings 1-2, re-review finding 1 | ✅ Met | §2
+
+§7 MANUAL M4 - observed by the user this session (screenshots), recorded verbatim from the Postman UI:
+  Step 1: Import -> collection "Firewall API" with folders 1 Health, 2 Create, 3 Read, 4 Update, 5 Delete, 6 Negative; environment "dev" active
+    (check mark), variables exactly: baseUrl = http://localhost:3000, userId = 1.
+  Step 2: Runner - Run type Functional, Run method Local, "15 of 15 selected" in folder order, Iterations 1, no delay, environment dev.
+    Result "Firewall API - Run results", "Ran today at 02:00:03 PM": Source Runner | Environment dev | Iterations 1 | Duration 5s 18ms |
+    All tests 19 | Errors 0 | Avg. Resp. Time 132 ms; "All 19  Passed 19  Failed 0  Skipped 0  Errors 0". Per request: Health 200 PASS;
+    Create IP / domain / port 202 PASS "202 accepted with a UUID operation_id"; Get all rules 200 PASS "200 grouped by type"; Get IP rules
+    (wait for create) 200, 3 PASS incl. "the only key is ip and every rule has type ip" and "the created ip rule appeared (attempt 1)";
+    Deactivate IP rule 202 PASS; Delete IP rule 202 PASS; Find domain rule 200 2 PASS (attempt 1); Delete domain rule 202 PASS; Find port rule
+    200 2 PASS (attempt 1); Delete port rule 202 PASS; Invalid IP 400 PASS "400 INVALID_IPV4"; Unknown route 404 PASS "404 ROUTE_NOT_FOUND";
+    Malformed JSON body 400 PASS "400 INVALID_JSON".
+  Step 3 (reviewer, read-only, after the run): curl -s -H "X-User-Id: 1" localhost:3000/api/firewall/rules -> HTTP 200; occurrences of
+    203.0.113.120 / closeout-postman.example.test / 59120 -> 0 / 0 / 0. python-rule-service logs --since 15m | grep -c message.persisted -> 7
+    (3 creates + 1 status + 3 deletes = the collection's 7 writes).
+
+§8 VERDICT: pass. fix_plan spec 36: Manual M4 observed ticked, Reviewed ticked; H5 M4 ✅. Next in queue: spec 37a.
+Looked for and did not find: a line removed from an earlier log entry, a change outside the log since 42e3c1c, a G6 row that does not reproduce,
+a secret in diff/tree/history, a new advisory, a rule left behind by the Runner.
