@@ -528,7 +528,7 @@ of record). See Questions.
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 · **spec 35: observed by the user 2026-12-13 16:45:56-16:46:01** (CloudAMQP screenshots): `noammazouz.rules` classic, durable, idle; Ready 0 / Unacked 0 / Total 0; Consumers 1 (the dev `python-rule-service`, up); Bindings (4) = (Default exchange binding) + `firewall.commands` -> `noammazouz.rule.create` / `.delete` / `.status`, no arguments; policy `expires 2419200000` (28 d), `max-length 10000` |
 | H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4 ✅ 2026-12-16 (spec 36 second re-review) · M5 ⏳ |
-| H6 | Rule on the two Questions below (item 11, version number) | ⏳ before spec 37 |
+| H6 | Rule on the two Questions below (item 11, version number) | ✅ 2026-12-16, user verbatim: "Q1 A, Q2 A" — keep the compiled `docs/AI convestion.txt`; close-out version `5.1.0` |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
 **0**; full `npm audit` **19 moderate**, dev-only (`glob` / `minimatch` via nodemon and test-exclude, fix is a
@@ -593,10 +593,14 @@ Continue with the rest of the spec rather than guessing.
 replacing the compiled file for new entries (past entries kept, never rewritten). `FIREWALL_RULES.md`
 names `docs/AI convestion.txt` in several places, so (B) also needs a rules-file edit by you. Needed
 before spec 37 (H6).
+  - **User ruling (2026-12-16): (A)** — "Q1 A". Keep the compiled `docs/AI convestion.txt`; no `docs/ai/`, no rules-file change. Spec 37
+    criterion 10 / §10 applies (A). Closed.
 - **Q2 — Version number for the close-out CHANGELOG entry.** The phase adds a field (`direction`), two
 error responses and a limiter; no response that a correct client relied on changes, except malformed
 bodies (500 → 400) and unknown routes (HTML → JSON). (A) `5.1.0` (additive); (B) `6.0.0`. Needed before
 spec 37 (H6).
+  - **User ruling (2026-12-16): (A)** — "Q2 A". The close-out CHANGELOG entry and `node-service/package.json` `version` are `5.1.0` (spec 37
+    criterion 7). Closed.
 
 - **Q3 — H1 done by the implementer (spec 26).** H1 was ⏳ and the branch did not exist, but its precondition held
 (clean tree, Ralph files committed in 5d24296). Rather than block the phase on a mechanical step, the implementer ran

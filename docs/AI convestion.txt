@@ -27008,3 +27008,12 @@ Verdict: PASS, after the user ruled Q26 (A) "Accept, carry to 37" on criterion 8
   Spec 37a: addendum Q26. Spec 37: addendum Q26 (README / QUICK_START wording on `run --rm test`).
   Looked for and did not find: a non-dev or major lockfile change, a package.json edit, a prod-tree change, a test edit, a secret in diff /
   tree / docs / history, a writable or prod-side docs mount, a remaining fixable advisory.
+
+SESSION - 2026-12-16 - H6 RULED: Q1 (A), Q2 (A) (Opus 5.5, reviewer session continued after "SPEC 37a REVIEW: pass"; no code changed)
+User asked what was left to rule; given H6's two Questions with a recommendation each. User, verbatim: "Q1 A, Q2 A".
+  Q1 (A): item 11 - keep the compiled docs/AI convestion.txt; no docs/ai/, no FIREWALL_RULES.md change.
+  Q2 (A): the close-out version is 5.1.0 (additive: optional `direction` defaulting to `any`; the 500->400, HTML->JSON 404 and 500->403
+    changes replace responses no correct client relied on). Current: node-service/package.json "version": "5.0.0", CHANGELOG top [5.0.0].
+fix_plan: H6 ✅ with the quote; Q1 and Q2 ruling lines added. Spec 37's H6 dependency is now met.
+Also raised to the user, not ruled: (1) the reviewer's spec 37 addendum Q26 (covered by "Accept, carry to 37"; offered for explicit approval);
+(2) Q8 (A) "in a later spec" (`./contracts:/contracts:ro` on `python-test`) has no spec carrying it - spec 37 excludes code changes.
