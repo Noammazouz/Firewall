@@ -26207,3 +26207,22 @@ G8 Docs: this entry; fix_plan. Stale-doc grep: grep -rnE "\b576\b|\b1229\b|40 su
 G9 Ambiguity: none new. The spec said "every rule type === ip" and the review ruled the narrowing a finding; this pass does what the spec says, with no Question needed. Seams added to production code: none.
 G10 4b4b96c `fix(postman): assert every rule in the type=ip lookup is type ip, on every attempt (spec 36 review finding 1)` on feature/closeout-stages-1-12; this log + fix_plan in the follow-up docs commit; never pushed.
 Manual M4 (REVIEW §7) stays UNTICKED - deferred by the user to the re-review (the Runner must run on this final file). Reviewed stays unticked.
+
+SESSION - 2026-12-16 - Q22 + Q23 RULED, SPEC 37a WRITTEN (Opus 5.5, reviewer session continued after "SPEC 36 REVIEW: sent back (2 findings)")
+User asked what the 🟡 from the spec 36 run is (the `semver` advisory, GHSA-rfgr-cjwv-66j6, full `npm audit` 20 vs baseline 19, dev-only, lockfile
+unchanged since a1562bb = advisory-database drift), whether spec 37 would know to fix it (partly: spec 37 criterion 10 compares audits with the
+baseline and PROMPT.md makes a higher count a finding, but nothing told it what to do, and ruling 28 forbids a dependency change without a ruling),
+and what best practice is.
+Evidence gathered (read-only): `npm audit --json` -> semver, glob, test-exclude and the jest chain `fixAvailable: true` (non-breaking); only nodemon ->
+minimatch `isSemVerMajor: true`; `npm view semver versions` -> 7.8.6 published. `npm audit fix --dry-run` at bc44a13 -> "added 31 packages, changed 3
+packages, and audited 585 packages" (lockfile byte-identical after, `cmp`). This corrects the spec 36 implementer's note "the fix is a breaking --force"
+(and the reviewer, who repeated it unverified).
+Best practice recommended: fix what is non-breaking (lockfile-only patch updates inside the declared ranges), verify with the full gates, accept the
+remainder with a written reason - so the audit baseline does not creep and the next advisory stays visible.
+User rulings, verbatim: "Q22 A, defer M4 to the re-review" (recorded in the spec 36 review entry) and "Q23: npm audit fix without --force in a spec
+37a, accept the rest".
+Changes: ralph/specs/37a-npm-audit-fix.md (new; 10 criteria: BEFORE/AFTER audits, every lockfile change named, no package.json name change, production
+tree `npm ls --omit=dev` identical, GHSA gone, gates incl. container `run --rm test`, "Accepted (Q23)" notes, baseline line; G6 written out in full);
+ralph/fix_plan.md (item 37a before 37, Approved unticked - awaiting the user; Q23 closed as a ruling; the spec 36 run's semver note corrected);
+ralph/PROMPT.md (Q23 named as the one dependency exception, order line, baseline pointer). No code, test or package file touched.
+Note: the queue moved during this session - a parallel loop re-ran spec 36 (4b4b96c, 8d035f2); re-read before editing, edits made on top.

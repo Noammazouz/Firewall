@@ -72,7 +72,7 @@ Twelve small, independent-looking changes that touch the same few files — `ser
 → 31 direction: alembic + Python  (Python accepts the field first)
 → 32 direction: Node + GET + contracts  (only then Node sends it)
 → 33 coverage: delete ConflictError, move seed.ts → 34 coverage 100% → 33a seed upsert (Q17) → 35 system test
-→ 35a CORS 403 (Q16) + system-test hardening → 36 Postman → 37 README + close-out
+→ 35a CORS 403 (Q16) + system-test hardening → 36 Postman → 37a npm audit fix (Q23) → 37 README + close-out
 ```
 
 **Limits lifted for this phase** (P9 fenced them off; the plan's rulings put them in scope): the catch-all
@@ -105,7 +105,9 @@ authorization to:
 - stage and commit with Conventional Commits messages
 
 **No new dependency is expected in this phase** (plan ruling 28). Any new package — npm or pip, dev or
-prod, incl. `newman` — is a Question, not an install.
+prod, incl. `newman` — is a Question, not an install. **One ruled exception (Q23, 2026-12-16):** spec 37a runs
+`npm audit fix` without `--force` — the lockfile changes it writes, within spec 37a's limits, are allowed there and
+nowhere else.
 
 **Autonomy is not authorization to be destructive.** These stay off-limits:
 
@@ -220,7 +222,8 @@ contain the thing being searched for — count matches (`grep -c`), do not print
 Node, `pip-audit` for Python, plus **all twelve** categories in `FIREWALL_RULES.md` — its own explicit
 section in every log entry (gate G6), on every pass, including a re-run that fixes one line. Deferring it
 ("left to the close-out") is a guaranteed send-back (P8 spec 12, 2026-11-01; `CLAUDE.local.md`). Baseline:
-re-measured in spec 26; last known (2026-12-02) `npm audit --omit=dev` **0**, full `npm audit` **19
+re-measured in spec 26 and again in spec 37a (Q23) — the current value is `ralph/fix_plan.md` "Audit
+baseline"; last known before spec 37a (2026-12-02) `npm audit --omit=dev` **0**, full `npm audit` **19
 moderate, dev-only**, `pip-audit` **clean**. A new or higher advisory is a finding.
 
 **Documentation is part of done.** No `docs/AI convestion.txt` entry, not complete. **Grep every doc

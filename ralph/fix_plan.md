@@ -473,6 +473,12 @@ Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual 
        its own line (no `D`, no "(history)", no "(same)"), exactly as run, with its real count (every control ≥ 1) and the commit it was taken
        at; row 7 pastes the full body of its count-only script (secret read from `.env.dev`, never printed) and its diff / tree / history /
        control counts; no evidence refers to a file outside the repo. All three audits re-run; G1-G10 restated.
+- **37a** — Q23: `npm audit fix` (no `--force`), lockfile only; accept the rest in writing → `ralph/specs/37a-npm-audit-fix.md`
+Promise: `<promise>AUDIT-FIX-COMPLETE</promise>` · max iterations 10 · no manual item
+  - [ ] Approved (user) — written 2026-12-16 by the reviewer (Opus) after Q23; **not yet approved**. Placed before 37 so the close-out audit
+    starts from the lower count.
+  - [ ] Implemented (Sonnet)
+  - [ ] Reviewed (Opus)
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`
 Promise: `<promise>CLOSEOUT-COMPLETE</promise>` · max iterations 20 · **needs H6; manual M5**
   - [x] Approved (user, H2)
@@ -748,6 +754,14 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   - **User ruling (2026-12-16): (A)** — "Q22 A". The collection's reading stands; spec 36 §1 item 3 amended by the reviewer from "(200, array)" to
     "(200, an object grouped by type and mode)". No API change. Closed. (The "every rule `type === "ip"`" half of the same line is review finding 1, not Q22.)
 
+- **Q23 — the new `semver` advisory (spec 36 run: full `npm audit` 20 moderate vs baseline 19).** Raised by the reviewer 2026-12-16 after the
+  spec 36 review. The implementer's note said the fix needs a breaking `--force`; a read-only `npm audit --json` shows otherwise: `semver`,
+  `glob`, `test-exclude` and the jest chain report `fixAvailable: true` (non-breaking; `semver` 7.8.6 published); only `nodemon` -> `minimatch`
+  reports `isSemVerMajor: true`. `npm audit fix --dry-run` at bc44a13: `added 31 packages, changed 3 packages` (transitive, lockfile only).
+  Options: (A) accept all 20 in writing; (B) `npm audit fix` without `--force` in its own spec, accept the remainder in writing.
+  - **User ruling (2026-12-16): (B)** — "Q23: npm audit fix without --force in a spec 37a, accept the rest". Ruling 28 is satisfied for this one
+    change. Spec 37a written (`ralph/specs/37a-npm-audit-fix.md`), awaiting the user's approval. Closed as a ruling.
+
 ## Notes for the next iteration
 
 ### From the planning session (2026-12-08)
@@ -992,6 +1006,7 @@ pinned and asked, not changed.
 ### From the spec 36 run (2026-12-16)
 
 - `npm audit` full is **20 moderate** (baseline 19): a new dev-only `semver` advisory (GHSA-rfgr-cjwv-66j6, ReDoS in range parsing); `package.json` / lockfile untouched, `--omit=dev` 0, `pip-audit` clean. Advisory-database drift, not this spec; the fix is a breaking `--force` / new dependency decision. 🟡 for spec 37's close-out audit.
+  **Corrected 2026-12-16 (reviewer):** the `semver` fix is **not** breaking (`fixAvailable: true`); ruled in Q23 (B) -> spec 37a.
 - One unidentified failing test in the first `npx jest --coverage` of the pass (584/585); three clean re-runs after. If it recurs: `npx jest --coverage 2>&1 | grep "●"`. 🟢
 - Spec 36 criterion 6 proves the expectations by curl; the Postman scripts are only compile-checked (`new Function`) here. M4 (the Runner) is the user's. `pm.execution.setNextRequest` needs a current Postman. 🟢
 
