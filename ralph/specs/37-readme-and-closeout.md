@@ -91,6 +91,16 @@ Plan rulings this spec executes: **21**, 1–6 (written down), 22, 29.
 **Manual — not a loop criterion (REVIEW §7 M5):** someone follows only the README on a clean machine (or
 a fresh clone with a fresh volume) and the stack comes up.
 
+## Addendum — Q26 (A), user ruling 2026-12-16 (spec 37a review): "Accept, carry to 37"
+
+The containerised Node suite (`docker compose … run --rm test`) is **not reliably green on Windows bind mounts**: three full runs in
+spec 37a gave 584/585, 580/584, 584/585 — wall-clock timeouts only, each failing suite green alone, same on the pre-fix lockfile
+(fix_plan Notes, "From the spec 37a review"). README.md (the lines advertising `run --rm test` as the full test suite, at the spec 37a
+review: 271 and 712) and `docs/QUICK_START.md` (144) must not promise a green run from it: say the host `npm test` (or
+`scripts/test-all.*`) is the gate, and that the container run can show timeouts under load. **No change to the compose command or to
+any test** (that needs its own ruling). Evidence in criterion 9's stale-doc grep: `grep -nE "run --rm test" README.md docs/QUICK_START.md`
+pasted with the wording next to each hit.
+
 ## Out of scope
 
 Any code change (if the README cannot be made true without one, that is a Question); the production

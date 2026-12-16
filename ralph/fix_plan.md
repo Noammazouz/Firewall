@@ -506,7 +506,8 @@ Promise: `<promise>AUDIT-FIX-COMPLETE</promise>` · max iterations 10 · no manu
     container counts 585 and the Postman suite runs. The container's wall-clock timeouts (584/585, 580/584) reproduce on an image built from the
     e851803 lockfile (579/582) - pre-existing, per the user's choice "Prove it's pre-existing". Node 585 / 41 at 100 %, system test pass, Python 613 / 653,
     mypy clean, audits as above. Q24 (two readings) open for the reviewer.
-  - [ ] Reviewed (Opus)
+  - [x] Reviewed (Opus) — 2026-12-16 **pass** (log "SPEC 37a REVIEW: pass"). Criterion 8's container line accepted under Q26 (A) (user:
+    "Accept, carry to 37"; spec 37a + spec 37 addenda); Q24 readings confirmed. No manual item.
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`
 Promise: `<promise>CLOSEOUT-COMPLETE</promise>` · max iterations 20 · **needs H6; manual M5**
   - [x] Approved (user, H2)
@@ -808,6 +809,10 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   breaking-fix reason. (2) PROMPT.md authorizes real-broker messages only in specs 29, 32, 35, 35a B; spec 37a criterion 8 (user-approved)
   names `npm run test:system`, so it was run (fixture values of spec 35, cleaned up by the test). Reviewer: confirm both readings or rule
   otherwise.
+  - **Reviewer (2026-12-16, spec 37a review): both readings confirmed.** (1) `npm audit fix --dry-run` at 1079fd7 changes nothing (only the 32
+    optional platform binaries); `npm view @jest/reporters@latest dependencies.glob` -> `^13.0.6`, `test-exclude@latest` -> `^13.0.6`,
+    `babel-plugin-istanbul@latest` -> `test-exclude ^7.0.1` while `glob@latest` is 15.0.5 - "not fixable in range" is the true reason. (2) The
+    user-approved spec names `npm run test:system` in its criteria; that is an authorization by the spec. Closed.
 
 - **Q25 — spec 37a criterion 8: `docker compose … run --rm test` cannot reach 585 since spec 36 (raised by the implementer 2026-12-16;
   BLOCKING spec 37a's promise).** Spec 36's `tests/unit/docs/postmanCollection.test.ts` reads `../docs/postman/…` (= `/docs/postman/…` in the
@@ -820,6 +825,14 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   line for this spec and carry the compose line to spec 37; **(C)** something else. The structure test itself is not changed either way.
   - **User ruling (2026-12-16): (A)** — "Q25 A". `./docs:/docs:ro` on the dev compose `test` + `test-debug` services, as an addendum to spec 37a
     (spec file "Addendum — Q25 (A)"). Closed.
+
+- **Q26 — spec 37a criterion 8: `run --rm test` -> 585 passed is never observed (raised by the reviewer 2026-12-16).** Three full plain runs
+  on the new lockfile: 584/585, 580/584 (implementer), 584/585 (reviewer: `brokerUnavailable` "Exceeded timeout of 5000 ms"; alone 1/1 in
+  13 s). The implementer showed the same class on an image from the e851803 lockfile (579/582). The implementer's session had the user's choice
+  "Prove it's pre-existing", but the spec was not amended. Options: accept with the flake carried to spec 37 (recommended); accept without
+  carry; send back and fix the flake (needs a new ruling on the container command).
+  - **User ruling (2026-12-16): (A)** — "Accept, carry to 37". Spec 37a addendum Q26 states what criterion 8's container line now means;
+    spec 37 addendum Q26: the README / QUICK_START must not promise a green `run --rm test`. No compose-command or test change. Closed.
 
 ## Notes for the next iteration
 
@@ -1123,3 +1136,17 @@ Other notes:
   e851803 lockfile, 579/582 - all wall-clock timeouts (5 s default, 60 s in rateLimits) or a suite lost to teardown, 265-571 s per run; every failing
   suite passes alone. Spec 28 N1, now affecting the close-out: spec 37's M5 / any "run --rm test -> 585" criterion should expect it. Possible fix
   (needs a ruling, not done): `--runInBand` or a higher `testTimeout` for the container `test` command only. 🟡
+
+### From the spec 37a review (2026-12-16)
+
+- N1 — the container flake (above) recurred in the reviewer's run: 584/585, `brokerUnavailable` 5 s timeout, 278.995 s; alone 1/1 in 13.297 s.
+  Ruled Q26 (A): carried 🟡 to spec 37 (addendum). A real fix (`--runInBand` or `testTimeout` on the container `test` command) needs its own
+  ruling - not done.
+- N2 — the implementer wrote spec 37a's Q25 addendum itself (989b221). The user's option (A) text said "as an addendum to spec 37a", so it is
+  covered, but amending a spec is the reviewer's role (REVIEW §3 "Spec defects"); from spec 37 on the implementer writes a Question and the
+  reviewer writes the addendum. 🟢 process.
+- N3 — the implementer read PROMPT.md, fix_plan.md and the spec "in full via cat" (G1). It is a tool read, not an `@` mention, so it counts;
+  noted only because PROMPT step 2 names the Read tool. 🟢
+- N4 — the implementer's log quotes the user's AskUserQuestion answer "Prove it's pre-existing" as the basis to tick Implemented with a criterion
+  unmet. A criterion changed by a user answer needs a Q number and a spec addendum before Implemented is ticked (here: Q26, done in the
+  review). 🟢 process.

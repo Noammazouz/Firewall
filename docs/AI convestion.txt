@@ -26848,3 +26848,163 @@ G8 Docs: this entry, fix_plan (Q25 ruling, Blocked resolved, Implemented, Note),
    service's mounts. No count changed (585 + 653 = 1238).
 G9 Q24 open for the reviewer (readings); Q25 ruled (A). The flake decision was the user's ("Prove it's pre-existing"). Seams: none.
 G10 Conventional Commits on feature/closeout-stages-1-12 (989b221 chore(compose), 1c553a5 docs(ralph), + this docs(ralph)); status clean; not pushed.
+
+SESSION - 2026-12-16 - SPEC 37a REVIEW: pass (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8) - npm audit fix (Q23) + docs mount (Q25)
+User request: "Review spec 37a per ralph/REVIEW.md." Range e851803..1079fd7 (5 commits: 6afb081, a3d6a89, 989b221, 1c553a5, 1079fd7).
+Verdict: PASS, after the user ruled Q26 (A) "Accept, carry to 37" on criterion 8's container line. No manual item in this spec.
+
+§0 PREFLIGHT (Read tool, this session) - file: one rule that applies
+  AGENT.md: `npm audit` is a Security Audit requirement; Node expects 585 / 41 suites, Python 613 / 653, alembic 0003 head.
+  .cursor/rules/FIREWALL_RULES.md: Dependencies - keep minimal, only well-maintained packages; Security Audit = npm audit + pip-audit + 12 rows.
+  .cursor/rules/preflight.mdc: verify by executing, paste real output; never stub past a real failure.
+  CLAUDE.local.md + .cursor/rules/tutor.mdc: tutor mode applies unless ruling 23 is confirmed - H2 confirmed 2026-12-08, so the reviewer may
+    write the entry, fix_plan and commit, nothing else.
+  ralph/PROMPT.md: Q23 is the one dependency exception - `npm audit fix` without --force, lockfile changes within spec 37a's limits only.
+  ralph/REVIEW.md: §2 run every criterion exactly as written; §3 spec defects go to Questions and are amended by the reviewer.
+  docs/plans/closeout-ralph-plan.md: ruling 28 no new dependency (satisfied by Q23 for this change); ruling 29 audit every pass.
+  docs/plans/firewall-repo-todo-stages-1-12.md: no item of its own - 37a executes ruling Q23; §6 checks Q23's words + rulings 28/29.
+  ralph/specs/37a-npm-audit-fix.md: no --force, no manual edit of package.json / lockfile, prod tree unchanged, N <= 19.
+
+§1 ORIENT
+  git diff --stat e851803..HEAD -> docker-compose.dev.yml 4+, docs/AI convestion.txt 353+, node-service/package-lock.json 18 (9+/9-),
+    ralph/fix_plan.md 74, ralph/specs/37a-npm-audit-fix.md 8+. Lockfile hunks: exactly 3 semver entries (version/resolved/integrity).
+  Read the implementer's "CLOSE-OUT SPEC 37a" and "SPEC 37a RE-RUN (Q25 A)" entries in full. Not a re-review.
+
+§2 RE-RUN (this session, HEAD 1079fd7)
+  node-service: npx tsc --noEmit -> exit 0 | npx tsc -p tsconfig.scripts.json -> exit 0 | npm run lint -> ✖ 10 problems (0 errors, 10 warnings)
+    npm test -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total
+    npx jest --coverage -> All files | 100 | 94.97 | 99.42 | 100 | ; Tests: 585 passed, 585 total
+    npm audit -> 19 moderate severity vulnerabilities | npm audit --omit=dev -> found 0 vulnerabilities
+    npm ls semver --all 2>&1 | grep -oE "semver@[0-9.]+" | sort | uniq -c -> 2 semver@6.3.2 / 7 semver@7.8.6
+    npm audit 2>&1 | grep -c "GHSA-rfgr-cjwv-66j6" -> 0
+  BEFORE/AFTER from the lockfiles alone (scratch dirs old/ = git show e851803:node-service/package{,-lock}.json, new/ = HEAD copies;
+  nothing installed): npm audit --package-lock-only --json | node vulns.js (the implementer's criterion-1 source minus the via column) ->
+    old: total 20 {"moderate":20,...} incl. "semver moderate isDirect=false fixAvailable=true" | new: total 19 {"moderate":19,...}, no semver row
+    npm audit --package-lock-only 2>&1 | grep -c "GHSA-rfgr-cjwv-66j6" -> old 2 (control) / new 0
+    npm audit --package-lock-only --omit=dev -> old and new: found 0 vulnerabilities
+    npm ls --package-lock-only --omit=dev --all --parseable, directory prefix stripped, sorted -> old 104 / new 104 lines; diff -> no output, exit 0
+  Criterion 3: the implementer's node -e key-set check, run as logged ->
+    dependencies keys-equal=true count=9 changed-ranges=0 / devDependencies keys-equal=true count=17 changed-ranges=0 ; git diff -- package.json empty
+  Criterion 4: the implementer's lockdiff.js, run as logged (node lockdiff.js e851803, repo root), plus one extra branch that prints any entry
+    whose JSON differs at equal version ->
+    changed node_modules/@babel/core/node_modules/semver 6.3.1 -> 6.3.2 dev=true
+    changed node_modules/@babel/helper-compilation-targets/node_modules/semver 6.3.1 -> 6.3.2 dev=true
+    changed node_modules/semver 7.8.5 -> 7.8.6 dev=true
+    summary: added=0 removed=0 changed=3 crosses-major=0 added-without-dev=0   (no "other-field-change" line)
+  Criterion 7 (as amended by Q25): git diff --stat e851803..HEAD -- . ':!node-service/package-lock.json' ':!node-service/package.json'
+    ':!docs/AI convestion.txt' ':!ralph/fix_plan.md' ':!docker-compose.dev.yml' ':!ralph/specs/37a-npm-audit-fix.md' -> no output
+    git diff e851803..HEAD -- docker-compose.dev.yml | grep -E '^[+-][^+-]' -> exactly the 4 permitted + lines (2 comments, 2 `- ./docs:/docs:ro`)
+    git diff e851803..1079fd7 -- docker-compose.prod.yml node-service/Dockerfile | wc -l -> 0
+  Criterion 8:
+    docker compose ... exec -T backend node -e "console.log(require('semver/package.json').version)" -> 7.8.6
+    cd node-service && npm run test:system -> Test Suites: 1 passed, 1 total / Tests: 1 passed, 1 total
+    docker compose --env-file .env.dev -f docker-compose.dev.yml build backend -> "#10 [builder 4/7] RUN npm ci" / "Image firewall-noammazouz-dev-backend Built"
+    docker compose ... stop backend python-rule-service ; docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test (alone, 15:35:56-15:40:49) ->
+      Test Suites: 1 failed, 40 passed, 41 total / Tests: 1 failed, 584 passed, 585 total / Time: 278.995 s
+      FAIL tests/integration/adapters/in/http/brokerUnavailable.test.ts - thrown: "Exceeded timeout of 5000 ms for a test." + "ReferenceError:
+      You are trying to `require` a file after the Jest environment has been torn down" ; no ENOENT (Postman suite ran)
+    docker compose ... run --rm test npx jest tests/integration/adapters/in/http/brokerUnavailable.test.ts -> 1 passed / Tests: 1 passed / 13.297 s
+    -> the literal "585 passed" is not met (3 of 3 full runs across implementer + reviewer). Raised as Q26; ruled (A) - see §3 / §8.
+    docker compose ... start backend python-rule-service -> curl -s -o /dev/null -w "%{http_code}" localhost:3000/health -> 200
+  python-rule-service (env sourced): python -m mypy src -> Success: no issues found in 45 source files | pytest tests/unit -q -rw -> 613 passed
+    in 7.13s | pytest -q -rw -> 653 passed in 14.37s | pip-audit -r requirements.txt -> No known vulnerabilities found |
+    alembic current -> 0003_rule_direction (head) | grep -rn "type: ignore" src | wc -l -> 5 (pre-existing; no Python file in the range)
+  vs phase baseline (fix_plan "Audit baseline"): --omit=dev 0 = 0; full 19 = the 37a re-measure (20 before); pip-audit clean. No new warning.
+
+§3 HUNT
+  Weakened tests: git diff e851803..HEAD --name-status -- '*test*' | wc -l -> 0. No test touched.
+  Differential run (frozen code): no src/ or test change; the new lockfile changes only dev semver - npm test 585 host, system test pass,
+    the running backend image has semver 7.8.6 and answers /health 200.
+  Spec defects: criterion 8 demanded "run --rm test -> 585 passed" on an environment where it is not reproducible (spec 28 N1 flake); the
+    implementer resolved it with the user's AskUserQuestion answer "Prove it's pre-existing" but did not amend the spec -> Q26 raised; user
+    ruling verbatim: "Accept, carry to 37". Spec 37a addendum Q26 (what the container line means) and spec 37 addendum Q26 (README / QUICK_START
+    must not promise a green run) written by the reviewer.
+  Tests that cannot fail (mutations, both new - the implementer did neither):
+    M-a: lockdiff check fed a doctored copy of the HEAD lockfile (+ node_modules/evil-pkg 1.0.0 without "dev", node_modules/semver -> 8.0.0) ->
+      "added node_modules/evil-pkg@1.0.0 dev=false" / "changed node_modules/semver 7.8.5 -> 8.0.0 dev=true MAJOR" /
+      summary: added=1 removed=0 changed=3 crosses-major=1 added-without-dev=1 -> red; real lockfile -> all 0 again; git status clean.
+    M-b: the Q25 mount, pre-spec vs HEAD compose on the same suite:
+      git show e851803:docker-compose.dev.yml | docker compose --env-file .env.dev -f - --project-directory . run --rm test npx jest
+        tests/unit/docs/postmanCollection.test.ts -> ENOENT ... '/docs/postman/firewall.postman_collection.json' / Test Suites: 1 failed / Tests: 0 total
+      docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test npx jest tests/unit/docs/postmanCollection.test.ts -> 1 passed / 9 passed
+      docker compose ... run --rm test sh -c 'touch /docs/x 2>&1; echo rc=$?' -> rc=1 (mount is read-only)
+  Hostile inputs / two implementations / echo: no new boundary, no src change - n/a with the diff as evidence (§2 criterion 7).
+  Compose and secrets: no `docker compose config` output anywhere; row 7 below.
+  Scope creep: none - lockfile (Q23), compose mount (Q25 A), no package.json, no Dockerfile, no prod compose, no `npm update`, no --force.
+  Stale docs: grep -rnE "\b(20|19) moderate\b|semver|GHSA-rfgr|7\.8\.5" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1
+    CHANGELOG.md -> only CHANGELOG.md:78 (P9 dated history). grep -rnE "contracts:/contracts|docs:/docs|run --rm test" README.md AGENT.md
+    docs/*.md -> README.md:271, README.md:712, docs/QUICK_START.md:144 advertise `run --rm test` as the full suite -> carried to spec 37 (Q26).
+    Counts: 585 + 653 = 1238 (AGENT.md:19, README.md:24); 613 + 40 = 653.
+  Requirements in prose: §3 "Accepted (Q23)" list and §4 baseline line present (fix_plan); "do not delete the earlier text" - kept.
+  Q24 checked: npm audit fix --dry-run at 1079fd7 -> "added 32 packages, and audited 585 packages" (platform binaries only, nothing changed);
+    npm view @jest/reporters@latest -> 30.5.2, glob '^13.0.6'; test-exclude@latest -> 8.0.0, glob '^13.0.6'; babel-plugin-istanbul@latest ->
+    8.0.0, test-exclude '^7.0.1'; glob@latest -> 15.0.5. Both readings confirmed (fix_plan Q24).
+  Unrecorded notes: none found beyond fix_plan "From the spec 37a review" N1-N4.
+
+§4 SECURITY AUDIT (own step)
+  4a. The implementer ran it on both passes (G6 in "CLOSE-OUT SPEC 37a" and "SPEC 37a RE-RUN (Q25 A)"): every row a full command + a full control
+    command with counts and the commit; row 7's body pasted. Spot-reproduced: row 1 diff 0 / control 30, row 4 0 / 71, row 12 0 / 164 (match).
+  4b. Reviewer, HEAD 1079fd7, range e851803..1079fd7 (whole spec), from the repo root:
+    npm audit -> 19 moderate | npm audit --omit=dev -> found 0 vulnerabilities | pip-audit -r requirements.txt -> No known vulnerabilities found
+    Each row: diff = git diff e851803..1079fd7 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(<P>)'
+              control = git log -p --format= 1079fd7 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(<P>)'
+  | # | Category | <P> | diff / control | Finding | Sev |
+  | 1 | Input Validation | req\.body|req\.query|req\.params|safeParse | 0 / 30 | no new boundary | - |
+  | 2 | ReDoS | new RegExp\(|\.match\(/|\.test\(|/i; | 0 / 55 | none new; GHSA-rfgr-cjwv-66j6 (semver range-parse ReDoS) removed | - |
+  | 3 | Error Leakage | \.stack|error\.message|err\.message|res\.status | 0 / 122 | no response path touched | - |
+  | 4 | Injection | exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync | 0 / 71 | none | - |
+  | 5 | Path Traversal | readFile|readdirSync|read_bytes|read_text|path\.join|join\(|:/[a-z]+:ro | 10 / 90 | the 2 `./docs:/docs:ro` lines + 8 prose lines quoting them; fixed repo path, read-only (rc=1 on touch), `test` profile only, prod compose untouched | 🟢 none |
+  | 6 | XSS | innerHTML|\)\.json\(|res\.send\(|\.html\( | 0 / 47 | none | - |
+  | 7 | Sensitive Data | count-only script below | diff 0 / tree 0 / docs/ 0 / history 0 / control 2 | none; docs/ (now mounted) holds no secret; git ls-files docs | grep -ciE "\.env|secret|key" -> 0 | - |
+  | 8 | Rate Limiting | rateLimit|RATE_LIMIT | 1 / 65 | the 1 is fix_plan prose ("60 s in rateLimits"); limiter code untouched; body-parser order still carried row 12 | - |
+  | 9 | CORS | cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin | 0 / 58 | unchanged | - |
+  | 10 | Dependencies | §2 criteria 1-6 | git diff e851803..1079fd7 --stat -- node-service/package.json python-rule-service/requirements.txt node-service/Dockerfile docker-compose.prod.yml | wc -l -> 0; lockfile +resolved lines 3, all https://registry.npmjs.org (3/3) | 19 moderate dev-only, accepted (Q23) | 🟡 carried |
+  | 11 | Authentication | Authorization|auth\.|extractUserId|jwt|X-User-Id | 0 / 222 | X-User-Id unchanged; 🚫 rows 1 / 1a still carried | - |
+  | 12 | Logging | logger\.|console\.(log|info|debug) | 0 / 164 | none | - |
+  Row 7 script body (python -I, repo root; prints counts only):
+    import subprocess, urllib.parse
+    env = {}
+    for line in open('.env.dev', encoding='utf-8'):
+        if '=' in line and not line.lstrip().startswith('#'):
+            k, v = line.rstrip('\n').split('=', 1); env[k.strip()] = v.strip().strip('"').strip("'")
+    secrets = [s for s in (urllib.parse.urlparse(env.get('CLOUDAMQP_URL', '')).password, env.get('POSTGRES_PASSWORD')) if s]
+    def run(*a): return subprocess.run(a, capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
+    diff = run('git', 'diff', 'e851803..1079fd7'); hist = run('git', 'log', '-p', '--all')
+    tree = sum(int(run('git', 'grep', '-c', '-F', s).count('\n') > 0) for s in secrets)
+    docs = sum(int(run('git', 'grep', '-c', '-F', s, '--', 'docs').count('\n') > 0) for s in secrets)
+    print('secrets read:', len(secrets), '| diff:', sum(diff.count(s) for s in secrets), '| tree:', tree, '| docs/ (now mounted):', docs, '| history:', sum(hist.count(s) for s in secrets),
+          '| control (.env.dev itself):', sum(open('.env.dev', encoding='utf-8').read().count(s) for s in secrets))
+    -> secrets read: 2 | diff: 0 | tree: 0 | docs/ (now mounted): 0 | history: 0 | control (.env.dev itself): 2
+  No Critical / High. One 🟡 (row 10) carried with the written reason in "Accepted (Q23)".
+
+§5 RULES COMPLIANCE
+  | Hexagonal boundaries | no src/ change (criterion 7 empty) - unchanged by construction | ✅ |
+  | Coding standards / type precision / naming / error handling | no code change | ✅ n/a |
+  | Duplication | the docs mount repeats the Q5 shape on two services, as the contracts mount already does | ✅ |
+  | Don'ts | nothing hardcoded beyond a fixed repo path in compose | ✅ |
+  | Dependencies | none added (key sets equal, 0 lockfile entries added); the change is Q23's ruled exception | ✅ |
+  | PDF / plan ambiguity | Q24 and Q25 written as Questions; the container-flake decision was asked of the user but not turned into a Q / spec
+    addendum before Implemented was ticked -> Q26 here (note N4) | ⚠️ closed in review |
+  | Docs part of done | implementer entries for both passes; fix_plan baseline + Accepted list; CHANGELOG deferred to 37 | ✅ |
+  | Git | 5 Conventional commits on feature/closeout-stages-1-12; nothing on main; not pushed | ✅ |
+  | G1-G10 | reproduced in both implementer entries with evidence; G1 read three files via cat (a tool read; note N3) | ✅ |
+
+§6 CRITERIA SELF-CHECK (Q23's words + rulings 28 / 29 + spec 37a)
+  | Criteria | Status | Evidence |
+  | npm audit fix without --force (Q23) | ✅ Met | lockfile diff = 3 in-major dev semver bumps; package.json unchanged; dry-run at HEAD changes nothing |
+  | Accept the rest in writing (Q23) | ✅ Met | fix_plan "Accepted (Q23)" - 19 rows, 5 + 14 = 19 = npm audit total; Q24 reasons verified |
+  | Production unaffected | ✅ Met | --omit=dev 0 before and after; prod tree 104 = 104, empty diff |
+  | GHSA-rfgr-cjwv-66j6 gone, N <= 19 | ✅ Met | grep -c 0 (control 2); N = 19 |
+  | Toolchain on the new lockfile (crit. 8) | ✅ Met under Q26 (A) | tsc x2, lint 0/10, 585, coverage 100, system test, build; container: 41 suites / 585 run, 1 timeout, green alone |
+  | Ruling 28 (no new dependency) | ✅ Met | 0 added entries, key sets equal |
+  | Ruling 29 (audit every pass) | ✅ Met | implementer G6 on both passes + §4 here |
+  Follow-up: the container flake -> spec 37 addendum Q26 (docs wording); a real fix needs its own ruling (N1).
+
+§7 MANUAL CHECKLIST
+  Spec 37a has no manual item (fix_plan: "no manual item"; not in REVIEW §7). Nothing to observe.
+  The one user decision this review needed was Q26: asked before any §8 write; answer verbatim: "Accept, carry to 37".
+
+§8 VERDICT: PASS. fix_plan: 37a Reviewed ticked; Q24 confirmed; Q26 added and ruled; Notes "From the spec 37a review" N1-N4.
+  Spec 37a: addendum Q26. Spec 37: addendum Q26 (README / QUICK_START wording on `run --rm test`).
+  Looked for and did not find: a non-dev or major lockfile change, a package.json edit, a prod-tree change, a test edit, a secret in diff /
+  tree / docs / history, a writable or prod-side docs mount, a remaining fixable advisory.

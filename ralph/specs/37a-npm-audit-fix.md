@@ -85,6 +85,14 @@ and `test-debug` services, next to the `./contracts:/contracts:ro` line (the Q5 
 `docker-compose.dev.yml`, and its diff must show only those 4 added lines (`git diff <start>..HEAD -- docker-compose.dev.yml | grep -E '^[+-][^+-]'`).
 Criterion 8's `run --rm test` → 585 passed is then measured on the plain command (no `-v`).
 
+## Addendum — Q26 (A), user ruling 2026-12-16 (spec 37a review): "Accept, carry to 37"
+
+The full `run --rm test` is not reliably green on this machine for a reason outside this spec: wall-clock test timeouts under the
+container's bind-mount load (spec 28 review N1), reproduced on an image built from the **pre-fix** lockfile. Criterion 8's container
+line is therefore met when: the plain command runs **all 41 suites / 585 tests** (no ENOENT, no suite missing); every failure is a
+`Exceeded timeout` or a teardown error; **each failing suite passes when run alone** with `run --rm test npx jest <file>`; and the same
+failure class is shown on the pre-fix lockfile. The flake is carried 🟡 to spec 37 (its addendum Q26).
+
 ## Out of scope
 
 `npm audit fix --force`; upgrading `nodemon` or any other package by hand; changing any range in
