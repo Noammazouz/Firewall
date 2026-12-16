@@ -26,7 +26,7 @@ order (the Runner executes top to bottom):
 2. **Create** — `POST /api/firewall/ips` (with `"direction": "src"`), `POST /domains`, `POST /ports` →
    each 202, `status === "accepted"`, `operation_id` is a UUID. Use values from this phase's fixture range
    (PROMPT.md) so they never collide with real rules.
-3. **Read** — `GET /api/firewall/rules` (200, array) and `GET /api/firewall/rules?type=ip` (200, every
+3. **Read** — `GET /api/firewall/rules` (200, an object grouped by type and mode — Q22 A, 2026-12-16; was "array") and `GET /api/firewall/rules?type=ip` (200, every
    rule `type === "ip"`). The IP request **waits for the async create**: a bounded retry (e.g. up to 10
    tries, 500 ms apart, via `pm.execution.setNextRequest` on the same request or `setTimeout` +
    `pm.sendRequest` — name the mechanism) until the created IP appears; then it stores its id in a

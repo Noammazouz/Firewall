@@ -443,9 +443,36 @@ Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs 
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**
   - [x] Approved (user, H2)
-  - [x] Implemented (Sonnet 5.5) — 2026-12-16 (log "CLOSE-OUT SPEC 36", e549bdd): `docs/postman/` collection (v2.1, 6 folders, 18 scripts) + `dev` environment + 9-test structure test (route list read from the real router); README "Postman" section; Node 585 / 41 suites, coverage 100, Python 613 / 653, mypy clean. Criteria 1-9 pass (curl run in folder order leaves 0 rules; mutations a-c red then green). `npm audit` 20 moderate vs baseline 19 (new `semver` advisory, package files untouched) - see Notes. Q22 written.
-  - [ ] Manual M4 observed (user — REVIEW §7)
-  - [ ] Reviewed (Opus)
+  - [ ] Implemented (Sonnet 5.5) — 2026-12-16 (log "CLOSE-OUT SPEC 36", e549bdd): `docs/postman/` collection (v2.1, 6 folders, 18 scripts) + `dev` environment + 9-test structure test (route list read from the real router); README "Postman" section; Node 585 / 41 suites, coverage 100, Python 613 / 653, mypy clean. Criteria 1-9 pass (curl run in folder order leaves 0 rules; mutations a-c red then green). `npm audit` 20 moderate vs baseline 19 (new `semver` advisory, package files untouched) - see Notes. Q22 written.
+    **Unticked by the 2026-12-16 review (2 findings below).** The rest passed review: criteria 2, 3, 5, 7 reproduce as written; criterion 6 re-run
+    live (ids 670-672, every lookup on attempt 1, `direction` `src`, leftover 0/0/0); mutations a-c + reviewer R28 (new route in `firewallRoutes`
+    with no request) and R29 (`X-User-Id` dropped from one request) red then green; frozen-code diff 0; no existing test changed; every logged G6
+    count reproduces once its shorthand is expanded at e549bdd; secrets 0/0/0 (control 2); gates = baseline, `npm audit` 20 = lockfile drift.
+    A re-run changes **only** the `?type=ip` request's test script (finding 1) and the log (finding 2) — nothing under `node-service/` or the docs.
+  - [ ] Manual M4 observed (user — REVIEW §7) — **deferred by the user 2026-12-16: "defer M4 to the re-review"** (finding 1 changes the
+    collection, so the Runner must run on the final file).
+  - [ ] Reviewed (Opus) — 2026-12-16 first review **sent back** (log "SPEC 36 REVIEW: sent back (2 findings)").
+  - **Review findings (2026-12-16, Opus — `docs/AI convestion.txt` "SPEC 36 REVIEW: sent back (2 findings)"):**
+    1. **A requirement in the spec's prose only partly done, narrowed without a Question** (REVIEW §3 "Requirements in prose"; §5 "ambiguity
+       resolved on its own"). Spec 36 §1 item 3: "`GET /api/firewall/rules?type=ip` (200, every rule `type === "ip"`)". The collection's
+       "Get IP rules (wait for create)" checks `to.have.property('ip')` and `found.type === 'ip'` on the one rule it finds — never every rule.
+       The log reframes it ("every rule type === ip is checked on the rule it finds"); Q22 does not mention it. Evidence:
+       `node -e "const c=require('./docs/postman/firewall.postman_collection.json');const r=c.item[2].item[1];console.log(/every\(/.test(r.event.find(e=>e.listen==='test').script.exec.join('\n')))"`
+       -> `false`. Live, the full check would pass (reviewer curl run: `?type=ip` -> `keys=ip`, every rule `type` `ip`, 0 others).
+       **Done when:** that request's test script asserts, in a `pm.test` on **every** attempt (not only when the rule is found), that the body's
+       only key is `ip` and that every rule in `ip.blacklist` + `ip.whitelist` has `type === 'ip'`; the same `node -e` prints `true`; criteria
+       2, 3 and 6 re-run (criterion 6 shows the every-rule check's field); one mutation of the new assertion (e.g. `'ip'` -> `'domain'` in it)
+       shown failing by running the script logic against the live `?type=ip` body, then reverted; `npx jest` 585 unchanged.
+    2. **G6 does not reproduce as written** (REVIEW §4a; spec 35a re-review N1: "From spec 36 on, write every H-control's regex out
+       literally"; spec 35 F2 / 33a F1: row 7 pastes its script body). The log says "Exact commands are in the scratchpad script g6.sh" and
+       gives row 7 as `python -I g6_secrets.py` — both lived in the implementer's session scratchpad and are gone. Rows 1-6, 8, 9, 11, 12 write
+       `D | grep …` with D defined once and the control as "control (history) -> N" under a one-line definition, not as a command. Every logged
+       count does reproduce once expanded at e549bdd (reviewer: 0/30, 33/53, 1/122, 0/70, 6/71, 0/47, 0/64, 0/58, 0/41, 0/163; row 10 0 / 8);
+       the reviewer's own row 7 count is 0 diff / 0 tree / 0 history, control 2.
+       **Done when:** the re-run's G6 restates all 12 rows for its own range, each command and each same-pattern control written out in full on
+       its own line (no `D`, no "(history)", no "(same)"), exactly as run, with its real count (every control ≥ 1) and the commit it was taken
+       at; row 7 pastes the full body of its count-only script (secret read from `.env.dev`, never printed) and its diff / tree / history /
+       control counts; no evidence refers to a file outside the repo. All three audits re-run; G1-G10 restated.
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`
 Promise: `<promise>CLOSEOUT-COMPLETE</promise>` · max iterations 20 · **needs H6; manual M5**
   - [x] Approved (user, H2)
@@ -718,6 +745,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
     review finding 3. Closed as a ruling.
 
 - **Q22 — spec 36: `GET /rules` is not an array.** The spec says "`GET /api/firewall/rules` (200, array)"; the API answers an object grouped by type and mode (`{"ips":{"blacklist":[],"whitelist":[]},...}`; `?type=ip` -> `{"ip":{...}}`, README section 4). The collection asserts the real shape and the README says "grouped, not an array"; `src/` untouched. Reviewer: confirm the reading or rule that the API should change (out of scope here).
+  - **User ruling (2026-12-16): (A)** — "Q22 A". The collection's reading stands; spec 36 §1 item 3 amended by the reviewer from "(200, array)" to
+    "(200, an object grouped by type and mode)". No API change. Closed. (The "every rule `type === "ip"`" half of the same line is review finding 1, not Q22.)
 
 ## Notes for the next iteration
 
@@ -965,3 +994,13 @@ pinned and asked, not changed.
 - `npm audit` full is **20 moderate** (baseline 19): a new dev-only `semver` advisory (GHSA-rfgr-cjwv-66j6, ReDoS in range parsing); `package.json` / lockfile untouched, `--omit=dev` 0, `pip-audit` clean. Advisory-database drift, not this spec; the fix is a breaking `--force` / new dependency decision. 🟡 for spec 37's close-out audit.
 - One unidentified failing test in the first `npx jest --coverage` of the pass (584/585); three clean re-runs after. If it recurs: `npx jest --coverage 2>&1 | grep "●"`. 🟢
 - Spec 36 criterion 6 proves the expectations by curl; the Postman scripts are only compile-checked (`new Function`) here. M4 (the Runner) is the user's. `pm.execution.setNextRequest` needs a current Postman. 🟢
+
+### From the spec 36 review (2026-12-16)
+
+- N1 — the implementer's unidentified 584/585 coverage run did not recur in the reviewer's 3 `npx jest --coverage` runs + 1 `npm test` (all 585). Still 🟢 carried.
+- N2 — collection variables (`ruleId`, `domainRuleId`, `portRuleId`) persist in Postman between runs. If a later run's lookup fails, its PATCH / DELETE
+  reuse the previous run's id and answer 202 (async, the id is already deleted) — the failed lookup test is still red, so the run is not green. 🟢 —
+  optional hardening: `pm.collectionVariables.unset('ruleId')` etc. in the Create requests.
+- N3 — the structure test hardcodes the mount prefix `/api/firewall` and `GET /health` (both live in `server.ts`, not in the router). A new route on
+  `app` directly, outside `firewallRoutes`, would not be required by the test. 🟢 (spec asked for "every route `firewallRoutes` registers plus `/health`").
+- N4 — G6 evidence must live in the log itself: a scratchpad is session-only, so "commands are in g6.sh" cannot be reproduced later (finding 2). 🟢 process.

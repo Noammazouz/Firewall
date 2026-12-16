@@ -25960,3 +25960,140 @@ N1 (🟢) The first `npx jest --coverage` of this pass printed `Tests: 1 failed,
    re-runs (`npx jest --coverage`, once with grep and twice to files) -> 585 passed, 100 %. Not reproduced; recorded rather than dismissed - if it recurs, run `npx jest --coverage 2>&1 | grep "●"`.
 N2 (🟢) The Postman scripts use `pm.execution.setNextRequest` (the current API); the older global `postman.setNextRequest` is deprecated. If the user's Postman is old, M4 would show it.
 N3 (🟢) Mutations on UNTRACKED files cannot use `git checkout --`; keep a `cp` copy first (done here).
+
+SESSION - 2026-12-16 - SPEC 36 REVIEW: sent back (2 findings) (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8) - Postman collection (item 9)
+Range: a1562bb..bc44a13 (e549bdd feat + bc44a13 docs). Stack up (backend, db healthy, python running; migrate + seed exited 0).
+
+§0 PREFLIGHT (Read tool, this session)
+- AGENT.md - gate 6: Ralph work gated twice; done only when Reviewed is ticked.
+- .cursor/rules/FIREWALL_RULES.md - Security Audit before any feature is complete: npm audit + pip-audit + 12 categories.
+- .cursor/rules/preflight.mdc - verify by executing; a tick is a claim, output is evidence.
+- CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode mandatory unless suspended; suspended for this loop only (ruling 23, H2 confirmed).
+- ralph/PROMPT.md - G6: exact command as run + a same-pattern control per grep.
+- ralph/REVIEW.md - §7 is a stop; nothing written for §8 before M4 is observed or deferred in writing.
+- docs/plans/closeout-ralph-plan.md (rulings 20, 27, 28, 29), docs/plans/firewall-repo-todo-stages-1-12.md item 9 ("Done when: Collection Runner all
+  green against the dev stack; README says how to import it"), ralph/specs/36-postman-collection.md.
+
+§1 ORIENT
+git diff a1562bb..HEAD --stat -> 10 files: AGENT.md, README.md, docs/AI convestion.txt, docs/TESTING.md, docs/postman/dev.postman_environment.json (new, 16),
+docs/postman/firewall.postman_collection.json (new, 879), node-service/tests/unit/docs/postmanCollection.test.ts (new, 207), ralph/fix_plan.md,
+scripts/test-all.ps1, scripts/test-all.sh. Full diff read; implementer entry "CLOSE-OUT SPEC 36" read (25846-25962). First review of this spec.
+
+§2 RE-RUN
+node-service: npx tsc --noEmit -> exit 0 ; npx tsc -p tsconfig.scripts.json -> exit 0 ; npm run lint -> "✖ 10 problems (0 errors, 10 warnings)" (= baseline)
+  npm test -> "Test Suites: 41 passed, 41 total" / "Tests: 585 passed, 585 total"
+  npx jest --coverage -> "All files | 100 | 94.97 | 99.42 | 100" / 585 passed (3 runs, all clean - implementer N1 not reproduced)
+  npm audit -> "20 moderate severity vulnerabilities" (glob, minimatch, + semver 6.0.0-6.3.1 || 7.0.0-7.8.5 GHSA-rfgr-cjwv-66j6)
+  npm audit --omit=dev -> "found 0 vulnerabilities"
+  git diff a1562bb HEAD -- node-service/package.json node-service/package-lock.json | wc -l -> 0 ; npm ls semver -> only under @typescript-eslint, jest,
+  nodemon, ts-jest (dev). => +1 vs baseline 19 is advisory-database drift, dev-only, not this spec (carried 🟡 to spec 37, as the implementer noted).
+python-rule-service (env sourced): mypy src -> "Success: no issues found in 45 source files" ; pytest tests/unit -q -rw -> "613 passed" ;
+  pytest -q -rw -> "653 passed" ; alembic current -> "0003_rule_direction (head)" ; pip-audit -r requirements.txt -> "No known vulnerabilities found"
+No new warning.
+Criterion 1: fix_plan "35" Reviewed [x] (and 35a Reviewed [x], log "SPEC 35a RE-REVIEW: pass").
+Criterion 2 (as written, repo root) -> ok
+Criterion 3: npx jest tests/unit/docs/postmanCollection.test.ts --verbose -> "Tests: 9 passed, 9 total"
+Criterion 4 + reviewer mutations (each alone, restored with git checkout --, then green):
+  (a) PATCH request removed -> 1 failed (has a request for every route firewallRoutes registers, plus /health) -> restored 9 passed
+  (b) "delete ip" script have.status(202) -> (200) -> 1 failed (checks 202 and operation_id ...) -> restored 9 passed
+  (c) {"key":"password","value":"x"} in the environment -> 2 failed (exactly baseUrl and userId; no secret-looking value) -> restored 9 passed
+  R28 (reviewer, not done by the implementer) router.get('/rules/export', ...) added to src/adapters/in/http/routes/firewallRoutes.ts (2 insertions)
+      -> 1 failed (route coverage) -> restored 9 passed. Proves "a new route without a request fails the test".
+  R29 (reviewer) X-User-Id header removed from "Delete port rule" -> 1 failed (sends X-User-Id: {{userId}} ...) -> restored 9 passed
+  after all: git status --short -> clean ; git ls-files --eol node-service docs/postman | grep -c "w/crlf" -> 0
+Criterion 5: grep -ciE "amqps?://|password|secret" docs/postman/*.json .env.example ->
+  docs/postman/dev.postman_environment.json:0 / docs/postman/firewall.postman_collection.json:0 / .env.example:4
+Criterion 6 (live, curl in folder order, collection's values, same 10 x 500 ms lookup; script in reviewer scratchpad, outcome verbatim):
+  absence first: ip 0 / domain 0 / port 0
+  GET /health -> {"status":"ok"} [200]
+  POST /ips {"values":["203.0.113.120"],"mode":"blacklist","direction":"src"} -> {"status":"accepted","operation_id":"974af741-b6ff-477b-8ff0-6b98f9aa5d65"} [202]
+  POST /domains {"values":["closeout-postman.example.test"],"mode":"blacklist"} -> {"status":"accepted","operation_id":"4b9f171c-4f81-49a1-a125-b0f823467f51"} [202]
+  POST /ports {"values":[59120],"mode":"blacklist"} -> {"status":"accepted","operation_id":"810092ca-7a8a-417c-8fe9-93a14d7345c4"} [202]
+  GET /rules [200] keys=ips,domains,ports ips.blacklist isArray=true
+  lookup ip attempt 1: 670|ip|src|keys=ip|rules=1|notType=0
+  PATCH /rules/status {"ids":[670],"active":false} -> {"status":"accepted","operation_id":"ab6f9b50-474a-4a46-89d5-5187ac018cd1"} [202]
+  DELETE /rules {"ids":[670]} -> {"status":"accepted","operation_id":"d3b595ad-dd80-4c31-a51d-a03f48eaa89a"} [202]
+  lookup domain attempt 1: 671|domain|any|keys=domain|rules=1|notType=0 ; DELETE {"ids":[671]} -> {"status":"accepted","operation_id":"ec12c88e-d01f-4fcc-b285-1358bed51d63"} [202]
+  lookup port attempt 1: 672|port|any|keys=port|rules=1|notType=0 ; DELETE {"ids":[672]} -> {"status":"accepted","operation_id":"46590de8-bdc1-4274-b4a6-d7dc5b191e7f"} [202]
+  POST /ips {"values":["999.1.1.1"],"mode":"blacklist"} -> {"status":"error","code":"INVALID_IPV4","message":"Invalid IPv4 address: 999.1.1.1"} [400]
+  GET /api/firewall/nope -> {"status":"error","code":"ROUTE_NOT_FOUND","message":"Route not found"} [404]
+  POST /ips {"invalid": json} -> {"status":"error","code":"INVALID_JSON","message":"Request body is not valid JSON"} [400]
+  after 3 s, rules with the collection's values: ip 0 / domain 0 / port 0
+Criterion 7: grep -n "Postman" README.md -> 709 (test bullet), 726 (### Postman), 728 (files + env), 731 (Import both files, pick dev); import steps present.
+Criterion 8: README breakdown bullets 136+45+217+15+30+41+6+47+19+3+6+11+9 = 585 (awk sum) = npm test 585; 585 + 653 = 1238 (README, AGENT.md, TESTING.md).
+Criterion 9: gates above; Path Traversal row below.
+
+§3 HUNT
+- Weakened tests: git diff a1562bb..HEAD --name-status -- '*test*' -> A postmanCollection.test.ts, M scripts/test-all.ps1, M scripts/test-all.sh (one comment
+  line each, 576 -> 585). No existing test changed.
+- Frozen code: git diff a1562bb..HEAD --stat -- node-service/src node-service/scripts node-service/jest.config.js python-rule-service contracts
+  docker-compose.dev.yml docker-compose.prod.yml node-service/package.json node-service/package-lock.json | wc -l -> 0. No differential needed (no runtime change).
+- Spec defect: spec §1 item 3 "(200, array)" contradicts the API (and README §4, the system test, the agent). Q22 written by the implementer -> user ruled (A)
+  2026-12-16; spec line amended by the reviewer.
+- Tests that cannot fail: R28 and R29 above (both red).
+- Hostile inputs: no new boundary (no src change).
+- Echo / logging: no new error path. (The INVALID_IPV4 message quoting the rejected value is pre-existing domain behaviour, not this spec.)
+- Compose / secrets: no compose change; secrets 0 (row 7).
+- Scope creep: no newman, no new package, no prod environment file, no auth header beyond X-User-Id.
+- Stale docs: grep -rnE "\b576\b|\b1229\b|40 suites|\b569\b" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 -> (no output).
+  grep -rniE "postman" docs/*.md AGENT.md -> TESTING.md:53, AGENT.md:45 only (both new, true).
+- Requirements in prose: spec "GET /rules?type=ip (200, every rule type === "ip")" - only the found rule is checked -> FINDING 1.
+- Every request has pm.expect: node check -> 15/15.
+- Unrecorded notes: N2 (stale collection variables), N3 (prefix + /health hardcoded) -> fix_plan Notes.
+
+§4 SECURITY AUDIT (its own step)
+4a. Implementer's G6 present with 12 rows + 3 audits. Re-run of its rows with its D / control definitions expanded literally, at e549bdd:
+  D=git diff a1562bb..e549bdd -- . ':!docs/AI convestion.txt' ; control=git log -p --format= e549bdd -- . ':!docs/AI convestion.txt' ; each | grep -cE '<row regex>'
+  row 1 0/30 · row 2 33/53 · row 3 1/122 · row 4 0/70 · row 5 6/71 · row 6 0/47 · row 8 0/64 · row 9 0/58 · row 11 0/41 (X-User-Id 16/186) · row 12 0/163 ·
+  row 10 0 / control 8 -> every logged number reproduces. BUT the log points at "scratchpad script g6.sh" for the exact commands and gives row 7 as
+  `python -I g6_secrets.py` (no body); both files lived in the implementer's session scratchpad and are gone; controls are "control (history) -> N", against
+  the spec 35a re-review N1 ("From spec 36 on, write every H-control's regex out literally") -> FINDING 2.
+4b. Reviewer's audit, scoped to a1562bb..HEAD:
+| Category | Finding | Severity |
+|---|---|---|
+| Input Validation | no endpoint/schema touched: src diff 0 (§3 frozen stat). Collection sends only the existing validated shapes; criterion 6 negatives -> 400 INVALID_IPV4 / INVALID_JSON | none |
+| ReDoS | new regexes: UUID /^[0-9a-f]{8}-…-[0-9a-f]{12}$/i (fixed widths), SECRET_PATTERN /amqps?:\/\/|password|secret/i (literal alternation), /pm\.expect|pm\.response\.to\.have\.status/ - no nested quantifier; test-only / Postman sandbox, not on a server path | none |
+| Error Leakage | no response code changed (src diff 0); row 3 count 1 = `router.stack` (Express layer list) in the test | none |
+| Injection | row 4 diff 0 at e549bdd (the HEAD hit is fix_plan's note quoting `new Function`); collection bodies are static JSON + {{vars}} | none |
+| Path Traversal | postmanCollection.test.ts:19-23 two `join(__dirname, '../../../../docs/postman/<fixed>.json')`, :124-125 readFileSync of those two constants only; no input | none |
+| XSS | row 6 diff 0; no response body touched | none |
+| Sensitive Data | reviewer count-only script (reads CLOUDAMQP_URL password + POSTGRES_PASSWORD from .env.dev, prints counts): secrets read 2 / diff a1562bb..HEAD 0 / tree files 0 / history (log -p --all) 0 / control .env.dev 2; criterion 5 0/0 (control 4); `git check-ignore -q .env.dev` -> ignored | none |
+| Rate Limiting | row 8 diff 0; limits unchanged (write 100 / read 1000 per 15 min); a Runner pass is ~16 requests; body-parser order still carried | none |
+| CORS | row 9 diff 0; collection sends no Origin | none |
+| Dependencies | package files diff 0; npm audit 20 moderate dev-only (semver drift, 🟡 carried to spec 37), --omit=dev 0, pip-audit clean; base image unchanged | 🟡 carried (not this spec) |
+| Authentication | X-User-Id still unauthenticated (🚫 carried); the collection sends the same header (16 lines), nothing worse | carried |
+| Logging | row 12 diff 0; no log line added | none |
+No Critical / High.
+
+§5 RULES COMPLIANCE
+| Rule | Result |
+|---|---|
+| Hexagonal | no src change; the test imports the router factory + controller types (`import type`) - test-only |
+| Coding standards | explicit return types (isFolder, pathOf, flatten, registeredRoutes, stub); no `any` (`as unknown as T`); lint 0 errors |
+| Type precision | n/a (JSON + test interfaces) |
+| Naming | constants COLLECTION_PATH, SCHEMA_V21, NEGATIVE_FOLDER, SECRET_PATTERN |
+| Error handling | n/a |
+| Duplication | 15 request scripts repeat the 202/UUID block - acceptable, Postman has no shared-script import without collection-level scripts |
+| Don'ts | none hit |
+| Dependencies | none new (ruling 28) |
+| Ambiguity | "array" raised as Q22 (good); "every rule type === ip" narrowed without a Question (finding 1) |
+| Docs part of done | AI log entry present; CHANGELOG untouched (spec 37) |
+| Git | e549bdd feat: / bc44a13 docs(ralph): Conventional; branch feature/closeout-stages-1-12; not pushed (`git log origin/feature/closeout-stages-1-12..HEAD` lists both) |
+| G1-G10 | present with evidence; G6 not reproducible as written (finding 2) |
+
+§6 CRITERIA vs PLAN ITEM 9 "Done when"
+| Criteria | Status | Evidence |
+|---|---|---|
+| A request with a test script per endpoint (/health, POST ips/domains/ports, GET /rules with and without ?type=, PATCH status, DELETE) | ✅ Met | structure test 9/9; R28; 15/15 pm.expect |
+| Writes assert 202 + operation_id | ✅ Met | mutation (b); criterion 6 |
+| One negative case asserts 400 + code | ✅ Met | Invalid IP INVALID_IPV4, Malformed INVALID_JSON; criterion 6 |
+| Collection Runner all green against the dev stack | ⚠️ Partial | M4 deferred by the user to the re-review (finding 1 changes the collection) |
+| README says how to import it | ✅ Met | criterion 7 |
+| (spec) ?type=ip asserts every rule type === "ip" | ❌ Missing | finding 1 |
+
+§7 MANUAL M4
+Not observed. Deferred by the user 2026-12-16, verbatim: "Q22 A, defer M4 to the re-review". Q22 ruled (A) in the same message.
+
+VERDICT: sent back (2 findings) - see ralph/fix_plan.md item 36 "Review findings (2026-12-16)". Implemented unticked, Reviewed unticked, M4 unticked (deferred).
+Looked for and did not find: weakened/changed existing tests, src/Python/contract/compose/package changes, new dependency, secrets, new log lines, echo of input,
+stale counts, CRLF residue from mutations, a recurrence of the implementer's flaky run.
