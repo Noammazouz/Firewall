@@ -27681,3 +27681,301 @@ link or anchor; a secret in diff, tree, history or the stack's logs; an ARCHITEC
 
 fix_plan: item 37 Implemented unticked, Review findings 1-3, M5 line (observed, 2 deviations, re-check at re-review), H5 M5 note, Q27 (A) and Q28
 (confirmed) ruling lines, Notes "From the spec 37 review" N1-N5.
+
+====================================================================================================
+CLOSE-OUT SPEC 37 RE-RUN - 2026-12-16 (Opus 5.5 as implementer, Ralph loop) - review findings 1-3 (docs only)
+====================================================================================================
+Range 51bc739..8db7414 (work commit 8db7414: README.md + docs/plans/closeout-ralph-plan.md, 15 insertions / 4 deletions). No code,
+compose, test, lockfile or other doc changed (the review's "a re-run changes only README.md, closeout-ralph-plan.md, the log and fix_plan.md").
+
+What: README "Run it from zero" step 5 now says, before the curls, that the dev backend needs some seconds after `up -d` returns (ts-node under
+nodemon compiles first; `ps -a` already shows `Up`), how to tell it is ready (`logs backend` -> `Firewall API listening on port 3000`, now a
+command in the step's block) and that `curl: (52) Empty reply` / connection refused right after `up` means wait and retry. Step 6 names both
+`./scripts/test-all.sh` and `.\scripts\test-all.ps1`, the host tools they need (Node 24 + `npm install` in node-service/, the Python venv +
+`pip install -r requirements.txt`, link to "Running locally") and that they start the dev db themselves (test-all.sh:42 / .ps1:121 `up -d db`).
+closeout-ralph-plan.md: "No review in this phase found a behaviour bug in shipped code" -> "No send-back in this phase concerned a behaviour bug
+in shipped code", plus the two real bugs review notes / manual checks found (33 N1 -> 33a; M1 -> Q9).
+Why: spec 37 review findings 1-3 (M5: the user's "3 yes 4 yes"; the accuracy finding). Best practice: Yes - the wait is placed before the curls
+(a newcomer reads top-down; the first draft of this pass had it after them and was moved), and the ready signal is the backend's real log line,
+checked against the running stack (below). Gap: "15 s or more" is from one M5 measurement (seed 14:40:06 -> listening 14:40:20), not a bound.
+
+PREFLIGHT (Read tool, this iteration)
+- AGENT.md (cat) - "Run every test in the repo": test-all.sh / test-all.ps1, both kept in step -> finding 2 names both.
+- .cursor/rules/FIREWALL_RULES.md - Security Audit (MANDATORY): npm audit + pip-audit + 12 categories even for a docs-only pass -> G6 below.
+- .cursor/rules/preflight.mdc - "Verify by executing": the step-5 log line was checked on the live backend, not taken from the review.
+- CLAUDE.local.md - tutor mode; suspended for this loop by H2 (ruling 23 confirmed 2026-12-08).
+- ralph/PROMPT.md - "Review findings ... are additional acceptance criteria for this pass".
+- ralph/fix_plan.md - item 37: Implemented unticked, findings 1-3 with "Done when"; 37a Reviewed ticked (so not blocked).
+- ralph/specs/37-readme-and-closeout.md - criteria 1-10 + the Q26 addendum.
+
+REVIEW FINDINGS (each "Done when", run this pass)
+[x] F1 step 5 wait / ready signal.
+$ grep -n "Firewall API listening" README.md
+92:   `ps -a` already shows it `Up`. It is ready when its log shows `Firewall API listening on port 3000`.
+98:   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend   # wait for: Firewall API listening on port 3000
+(2 lines, both inside "Run it from zero", which spans 57-126.)
+$ sed -n '/^5\. \*\*Check it came up/,/^6\. /p' README.md
+5. **Check it came up.** Give the backend a few seconds after `up -d` returns: the dev `backend` runs ts-node
+   under nodemon, so it compiles before it opens port 3000 (on Windows this can take 15 s or more), even though
+   `ps -a` already shows it `Up`. It is ready when its log shows `Firewall API listening on port 3000`.
+   `curl: (52) Empty reply from server` or "connection refused" right after `up` means it is not listening yet -
+   wait and retry, it is not a failure.
+
+   ```bash
+   docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a   # migrate and seed: exited (0); backend, db, python-rule-service: running
+   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend   # wait for: Firewall API listening on port 3000
+   curl http://localhost:3000/health                                     # {"status":"ok"}
+   curl -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules       # 200, the rules grouped by type
+   ```
+
+   ⚠️ `python-rule-service` consumes the queue named in `.env.dev` and writes a row for each valid message.
+6. **Next:** ...   (the closing line of the range; step 6 pasted under F2)
+Live check of the ready signal (stack up from the main folder):
+$ docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend 2>&1 | grep "Firewall API listening on port 3000" | cut -c1-160
+backend-1  | 2026-12-16 14:52:19 [info] : Firewall API listening on port 3000 {"port":3000,"environment":"dev","database":"postgresql://postgres:****@
+   (ANSI colour codes around "info" removed here; the DB URL is masked by the app.)  The string is CONSTANTS.APP_NAME 'Firewall API'
+   (env.ts:554) + index.ts:98 `${CONSTANTS.APP_NAME} listening on port ${config.PORT}`.
+$ curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/health
+200
+
+[x] F2 step 6 names both scripts + host tools.
+$ sed -n '/^## Run it from zero/,/^## Decisions/p' README.md | grep -c "test-all.ps1"
+1
+Step 6 as committed:
+6. **Next:** the endpoints below ([API Endpoints](#api-endpoints)), the curl walk-through in
+   [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md), the Postman collection in [`docs/postman/`](docs/postman/)
+   ([Postman](#postman)), and the tests ([Testing](#testing)). To run every test on the host:
+   `./scripts/test-all.sh` (Git Bash / Linux) or `.\scripts\test-all.ps1` (Windows PowerShell). Both need the
+   host tools from step 1 - Node.js 24 with `npm install` run in `node-service/`, and the Python venv in
+   `python-rule-service/venv` with `pip install -r requirements.txt` (see
+   [Running locally](#running-locally-faster-iteration)); they start the dev `db` themselves if it is down.
+Claim "start the dev db themselves" checked:
+$ grep -nE "up -d db" scripts/test-all.sh scripts/test-all.ps1
+scripts/test-all.sh:42:  "${COMPOSE[@]}" up -d db || { echo "could not start the database" >&2; exit 1; }
+scripts/test-all.ps1:121:        & docker @ComposeArgs up -d db
+Criterion 5 re-run: see c5 below (40 links / 28 paths / 0 missing; 12 anchors / 0 unresolved; the +1 link and +1 anchor are step 6's new
+"Running locally" link).
+
+[x] F3 close-out sentence.
+$ grep -n "No review in this phase found a behaviour bug" docs/plans/closeout-ralph-plan.md
+(no output, exit 1)
+$ sed -n 246,251p docs/plans/closeout-ralph-plan.md
+ten were sent back at least once** after the implementer said it was done; 27, 28, 33 and 37a passed their
+first review (28 and 37a after a ruling-driven re-run). **No send-back in this phase concerned a behaviour bug in shipped code** - every send-back
+was evidence that did not reproduce as written, a doc made stale by the spec, or a requirement written in
+prose and narrowed. Review notes and manual checks did find two real ones: the spec 33 review's N1 (the seed's
+wrong-id guard was not atomic → spec 33a) and M1 in the spec 29 re-review (`npm run db:seed` -> `tsx: not found`,
+a broken script → Q9, fixed in spec 33). Spec 37 (this close-out) is awaiting its review and M5 at the time of writing.
+Spec 37's own row in that table: "once reviewed (not now)" per the finding - not added.
+
+SPEC CRITERIA (all 10 re-run this pass)
+[x] 1. $ grep -n -E "^\s+- \[x\] (Reviewed|Manual M[1-4])" ralph/fix_plan.md | cut -c1-90
+42 (26 Reviewed), 63 (27), 71 (28), 82 (M1), 87 (29), 120 (M2), 125 (30), 170 (31), 195 (M3), 199 (32), 253 (33), 267 (34), 324 (33a),
+363 (35), 413 (35a), 452 (M4), 458 (36), 509 (37a) - 18 lines, the same as the review's.
+$ grep -n "^| H6" ralph/fix_plan.md | cut -c1-160
+567:| H6 | Rule on the two Questions below (item 11, version number) | ✅ 2026-12-16, user verbatim: "Q1 A, Q2 A" — keep the compiled `docs/AI convestion.txt
+[x] 2. $ grep -c "http://192.168.56.1:3000/api/firewall/rules" README.md
+1
+[x] 3. seven grep -nF (same patterns as the first pass) -> 133, 134, 135, 136, 137, 138, 139 (each +9 from the first pass: step 5/6 added 9 lines).
+$ grep -n "^## " README.md
+13:## Features / 36:## Stack / 57:## Run it from zero (dev stack) / 127:## Decisions and deviations / 143:## Project Structure / 282:## Getting Started /
+570:## API Endpoints / 739:## Validation & Error Handling / 786:## Testing / 858:## Architecture Principles / 879:## GitHub Flow / 890:## Documentation / 908:## Notes
+(13 headings; the table (127) sits before "## API Endpoints" (570)).
+[x] 4. $ grep -n "migrate\|db:seed\|.env.example" README.md | cut -c1-120 | wc -l -> 21 (68, 73, 74, 75, 85, 88, 89, 97, 151, 163, 205, 297, 302, 381, 498, 500,
+507, 511, 515, 516, 564)
+$ grep -n "alembic upgrade head" README.md | cut -c1-120
+86:   runs `alembic upgrade head` and exits 0 (spec 29); then the one-shot `seed` service creates dev user `1` if it
+88:   migration and no manual seed step** - do not run `alembic upgrade head` or `npm run db:seed` by hand in this
+507:`migrate` service (the Python `production` image running `python -m alembic upgrade head`). Every
+529:| `python -m alembic upgrade head` | Apply all migrations (`0001_baseline`, `0002_processed_operations`, `0003_rule_
+(88 = "do not ... by hand"; 529 = host-only table) - no instruction to run it by hand in the compose flow.
+[x] 5. $ python -I -c "<link one-liner, verbatim as in the CLOSE-OUT SPEC 37 entry criterion 5>"
+40 relative links, 28 with a path, 0 missing []
+$ python -I -c "<anchor one-liner, verbatim as in the CLOSE-OUT SPEC 37 entry criterion 5>"
+12 in-page anchors, 0 unresolved; 3 cross-file anchors, 0 unresolved
+[x] 6. ARCHITECTURE.md refs: arch_refs.sh rebuilt verbatim from the CLOSE-OUT SPEC 37 body (scratchpad), run from the repo root:
+$ bash arch_refs.sh > arch_now.txt; wc -l < arch_now.txt -> 65
+$ git diff --stat 7371dd4 -- docs/ARCHITECTURE.md node-service/src python-rule-service | wc -l -> 0
+$ diff <(LC_ALL=C sort arch_log.txt) <(LC_ALL=C sort arch_now.txt) && echo "65 IDENTICAL as sets"   (arch_log.txt = the 65 lines of the first pass's output)
+65 IDENTICAL as sets
+8 bare continuations, sed -n per pair, this pass: RabbitMqCommandPublisher.ts:72 mandatory: true, / consumer.py:125 self._queue = await
+channel.get_queue(...) / handler.py:104 if routing_key is None or not check_routing_key(...) / handler.py:106 converted = to_trusted_command(message) /
+apply_delete...:31 deleted = set(self._repository.delete_owned(...)) / apply_delete...:33 return Err(ApplicationError(code=ErrorCode.RULES_NOT_FOUND ...
+/ apply_set_rule_status...:32 return Err(ApplicationError(code=ErrorCode.RULES_NOT_FOUND ... / postgres_rule_repository.py:76 .where(RuleRow.id.in_(...)
+-> 73 checked, 73 match (nothing quoted moved: code and ARCHITECTURE.md diff since 7371dd4 = 0).
+[x] 7. $ grep -n "\"version\"" node-service/package.json ; grep -n "^## \[" CHANGELOG.md | head -2
+3:  "version": "5.1.0",   5:## [5.1.0] - 2026-12-16   64:## [5.0.0] - 2026-12-03
+$ grep -rn "5\.0\.0" README.md AGENT.md docs/*.md | wc -l -> 11: README 637, 658, 705, 726 ("Breaking change in 5.0.0"), 910 ("Since 5.0.0"),
+API_EXAMPLES 76, 104, 145, 172, BROKER_SETUP 74, SECURITY_AUDIT 18 - all dated history.
+[x] 8. Carried list evidence, this pass:
+$ grep -n "isBodyParserError(err)" node-service/src/adapters/in/http/middleware/errorHandler.ts -> 42:  if (isBodyParserError(err)) {
+$ grep -n "app.use(express.json());\|app.use(writeLimiter);" node-service/src/adapters/in/http/server.ts -> 72:  app.use(express.json()); / 74:  app.use(writeLimiter);
+$ grep -rc "ConflictError" node-service/src | awk -F: '{s+=$2} END{print s}' -> 0
+$ grep -rn "new NotFoundError" node-service/src -> node-service/src/adapters/in/http/middleware/routeNotFound.ts:19:  next(new NotFoundError(ROUTE_NOT_FOUND_MESSAGE, ROUTE_NOT_FOUND_CODE));
+$ grep -n "private toDomain" node-service/src/adapters/out/persistence/PostgresRuleRepository.ts -> 30:  private toDomain(dbRow: typeof rulesTable.$inferSelect): FirewallRule {
+$ grep -cE ":\s*any\b|as any\b" node-service/src/adapters/out/persistence/PostgresRuleRepository.ts -> 0
+$ cd node-service && npx eslint src --ext .ts 2>&1 | grep -c "warning" -> 0
+$ cd node-service && npx jest malformedBody PostgresRuleRepository 2>&1 | grep -E "^Tests:" -> Tests:       19 passed, 19 total
+$ python -I -c "print(open('docs/plans/project9-ralph-plan.md',encoding='utf-8').read().count('🚫'))" -> 3
+$ git diff 7560d2a..HEAD -- docs/plans/project9-ralph-plan.md | grep -cE "^[-+]\| 1a? \|" -> 0 (rows 1 / 1a untouched, stay 🚫)
+[x] 9. Stale-doc grep (README, AGENT.md, docs/*.md, scripts/test-all.*):
+$ grep -nE "\b(454|480|488|500|521|569|576|575|609|611|649|1099|1222|215)\b" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | wc -l -> 21
+   (= the first pass and the review; README 768 is the 500 status row, 834 "up t[o]" Postman retry wording; the rest are docs/ history:
+   ARCHITECTURE 172, BUG_REPORT 293/303/313, IMPLEMENTATION_SUMMARY 129, project9-migration-analysis 21/23/38/81/173/224, SECURITY_AUDIT 19/128/192/247,
+   TESTING 80/132/229/327 - none a current count.)
+$ grep -nE "ConflictError|adapters/database/seed|\btsx\b|node:20" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | cut -c1-120
+docs/project9-migration-analysis.md:20 and :78 only (P9 history).
+$ grep -niE "malformed.{0,60}500|500.{0,40}malformed" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 -> (no output, rc=1)
+$ grep -n "RATE_LIMIT" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | wc -l -> 9 (README 27/767/801, AGENT 53/54, API_EXAMPLES 377,
+   ARCHITECTURE 235/236, TESTING 58) - all write 100 / read 1000.
+$ grep -nE "run --rm test" README.md docs/QUICK_START.md | cut -c1-200   (Q26 addendum)
+README.md:363:... run --rm test   # Node suite in a one-off container - can time out under load, see Testing
+README.md:807:... run --rm test   # Node suite in a one-off container (see the note below)
+README.md:813:for both services. The containerised `run --rm test` runs the same 585 Node tests, but on Windows bind mounts it   (-> "The test gate is the host run", 812)
+docs/QUICK_START.md:144:... run --rm test   # Node suite in a container - can time out under load; the host run below is the gate
+Current counts (subtotals re-added): Node 585 (jest), Python 613 unit + 40 integration = 653 (collect-only 653 / 613), 585 + 653 = 1238 =
+README:30 / AGENT:19; scripts/test-all.sh:32/60 and .ps1:107/147 say 585 / 653 (613 + 40). This pass changed no count.
+Line references into README from other docs: $ git grep -nE "README\.md:[0-9]+" HEAD -- AGENT.md 'docs/*.md' -> project6-ralph-plan.md:327 only (history).
+[x] 10. Full gates - see G3; test-all exit 0; test:system 1 passed; audits; whole-phase secret count in G6 row 7.
+
+G3 GATES (this pass, working tree = 8db7414)
+$ cd node-service && npx tsc --noEmit -> exit 0 ; npx tsc -p tsconfig.scripts.json -> exit 0
+$ npm run lint 2>&1 | tail -2 -> ✖ 10 problems (0 errors, 10 warnings)   (= baseline, Q15)
+$ npx jest --coverage 2>&1 | grep -E "All files|^Tests:|^Test Suites:"
+All files                        |     100 |    94.97 |   99.42 |     100 |
+Test Suites: 41 passed, 41 total
+Tests:       585 passed, 585 total
+$ npm test -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total
+$ git ls-files --eol . | grep -c "w/crlf"   (in node-service) -> 0
+$ cd python-rule-service (set -a; source ../.env.dev; source .env.dev; set +a), P=venv/Scripts/python.exe
+$P -m mypy src | tail -1 -> Success: no issues found in 45 source files
+$P -m pytest tests/unit -q -rw | tail -1 -> 613 passed in 8.30s
+$P -m pytest -q -rw | tail -1 -> 653 passed in 15.13s
+$P -m pytest --collect-only -q | tail -1 -> 653 tests collected ; tests/unit -> 613 tests collected
+$P -m alembic current | tail -1 -> 0003_rule_direction (head)
+$ (queue first, read-only) PYTHONPATH=src $P scripts/queue_status.py -> messages=0 consumers=1
+$ cd node-service && npm run test:system -> Tests: 1 passed, 1 total / Time: 10.285 s / exit=0   (Q28: confirmed by the user)
+$ curl -s -H "X-User-Id: 1" "http://localhost:3000/api/firewall/rules?type=ip" | grep -c "203.0.113.110" -> 0
+$ "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh | tail -4 -> node-service PASS / python-rule-service PASS / All suites passed. / exit=0
+No new warning.
+
+G6 - SECURITY AUDIT (its own step; range 51bc739..8db7414, taken at 8db7414; every control is the row's own regex on the phase range
+5d24296..7560d2a and is >= 1). Docs-only pass: every "code" line is 0.
+Audits:
+$ cd node-service && npm audit 2>&1 | grep -E "vulnerabilities" -> 19 moderate severity vulnerabilities
+$ npm audit --omit=dev 2>&1 | tail -1 -> found 0 vulnerabilities
+$ npm audit --json | python -I -c "...metadata.vulnerabilities; sorted(vulnerabilities)" -> {'moderate': 19, 'high': 0, 'critical': 0, 'total': 19};
+  ['@jest/core', '@jest/expect', '@jest/globals', '@jest/reporters', '@jest/transform', 'babel-jest', 'babel-plugin-istanbul', 'glob', 'jest',
+  'jest-circus', 'jest-cli', 'jest-config', 'jest-resolve-dependencies', 'jest-runner', 'jest-runtime', 'jest-snapshot', 'minimatch', 'nodemon',
+  'test-exclude'] = the 19 "Accepted (Q23)" names (baseline).
+$ cd python-rule-service && venv/Scripts/python.exe -m pip_audit -r requirements.txt | tail -1 -> No known vulnerabilities found
+Rows (R=51bc739..8db7414, CP="node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations"; each line exactly as run with
+R and CP expanded):
+Row 1 Input Validation:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(safeParse|\.enum\(|Literal\[|BaseModel)'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(safeParse|\.enum\(|Literal\[|BaseModel)'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(safeParse|\.enum\(|Literal\[|BaseModel)'   -> 3
+Row 2 ReDoS:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp|re\.compile|\.match\(|\.test\()'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(new RegExp|re\.compile|\.match\(|\.test\()'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp|re\.compile|\.match\(|\.test\()'   -> 35
+Row 3 Error Leakage:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack\b|traceback|err\.message)'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(\.stack\b|traceback|err\.message)'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack\b|traceback|err\.message)'   -> 9
+Row 4 Injection:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)'   -> 14
+Row 5 Path Traversal:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes\(|read_text\(|path\.join|open\()'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(readFile|readdirSync|read_bytes\(|read_text\(|path\.join|open\()'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes\(|read_text\(|path\.join|open\()'   -> 10
+Row 6 XSS:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\()'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\()'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\()'   -> 5
+Row 7 Sensitive Data - count-only script g6_secrets.py (scratchpad; reads both real passwords from .env.dev, never prints them). Body = the
+  CLOSE-OUT SPEC 37 entry's script plus one source line; full body:
+  # Count-only: reads the two real passwords from .env.dev, never prints them.
+  import re, subprocess, sys
+  env = open('.env.dev', encoding='utf-8').read()
+  def val(k):
+      m = re.search(r'^\s*' + k + r'\s*=\s*(.*)$', env, re.M)
+      return m.group(1).strip().strip('"').strip("'")
+  amqp_pw = re.match(r'amqps?://[^:]+:([^@]+)@', val('CLOUDAMQP_URL')).group(1)
+  pg_pw = val('POSTGRES_PASSWORD')
+  def git(*a):
+      return subprocess.run(['git', *a], capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
+  start, phase = sys.argv[1], sys.argv[2]
+  sources = {
+      'diff ' + start + '..HEAD': git('diff', start + '..HEAD'),
+      'diff ' + phase + '..HEAD (whole phase)': git('diff', phase + '..HEAD'),
+      'working tree vs ' + start + ' (uncommitted incl.)': git('diff', start),
+      'tree (git grep HEAD)': git('grep', '-h', '-F', '-e', amqp_pw, '-e', pg_pw, 'HEAD'),
+      'history (git log -p --all)': git('log', '-p', '--all', '--format='),
+      'control .env.dev': env,
+  }
+  for name, text in sources.items():
+      print(f'{name}: amqp={text.count(amqp_pw)} pg={text.count(pg_pw)}')
+  $ python -I g6_secrets.py 51bc739 5d24296   (repo root, HEAD 8db7414)
+    diff 51bc739..HEAD: amqp=0 pg=0
+    diff 5d24296..HEAD (whole phase): amqp=0 pg=0
+    working tree vs 51bc739 (uncommitted incl.): amqp=0 pg=0
+    tree (git grep HEAD): amqp=0 pg=0
+    history (git log -p --all): amqp=0 pg=0
+    control .env.dev: amqp=1 pg=1
+  $ grep -rnE "amqps?://[^:@/ ]+:[^@ ]+@" README.md docs/plans/closeout-ralph-plan.md | wc -l   -> 0
+  control (same regex): $ grep -cE "amqps?://[^:@/ ]+:[^@ ]+@" .env.example   -> 1 (the placeholder URL)
+  The backend log line pasted under F1 was cut at 160 chars and its DB URL is the app's own `****` mask; nothing from .env.dev printed.
+Row 8 Rate Limiting:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|Limiter\b|writeLimiter|readLimiter)'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(rateLimit|Limiter\b|writeLimiter|readLimiter)'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|Limiter\b|writeLimiter|readLimiter)'   -> 13
+Row 9 CORS:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control)'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control)'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control)'   -> 26
+Row 10 Dependencies:
+  $ git diff 51bc739..8db7414 -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt python-rule-service/requirements-dev.txt | grep -cE '^[+-][^+-]'   -> 0
+  control: $ git diff 5d24296..7560d2a -- node-service/package.json node-service/package-lock.json | grep -cE '^[+-][^+-]'   -> 23
+Row 11 Authentication:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(x-user-id|X-User-Id|extractUserId)'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(x-user-id|X-User-Id|extractUserId)'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(x-user-id|X-User-Id|extractUserId)'   -> 46
+Row 12 Logging:
+  $ git diff 51bc739..8db7414 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.(info|warn|error|debug)|console\.|log\.(info|warning|error))'   -> 0
+  $ git diff 51bc739..8db7414 -- node-service/src node-service/scripts python-rule-service/src python-rule-service/migrations | grep -cE '^\+.*(logger\.(info|warn|error|debug)|console\.|log\.(info|warning|error))'   -> 0
+  control: $ git diff 5d24296..7560d2a -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.(info|warn|error|debug)|console\.|log\.(info|warning|error))'   -> 22
+| Category | Finding | Severity |
+|---|---|---|
+| Input Validation | docs only, r1 0/0 | none |
+| ReDoS | r2 0/0 | none |
+| Error Leakage | r3 0/0; step 5 names a log line, not an error body | none |
+| Injection | r4 0/0 | none |
+| Path Traversal | r5 0/0 | none |
+| XSS | r6 0/0 | none |
+| Sensitive Data | r7 0 in diff / whole phase / working tree / tree / history, control 1/1; README URL regex 0, control 1 | none |
+| Rate Limiting | r8 0/0; README limits text unchanged | none (🟡 carried row 12) |
+| CORS | r9 0/0 | none |
+| Dependencies | r10 0, npm audit 19 moderate dev-only = baseline, --omit=dev 0, pip-audit clean | 🟡 carried (Q23) |
+| Authentication | r11 0/0; X-User-Id unchanged, README top warning unchanged | 🚫 carried (rows 1/1a) |
+| Logging | r12 0/0; no log line added (the README quotes an existing one) | none |
+No Critical / High. Nothing new.
+
+G1-G10
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Rule files read this iteration | Preflight above: 7 files, one rule each |
+| G2 | Every criterion / finding run this pass | F1-F3 and criteria 1-10 above, output pasted |
+| G3 | Full gates | tsc 0 / 0; lint 0 errors 10 warnings; jest 585/585, 41 suites; coverage All files 100; mypy clean (45); pytest 613 / 653; test-all exit 0; test:system 1 passed. No new warnings |
+| G4 | Nothing stubbed | real db, real broker (test:system, queue 0 before), live backend log; nothing blocked |
+| G5 | No test weakened or re-aimed | $ git diff 51bc739..8db7414 --name-status -- '*test*' -> (no output); outcome table diff empty (no python change) |
+| G6 | Security Audit | section above: 12 rows + controls 3/35/9/14/10/5/13/26/23/46/22, row 7 0/0/0/0/0 control 1/1; three audits = baseline |
+| G7 | Rules compliance | $ git diff --stat 51bc739..8db7414 -- node-service python-rule-service contracts docker-compose.dev.yml docker-compose.prod.yml | wc -l -> 0; no code, so boundaries / types / naming / duplication unchanged by construction |
+| G8 | Docs part of done | this entry; stale grep (criterion 9) incl. scripts/test-all.*; counts unchanged and re-added (585 + 653 = 1238; 613 + 40 = 653); CHANGELOG untouched (written in the first pass, docs fixes need no new entry) |
+| G9 | Ambiguity | no Question: each finding's "Done when" was followed as written; "15 s or more" is stated as an observation (M5), not a bound; no seam added |
+| G10 | Committed | 8db7414 (docs) + this log/fix_plan commit on feature/closeout-stages-1-12; git status --short clean after it |
+
+Not covered by the checklist: N3 (README:286 backticked link, pre-existing) left as is - optional, out of the findings' scope. M5 re-check (the user
+reads steps 5 and 6) is the reviewer's, REVIEW §7.

@@ -511,7 +511,14 @@ Promise: `<promise>AUDIT-FIX-COMPLETE</promise>` · max iterations 10 · no manu
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`
 Promise: `<promise>CLOSEOUT-COMPLETE</promise>` · max iterations 20 · **needs H6; manual M5**
   - [x] Approved (user, H2)
-  - [ ] Implemented (Opus 5.5 as implementer, Ralph loop) — 2026-12-16 (log "CLOSE-OUT SPEC 37", work commit 7371dd4): README top-level 🚫
+  - [x] Implemented (Opus 5.5 as implementer, Ralph loop) — re-run 2026-12-16 (log "CLOSE-OUT SPEC 37 RE-RUN", work commit 8db7414): findings
+    1-3 closed, only `README.md` + `docs/plans/closeout-ralph-plan.md` changed. F1: step 5 opens with the wait (ts-node under nodemon), the ready
+    signal `Firewall API listening on port 3000` (checked on the live backend log) and "Empty reply / refused = wait and retry", plus `logs backend` in
+    its block (`grep -n "Firewall API listening" README.md` -> 92, 98). F2: step 6 names `test-all.sh` and `test-all.ps1` + host tools (`grep -c` -> 1).
+    F3: grep -> no output; sentence now "No send-back ... concerned a behaviour bug", with 33 N1 -> 33a and M1 -> Q9 named. Criteria 1-10 re-run (links
+    40 / 28 / 0 missing, anchors 12 + 3 / 0; arch refs 65 identical as a set + 8); Node 585 / 41 at 100 %, Python 613 / 653, mypy clean, test-all exit 0,
+    test:system pass; audits = baseline; G6 12 rows + controls, secrets 0 everywhere (control 1/1). M5 re-check is the reviewer's.
+    First pass: 2026-12-16 (log "CLOSE-OUT SPEC 37", work commit 7371dd4): README top-level 🚫
     warning, "Run it from zero (dev stack)" (6 steps, three env files by name, one `up`, no manual migrate/seed), the VM agent URL + read-limit note,
     the 7-row decisions table (before "## API Endpoints"), stale lines fixed (prod `down`, 413 / 429 rows, `exec -w`, Q26 `run --rm test` wording);
     QUICK_START / TESTING stale counts; ARCHITECTURE.md 73 refs re-checked (8 fixed), diagram + §5; CHANGELOG [5.1.0] + package.json 5.1.0 (H6);
