@@ -6590,5 +6590,41 @@ Q7 - closed by §2.2 and block 5.
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-16 - SPEC 12 IMPLEMENTATION (pass 1)
+================================================================================
+What / why: the one hook function is now registered at PRE_ROUTING and LOCAL_OUT through an array of two
+nf_hook_ops (nf_register_net_hooks / nf_unregister_net_hooks), so a "dst" rule also stops the VM's own
+packets. firewall_hook_func() untouched. Only kernel/firewall_module.c changed. Written, not run (ruling 20).
+
+Criteria (commands run this pass, Git Bash):
+ 1. dependency: fix_plan.md spec 11 lines show "[x] Reviewed (Opus) - 2026-12-16 pass" -> met (read directly).
+ 2. grep NF_INET_ -> 377 .hooknum = NF_INET_PRE_ROUTING ; 383 .hooknum = NF_INET_LOCAL_OUT (both in firewall_hooks[])
+ 3. grep nf_(un)?register_net_hooks?( -> 899 nf_register_net_hooks(&init_net, firewall_hooks, (ARRAY_SIZE on next line)
+                                         928 nf_unregister_net_hooks(&init_net, firewall_hooks, (ARRAY_SIZE on next line)
+    (the calls wrap onto a second line for the 80-column rule; arguments are exactly firewall_hooks, ARRAY_SIZE(firewall_hooks))
+ 4. grep -nw firewall_hook -> no output (grep exit 1)
+ 5. exit order: nf_unregister_net_hooks 928 < genl_unregister_family 935 < synchronize_rcu 937 < firewall_ruleset_free(rs) 938
+ 6. grep -c NF_IP_PRI_FIRST -> 2
+ 7. diff hunks start at new lines 355, 359(373), 895, 902, 928; hook func spans 289-353 -> no hunk inside it
+ 8. git diff --stat c323e5c..HEAD -- protocol header, firewall-agent, deploy, tests, README -> empty
+ 9. git diff --stat c323e5c..HEAD -> kernel/firewall_module.c only (+39 -11) before this log/tick commit
+Manual M12: not mine.
+
+Gates:
+| G1 | AGENT.md (hook path: no alloc/sleep/locks), closeout plan (ruling 12: two ops, register_net_hooks), PROMPT.md, fix_plan.md, spec 12 |
+| G2 | above |
+| G3 | nf_register_net_hooks(struct net*, const struct nf_hook_ops *reg, unsigned int n) - net/netfilter/core.c:584 (v7.0); loops nf_register_net_hook, on error `nf_unregister_net_hooks(net, reg, i)` for i>0 (lines 597-600) -> partial cleanup confirmed
+|    nf_unregister_net_hooks(struct net*, const struct nf_hook_ops*, unsigned int hookcount) - core.c:604
+|    NF_INET_LOCAL_OUT - include/uapi/linux/netfilter.h:46 (enum nf_inet_hooks)
+|    __ip_local_out() - net/ipv4/ip_output.c:102: uses ip_hdr(skb), then nf_hook(NFPROTO_IPV4, NF_INET_LOCAL_OUT, ...) at :120 -> IP header is the network header at LOCAL_OUT, as at PRE_ROUTING; hook body needs no change (A4)
+|    Source fetched from raw.githubusercontent.com tag v7.0 (bootlin unavailable to the fetch tool).
+| G4 | init: alloc empty ruleset fail -> return -ENOMEM (nothing held); genl_register_family fail -> err_free frees ruleset; nf_register_net_hooks fail -> err_family unregisters family then frees ruleset; the call itself undoes its partial registrations. Exit: hooks, family, synchronize_rcu, free. Hook runs in atomic/RCU context, unchanged, no new allocation.
+| G5 | no unit tests possible for hook registration; behaviour pinned by manual M12 (reviewer). Nothing claimed as run.
+| G6 | REVIEW 4 rows touched: unload order (grep above, hooks first); hook path unchanged (diff outside body); no new input parsing. No findings. Residual risk: port/any rules now also drop own outgoing traffic (documented in code comment; README in spec 16).
+| G7 | scope: only kernel/firewall_module.c plus this log and fix_plan tick. No Questions.
+| G8 | commit 30872b7 feat(kernel); log + tick commit follows; status clean after.
+| G9 | (a) open-literal scan of kernel/firewall_module.c: only pre-existing lines with closed/continued literals, none new; (b) no new macro/arithmetic: ARRAY_SIZE yields size_t, passed to unsigned int param n (value 2, constant, no -Wconversion issue for a constant expression); (c) no new static functions; firewall_hooks is used in init and exit.
+
+================================================================================
 END OF LOG
 ================================================================================

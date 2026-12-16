@@ -46,7 +46,7 @@ Review spec NN per ralph/REVIEW.md.
 - **12** — Item 1b: the second Netfilter hook at `LOCAL_OUT` → `ralph/specs/12-kernel-local-out-hook.md`
   Promise: `<promise>SPEC12-LOCAL-OUT-COMPLETE</promise>` · max iterations 8 · **manual M12**
   - [x] Approved (user, H2 — 2026-12-08)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-16 pass 1 (log "SPEC 12 IMPLEMENTATION (pass 1)")
   - [ ] Manual M12 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
