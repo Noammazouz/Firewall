@@ -26097,3 +26097,113 @@ Not observed. Deferred by the user 2026-12-16, verbatim: "Q22 A, defer M4 to the
 VERDICT: sent back (2 findings) - see ralph/fix_plan.md item 36 "Review findings (2026-12-16)". Implemented unticked, Reviewed unticked, M4 unticked (deferred).
 Looked for and did not find: weakened/changed existing tests, src/Python/contract/compose/package changes, new dependency, secrets, new log lines, echo of input,
 stale counts, CRLF residue from mutations, a recurrence of the implementer's flaky run.
+
+CLOSE-OUT SPEC 36 RE-RUN - 2026-12-16 (Sonnet 5.5 as implementer, Ralph loop iteration 1 of the re-run) - Postman collection, review findings 1-2
+Start: 65a366e (review commit). Code commit: 4b4b96c (fix(postman)). Range for G5/G6: 65a366e..4b4b96c. Stack: dev stack up (backend, db healthy, python running).
+Scope: finding 1 changes ONLY the "Get IP rules (wait for create)" request's test script (+7 lines); finding 2 is this entry. Nothing under node-service/, python-rule-service/, contracts/, compose, README, AGENT.md changed.
+
+PREFLIGHT: AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, ralph/PROMPT.md, ralph/fix_plan.md, ralph/specs/36 read with the Read tool this iteration.
+
+FINDING 1 - every rule in ?type=ip is type "ip", asserted on every attempt
+Diff (git diff 65a366e..HEAD -- docs/postman | grep -E '^[+-][^+-]'): 7 added lines, 0 removed, all in that request's test script, placed BEFORE the `if (found)` branch so they run on every attempt:
+  pm.test('Get IP rules (wait for create): the only key is ip and every rule has type ip', function () {
+    const only = pm.response.json();
+    pm.expect(Object.keys(only)).to.eql(['ip']);
+    const ipGroups = only.ip || {};
+    const every = (ipGroups.blacklist || []).concat(ipGroups.whitelist || []);
+    pm.expect(every.every(function (rule) { return rule.type === 'ip'; })).to.eql(true);
+  });
+(In the file each line is a JSON string in the `exec` array.)
+Done-when 1: the review's own command ->
+  node -e "const c=require('./docs/postman/firewall.postman_collection.json');const r=c.item[2].item[1];console.log(/every\(/.test(r.event.find(e=>e.listen==='test').script.exec.join('\n')))"
+  -> true   (was false)
+Mutation, run against the LIVE ?type=ip body (a throwaway runner executes the request's REAL test script with a minimal pm shim - pm.test / pm.expect.to.eql / to.have.property /
+pm.response.json|status / collectionVariables / execution.setNextRequest / pm.expect.fail; Postman itself is not available in the loop, the Runner run is M4). Live rule POSTed first
+(203.0.113.120, direction src), id 673:
+  NEW script, live body       -> HTTP 200 ... PASS 200 with the grouped rules / PASS the only key is ip and every rule has type ip / PASS the created ip rule appeared (attempt 1)
+  MUTATED ('ip' -> 'domain' inside the new every-check only) -> PASS 200 ... / FAIL the only key is ip and every rule has type ip :: Expected values to be strictly deep-equal / PASS appeared (attempt 1)
+  OLD script (git show 65a366e's file, same live body) -> only 2 tests ran (200 grouped; appeared) - no every-rule test existed.
+  Reverted: the mutation was applied to the in-memory script text only (the file was never edited for it); `git diff --stat` before commit showed exactly the 7 insertions.
+"On every attempt, not only when found": rule 673 then deleted (DELETE /rules {"ids":[673]} -> 202), 3 s later the same script on the empty live body
+  (HTTP 200 body={"ip":{"blacklist":[],"whitelist":[]}}) -> PASS 200 with the grouped rules / PASS the only key is ip and every rule has type ip / setNextRequest(Get IP rules (wait for create))
+  i.e. the new assertion ran on a MISS and the retry still fired.
+
+ACCEPTANCE CHECKLIST (re-run this pass)
+1. Spec 35 Reviewed - fix_plan.md: "[x] Reviewed (Opus) - 2026-12-13 ... re-review pass (log "SPEC 35 RE-REVIEW: pass")"; spec 35a (the item before 36) "[x] Reviewed (Opus) ... re-review pass".
+2. node -e "JSON.parse(require('fs').readFileSync('docs/postman/firewall.postman_collection.json','utf8'));JSON.parse(require('fs').readFileSync('docs/postman/dev.postman_environment.json','utf8'));console.log('ok')" -> ok
+3. npx jest tests/unit/docs/postmanCollection.test.ts --verbose -> Tests: 9 passed, 9 total (the structure test needs no change: the new pm.test sits in a request that already has pm.test + pm.expect).
+4. Mutations a-c of the first pass are unaffected (they touch other requests/the env; the collection's other 17 scripts are byte-identical). The finding's own mutation is above.
+5. grep -ciE "amqps?://|password|secret" docs/postman/dev.postman_environment.json docs/postman/firewall.postman_collection.json .env.example ->
+   docs/postman/dev.postman_environment.json:0 / docs/postman/firewall.postman_collection.json:0 / .env.example:4 (same-pattern control >= 1)
+6. Curl run in folder order, collection values, run this pass (script body = the 20 lines I ran: GET /health; POST /ips, /domains, /ports; sleep 3; GET /rules; look ids up with
+   ?type=ip|domain|port; PATCH /rules/status; DELETE x3; the three negatives; counts before/after). Output verbatim:
+   absence first: ip=0 domain=0 port=0
+   {"status":"ok"} [200]
+   {"status":"accepted","operation_id":"a423728f-15e5-4d7f-a307-84aacc1e1ab3"} [202]      POST /ips {"values":["203.0.113.120"],"mode":"blacklist","direction":"src"}
+   {"status":"accepted","operation_id":"7984d336-cad9-4f41-ab7c-8b8862a59d98"} [202]      POST /domains {"values":["closeout-postman.example.test"],"mode":"blacklist"}
+   {"status":"accepted","operation_id":"5973b4f3-c6df-4c95-a22e-887b060882d8"} [202]      POST /ports {"values":[59120],"mode":"blacklist"}
+   {"ips":{"blacklist":[{"id":674,"userId":1,"type":"ip","mode":"blacklist","direction":"src","value":"203.0.113.120","active":true,"expiresAt":null}],"whitelist":[]},"domains":{"blacklist":[{"id":675,"userId":1,"type":"domain",...   GET /rules
+   ids ip=674 domain=675 port=676
+   {"status":"accepted","operation_id":"b643b6bb-0332-4ca1-92ec-15e65bb72ef5"} [202]      PATCH /rules/status {"ids":[674],"active":false}
+   {"status":"accepted","operation_id":"6efe2e82-9a14-43e2-8374-507ab385b0b3"} [202]      DELETE {"ids":[674]}
+   {"status":"accepted","operation_id":"674f7a37-8081-49e5-b716-7869bfd3a973"} [202]      DELETE {"ids":[675]}
+   {"status":"accepted","operation_id":"d1e346ff-db93-44f9-9992-d854445d29cf"} [202]      DELETE {"ids":[676]}
+   {"status":"error","code":"INVALID_IPV4","message":"Invalid IPv4 address: 999.1.1.1"} [400]
+   {"status":"error","code":"ROUTE_NOT_FOUND","message":"Route not found"} [404]
+   {"status":"error","code":"INVALID_JSON","message":"Request body is not valid JSON"} [400]
+   after 3 s: ip=0 domain=0 port=0
+   The every-rule check's field (finding 1): live ?type=ip body -> keys = ["ip"], every rule `"type":"ip"` (id 673 / 674 above), asserted by the PASS line in finding 1's run.
+7. grep -n "Postman" README.md -> unchanged since the first pass (709, 726, 728, 731; README diff 65a366e..HEAD = 0 lines).
+8. npm test -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total (unchanged: a collection script is not a jest test). npx jest --coverage -> All files | 100 | 94.97 | 99.42 | 100.
+9. Gates + audits below; Path Traversal: postmanCollection.test.ts unchanged (diff 0), still two fixed paths.
+
+G1-G10
+G1 Rule files read this iteration with the Read tool (list above) + one rule each (preflight.mdc: verify by executing; FIREWALL_RULES: Security Audit proactive, own step).
+G2 Finding 1 and finding 2 + criteria 1-9 run this pass, output above/below.
+G3 npx tsc --noEmit -> exit 0. npm run lint -> `✖ 10 problems (0 errors, 10 warnings)` (= baseline). npm test -> 585/585, 41 suites. npx jest --coverage -> `All files | 100 |`.
+   python -m mypy src -> Success: no issues found in 45 source files. pytest tests/unit -q -rw -> 613 passed. pytest -q -rw (db up) -> 653 passed. No new warning.
+   git ls-files --eol node-service | grep -c "w/crlf" -> 0.
+G4 Nothing stubbed or mocked past a real failure. The pm shim stands in for Postman ONLY (Postman is not available in the loop); the bodies it ran against are live responses. Runner = M4 (deferred by the user to the re-review).
+G5 git diff 65a366e..HEAD --name-status -- '*test*' | wc -l -> 0. No test file changed, no assertion/expected value/input touched.
+G6 SECURITY AUDIT (its own section, run this pass, HEAD 4b4b96c)
+   npm audit -> 20 moderate severity vulnerabilities (same 20 as the first pass: glob, minimatch + semver GHSA-rfgr-cjwv-66j6, dev-only, advisory drift, package files diff 0; 🟡 carried to spec 37)
+   npm audit --omit=dev -> found 0 vulnerabilities
+   pip-audit -r requirements.txt -> No known vulnerabilities found
+   Each row: the exact command as run (a function `d` / `h` below is just the two git commands written out), its count on the re-run diff, and the SAME regex on all history except this log.
+     d  = git diff 65a366e..HEAD -- . ':!docs/AI convestion.txt'
+     h  = git log -p --format= HEAD -- . ':!docs/AI convestion.txt'
+   Files in d: git diff 65a366e..HEAD --stat -- . ':!docs/AI convestion.txt' -> docs/postman/firewall.postman_collection.json | 7 +++++++ (1 file changed, 7 insertions)
+   1  Input Validation  git diff 65a366e..HEAD -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 0
+                        git log -p --format= HEAD -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 30 (control)
+   2  ReDoS             ... | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 1 (the added `pm.test(` line; no regex added) ; control -> 55
+   3  Error Leakage     ... | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 0 ; control -> 122
+   4  Injection         ... | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 0 ; control (same regex, h) -> 71
+   5  Path Traversal    ... | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\()' -> 0 ; control -> 72
+   6  XSS               ... | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 0 ; control -> 47
+   7  Sensitive Data    python -I g6_secrets.py - BODY (count-only, reads CLOUDAMQP_URL's password and POSTGRES_PASSWORD from .env.dev inside the script, prints counts, never the values):
+                          import subprocess, urllib.parse
+                          env = {}
+                          for line in open('.env.dev', encoding='utf-8'):
+                              if '=' in line and not line.lstrip().startswith('#'):
+                                  k, v = line.rstrip('\n').split('=', 1); env[k.strip()] = v.strip().strip('"').strip("'")
+                          secrets = [s for s in (urllib.parse.urlparse(env.get('CLOUDAMQP_URL', '')).password, env.get('POSTGRES_PASSWORD')) if s]
+                          def run(*a): return subprocess.run(a, capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
+                          diff = run('git', 'diff', '65a366e..HEAD'); hist = run('git', 'log', '-p', '--all')
+                          tree = sum(int(run('git', 'grep', '-c', '-F', s).count('\n') > 0) for s in secrets)
+                          print('secrets read:', len(secrets), '| diff:', sum(diff.count(s) for s in secrets), '| tree:', tree, '| history:', sum(hist.count(s) for s in secrets),
+                                '| control (.env.dev itself):', sum(open('.env.dev', encoding='utf-8').read().count(s) for s in secrets))
+                        -> secrets read: 2 | diff 65a366e..HEAD: 0 | tree (git grep -F, tracked files matching): 0 | history (log -p --all): 0 | control (.env.dev itself): 2
+                        grep -ciE "amqps?://|password|secret" docs/postman/dev.postman_environment.json docs/postman/firewall.postman_collection.json .env.example -> 0 / 0 / 4 (control)
+   8  Rate Limiting     ... | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 0 ; control -> 64
+   9  CORS              ... | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 0 ; control -> 58
+   10 Dependencies      git diff 65a366e..HEAD --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0 ; control git log --oneline -- node-service/package.json | wc -l -> 8
+   11 Authentication    ... | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 0 ; control -> 41. (The X-User-Id header is untouched; the carried production blocker stays carried.)
+   12 Logging           ... | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 0 ; control -> 164
+   (the "..." stands for the same `git diff 65a366e..HEAD -- . ':!docs/AI convestion.txt'` as in the 1st row, and the control for the same `git log -p --format= HEAD -- . ':!docs/AI convestion.txt'`; each was run as one line.)
+   No evidence refers to a file outside the repo: the runner and the secrets script bodies are pasted above. Severity: nothing new; the 20th npm advisory is the 🟡 already carried.
+G7 No src/ change. The only edit is JSON test-script text in a Postman collection. No `any`, no print, no bare except (none of those apply to a Postman script).
+G8 Docs: this entry; fix_plan. Stale-doc grep: grep -rnE "\b576\b|\b1229\b|40 suites|\b569\b" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | grep -v "AI convestion" | wc -l -> 0.
+   No count changed (585 + 653 = 1238 unchanged). README Postman section describes the lookup generally; it does not say "every rule", so it stays true. CHANGELOG: spec 37 only.
+G9 Ambiguity: none new. The spec said "every rule type === ip" and the review ruled the narrowing a finding; this pass does what the spec says, with no Question needed. Seams added to production code: none.
+G10 4b4b96c `fix(postman): assert every rule in the type=ip lookup is type ip, on every attempt (spec 36 review finding 1)` on feature/closeout-stages-1-12; this log + fix_plan in the follow-up docs commit; never pushed.
+Manual M4 (REVIEW §7) stays UNTICKED - deferred by the user to the re-review (the Runner must run on this final file). Reviewed stays unticked.
