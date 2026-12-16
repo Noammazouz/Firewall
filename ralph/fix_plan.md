@@ -38,7 +38,7 @@ Review spec NN per ralph/REVIEW.md.
   probe cases → `ralph/specs/11-protocol-v2-kernel-direction.md`
   Promise: `<promise>SPEC11-KERNEL-DIRECTION-COMPLETE</promise>` · max iterations 15 · **needs firewall spec 32 Reviewed; manual M11**
   - [x] Approved (user, H2 — 2026-12-08)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-16 pass 1 (log "SPEC 11 IMPLEMENTATION (pass 1)")
   - [ ] Manual M11 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
@@ -117,6 +117,16 @@ needed. Then stop **without** emitting a completion promise.
 
 Append here when the plan is genuinely ambiguous and the reading changes the structure of the work.
 Continue with the rest of the spec rather than guessing.
+
+### From spec 11 pass 1 (2026-12-16) — for the user / reviewer
+
+- **Q6 — Spec 11 criterion 1 cannot print `1` for firewall spec 32.** `grep -A5 '^- \*\*32\*\*'` stops before the
+  "Reviewed" line (it is ~16 lines below, line 199 of the firewall `fix_plan.md`, and reads `[x] Reviewed (Opus)`).
+  I read the real line and treated the dependency as met, but the literal command prints `0`. I therefore did
+  **not** emit the completion promise; the reviewer should confirm criterion 1 and widen its `-A`.
+- **Q7 — G3 gaps.** Bootlin returned no source to the fetch tool; raw GitHub v7.0 was used. Not verified
+  verbatim: the `nla_get_u8` body, and that the nested-array policy path validates NLA_U8 length strictly
+  (`dir-u16` in M11 observes it).
 
 ### From the planning session (2026-12-08) — for the user
 
