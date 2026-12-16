@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**1229 tests across two services.** They are separate toolchains with different rules about
+**1238 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **576** across 40 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **585** across 41 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **613** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 576 tests, 40 suites
+## Node service — 585 tests, 41 suites
 
 ### Test Structure
 
@@ -49,6 +49,8 @@ node-service/tests/
 │   │   ├── PublishWriteUseCases.test.ts   # Domain / port / delete / status publish use cases + contracts/commands/valid deep-equal
 │   │   ├── GetRulesUseCase.test.ts
 │   │   └── CheckHealthUseCase.test.ts
+│   ├── docs/
+│   │   └── postmanCollection.test.ts # Spec 36: docs/postman/ structure - v2.1 schema, env keys, a request per registered route, 202 + operation_id on writes, no secret
 │   ├── architecture/
 │   │   └── noRuleWrites.test.ts     # Node never writes the rules table (scan of src/ + type-level check)
 │   ├── main/

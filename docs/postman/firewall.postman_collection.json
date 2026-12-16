@@ -1,0 +1,879 @@
+{
+  "info": {
+    "name": "Firewall API",
+    "description": "Every route of the gateway with a test script. Run the folders top to bottom with the Collection Runner (environment: dev). Create is asynchronous (202 = published, not written), so Read waits with a bounded retry.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "ipValue",
+      "value": "203.0.113.120"
+    },
+    {
+      "key": "domainValue",
+      "value": "closeout-postman.example.test"
+    },
+    {
+      "key": "portValue",
+      "value": "59120"
+    }
+  ],
+  "item": [
+    {
+      "name": "1 Health",
+      "item": [
+        {
+          "name": "Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('health: 200 status ok', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('ok');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 Create",
+      "item": [
+        {
+          "name": "Create IP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('create ip: 202 accepted with a UUID operation_id', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('accepted');",
+                  "  pm.expect(body.operation_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/ips",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "ips"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"values\":[\"{{ipValue}}\"],\"mode\":\"blacklist\",\"direction\":\"src\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create domain",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('create domain: 202 accepted with a UUID operation_id', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('accepted');",
+                  "  pm.expect(body.operation_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/domains",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "domains"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"values\":[\"{{domainValue}}\"],\"mode\":\"blacklist\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create port",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('create port: 202 accepted with a UUID operation_id', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('accepted');",
+                  "  pm.expect(body.operation_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/ports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "ports"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"values\":[{{portValue}}],\"mode\":\"blacklist\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 Read",
+      "item": [
+        {
+          "name": "Get all rules",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('get all rules: 200 grouped by type', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.all.keys('ips', 'domains', 'ports');",
+                  "  pm.expect(body.ips.blacklist).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "rules"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get IP rules (wait for create)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const attempt = Number(pm.collectionVariables.get('attempts_ruleId') || 0);",
+                  "if (attempt > 0) {",
+                  "  setTimeout(function () {}, 500);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const MAX_ATTEMPTS = 10;",
+                  "const attempt = Number(pm.collectionVariables.get('attempts_ruleId') || 0) + 1;",
+                  "pm.test('Get IP rules (wait for create): 200 with the grouped rules', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('ip');",
+                  "});",
+                  "const body = pm.response.json();",
+                  "const groups = body.ip || {};",
+                  "const all = (groups.blacklist || []).concat(groups.whitelist || []);",
+                  "const found = all.find(function (rule) { return String(rule.value) === String(pm.collectionVariables.get('ipValue')); });",
+                  "if (found) {",
+                  "  pm.collectionVariables.set('ruleId', found.id);",
+                  "  pm.collectionVariables.unset('attempts_ruleId');",
+                  "  pm.test('Get IP rules (wait for create): the created ip rule appeared (attempt ' + attempt + ')', function () {",
+                  "    pm.expect(found.type).to.eql('ip');",
+                  "    pm.expect(found.direction).to.eql('src');",
+                  "  });",
+                  "} else if (attempt < MAX_ATTEMPTS) {",
+                  "  pm.collectionVariables.set('attempts_ruleId', attempt);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.unset('attempts_ruleId');",
+                  "  pm.test('Get IP rules (wait for create): the created ip rule appeared within ' + MAX_ATTEMPTS + ' attempts', function () {",
+                  "    pm.expect.fail('the ip rule ' + pm.collectionVariables.get('ipValue') + ' did not appear after ' + MAX_ATTEMPTS + ' attempts (500 ms apart) - is python-rule-service running and bound to the queue?');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/rules?type=ip",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "rules"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "ip"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 Update",
+      "item": [
+        {
+          "name": "Deactivate IP rule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deactivate ip: 202 accepted with a UUID operation_id', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('accepted');",
+                  "  pm.expect(body.operation_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/rules/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "rules",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"ids\":[{{ruleId}}],\"active\":false}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 Delete",
+      "item": [
+        {
+          "name": "Delete IP rule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('delete ip: 202 accepted with a UUID operation_id', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('accepted');",
+                  "  pm.expect(body.operation_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "rules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"ids\":[{{ruleId}}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Find domain rule",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const attempt = Number(pm.collectionVariables.get('attempts_domainRuleId') || 0);",
+                  "if (attempt > 0) {",
+                  "  setTimeout(function () {}, 500);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const MAX_ATTEMPTS = 10;",
+                  "const attempt = Number(pm.collectionVariables.get('attempts_domainRuleId') || 0) + 1;",
+                  "pm.test('Find domain rule: 200 with the grouped rules', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('domain');",
+                  "});",
+                  "const body = pm.response.json();",
+                  "const groups = body.domain || {};",
+                  "const all = (groups.blacklist || []).concat(groups.whitelist || []);",
+                  "const found = all.find(function (rule) { return String(rule.value) === String(pm.collectionVariables.get('domainValue')); });",
+                  "if (found) {",
+                  "  pm.collectionVariables.set('domainRuleId', found.id);",
+                  "  pm.collectionVariables.unset('attempts_domainRuleId');",
+                  "  pm.test('Find domain rule: the created domain rule appeared (attempt ' + attempt + ')', function () {",
+                  "    pm.expect(found.type).to.eql('domain');",
+                  "  });",
+                  "} else if (attempt < MAX_ATTEMPTS) {",
+                  "  pm.collectionVariables.set('attempts_domainRuleId', attempt);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.unset('attempts_domainRuleId');",
+                  "  pm.test('Find domain rule: the created domain rule appeared within ' + MAX_ATTEMPTS + ' attempts', function () {",
+                  "    pm.expect.fail('the domain rule ' + pm.collectionVariables.get('domainValue') + ' did not appear after ' + MAX_ATTEMPTS + ' attempts (500 ms apart) - is python-rule-service running and bound to the queue?');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/rules?type=domain",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "rules"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "domain"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete domain rule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('delete domain: 202 accepted with a UUID operation_id', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('accepted');",
+                  "  pm.expect(body.operation_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "rules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"ids\":[{{domainRuleId}}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Find port rule",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const attempt = Number(pm.collectionVariables.get('attempts_portRuleId') || 0);",
+                  "if (attempt > 0) {",
+                  "  setTimeout(function () {}, 500);",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const MAX_ATTEMPTS = 10;",
+                  "const attempt = Number(pm.collectionVariables.get('attempts_portRuleId') || 0) + 1;",
+                  "pm.test('Find port rule: 200 with the grouped rules', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.have.property('port');",
+                  "});",
+                  "const body = pm.response.json();",
+                  "const groups = body.port || {};",
+                  "const all = (groups.blacklist || []).concat(groups.whitelist || []);",
+                  "const found = all.find(function (rule) { return String(rule.value) === String(pm.collectionVariables.get('portValue')); });",
+                  "if (found) {",
+                  "  pm.collectionVariables.set('portRuleId', found.id);",
+                  "  pm.collectionVariables.unset('attempts_portRuleId');",
+                  "  pm.test('Find port rule: the created port rule appeared (attempt ' + attempt + ')', function () {",
+                  "    pm.expect(found.type).to.eql('port');",
+                  "  });",
+                  "} else if (attempt < MAX_ATTEMPTS) {",
+                  "  pm.collectionVariables.set('attempts_portRuleId', attempt);",
+                  "  pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "  pm.collectionVariables.unset('attempts_portRuleId');",
+                  "  pm.test('Find port rule: the created port rule appeared within ' + MAX_ATTEMPTS + ' attempts', function () {",
+                  "    pm.expect.fail('the port rule ' + pm.collectionVariables.get('portValue') + ' did not appear after ' + MAX_ATTEMPTS + ' attempts (500 ms apart) - is python-rule-service running and bound to the queue?');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/rules?type=port",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "rules"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "port"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete port rule",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('delete port: 202 accepted with a UUID operation_id', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('accepted');",
+                  "  pm.expect(body.operation_id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "rules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"ids\":[{{portRuleId}}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 Negative",
+      "item": [
+        {
+          "name": "Invalid IP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('invalid ip: 400 INVALID_IPV4', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('error');",
+                  "  pm.expect(body.code).to.eql('INVALID_IPV4');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/ips",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "ips"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"values\":[\"999.1.1.1\"],\"mode\":\"blacklist\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unknown route",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('unknown route: 404 ROUTE_NOT_FOUND', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('error');",
+                  "  pm.expect(body.code).to.eql('ROUTE_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/nope",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "nope"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Malformed JSON body",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('malformed body: 400 INVALID_JSON', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql('error');",
+                  "  pm.expect(body.code).to.eql('INVALID_JSON');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-User-Id",
+                "value": "{{userId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/firewall/ips",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "firewall",
+                "ips"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"invalid\": json}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

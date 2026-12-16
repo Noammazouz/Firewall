@@ -29,7 +29,7 @@ python_status=0
 
 banner() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
 
-# ---- Node: 576 tests, needs no database ----------------------------------------------
+# ---- Node: 585 tests, needs no database ----------------------------------------------
 banner "node-service (Jest)"
 ( cd node-service && npm test ) || node_status=$?
 

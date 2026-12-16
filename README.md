@@ -21,7 +21,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (576 Node + 653 Python = 1229 tests; 100% Jest statement coverage, enforced)
+- ✅ Comprehensive test suite (585 Node + 653 Python = 1238 tests; 100% Jest statement coverage, enforced)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ✅ **Production-ready** for public deployment
 
@@ -307,7 +307,7 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 ⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them. An *unreachable* broker is different: Node logs `Message broker unavailable at startup - starting degraded`, starts anyway, answers `POST /api/firewall/ips` with **503** `MESSAGE_BROKER_UNAVAILABLE`, and reconnects on the next publish (one attempt per request, 5 s timeout, no backoff).
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 576 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 585 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
@@ -690,7 +690,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **576 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 653 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **585 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 653 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 **System test (needs the live stack, not part of `npm test`):** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `cd node-service && npm run test:system`. It creates, deactivates and deletes one IP rule (`203.0.113.110`) through the real gateway, the CloudAMQP broker, `python-rule-service` and the database, polling `GET /rules` for each result (30 s per step). A step that times out names the step and its 202 `operation_id`, with a hint per step: `self-heal` / `create` ask whether `python-rule-service` is running and bound to the queue; `deactivate` / `delete` say the consumer already applied the create, so the command was published or applied wrongly - look for that `operation_id` in the `python-rule-service` logs (the backend logs the request line, not the id). Every request has a 10 s timeout (`REQUEST_TIMEOUT_MS`): a gateway that accepts the connection and never answers fails with "the gateway did not answer within 10 s", not jest's bare timeout. Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`, the seeded user). It consumes real queue messages.
 
@@ -706,6 +706,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 - **Rate-limit constants**: 3 tests (`CONSTANTS.RATE_LIMIT`: write 100, read 1000, read more than 5x the agent's 180 polls per window)
 - **Routing contract**: 6 tests (`ROUTING_SUFFIXES` equals `contracts/routing-keys.json`, which Python's `test_routing_key_contract.py` checks too)
 - **Architecture guard**: 11 tests (`noRuleWrites.test.ts` - no `rulesTable` insert/update/delete anywhere in `src/`, the one allowed write is the seed's `usersTable` insert, and `RuleRepositoryPort` has no write method at the type level)
+- **Postman files**: 9 tests (`tests/unit/docs/postmanCollection.test.ts` - `docs/postman/` is valid v2.1 JSON, the environment has exactly `baseUrl` and `userId`, every route `firewallRoutes` registers plus `/health` has a request with a `pm.test` script, every write checks 202 + `operation_id`, a negative request checks 400 + `code`, no secret in either file)
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test                                            # Run all tests (one-off container)
@@ -721,6 +722,16 @@ All tests pass and follow hexagonal architecture principles. Includes tests for:
 - ✅ Comprehensive use-case coverage (IPs, domains, ports, get, update, delete)
 
 See `[docs/TESTING.md](docs/TESTING.md)` for complete testing guide.
+
+### Postman
+
+`docs/postman/` holds a Postman collection (`firewall.postman_collection.json`, v2.1) and the `dev` environment (`dev.postman_environment.json`: `baseUrl` = `http://localhost:3000`, `userId` = `1`; no secrets). It has a request with a test script for every endpoint, in folders that the Collection Runner executes top to bottom: Health, Create, Read, Update, Delete, Negative.
+
+1. Start the stack: `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build` (the seeded user `1` and the Python consumer must be up - creates are asynchronous).
+2. In Postman: **Import** -> select both files from `docs/postman/`, then pick the **dev** environment in the top-right selector.
+3. Right-click the collection -> **Run collection** (Collection Runner), keep the folder order, **Run**. Every test should be green and the Runner leaves no rule behind (it uses `203.0.113.120`, `closeout-postman.example.test` and port `59120`).
+
+A `202` means *published, not written*, so the Read folder waits for the create with a bounded retry (up to 10 tries, 500 ms apart, via `pm.execution.setNextRequest` on the same request); on the last try the test fails with a message instead of looping. `GET /rules` answers grouped by type (`{"ips": {"blacklist": [], "whitelist": []}, ...}`), not an array. There is no `newman` (no new dependency): the Collection Runner is the manual check.
 
 ### Manual API Testing
 
