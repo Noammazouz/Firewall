@@ -25841,3 +25841,122 @@ VERDICT: pass. fix_plan: spec 35a Reviewed ticked, findings marked closed, revie
  N2 (🟢): whole-history controls drift as later log entries quote the pattern (row 4: 147 at c6fdadf, 148 at HEAD) - name the commit.
  Looked for and did not find: a non-comment change in any test; a src / package / compose change; a stale 569 / 1222 / "asks whether the Python service" anywhere;
   a README claim the test does not make; a secret in diff/tree/history; an audit above baseline; a G6 count that differs from the log.
+
+
+CLOSE-OUT SPEC 36 - 2026-12-16 (Sonnet 5.5 as implementer, Ralph loop iteration 1) - Postman collection (item 9)
+Code commit: e549bdd (feat). Range for G5/G6: a1562bb..e549bdd. Stack: dev stack up (`up -d --build`), db healthy, migrate/seed exited 0, backend + python up.
+
+What: docs/postman/firewall.postman_collection.json (v2.1, folders 1 Health / 2 Create / 3 Read / 4 Update / 5 Delete / 6 Negative, 18 test scripts),
+docs/postman/dev.postman_environment.json (baseUrl, userId only), node-service/tests/unit/docs/postmanCollection.test.ts (9 tests), README "Postman" section
++ test-breakdown bullet, docs/TESTING.md tree + counts, AGENT.md / scripts/test-all.* counts. No src/ change, no package change.
+Why: plan item 9 (Stage 5 Task 1), rulings 20 (no newman), 27, 28, 29.
+Best practice: Yes. Route coverage is read from the real router (`router.stack` of createFirewallRoutes built with empty stand-in controllers - the handlers are lazy
+closures, so nothing is called), not a hand list: a new route without a request fails the test. Known gap: the Runner run itself is M4 (user).
+
+RETRY MECHANISM (spec: "name the mechanism"): the IP / domain / port lookups are `GET /rules?type=<t>` requests whose test script calls
+`pm.execution.setNextRequest(pm.info.requestName)` (the same request again), with the attempt counter in a collection variable (`attempts_<id var>`) and a 500 ms
+`setTimeout` in the pre-request script on every attempt after the first; MAX_ATTEMPTS = 10; on the 10th miss the counter is unset, a `pm.test` fails with
+"... did not appear after 10 attempts (500 ms apart) - is python-rule-service running and bound to the queue?" and NO next request is set, so the Runner moves on.
+
+QUESTION Q22 (written in fix_plan, decided on the evidence, not silently): the spec says GET /rules "(200, array)". The real answer is an object grouped by type
+and mode: `GET /rules` -> {"ips":{"blacklist":[],"whitelist":[]},"domains":{...},"ports":{...}}, `?type=ip` -> {"ip":{"blacklist":[],"whitelist":[]}} (README section 4
+says the same; the system test reads it the same way). The collection asserts the real shape (all three keys; the `ip` key; "every rule type === ip" is checked on the
+rule it finds) and the README says "grouped, not an array". Nothing in src/ was changed to fit the spec's word.
+
+ACCEPTANCE CHECKLIST (run this pass)
+1. Spec 35 Reviewed - fix_plan.md:363: "[x] Reviewed (Opus) - 2026-12-13 first review sent back (log "SPEC 35 REVIEW: sent back (3 findings)"); 2026-12-13 re-review pass ..."
+   (and spec 35a, the item before 36, Reviewed: log "SPEC 35a RE-REVIEW: pass").
+2. node -e "JSON.parse(...firewall.postman_collection.json...);JSON.parse(...dev.postman_environment.json...);console.log('ok')" (repo root) -> ok
+   Extra (not asked): every script compiles: node -e "...new Function(e.script.exec.join('\n'))..." -> scripts compile: 18.
+3. npx jest tests/unit/docs/postmanCollection.test.ts -> Tests: 9 passed, 9 total (it() titles: is valid JSON using the Postman v2.1 collection schema; has an environment
+   with exactly baseUrl and userId; registers at least the routes this test expects; has a request for every route firewallRoutes registers, plus /health; gives every
+   request a test script with pm.test and pm.expect or a status check; checks 202 and operation_id on every POST / PATCH / DELETE outside the Negative folder; has at
+   least one request that checks a 400 and its code; sends X-User-Id: {{userId}} on every /api/firewall request; contains no secret-looking value in either file).
+4. Mutations (red -> restore -> green; the files were untracked at that moment so restore was `cp` from a copy made before, then `cmp` against the generator output ->
+   "restored identical to generator output"; a first attempt used `git checkout --` which failed on untracked files, so its b/c numbers were polluted by mutation a and
+   were discarded - the numbers below are the clean re-run, each mutation applied alone):
+   (a) delete the PATCH request          -> Tests: 1 failed, 8 passed, 9 total  (route coverage)
+   (b) DELETE script `have.status(202)` -> `have.status(200)` -> Tests: 1 failed, 8 passed, 9 total  (202 + operation_id check)
+   (c) add {"key":"password","value":"x"} to the environment -> Tests: 2 failed, 7 passed, 9 total  (exact keys + secret scan)
+   restored -> Tests: 9 passed, 9 total; `cmp` of both files vs the generator output -> identical. (JSON, no tsc involved; a test-file typo would have failed the suite
+   at compile time - none of the three reds is a compile failure: the counts are assertion failures with the other 7-8 passing.)
+5. grep -ciE "amqps?://|password|secret" docs/postman/*.json .env.example ->
+   docs/postman/dev.postman_environment.json:0 / docs/postman/firewall.postman_collection.json:0 / .env.example:4 (same-pattern control >= 1).
+6. Each request reproduced with curl in folder order (script: scratchpad curlrun.sh, same values, same 10 x 500 ms bounded retry):
+   GET /health -> {"status":"ok"} [200]
+   POST /ips {"values":["203.0.113.120"],"mode":"blacklist","direction":"src"} -> {"status":"accepted","operation_id":"899f29b8-a2f4-43b8-9042-c642c0b54968"} [202]
+   POST /domains {"values":["closeout-postman.example.test"],"mode":"blacklist"} -> {"status":"accepted","operation_id":"5f777b4c-5a13-428e-8bbd-5a7c2478611d"} [202]
+   POST /ports {"values":[59120],"mode":"blacklist"} -> {"status":"accepted","operation_id":"ad31911b-b3f1-4fc6-8935-fb8c5456dc6e"} [202]
+   GET /rules -> [200] {"ips":{"blacklist":[{"id":582,...,"type":"ip","mode":"blacklist","direction":"src","value":"203.0.113.120","active":true,...}],"whitelist":[]},
+     "domains":{"blacklist":[{"id":581,...,"value":"closeout-postman.example.test",...}],...},"ports":{"blacklist":[{"id":583,...,"value":59120,...}],...}}
+   GET /rules?type=ip lookup -> found on attempt 1: id|type|direction = 582|ip|src
+   PATCH /rules/status {"ids":[582],"active":false} -> {"status":"accepted","operation_id":"8dd73fa0-92be-46d2-8a6d-d2a901232824"} [202]
+   DELETE /rules {"ids":[582]} -> {"status":"accepted","operation_id":"60c28bd5-333f-4517-b407-238737ee189c"} [202]
+   domain lookup -> attempt 1: 581|domain|any; DELETE {"ids":[581]} -> 202 operation_id 46d9492d-d16e-4178-96ba-69fe6c855c8b
+   port lookup -> attempt 1: 583|port|any; DELETE {"ids":[583]} -> 202 operation_id 94f878eb-c4eb-45b8-b9d6-90e39c283488
+   POST /ips {"values":["999.1.1.1"],"mode":"blacklist"} -> {"status":"error","code":"INVALID_IPV4","message":"Invalid IPv4 address: 999.1.1.1"} [400]   (the code the collection asserts)
+   GET /api/firewall/nope -> {"status":"error","code":"ROUTE_NOT_FOUND","message":"Route not found"} [404]
+   POST /ips {"invalid": json} -> {"status":"error","code":"INVALID_JSON","message":"Request body is not valid JSON"} [400]
+   after 3 s: GET /rules?type=ip -> {"ip":{"blacklist":[],"whitelist":[]}}; type=domain -> {"domain":{"blacklist":[],"whitelist":[]}}; type=port -> {"port":{"blacklist":[],"whitelist":[]}}  => 0 rules with the collection's values.
+   (The Postman scripts themselves ran nowhere in the loop - Postman is not available; they compile (criterion 2 extra) and the expectations are the ones proven above. The Runner run is M4.)
+7. grep -n "Postman" README.md -> 709 (test bullet), 726 (### Postman), 728 (files + environment), 731 (2. In Postman: Import -> select both files ... pick the dev environment); the section
+   also gives: stack up command, Runner step, the fixture values, the retry mechanism, "grouped, not an array", no newman.
+8. Counts: npm test -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total (576 + 9). README bullets re-added: 136+45+217+15+30+41+6+47+19+3+6+11 = 576, + 9 Postman = 585.
+   Python 653 (unchanged), 585 + 653 = 1238 (was 1229). npx jest --coverage -> `All files | 100 | 94.97 | 99.42 | 100` (3 consecutive clean runs, see N1 below).
+   docs/TESTING.md updated (counts + tree entry); README:24, 310, 693, AGENT.md:19, 45, 101, scripts/test-all.* updated.
+9. See G1-G10 and G6 below. Path Traversal: the structure test reads two fixed paths only:
+   postmanCollection.test.ts:22  const COLLECTION_PATH = join(__dirname, '../../../../docs/postman/firewall.postman_collection.json');
+   postmanCollection.test.ts:23  const ENVIRONMENT_PATH = join(__dirname, '../../../../docs/postman/dev.postman_environment.json');
+   :124 readFileSync(COLLECTION_PATH, 'utf8') / :125 readFileSync(ENVIRONMENT_PATH, 'utf8') - no other read, no input.
+
+G1-G10
+G1 Read this iteration with the Read tool: AGENT.md (gates 1-6: the Security Audit is its own step), FIREWALL_RULES.md (validate at boundaries, no `any`, explicit return types),
+   preflight.mdc (verify by executing, paste output), CLAUDE.local.md (tutor mode suspended for the loop = ruling 23 / H2 confirmed), ralph/PROMPT.md (G1-G10), fix_plan.md, spec 36.
+G2 Criteria 1-9 run this pass, output above.
+G3 npx tsc --noEmit -> exit 0, no output. npm run lint -> `✖ 10 problems (0 errors, 10 warnings)` (= baseline 10, all no-console in scripts/). npm test -> 585/585, 41 suites.
+   npx jest --coverage -> All files | 100 |. python -m mypy src -> Success: no issues found in 45 source files. pytest tests/unit -q -rw -> 613 passed. pytest -q -rw (db up) -> 653 passed.
+   No new warnings. git ls-files --eol node-service | grep -c "w/crlf" -> 0.
+G4 Nothing stubbed or mocked: the real stack answered every curl; the route list is the real router; Postman could not be run (Runner = M4) and that is stated, not simulated.
+G5 git diff a1562bb..e549bdd --name-status -- '*test*' ->  A node-service/tests/unit/docs/postmanCollection.test.ts / M scripts/test-all.ps1 / M scripts/test-all.sh.
+   The two scripts only match '*test*' by name: one comment line each, `# ---- Node: 576 tests` -> `585 tests`. No existing test file changed; 0 removed/changed assertion, expected value or input.
+G6 SECURITY AUDIT (its own section, run this pass)
+   npm audit -> 20 moderate severity vulnerabilities  (BASELINE 19: +1, see FINDING A)
+   npm audit --omit=dev -> found 0 vulnerabilities
+   pip-audit -r requirements.txt -> No known vulnerabilities found
+   FINDING A (🟡 Medium, dev-only, not introduced by this spec): the 20th is `semver` (6.0.0 - 6.3.1 || 7.0.0 - 7.8.5, "node-semver has Regular Expression Denial of Service (ReDoS)
+   in range parsing", GHSA-rfgr-cjwv-66j6, indirect). `git status --short -- node-service/package.json node-service/package-lock.json` -> empty, so the lockfile is untouched: the advisory
+   database moved, not our tree. Nothing deploys it (--omit=dev 0). Fix is a breaking `--force` and a new dependency decision (ruling 28) -> not done; carried in fix_plan Notes.
+   Same-pattern controls = the SAME regex run over `git log -p --format= -- . ':!docs/AI convestion.txt'` (all history except the log, taken at e549bdd). D = `git diff a1562bb..HEAD -- . ':!docs/AI convestion.txt'`.
+   Exact commands are in the scratchpad script g6.sh (each printed before its count); counts:
+   1 Input Validation  D | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 0 ; control (history) -> 30. No endpoint or schema touched.
+   2 ReDoS             D | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 33 ; control -> 53. Distinct regexes added: the UUID `/^[0-9a-f]{8}-...-[0-9a-f]{12}$/i` (fixed widths, no nested
+                       quantifier), SECRET_PATTERN `/amqps?:\/\/|password|secret/i` (literal alternation), `/pm\.expect|pm\.response\.to\.have\.status/` (literals). The other hits are `pm.test(` / `.test(`. No catastrophic form.
+   3 Error Leakage     D | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 1 (`router.stack` in the test, the Express layer list - not an error stack) ; control -> 122.
+   4 Injection         D | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 0 ; control -> 70. (`new Function` was used only in a scratch check, never committed.)
+   5 Path Traversal    D | grep -nE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\()' -> 6 lines: the import, two fixed `join(__dirname, ...)`, `.join('\n')` of script lines, two readFileSync of the fixed
+                       paths ; control (history) -> 71. No user input reaches a path.
+   6 XSS               D | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 0 ; control -> 47. No response code touched.
+   7 Sensitive Data    python -I g6_secrets.py (body: reads CLOUDAMQP_URL's password and POSTGRES_PASSWORD from .env.dev, counts them with str.count over `git diff a1562bb..HEAD`, `git grep -c -F` and
+                       `git log -p --all`, prints counts only - it holds no secret) -> secrets read: 2 / diff 0 / tree 0 / history 0 / control (.env.dev itself) 2. grep -ciE "amqps?://|password|secret"
+                       docs/postman/*.json -> 0, 0 (control .env.example 4). The environment file has two keys, no credential.
+   8 Rate Limiting     D | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 0 ; control -> 64. Unchanged. NB the collection makes ~16 requests per run, far under 100 writes / 1000 reads per 15 min.
+   9 CORS              D | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 0 ; control -> 58. Unchanged (the collection sends no Origin header).
+   10 Dependencies     git diff a1562bb..HEAD --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0 ; control git log --oneline -- node-service/package.json | wc -l -> 8.
+                       No newman, no new package (ruling 28). Audits above (FINDING A).
+   11 Authentication   D | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 0 ; control -> 41. D | grep -cE '^\+.*X-User-Id' -> 16 (the collection's header; it carries the same X-User-Id the API
+                       already requires - the carried production blocker is NOT touched or fixed here).
+   12 Logging          D | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 0 ; control -> 163. Nothing logged.
+G7 Hexagonal: no src/ change; the test imports the router factory + controller TYPES only (`import type`), as a test may. Explicit return types on every function in the test (isFolder, pathOf, flatten,
+   registeredRoutes, stub); no `any`; no bare except; no print. Enums/Literal: n/a (JSON). Names: <Noun>... n/a. Duplication: the collection is generated once, no copy-paste in the test.
+G8 Docs: AI log (this entry), README (Postman section, count bullet, :24/:310/:693 counts), docs/TESTING.md, AGENT.md, scripts/test-all.*. Stale-doc grep (output empty):
+   grep -rnE "\b576\b|\b1229\b|40 suites|\b569\b" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | grep -v "AI convestion" -> (no output)
+   (before the edit it hit README:24/310/693, AGENT.md:19/45/101, docs/TESTING.md:5/10/28, scripts/test-all.sh:32, test-all.ps1:107). Subtotals re-added: criterion 8. CHANGELOG: spec 37 only.
+G9 Ambiguity: Q22 (GET /rules is grouped, not an array) is in fix_plan Questions. Seams added to production code for a test: NONE (src/ diff 0). Test-only: the stand-in controllers for the router
+   (`{} as unknown as T`) - a double, not a production seam.
+G10 e549bdd `feat: add Postman collection, dev environment and structure test (spec 36)` on feature/closeout-stages-1-12; this log + fix_plan in the follow-up `docs(ralph)` commit; git status --short -> clean
+   after it; never pushed.
+
+N1 (🟢) The first `npx jest --coverage` of this pass printed `Tests: 1 failed, 584 passed, 585 total` (suite 1 failed); the output was not saved, so the failing test is unidentified. Three consecutive
+   re-runs (`npx jest --coverage`, once with grep and twice to files) -> 585 passed, 100 %. Not reproduced; recorded rather than dismissed - if it recurs, run `npx jest --coverage 2>&1 | grep "●"`.
+N2 (🟢) The Postman scripts use `pm.execution.setNextRequest` (the current API); the older global `postman.setNextRequest` is deprecated. If the user's Postman is old, M4 would show it.
+N3 (🟢) Mutations on UNTRACKED files cannot use `git checkout --`; keep a `cp` copy first (done here).

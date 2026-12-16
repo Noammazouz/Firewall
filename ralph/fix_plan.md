@@ -443,7 +443,7 @@ Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs 
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet 5.5) — 2026-12-16 (log "CLOSE-OUT SPEC 36", e549bdd): `docs/postman/` collection (v2.1, 6 folders, 18 scripts) + `dev` environment + 9-test structure test (route list read from the real router); README "Postman" section; Node 585 / 41 suites, coverage 100, Python 613 / 653, mypy clean. Criteria 1-9 pass (curl run in folder order leaves 0 rules; mutations a-c red then green). `npm audit` 20 moderate vs baseline 19 (new `semver` advisory, package files untouched) - see Notes. Q22 written.
   - [ ] Manual M4 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`
@@ -717,6 +717,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   - **User ruling (2026-12-13): (A)** — "Q21 A". PROMPT.md carries "spec 35a addendum 2" (comment lines 14-16 only). Done in the 35a re-run as
     review finding 3. Closed as a ruling.
 
+- **Q22 — spec 36: `GET /rules` is not an array.** The spec says "`GET /api/firewall/rules` (200, array)"; the API answers an object grouped by type and mode (`{"ips":{"blacklist":[],"whitelist":[]},...}`; `?type=ip` -> `{"ip":{...}}`, README section 4). The collection asserts the real shape and the README says "grouped, not an array"; `src/` untouched. Reviewer: confirm the reading or rule that the API should change (out of scope here).
+
 ## Notes for the next iteration
 
 ### From the planning session (2026-12-08)
@@ -957,3 +959,9 @@ pinned and asked, not changed.
   **From spec 36 on, write every H-control's regex out literally** (no "(same pattern)" / "(same)"). 🟢 process.
 - N2 — row 4's control `git log -p --format= | grep -cE '^\+.*(exec\(|…|execSync)'` is 147 at c6fdadf (as logged) and 148 at HEAD: b94c8e5's log
   entry quotes the pattern. A control taken on the whole history drifts with every log entry that quotes it; name the commit it was taken at. 🟢 process.
+
+### From the spec 36 run (2026-12-16)
+
+- `npm audit` full is **20 moderate** (baseline 19): a new dev-only `semver` advisory (GHSA-rfgr-cjwv-66j6, ReDoS in range parsing); `package.json` / lockfile untouched, `--omit=dev` 0, `pip-audit` clean. Advisory-database drift, not this spec; the fix is a breaking `--force` / new dependency decision. 🟡 for spec 37's close-out audit.
+- One unidentified failing test in the first `npx jest --coverage` of the pass (584/585); three clean re-runs after. If it recurs: `npx jest --coverage 2>&1 | grep "●"`. 🟢
+- Spec 36 criterion 6 proves the expectations by curl; the Postman scripts are only compile-checked (`new Function`) here. M4 (the Runner) is the user's. `pm.execution.setNextRequest` needs a current Postman. 🟢
