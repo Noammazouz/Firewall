@@ -6334,5 +6334,261 @@ Written, not run (ruling 20): nothing was compiled or loaded.
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-16 - SPEC 11 REVIEW: pass
+================================================================================
+Reviewer: Opus 5.5, fresh session, per ralph/REVIEW.md. Static phase clean (no Critical/High, nothing that
+would not compile), then manual M11 run by the user in the VM, every block judged by the reviewer.
+
+§0 PREFLIGHT (Read tool, this session)
+| File | Rule applied |
+| AGENT.md | kernel: every nla_* attribute validated by policy AND by an explicit range check |
+| ralph/PROMPT.md | never weaken a test; only the spec's named replacements may remove lines |
+| ralph/REVIEW.md | §6 only after §2-§5 clean; Reviewed only once M11 is observed |
+| Docs/plans/closeout-ralph-plan.md | ruling 7 (append only, version 2 both sides); ruling 6 (receiver first) |
+| ralph/specs/11-protocol-v2-kernel-direction.md | B8 PRE_ROUTING only; C "the log states N" |
+| Docs/plans/kernel-repo-todo-stages-1-12.md §1 | Done when: SELFTEST load "selftest passed", make test clean, fw-probe passes |
+
+§1 ORIENT
+<start> = 8cb1553. Commits: 7058447 (approve), e02830f feat(kernel): protocol v2 with direction and three IP
+sets, ed89137 log, 8d77f0d tick + questions, 70af574 block spec 12. Full diff read (kernel/, firewall-agent/).
+Implementer entry "SPEC 11 IMPLEMENTATION (pass 1)" read. First review (no previous findings).
+
+§2 STATIC RE-CHECK
+2.1 Criteria re-run by the reviewer (Git Bash, repo root):
+ 1. spec 10 -> 1; firewall spec 32 -> 0. SPEC DEFECT (Q6): -A5 stops before the box. Reviewer read
+    ../firewall-Noammazouz/ralph/fix_plan.md:199 "- [x] Reviewed (Opus) — 2026-12-09 first review sent back
+    ...; 2026-12-09 re-review pass (log "SPEC 32 RE-REVIEW: pass")". Dependency met; the command is wrong.
+ 2. 27:#define FIREWALL_GENL_VERSION 2 / 67:ATTR_PORT, / 69:ATTR_DIRECTION, / 85-88 UNSPEC,ANY,SRC,DST /
+    91:#define FIREWALL_DIR_MAX                                                          reproduces
+ 3. exactly two removed lines: "#define FIREWALL_GENL_VERSION\t\t1" and the old TYPE_IP comment  reproduces
+ 4. 24:#include <linux/types.h> only                                                     reproduces
+ 5. no output (rc=1)                                                                     reproduces
+ 6. 4 / 4                                                                                reproduces
+ 7. 381-382 NLA_POLICY_RANGE(NLA_U8, FIREWALL_DIR_ANY, / FIREWALL_DIR_DST),             reproduces
+ 8. 436, 444                                                                             reproduces
+ 9. 224 B3 format exactly; 324 "(ip rule: %s)"                                           reproduces
+10. only 362: NF_INET_PRE_ROUTING                                                        reproduces
+11. firewall_ruleset_alloc: n_any, n_src, n_dst, n_ports each > max_rules, then the 4-term sum (|| order)
+12. firewall_ip_match( = 14 (def 251, hook 322, checks 769 771 779 781 789 791 793 801 803 811 813 821);
+    alloc 827 (342,341,341,0), 830 (512,512,0,1), 832 (0,0,1025,0). Named replacement, removed -> added:
+      !match_ip(rs, 0.0.0.0) "empty ip 0.0.0.0"          -> !match_addr(ips_any, n_ips_any, 0.0.0.0) same name
+      !match_ip(rs, 255.255.255.255)                     -> !match_addr(ips_any, ..., 255.255.255.255)
+      match_ip(rs, unsorted[i]) "unsorted ip match"      -> match_addr(ips_any, ..., unsorted[i])
+      !match_ip(rs, 8.8.4.4) / !match_ip(rs, 1.1.1.2)    -> !match_addr(ips_any, ..., same X)
+      match_ip(rs, 8.8.8.8) / !match_ip(rs, 8.8.8.9)     -> match_addr / !match_addr(ips_any, ..., same X)
+      1024 first 10.0.0.0 / middle 10.0.1.128 / last 10.0.3.255 / !past end 10.0.4.0 -> match_addr, same X
+    11 removed ST_CHECK lines (not 13 as the implementer's log says), each same input, same expected.
+13. 6 lines (18, 43, 61-64); RUN_TEST count 1; removed lines exactly the two D1 lines     reproduces
+14. 8 names (542-549); 45: (FIREWALL_GENL_VERSION + 1u); only removed line the old define  reproduces
+15. frozen paths: empty; 919: MODULE_VERSION("1.0.0")                                    reproduces
+16. scope: AI log, fw_probe.c, test_protocol.c, firewall_module.c, firewall_protocol.h, fix_plan.md  reproduces
+2.2 API verification (Linux v7.0 raw.githubusercontent.com/torvalds/linux/v7.0; libnl tag libnl3_12_0):
+| API | Source | Verdict |
+| NLA_POLICY_RANGE(NLA_U8,..) | include/net/netlink.h: {.type=NLA_ENSURE_INT_OR_BINARY_TYPE(tp), .validation_type=NLA_VALIDATE_RANGE,.min,.max} | ok |
+| range check | lib/nlattr.c nla_validate_range_unsigned: NLA_U8 -> nla_get_u8; out of range -> "integer out of range", -ERANGE | ok: dir-unspec/dir-too-big |
+| strict length | lib/nlattr.c validate_nla: nla_attr_len[NLA_U8]=sizeof(u8); mismatch && NL_VALIDATE_STRICT_ATTRS -> -EINVAL | ok |
+| strict reaches entries | genetlink.c genl_family_rcv_msg_attrs_parse: ops->validate & no_strict_flag ? LIBERAL : STRICT; REPLACE_RULES has no .validate -> STRICT; nlattr.c NLA_NESTED_ARRAY passes `validate` unchanged to nla_validate_array | ok: dir-u16 (closes Q7) |
+| NL_VALIDATE_STRICT | netlink.h: TRAILING|MAXTYPE|UNSPEC|STRICT_ATTRS|NESTED | ok |
+| nla_get_u8 / nla_parse_nested | netlink.h: return *(u8 *)nla_data(nla); __nla_parse(..., NL_VALIDATE_STRICT, ...) (fetched as summary; long-standing) | ok, M11 observed |
+| NLA_POLICY_NESTED_ARRAY | netlink.h _NLA_POLICY_NESTED_ARRAY(ARRAY_SIZE(policy)-1, policy) | ok, unchanged use |
+| libnl nla_put / _u8 / _u16 / _u32 / nla_nest_start / _end | attr.h 3.12.0: (struct nl_msg*, int, int, const void*); (.., int, uint8_t/uint16_t/uint32_t); struct nlattr *(nl_msg*, int); int (nl_msg*, nlattr*) | ok |
+| sort, bsearch, kvmalloc_array, kvfree, kzalloc | already used before this spec | n/a |
+ Note (pre-existing, not spec 11): the comment at firewall_module.c:620-625 attributes strict parsing to
+ resv_start_op = 0; v7.0 genetlink.c chooses strict from ops->validate. Behaviour is strict either way.
+2.3 Compiler-eye pass redone: no open literal on any added line (quote-parity scan of the diff: 0 lines);
+ switches: firewall_ip_hit_name covers all 4 enumerators + trailing return; raw_fill covers every raw_kind;
+ constants FIREWALL_DIR_* (int 0..4) into uint8_t only as fitting constants or explicit (uint8_t) casts;
+ sums are u32 bounded by 4*1024; no new #include; every new static used. Confirmed by the build: W=1 and
+ -Werror -Wconversion both clean (§6 blocks 1-2).
+
+§3 HUNT
+| Weakened tests | test_protocol: only the 2 named lines; probe: only the PROBE_BAD_VERSION line; self-test: 11 named replacements, same X/result | none |
+| Cannot fail | M1 (daddr vs ips_src) and M2 (delete port+direction branch) both went red in §6 | none |
+| Error paths | alloc: every failure -> fail: -> free(4 arrays, kvfree NULL-safe); parse allocates nothing; pass-2 failures -> reject_fill frees unpublished rs | none |
+| Concurrency | install/RCU/unload order unchanged; match fns are pure reads under rcu_read_lock | none |
+| Hostile inputs | missing->ANY (valid case), 0 and 4 -> -ERANGE (policy), u16 -> -EINVAL (strict len), on port -> -EINVAL (explicit), total cap per term then sum, RULE_COUNT policy max 1024 | none |
+| Ordering | firewall-agent/src unchanged; agent sends v2 without direction (ruling 6) | none |
+| Protocol | appended only; types.h only; version 2 in header (agent and module both take it from there) | none |
+| Fail-safe | a rejected message leaves the active set (block 4: v1 agent refused, empty set kept) | none |
+| Scope creep | no LOCAL_OUT, no new command, no port direction, no app-repo edit | none |
+| Spec defects | criterion 1 -A5 window (Q6); REVIEW §6 M11.4 expected "stage=netlink", the agent prints "stage=send" (fixed in REVIEW.md, 6807d55, user request) | recorded |
+| Prose requirements | C: "the log states N" - not stated by the implementer (Low 1 below) | Low |
+| False claims | implementer log claims nothing compiled or run | none |
+
+§4 SECURITY AUDIT
+4a Implementer G6 present, evidence by line numbers; acceptable.
+4b Reproduced, scoped to the diff:
+| Input validation | policy NLA_POLICY_RANGE(NLA_U8, ANY, DST) + explicit switch default -EINVAL (428-437); port+direction -EINVAL (442-446); probe 24/24 | none | - |
+| Bounds & overflow | alloc: each count <= 1024 then the sum; handler sum: seen <= count <= 1024; per-array WARN_ON_ONCE(idx >= n) | none | - |
+| Memory safety | 4 kvfree in free(); fail: path; reject_fill frees; selftest frees every case (self-test passed, no leak path) | none | - |
+| Concurrency | rcu_replace_pointer + synchronize_rcu + free unchanged; hook reads under rcu_read_lock | none | - |
+| Privilege | 607: .flags = GENL_ADMIN_PERM unchanged; deploy/ unchanged (criterion 15) | none | - |
+| Fail-safe | rejects keep the last set (block 4, block 5) | none | - |
+| Error leakage | grep '%p[^I]' -> none; extack strings only | none | - |
+| Log injection/flooding | hook logs pr_info_ratelimited (hook lines 36, 55); no API strings reach the kernel | none | - |
+| Secrets & config | diff grep http|192.168|X-User -> none | none | - |
+| Network exposure | hook PRE_ROUTING only (criterion 10) | none | - |
+| Dependencies | no #include change in the diff | none | - |
+| Kernel boundary | header includes only <linux/types.h>; no HTTP/JSON/file code | none | - |
+
+§5 RULES COMPLIANCE
+Kernel: style - checkpatch 0 errors (3 pre-existing warnings); pr_fmt kept; hook ratelimited. Hook path: no
+alloc/sleep/locks (match fns grep: none). Policy AND explicit check: yes. Allocations checked, error paths
+free. No HTTP/JSON. v7.0 APIs cited (§2.2). Agent: -Werror -Wconversion build clean; src/ untouched.
+Both: protocol header single source, types.h only; no magic numbers (PROBE_*_VERSION derived from
+FIREWALL_GENL_VERSION, ST_IP constants in self-test). Git: Conventional Commits on
+feature/closeout-stages-1-12, no push, no main. Docs: implementer entry above END OF LOG. G1-G9 table
+present with evidence on every line.
+
+§6 MANUAL M11 (user, VM, 2026-12-16; outputs verbatim, wget progress lines elided)
+Block 1 - W=1 + checkpatch ✅
+  === kfilter end            (nothing before it)
+  const_structs.checkpatch: ERROR 429 (re-fetched in block 2: 1646 bytes)
+  WARNING: Prefer kzalloc_obj over kzalloc with sizeof  #132: FILE: kernel/firewall_module.c:132:
+  WARNING: Macros with flow control statements should be avoided  #636: FILE: kernel/firewall_module.c:636:
+  WARNING: Possible unnecessary 'out of memory' message  #739: FILE: kernel/firewall_module.c:739:
+  total: 0 errors, 3 warnings, 919 lines checked
+  total: 0 errors, 0 warnings, 93 lines checked
+  All three warnings on lines spec 11 did not change (kzalloc in alloc - accepted Stage 12 L4; ST_CHECK
+  goto; self-test pr_err). Accepted.
+Block 2 - agent ✅
+  -rw-rw-r-- 1 vboxuser vboxuser 1646 Dec 16 15:48 /tmp/cp/const_structs.checkpatch
+  total: 0 errors, 3 warnings, 919 lines checked
+  total: 0 errors, 0 warnings, 93 lines checked
+  cc ... -Wall -Wextra -Werror -Wformat=2 -Wconversion ... -o build/firewall-agent ...  (grep matched -Werror only)
+  === agent build rc=0
+  === test rc=0
+  RUN  test_a6_retry_after_netlink_error / test_a7_valid_empty_applied / test_a8_long_sequence / test_a9_many_fetch_failures
+  0 failure(s)
+  RUN  test_genl_version
+  RUN  test_rule_attr_values
+  RUN  test_rule_direction_values
+  === probe build rc=0
+  -rwxrwx--- 1 root vboxsf 55984 Dec 16  2026 build/fw-probe
+Block 3 - self-test ✅
+  rmmod rc=0
+  === build end
+  insmod rc=0
+  [  397.936770] firewall_module: unloaded
+  [  406.016202] firewall_module: selftest passed: 51 cases
+  [  406.017834] firewall_module: loaded
+  normal insmod rc=0
+  [  406.254273] firewall_module: unloaded
+  [  412.532185] firewall_module: loaded
+  N = 51 = 30 (Stage 12) + 21 new (C2: 3+3+4+3+3+2+3).
+Block 4 - old protocol-1 agent refused ✅
+  {"ips":{"blacklist":[],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+  === api check end
+  firewall-agent 1.0.1 (protocol 1)
+  firewall-agent: error: sync failed: stage=send reason=Invalid input data or parameter
+  exit=1
+  [  440.489145] firewall_module: replace rejected (version): -22
+  [  406.254273] firewall_module: unloaded
+  [  412.532185] firewall_module: loaded
+  [  440.489145] firewall_module: replace rejected (version): -22
+  "stage=send" is the agent's label for the Netlink step (main.c:140); REVIEW.md said "stage=netlink" -
+  wording fixed in REVIEW.md at the user's request (6807d55).
+Block 5 - probe, every case ✅
+  valid 0 / valid-alt 0 / empty 0 / max 0 / bad-version 0 / no-count 0 / count-mismatch 0 / too-many 0 /
+  missing-rules 0 / empty-with-rules 0 / bad-type 0 / ip-and-port 0 / port-zero 0 / ip-short 0 /
+  wrong-entry-type 0 / unknown-attr 0 / old-version 0 / dir-unspec 0 / dir-too-big 0 / dir-u16 0 /
+  dir-on-port 0 / dir-src 0 / dir-dst 0 / dir-any 0
+  [  537.628357] firewall_module: replace rejected (version): -22
+  [  537.721340] firewall_module: replace rejected (count): -22
+  [  537.811879] firewall_module: replace rejected (rules): -22
+  [  537.995941] firewall_module: replace rejected (rules): -22
+  [  538.072215] firewall_module: replace rejected (rules): -22
+  [  538.217008] firewall_module: replace rejected (rules): -22
+  [  538.440372] firewall_module: replace rejected (rules): -22
+  [  538.550945] firewall_module: replace rejected (version): -22
+  [  538.805901] firewall_module: replace rejected (rules): -22
+  [  538.881172] firewall_module: ruleset installed: generation 5, 1 ip (0 any, 1 src, 0 dst), 0 port
+  [  538.951598] firewall_module: ruleset installed: generation 6, 1 ip (0 any, 0 src, 1 dst), 0 port
+  [  539.007561] firewall_module: ruleset installed: generation 7, 1 ip (1 any, 0 src, 0 dst), 0 port
+  After old-version only one (rules) line (dir-on-port, explicit check); dir-unspec/too-big/u16 rejected by
+  the genetlink core against the policy before the handler (no handler line) - matches §2.2.
+Block 6 - PRE_ROUTING-only pings ✅
+  probe=0
+  3 packets transmitted, 0 received, 100% packet loss, time 2008ms          (src, 1.1.1.1)
+  3 packets transmitted, 3 received, 0% packet loss, time 2017ms            (8.8.4.4)
+  probe=0
+  3 packets transmitted, 3 received, 0% packet loss, time 2036ms            (dst, 1.1.1.1 - expected before spec 12)
+  probe=0
+  3 packets transmitted, 0 received, 100% packet loss, time 2023ms          (any, 1.1.1.1)
+  3 packets transmitted, 3 received, 0% packet loss, time 2144ms            (8.8.4.4)
+  [  681.284189] firewall_module: dropped 1.1.1.1 -> 10.0.2.15 (ip rule: src)
+  [  685.345389] firewall_module: ruleset installed: generation 9, 1 ip (0 any, 0 src, 1 dst), 0 port
+  [  687.485216] firewall_module: ruleset installed: generation 10, 1 ip (1 any, 0 src, 0 dst), 0 port
+  [  687.517096] firewall_module: dropped 1.1.1.1 -> 10.0.2.15 (ip rule: any)
+  [  688.535963] firewall_module: dropped 1.1.1.1 -> 10.0.2.15 (ip rule: any)
+  [  689.610009] firewall_module: dropped 1.1.1.1 -> 10.0.2.15 (ip rule: any)
+Block 7a - mutation M1 (firewall_ip_match: daddr against ips_src) ✅
+  254:	if (firewall_match_addr(rs->ips_src, rs->n_ips_src, daddr))
+  insmod: ERROR: could not insert module kernel/firewall_module.ko: Invalid parameters
+  RED insmod rc=1
+  [  771.171806] firewall_module: unloaded
+  [  779.545046] firewall_module: selftest failed: src: A -> B hits src
+  1
+  GREEN insmod rc=0
+  [  785.585128] firewall_module: selftest passed: 51 cases
+  [  785.586303] firewall_module: loaded
+  normal insmod rc=0
+Block 7b - mutation M2 (delete "direction is only valid on ip rules" branch, lines 442-446) ✅
+  (the 5 lines printed) === deleting the lines above
+  0
+  mutant insmod rc=0
+  RED dir-on-port 1
+  [  848.892123] firewall_module: ruleset installed: generation 1, 0 ip (0 any, 0 src, 0 dst), 1 port
+  1
+  restored insmod rc=0
+  GREEN dir-on-port 0
+  [  855.285742] firewall_module: replace rejected (rules): -22
+  Windows: git status --short -> empty (tree clean after both mutations).
+Block 8 - restore ✅
+  ==> 6. systemd unit ... Active: active (running) since Wed 2026-12-16 16:00:14 UTC ... ==> done
+  firewall-agent 1.0.1 (protocol 2)
+  active
+  [  855.215475] firewall_module: loaded
+  [  855.285742] firewall_module: replace rejected (rules): -22
+  [  987.483630] firewall_module: ruleset installed: generation 1, 0 ip (0 any, 0 src, 0 dst), 0 port
+  3 packets transmitted, 3 received, 0% packet loss, time 2111ms            (8.8.8.8; app has no rules)
+  follow-up:
+  Dec 16 16:00:34 ... firewall-agent: info: sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  (4 more sync ok lines, 16:00:44 - 16:01:16)
+  module up to date (srcversion 8F7F79302EF571279552895), not reloaded
+  running:   8F7F79302EF571279552895
+  installed: 8F7F79302EF571279552895
+  /lib/modules/7.0.0-30-generic/extra/firewall_module.ko
+  Not reloaded because the running module was already the spec-11 build loaded in block 7b; running ==
+  installed srcversion proves the installed module is the reviewed code.
+
+§7 CRITERIA vs PLAN OF RECORD (item 1 "Done when", kernel-repo-todo-stages-1-12.md)
+| make -C kernel clean | ✅ | block 1 (W=1, no output) |
+| make -C kernel SELFTEST=1, load, "selftest passed" | ✅ | block 3: 51 cases |
+| make -C firewall-agent test clean | ✅ | block 2: 0 failure(s) |
+| fw-probe passes against the loaded module | ⚠️ | raw cases 24/24 (block 5); builder cases with direction are spec 14 (M14) |
+| dst 1.1.1.1 -> immediate EPERM | ⚠️ | spec 12 (LOCAL_OUT); block 6 records 0% loss today, as expected |
+| src 1.1.1.1 -> timeout | ⚠️ | kernel side ✅ via probe (block 6); "with the agent running" needs specs 13-14 (M14) |
+| any -> both | ⚠️ | timeout ✅ (block 6); EPERM half is spec 12 |
+| 8.8.4.4 still works | ✅ | block 6 (both times 0%) |
+| 1a header items (enum, attr at end, version 2) | ✅ | criteria 2-4 |
+| 1b policy / parsing / three arrays / counts / log line / cap on total / match + log names set / self-test cases | ✅ | criteria 5-12, blocks 3, 5, 6 |
+| 1b second hook | ⚠️ | spec 12 |
+
+FINDINGS (all Low, carried forward - documentation of the implementer's log only; the reviewer recorded the
+missing facts above, so nothing is left for the implementer to change):
+ Low 1 - spec C "the log states N" not done; N = 51 recorded here (block 3).
+ Low 2 - criterion 12's removed/added table summarised, not pasted, and miscounted (13 vs 11); the table is
+         in §2.1 above.
+ Low 3 - PROBE_OLD_VERSION and the inline dir-on-port entry (the helper writes IP entries only) were
+         decided without a Questions line; both harmless and within the spec's intent.
+Spec defect - criterion 1's -A5 (Q6): answered in fix_plan.md; dependency verified by the reviewer.
+Q7 - closed by §2.2 and block 5.
+
+§8 VERDICT: PASS. Manual M11 observed and Reviewed ticked; "Awaiting review of spec 11" removed from Blocked.
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================

@@ -39,8 +39,9 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>SPEC11-KERNEL-DIRECTION-COMPLETE</promise>` · max iterations 15 · **needs firewall spec 32 Reviewed; manual M11**
   - [x] Approved (user, H2 — 2026-12-08)
   - [x] Implemented (Sonnet) — 2026-12-16 pass 1 (log "SPEC 11 IMPLEMENTATION (pass 1)")
-  - [ ] Manual M11 observed (user — REVIEW §6)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M11 observed (user — REVIEW §6) — 2026-12-16, blocks 1–8 ✅ (log "SPEC 11 REVIEW: pass" §6)
+  - [x] Reviewed (Opus) — 2026-12-16 **pass** (log "SPEC 11 REVIEW: pass"); 3 Low log-documentation findings
+    carried forward, facts recorded by the reviewer (N = 51)
 
 - **12** — Item 1b: the second Netfilter hook at `LOCAL_OUT` → `ralph/specs/12-kernel-local-out-hook.md`
   Promise: `<promise>SPEC12-LOCAL-OUT-COMPLETE</promise>` · max iterations 8 · **manual M12**
@@ -113,7 +114,6 @@ Approved, not Implemented.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-Awaiting review of spec 11 (spec 12 cannot start until spec 11 is Reviewed).
 
 ## Questions
 
@@ -129,6 +129,11 @@ Continue with the rest of the spec rather than guessing.
 - **Q7 — G3 gaps.** Bootlin returned no source to the fetch tool; raw GitHub v7.0 was used. Not verified
   verbatim: the `nla_get_u8` body, and that the nested-array policy path validates NLA_U8 length strictly
   (`dir-u16` in M11 observes it).
+- **Reviewer (2026-12-16):** Q6 — confirmed: firewall `fix_plan.md:199` is `[x] Reviewed` (re-review pass), so the
+  dependency was met; criterion 1's `-A5` is a defect in the spec, not the code (no action for spec 11). Q7 —
+  closed: v7.0 `genetlink.c` parses `REPLACE_RULES` with `NL_VALIDATE_STRICT` (no `.validate`), `nlattr.c`
+  passes `validate` unchanged into the nested array, and the `NLA_U8` length check rejects 2 bytes; M11
+  block 5 observed `dir-u16` rejected.
 
 ### From the planning session (2026-12-08) — for the user
 
