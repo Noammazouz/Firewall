@@ -139,7 +139,7 @@ Warning filter for kernel builds (used below as `KFILTER`):
    → `selftest passed: N cases` (N = the implementer's count); `sudo rmmod firewall_module; make -C kernel -B; sudo insmod kernel/firewall_module.ko`.
 4. **An old agent is refused:** the installed `/usr/local/sbin/firewall-agent` is still protocol 1 —
    `sudo env FIREWALL_API_URL=… FIREWALL_USER_ID=1 FIREWALL_LOCK_FILE=/tmp/m11.lock /usr/local/sbin/firewall-agent --once; echo $?`
-   → `sync failed: stage=netlink …`, exit 1; `sudo dmesg | grep 'replace rejected (version)' | tail -1` → one line.
+   → `sync failed: stage=send reason=…` (the agent's label for the Netlink step, `firewall-agent/src/main.c`), exit 1; `sudo dmesg | grep 'replace rejected (version)' | tail -1` → one line.
 5. Probe, every case: `for c in valid valid-alt empty max bad-version no-count count-mismatch too-many missing-rules empty-with-rules bad-type ip-and-port port-zero ip-short wrong-entry-type unknown-attr old-version dir-unspec dir-too-big dir-u16 dir-on-port dir-src dir-dst dir-any; do sudo ./firewall-agent/build/fw-probe $c >/dev/null; echo "$c $?"; done`
    → every line ends ` 0`.
 6. Pings (hook at `PRE_ROUTING` only): `sudo ./firewall-agent/build/fw-probe dir-src; ping -c3 -W2 1.1.1.1; ping -c3 -W2 8.8.4.4`
