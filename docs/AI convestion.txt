@@ -26495,3 +26495,259 @@ Range: 42e3c1c (re-review) .. 02a3fa3 (HEAD before this entry). Spec 36 commit s
 §8 VERDICT: pass. fix_plan spec 36: Manual M4 observed ticked, Reviewed ticked; H5 M4 ✅. Next in queue: spec 37a.
 Looked for and did not find: a line removed from an earlier log entry, a change outside the log since 42e3c1c, a G6 row that does not reproduce,
 a secret in diff/tree/history, a new advisory, a rule left behind by the Runner.
+
+CLOSE-OUT SPEC 37a - 2026-12-16 (Opus 5.5 as implementer, Ralph loop) - Q23: npm audit fix without --force, accept the rest
+Start: e851803 ("docs(ralph): review spec 36 - pass"). Lockfile commit: 6afb081 chore(deps): npm audit fix, lockfile only (spec 37a, Q23).
+Scope: node-service/package-lock.json only (written by `npm audit fix`), plus this log and ralph/fix_plan.md. No src/, tests/, compose, Dockerfile, package.json or Python change.
+Status: criteria 1-7, 9, 10 pass; criterion 8 passes except `run --rm test` -> 585, BLOCKED on Q25 (no docs mount in the compose test service since spec 36, pre-existing). Implemented left UNTICKED, no promise.
+
+PREFLIGHT (Read tool, this session) - file: one rule that applies
+  AGENT.md: `npm audit` is required by the Security Audit; npm test expects 585 / 41 suites.
+  .cursor/rules/FIREWALL_RULES.md: Dependencies - keep minimal, document why; Security Audit = 12 categories + npm audit / pip-audit.
+  .cursor/rules/preflight.mdc: never stub or mock past a real failure; verify by executing.
+  CLAUDE.local.md: the Security Audit runs as its own explicit step on every Ralph pass; tutor mode suspended only via H2 ruling 23 (confirmed 2026-12-08).
+  ralph/PROMPT.md: no new dependency except Q23 - spec 37a runs `npm audit fix` without --force, lockfile changes within its limits only.
+  ralph/fix_plan.md: first unchecked Implemented = 37a; 36 Reviewed (line: "- [x] Reviewed (Opus) — 2026-12-16 first review **sent back** ... second re-review **pass** (log "SPEC 36 RE-REVIEW 2: pass")"); 37a Approved ("approved by the user 2026-12-16: "approve spec 37a"").
+  ralph/specs/37a-npm-audit-fix.md: no --force, no manual edit of package.json / package-lock.json; anything else changed -> If blocked.
+
+WHAT / WHY / BEST PRACTICE
+  What: `npm audit fix` (no --force) in node-service/. It changed 3 lockfile entries, all dev: semver 6.3.1 -> 6.3.2 (under @babel/core and
+    @babel/helper-compilation-targets) and semver 7.8.5 -> 7.8.6 (hoisted). package.json untouched. GHSA-rfgr-cjwv-66j6 gone; full npm audit 20 -> 19.
+  Why: user ruling Q23 (B), 2026-12-16: "Q23: npm audit fix without --force in a spec 37a, accept the rest".
+  Best practice: Yes - a patch-level, lockfile-only fix inside existing ranges, production tree proven identical. Gap: the 19 remaining dev-only
+    moderates cannot be fixed without a breaking change or a newer jest (accepted in writing, fix_plan "Accepted (Q23)").
+
+ACCEPTANCE CRITERIA (run this pass, from node-service/ unless stated; scratch files' contents pasted, not referenced)
+1 ✅ Spec 36 Reviewed: "  - [x] Reviewed (Opus) — 2026-12-16 first review **sent back** ...; 2026-12-16 second re-review **pass** (log "SPEC 36 RE-REVIEW 2: pass")".
+  BEFORE (at e851803):
+  npm audit 2>&1 | tail -1 ->
+    "  npm audit fix --force"            (the last line of npm's footer; the summary line above it: "20 moderate severity vulnerabilities")
+  Per-vulnerability script, source (run as `npm audit --json | node vulns.js`):
+    let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);for(const [n,v] of Object.entries(j.vulnerabilities).sort()){const f=v.fixAvailable;const fs=typeof f==='object'?`{name:${f.name},version:${f.version},isSemVerMajor:${f.isSemVerMajor}}`:String(f);const via=v.via.map(x=>typeof x==='string'?x:x.url.split('/').pop()).join(',');console.log(`${n} ${v.severity} isDirect=${v.isDirect} fixAvailable=${fs} via=${via}`);}console.log('total',Object.keys(j.vulnerabilities).length, JSON.stringify(j.metadata.vulnerabilities));});
+  ->
+    @jest/core moderate isDirect=false fixAvailable=true via=@jest/reporters,@jest/transform,jest-config,jest-resolve-dependencies,jest-runner,jest-runtime,jest-snapshot
+    @jest/expect moderate isDirect=false fixAvailable=true via=jest-snapshot
+    @jest/globals moderate isDirect=false fixAvailable=true via=@jest/expect
+    @jest/reporters moderate isDirect=false fixAvailable=true via=@jest/transform,glob
+    @jest/transform moderate isDirect=false fixAvailable=true via=babel-plugin-istanbul
+    babel-jest moderate isDirect=false fixAvailable=true via=@jest/transform,babel-plugin-istanbul
+    babel-plugin-istanbul moderate isDirect=false fixAvailable=true via=test-exclude
+    glob moderate isDirect=false fixAvailable=true via=GHSA-3g3m-2fjr-6pw4,GHSA-qxr8-q827-836c,GHSA-c6wh-w8c3-cv3g,minimatch
+    jest moderate isDirect=true fixAvailable=true via=@jest/core,jest-cli
+    jest-circus moderate isDirect=false fixAvailable=true via=@jest/expect,jest-runtime,jest-snapshot
+    jest-cli moderate isDirect=false fixAvailable=true via=@jest/core,jest-config
+    jest-config moderate isDirect=false fixAvailable=true via=babel-jest,glob,jest-circus,jest-runner
+    jest-resolve-dependencies moderate isDirect=false fixAvailable=true via=jest-snapshot
+    jest-runner moderate isDirect=false fixAvailable=true via=@jest/transform,jest-runtime
+    jest-runtime moderate isDirect=false fixAvailable=true via=@jest/globals,@jest/transform,glob,jest-snapshot
+    jest-snapshot moderate isDirect=false fixAvailable=true via=@jest/transform
+    minimatch moderate isDirect=false fixAvailable={name:nodemon,version:3.1.11,isSemVerMajor:true} via=GHSA-g3hv-75wg-m249,GHSA-c859-jr93-m5j4
+    nodemon moderate isDirect=true fixAvailable={name:nodemon,version:3.1.11,isSemVerMajor:true} via=minimatch
+    semver moderate isDirect=false fixAvailable=true via=GHSA-rfgr-cjwv-66j6,GHSA-rfgr-cjwv-66j6
+    test-exclude moderate isDirect=false fixAvailable=true via=glob,minimatch
+    total 20 {"info":0,"low":0,"moderate":20,"high":0,"critical":0,"total":20}
+  npm ls semver --all 2>&1 | grep -oE "semver@[0-9.]+" | sort | uniq -c ->
+        2 semver@6.3.1
+        7 semver@7.8.5
+  npm ls --omit=dev --all --parseable | sort > prod.before ; wc -l < prod.before -> 104
+  Saved BEFORE audit text: grep -c "GHSA-rfgr-cjwv-66j6" audit.before.txt -> 2
+
+2 ✅ npm audit fix > fix.out.txt 2>&1 ; exit 1 (npm audit's exit when advisories remain). Head of the output, verbatim:
+    (blank line)
+    changed 3 packages, and audited 553 packages in 12s
+    (blank line)
+    122 packages are looking for funding
+      run `npm fund` for details
+  (the rest is the 19-advisory report, ending "19 moderate severity vulnerabilities".)
+  Note on process: my first `npm audit fix` printed the same lockfile diff (9 insertions, 9 deletions), but I piped it through `tail -25` and lost
+  the summary line. I restored the lockfile (`git checkout -- node-service/package-lock.json`, `npm ci`; npm audit -> 20 again, prod tree = before)
+  and ran it again with the full output captured. The line above is from that second run.
+  git diff --stat -- node-service/package.json node-service/package-lock.json ->
+    node-service/package-lock.json | 18 +++++++++---------
+    1 file changed, 9 insertions(+), 9 deletions(-)
+  The reviewer's dry-run said "added 31"; the dry-run after the fix says "added 32 packages", but none of those is a lockfile entry:
+  grep -E "^add " dry.json (npm audit fix --dry-run --json output) grouped by family -> 11 @parcel/watcher-* | 20 @unrs/resolver-binding-* | 1 fsevents
+  = optional platform binaries listed in the lockfile and not installed on Windows. The real run: 3 changed, 0 added (criterion 4).
+
+3 ✅ git diff -- node-service/package.json -> (no output). Key-set check:
+    node -e "const {execSync}=require('child_process');const a=JSON.parse(execSync('git show e851803:node-service/package.json'));const b=require('./package.json');for(const s of ['dependencies','devDependencies']){const ka=Object.keys(a[s]).sort().join(),kb=Object.keys(b[s]).sort().join();const ch=Object.keys(b[s]).filter(k=>a[s][k]!==b[s][k]);console.log(s,'keys-equal='+(ka===kb),'count='+Object.keys(b[s]).length,'changed-ranges='+ch.length);}"
+    -> dependencies keys-equal=true count=9 changed-ranges=0
+       devDependencies keys-equal=true count=17 changed-ranges=0
+
+4 ✅ Lockfile, every change named. Script (run from the repo root as `node lockdiff.js e851803`):
+    const {execSync}=require('child_process');const fs=require('fs');
+    const start=process.argv[2];
+    const a=JSON.parse(execSync(`git show ${start}:node-service/package-lock.json`,{maxBuffer:1<<28}).toString()).packages;
+    const b=JSON.parse(fs.readFileSync('node-service/package-lock.json','utf8')).packages;
+    const maj=v=>String(v).split('.')[0];let add=0,rem=0,chg=0,major=0,addNonDev=0;
+    for(const k of Object.keys(b).sort()){if(!(k in a)){add++;if(b[k].dev!==true)addNonDev++;console.log(`added ${k}@${b[k].version} dev=${b[k].dev===true}`);}
+     else if(a[k].version!==b[k].version){chg++;const x=maj(a[k].version)!==maj(b[k].version);if(x)major++;console.log(`changed ${k} ${a[k].version} -> ${b[k].version} dev=${b[k].dev===true}${x?' MAJOR':''}`);}}
+    for(const k of Object.keys(a).sort()){if(!(k in b)){rem++;console.log(`removed ${k}@${a[k].version}`);}}
+    console.log(`summary: added=${add} removed=${rem} changed=${chg} crosses-major=${major} added-without-dev=${addNonDev}`);
+  ->
+    changed node_modules/@babel/core/node_modules/semver 6.3.1 -> 6.3.2 dev=true
+    changed node_modules/@babel/helper-compilation-targets/node_modules/semver 6.3.1 -> 6.3.2 dev=true
+    changed node_modules/semver 7.8.5 -> 7.8.6 dev=true
+    summary: added=0 removed=0 changed=3 crosses-major=0 added-without-dev=0
+  = criterion 2's "changed 3 packages". Each hunk changes version + resolved (registry.npmjs.org) + integrity; "dev": true is unchanged.
+
+5 ✅ npm ls --omit=dev --all --parseable | sort > prod.after ; wc -l < prod.after -> 104
+   diff prod.before prod.after -> (no output), exit 0
+   npm audit --omit=dev -> found 0 vulnerabilities
+
+6 ✅ AFTER: npm audit 2>&1 | tail -1 -> "  npm audit fix --force" (summary line: "19 moderate severity vulnerabilities") => N = 19 <= 19.
+   npm audit --json | node vulns.js (same source as criterion 1) ->
+    @jest/core moderate isDirect=false fixAvailable=true via=@jest/reporters,@jest/transform,jest-config,jest-resolve-dependencies,jest-runner,jest-runtime,jest-snapshot
+    @jest/expect moderate isDirect=false fixAvailable=true via=jest-snapshot
+    @jest/globals moderate isDirect=false fixAvailable=true via=@jest/expect
+    @jest/reporters moderate isDirect=false fixAvailable=true via=@jest/transform,glob
+    @jest/transform moderate isDirect=false fixAvailable=true via=babel-plugin-istanbul
+    babel-jest moderate isDirect=false fixAvailable=true via=@jest/transform,babel-plugin-istanbul
+    babel-plugin-istanbul moderate isDirect=false fixAvailable=true via=test-exclude
+    glob moderate isDirect=false fixAvailable=true via=GHSA-3g3m-2fjr-6pw4,GHSA-qxr8-q827-836c,GHSA-c6wh-w8c3-cv3g,minimatch
+    jest moderate isDirect=true fixAvailable=true via=@jest/core,jest-cli
+    jest-circus moderate isDirect=false fixAvailable=true via=@jest/expect,jest-runtime,jest-snapshot
+    jest-cli moderate isDirect=false fixAvailable=true via=@jest/core,jest-config
+    jest-config moderate isDirect=false fixAvailable=true via=babel-jest,glob,jest-circus,jest-runner
+    jest-resolve-dependencies moderate isDirect=false fixAvailable=true via=jest-snapshot
+    jest-runner moderate isDirect=false fixAvailable=true via=@jest/transform,jest-runtime
+    jest-runtime moderate isDirect=false fixAvailable=true via=@jest/globals,@jest/transform,glob,jest-snapshot
+    jest-snapshot moderate isDirect=false fixAvailable=true via=@jest/transform
+    minimatch moderate isDirect=false fixAvailable={name:nodemon,version:3.1.11,isSemVerMajor:true} via=GHSA-g3hv-75wg-m249,GHSA-c859-jr93-m5j4
+    nodemon moderate isDirect=true fixAvailable={name:nodemon,version:3.1.11,isSemVerMajor:true} via=minimatch
+    test-exclude moderate isDirect=false fixAvailable=true via=glob,minimatch
+    total 19 {"info":0,"low":0,"moderate":19,"high":0,"critical":0,"total":19}
+   npm ls semver --all 2>&1 | grep -oE "semver@[0-9.]+" | sort | uniq -c ->
+        2 semver@6.3.2
+        7 semver@7.8.6
+   (every 7.x >= 7.8.6; the 6.x line is 6.3.2, outside the advisory's 6.0.0-6.3.1)
+   npm audit 2>&1 | grep -c "GHSA-rfgr-cjwv-66j6" -> 0 ; control: grep -c "GHSA-rfgr-cjwv-66j6" audit.before.txt -> 2
+
+7 ✅ git diff --stat e851803..6afb081 -- . ':!node-service/package-lock.json' ':!node-service/package.json' ':!docs/AI convestion.txt' ':!ralph/fix_plan.md'
+   -> (no output)
+
+8 ⚠️ BLOCKED on Q25 for the container `run --rm test` line only; the rest passes.
+   npx tsc --noEmit -> exit 0 | npx tsc -p tsconfig.scripts.json -> exit 0
+   npm run lint -> ✖ 10 problems (0 errors, 10 warnings) (= baseline 10)
+   npm test -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total
+   npx jest --coverage -> All files | 100 | 94.97 | 99.42 | 100 | ; Tests: 585 passed, 585 total
+   docker compose --env-file .env.dev -f docker-compose.dev.yml build backend -> "#10 [builder 4/7] RUN npm ci" / "added 554 packages, and audited 555
+     packages in 20s" / "Image firewall-noammazouz-dev-backend Built", exit 0
+   docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build --renew-anon-volumes backend -> backend Started;
+     ... exec -T backend node -e "console.log(require('semver/package.json').version)" -> 7.8.6 ; curl -s localhost:3000/health -> {"status":"ok"}
+   npm run test:system (stack up on the new image) -> Test Suites: 1 passed, 1 total / Tests: 1 passed, 1 total
+   docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test:
+     run 1 (concurrent with the Python suite): Test Suites: 3 failed, 38 passed, 41 total / Tests: 1 failed, 569 passed, 570 total (only the
+       summary kept; superseded by run 2)
+     run 2 (alone): Test Suites: 7 failed, 34 passed, 41 total / Tests: 11 failed, 565 passed, 576 total / Time: 439.379 s
+       FAIL tests/unit/docs/postmanCollection.test.ts -> "ENOENT: no such file or directory, open '/docs/postman/firewall.postman_collection.json'"
+       FAIL writeRoutesRouting / corsOriginDenied / getRulesAndCors / unknownRoute / negativeConfirm -> "Exceeded timeout of 5000 ms for a test."
+       FAIL rateLimits -> "Exceeded timeout of 60000 ms for a test."
+   Diagnosis (both pre-existing, neither from the lockfile):
+     a) ... run --rm test npx jest tests/unit/docs/postmanCollection.test.ts -> ENOENT ... / Test Suites: 1 failed, 1 total / Tests: 0 total
+        ... run --rm -v "$(pwd -W)/docs:/docs:ro" test npx jest tests/unit/docs/postmanCollection.test.ts -> Test Suites: 1 passed / Tests: 9 passed
+        git show e851803:docker-compose.dev.yml | awk '/^  test:/,/command: npm test/' | grep -c "docs" -> 0   (no docs mount since spec 36 added the test)
+     b) ... run --rm test npx jest tests/integration/adapters/in/http -> Test Suites: 12 passed, 12 total / Tests: 217 passed, 217 total / Time: 136.782 s
+        (every suite that timed out passes alone: the spec 28 N1 bind-mount load flake)
+     c) ... run --rm -v "$(pwd -W)/docs:/docs:ro" test -> Test Suites: 3 failed, 38 passed, 41 total / Tests: 5 failed, 580 passed, 585 total /
+        Time: 382.368 s ; the 5 = "Exceeded timeout of 5000 ms" in corsOriginDenied (1), writeRoutesRouting (2), unknownRoute (2).
+   => 585 is reachable only with a docs mount, which spec 37a may not add (Q25). Container test left for the re-run after the ruling.
+   Python: pip-audit -r requirements.txt -> No known vulnerabilities found ; pytest tests/unit -q -rw -> 613 passed in 9.53s (quiet machine).
+     Under load earlier: 1 failed, 612 passed - test_the_domain_pattern_is_fast_on_hostile_input (assert 0.0686 < 0.05), 54-78 ms in isolation while
+     the container ran, 45 ms once; carried spec 30 review N1, Python untouched (criterion 7).
+
+9 ✅ fix_plan.md "Audit baseline" paragraph gains (as committed):
+     Re-measured in spec 37a (Q23), 2026-12-16, after `npm audit fix` (no `--force`; lockfile only, 3 dev `semver` entries 6.3.1 -> 6.3.2 /
+     7.8.5 -> 7.8.6): full `npm audit` **19 moderate**, dev-only (GHSA-rfgr-cjwv-66j6 gone; the 19 are listed under "Accepted (Q23)" in the
+     Notes), `npm audit --omit=dev` **0**, `pip-audit -r requirements.txt` **clean**. Before the fix: 20 moderate (spec 36 run).
+   "Accepted (Q23)" (Notes, "From the spec 37a run"), as committed, summarised line by line:
+     minimatch GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4 - nodemon@3.1.14 > minimatch@10.2.6; ts-jest > @jest/transform > babel-plugin-istanbul@8.0.2 >
+       test-exclude@7.0.2 > glob@10.5.0 > minimatch@9.0.9 - not prod - fixAvailable {nodemon 3.1.11, isSemVerMajor: true}
+     nodemon (direct dev) - via minimatch - not prod - isSemVerMajor: true
+     glob GHSA-3g3m-2fjr-6pw4 / GHSA-qxr8-q827-836c / GHSA-c6wh-w8c3-cv3g (<=14.0.5) - jest > @jest/core > @jest/reporters@30.5.2 > glob@13.0.7;
+       test-exclude@7.0.2 > glob@10.5.0 - not prod - fixAvailable: true but not fixable: npm view @jest/reporters@latest -> 30.5.2, glob '^13.0.6';
+       npm view test-exclude@latest dependencies.glob -> ^13.0.6; babel-plugin-istanbul@latest 8.0.0 -> test-exclude '^7.0.1' (Q24)
+     test-exclude, babel-plugin-istanbul, and the 14-package jest chain - same reason. 5 + 14 = 19 = npm audit total.
+   (Full text in ralph/fix_plan.md, committed with this entry.)
+
+10 G1-G10 below.
+
+G1-G10
+G1 Read with the Read tool this session, one rule each: PREFLIGHT above (AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md; ralph/PROMPT.md,
+   ralph/fix_plan.md and the spec read in full via cat in the same session).
+G2 Criteria 1-9 run this pass, output under each above. Criterion 8's container line is blocked (Q25), not skipped.
+G3 npx tsc --noEmit exit 0 | npm run lint 0 errors, 10 warnings | npm test 585 / 41 | npx jest --coverage All files | 100 | 94.97 | 99.42 | 100 |
+   python -m mypy src -> Success: no issues found in 45 source files | pytest tests/unit -q -rw -> 613 passed | pytest -q -rw (db Up, healthy) -> 653
+   passed | pytest --collect-only -q -> 653 / tests/unit 613 | git ls-files --eol node-service | grep -c "w/crlf" -> 0. No new warning.
+G4 Nothing stubbed or mocked. Blocked: criterion 8's container `run --rm test` (Q25), with the diagnosis above. Lockfile kept: the fix turned no gate
+   red (the container failures exist without it - missing mount + load), so "If blocked"'s revert does not apply; reviewer may rule otherwise.
+G5 git diff e851803..6afb081 --name-status -- '*test*' | wc -l -> 0. No test touched; outcome table untouched (diff empty).
+G6 SECURITY AUDIT (own section; run this pass at HEAD 6afb081, range e851803..6afb081 = the lockfile commit; every command run from the repo root)
+   npm audit (node-service) -> 19 moderate severity vulnerabilities (was 20; GHSA-rfgr-cjwv-66j6 cleared; the 19 = "Accepted (Q23)")
+   npm audit --omit=dev -> found 0 vulnerabilities
+   pip-audit -r requirements.txt (venv/Scripts/python.exe -m pip_audit) -> No known vulnerabilities found
+   1  Input Validation
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 30 (control)
+   2  ReDoS
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 55 (control)
+      (semver's own ReDoS, GHSA-rfgr-cjwv-66j6, is what this spec removes: criterion 6.)
+   3  Error Leakage
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 122 (control)
+   4  Injection
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 71 (control)
+   5  Path Traversal
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\()' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\()' -> 72 (control)
+   6  XSS
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 47 (control)
+   7  Sensitive Data - python -I <script> from the repo root, BODY (count-only; reads the CLOUDAMQP_URL password and POSTGRES_PASSWORD from .env.dev
+      inside the script, prints counts, never the values):
+        import subprocess, urllib.parse
+        env = {}
+        for line in open('.env.dev', encoding='utf-8'):
+            if '=' in line and not line.lstrip().startswith('#'):
+                k, v = line.rstrip('\n').split('=', 1); env[k.strip()] = v.strip().strip('"').strip("'")
+        secrets = [s for s in (urllib.parse.urlparse(env.get('CLOUDAMQP_URL', '')).password, env.get('POSTGRES_PASSWORD')) if s]
+        def run(*a): return subprocess.run(a, capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
+        diff = run('git', 'diff', 'e851803..6afb081'); hist = run('git', 'log', '-p', '--all')
+        tree = sum(int(run('git', 'grep', '-c', '-F', s).count('\n') > 0) for s in secrets)
+        print('secrets read:', len(secrets), '| diff:', sum(diff.count(s) for s in secrets), '| tree:', tree, '| history:', sum(hist.count(s) for s in secrets),
+              '| control (.env.dev itself):', sum(open('.env.dev', encoding='utf-8').read().count(s) for s in secrets))
+      -> secrets read: 2 | diff: 0 | tree: 0 | history: 0 | control (.env.dev itself): 2
+   8  Rate Limiting
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 64 (control)
+   9  CORS
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 58 (control)
+   10 Dependencies = this spec's criteria 1-6 (above), plus:
+      git diff e851803..6afb081 --stat -- node-service/package.json python-rule-service/requirements.txt | wc -l -> 0
+      git diff e851803..6afb081 --stat -- node-service/package-lock.json | wc -l -> 2 (control: the one file changed + summary)
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*"resolved": "https://registry\.npmjs\.org/' -> 3
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*"resolved": "http' -> 3 (every new tarball from the npm registry, https)
+      Severity: 19 moderate, dev-only, not in the production tree - 🟡 Medium, accepted in writing (Q23); nothing new, one fewer.
+   11 Authentication
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 41 (control)
+      (X-User-Id untouched; the carried production blocker stays carried.)
+   12 Logging
+      git diff e851803..6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 0
+      git log -p --format= 6afb081 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 164 (control)
+   Every control >= 1. No evidence refers to a file outside the repo by name only (script bodies pasted). No Critical/High.
+G7 No src/, tests/ or scripts/ change (criterion 7 diff empty): layering, import fences, return types, any / print / bare except unchanged by construction.
+   Dependency rule (FIREWALL_RULES "Keep dependencies minimal"): no package added (key sets equal, 0 lockfile entries added).
+G8 Docs: this entry; fix_plan "Audit baseline" line, "Accepted (Q23)", Q24, Q25, Blocked. Stale-doc grep:
+   grep -rnE "\b20 moderate\b" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | grep -v "AI convestion" -> (no output)
+   grep -rnE "semver|GHSA-rfgr" README.md AGENT.md docs/*.md | grep -v "AI convestion" -> (no output)
+   No test count changed (585 + 653 = 1238). CHANGELOG: spec 37 only.
+G9 Questions written, not decided silently: Q24 (17 advisories "fixAvailable: true" but unfixable - accepted with that reason, not
+   isSemVerMajor; test:system run although PROMPT's broker list predates 37a) and Q25 (container `run --rm test` needs a docs mount, blocking).
+   Seams added to production code: none.
+G10 Commits on feature/closeout-stages-1-12: 6afb081 chore(deps): npm audit fix, lockfile only (spec 37a, Q23); then docs(ralph) for this entry
+   and fix_plan. git status --short clean after. Never pushed.
+Implemented left UNTICKED (criterion 8 blocked on Q25). No completion promise.

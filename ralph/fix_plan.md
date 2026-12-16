@@ -527,6 +527,9 @@ of record). See Questions.
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
 **0**; full `npm audit` **19 moderate**, dev-only (`glob` / `minimatch` via nodemon and test-exclude, fix is a
 breaking `--force`); `pip-audit -r requirements.txt` **clean**.
+Re-measured in spec 37a (Q23), 2026-12-16, after `npm audit fix` (no `--force`; lockfile only, 3 dev `semver` entries 6.3.1 -> 6.3.2 /
+7.8.5 -> 7.8.6): full `npm audit` **19 moderate**, dev-only (GHSA-rfgr-cjwv-66j6 gone; the 19 are listed under "Accepted (Q23)" in the
+Notes), `npm audit --omit=dev` **0**, `pip-audit -r requirements.txt` **clean**. Before the fix: 20 moderate (spec 36 run).
 
 ## Blocked
 
@@ -565,6 +568,13 @@ needed. Then stop **without** emitting a completion promise.
   G1-G10 hold (log "CLOSE-OUT SPEC 35a"). Criterion 13 fails only its wall-clock bound (22 s vs 20 s; the test itself fails at 10.0 s with the
   named message). Implemented left unticked, no promise, until Q19 is ruled. Q20 (hint wording) is open too, not blocking.
   - **Resolved 2026-12-13:** user ruled Q19 (A) and Q20 (B) after the loop hit its 20-iteration limit; applied in the same session (log "SPEC 35a RE-RUN").
+
+- **Spec 37a criterion 8 blocked on Q25 (2026-12-16).** `npm audit fix` done and committed (lockfile only: 3 dev `semver` entries); criteria
+  1-7 and 9-10 pass and the rest of criterion 8 passes (log "CLOSE-OUT SPEC 37a"). `docker compose … run --rm test` gives 576 tests with
+  `postmanCollection.test.ts` failing to run (ENOENT `/docs/postman/…`, no `docs` mount since spec 36 — pre-existing, not the lockfile); with
+  `-v <repo>/docs:/docs:ro` the suite runs (9/9) and the total is 585, but that full run had 5 tests time out at 5 s (corsOriginDenied,
+  writeRoutesRouting, unknownRoute — the spec 28 N1 bind-mount load flake; `run --rm test npx jest tests/integration/adapters/in/http` alone ->
+  217/217). Implemented left unticked, no promise, until Q25 is ruled; then a re-run closes criterion 8 (a run with all 585 green).
 
 ## Questions
 
@@ -784,6 +794,24 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   Options: (A) accept all 20 in writing; (B) `npm audit fix` without `--force` in its own spec, accept the remainder in writing.
   - **User ruling (2026-12-16): (B)** — "Q23: npm audit fix without --force in a spec 37a, accept the rest". Ruling 28 is satisfied for this one
     change. Spec 37a written (`ralph/specs/37a-npm-audit-fix.md`), awaiting the user's approval. Closed as a ruling.
+
+- **Q24 — spec 37a: two readings the spec's text did not foresee (raised by the implementer 2026-12-16; not blocking, decided by the ruling's
+  own words "accept the rest").** (1) Spec §3 asks, per accepted advisory, "why its fix is breaking (`fixAvailable.isSemVerMajor`)". Only
+  `minimatch` / `nodemon` have `isSemVerMajor: true`; the other 17 report `fixAvailable: true`, yet `npm audit fix` applies nothing to them,
+  because no in-range parent release accepts `glob > 14.0.5` (Notes, "Accepted (Q23)"). They are accepted with that reason instead of a
+  breaking-fix reason. (2) PROMPT.md authorizes real-broker messages only in specs 29, 32, 35, 35a B; spec 37a criterion 8 (user-approved)
+  names `npm run test:system`, so it was run (fixture values of spec 35, cleaned up by the test). Reviewer: confirm both readings or rule
+  otherwise.
+
+- **Q25 — spec 37a criterion 8: `docker compose … run --rm test` cannot reach 585 since spec 36 (raised by the implementer 2026-12-16;
+  BLOCKING spec 37a's promise).** Spec 36's `tests/unit/docs/postmanCollection.test.ts` reads `../docs/postman/…` (= `/docs/postman/…` in the
+  container); the compose `test` service mounts only `./node-service:/app` and `./contracts:/contracts:ro` (Q5), so the suite fails to run:
+  `ENOENT: no such file or directory, open '/docs/postman/firewall.postman_collection.json'` and the total is **576**, not 585. Not caused by the
+  lockfile: the same compose block at e851803 has no `docs` mount (`git show e851803:docker-compose.dev.yml | awk '/^  test:/,/command: npm test/'
+  | grep -c docs` -> 0), and with `-v <repo>/docs:/docs:ro` on the command line the suite passes 9/9 on the new image. Spec 37a forbids any
+  change outside the package files, so it is not fixed here. Options: **(A)** a one-line `./docs:/docs:ro` on the compose `test` and
+  `test-debug` services (the Q5 shape), as an addendum to spec 37a or in spec 37; **(B)** accept criterion 8 with the `-v` mount on the command
+  line for this spec and carry the compose line to spec 37; **(C)** something else. The structure test itself is not changed either way.
 
 ## Notes for the next iteration
 
@@ -1051,3 +1079,35 @@ pinned and asked, not changed.
 - N2 — the lookups' 500 ms wait is a pre-request `setTimeout(function () {}, 500)`, which relies on the Postman sandbox waiting for pending
   timers. Not observable outside Postman; M4 observes it. 🟢
 - N3 — the live 400 for `999.1.1.1` echoes the value in `message` — already carried (post-P9 #17, 🟢 Low), not new.
+
+### From the spec 37a run (2026-12-16)
+
+**Accepted (Q23)** — the 19 advisories `npm audit` still reports after `npm audit fix` (no `--force`), all **moderate, dev-only**: none is in
+the production tree (`npm audit --omit=dev` -> `found 0 vulnerabilities`; `npm ls --omit=dev --all --parseable` identical before and after
+the fix, 104 lines). Measured at the spec 37a lockfile. Spec 37's CHANGELOG and close-out audit use this list.
+- `minimatch` — GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 (range 7.0.0 - 11.0.7). Paths: `nodemon@3.1.14 > minimatch@10.2.6`;
+  `ts-jest > @jest/transform > babel-plugin-istanbul@8.0.2 > test-exclude@7.0.2 > glob@10.5.0 > minimatch@9.0.9`. Not prod (`--omit=dev` 0).
+  Fix is breaking: `fixAvailable {name: nodemon, version: 3.1.11, isSemVerMajor: true}` (a downgrade of a direct dev dependency; nodemon latest
+  3.1.14 still wants `minimatch ^10.2.1`).
+- `nodemon` (direct devDependency) — via `minimatch` above. Not prod. Fix is breaking: same `isSemVerMajor: true`.
+- `glob` — GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g (range `<=14.0.5`), + via `minimatch`. Paths:
+  `jest > @jest/core > @jest/reporters@30.5.2 > glob@13.0.7`; `ts-jest > @jest/transform > babel-plugin-istanbul > test-exclude@7.0.2 > glob@10.5.0`.
+  Not prod. **Not breaking per npm (`fixAvailable: true`), but not fixable:** `npm audit fix` applies nothing to it, because no in-range release
+  of a parent accepts `glob > 14.0.5` — `@jest/reporters@latest` (30.5.2, installed) and `test-exclude@latest` (8.0.0) both depend on
+  `glob ^13.0.6`; `babel-plugin-istanbul@latest` (8.0.0) on `test-exclude ^7.0.1`. Clears when jest ships a `glob` 15 range. See Q24.
+- `test-exclude` — via `glob`, `minimatch`. `ts-jest > @jest/transform > babel-plugin-istanbul > test-exclude@7.0.2`. Not prod. `fixAvailable: true`,
+  not fixable (same reason as `glob`).
+- `babel-plugin-istanbul` — via `test-exclude`. Not prod. `fixAvailable: true`, not fixable (same reason).
+- The jest chain, each "via" the packages above, each not prod, `fixAvailable: true`, not fixable (same reason): `jest` (direct devDependency),
+  `jest-cli`, `@jest/core`, `@jest/reporters`, `@jest/transform`, `@jest/expect`, `@jest/globals`, `babel-jest`, `jest-circus`, `jest-config`,
+  `jest-resolve-dependencies`, `jest-runner`, `jest-runtime`, `jest-snapshot` (14).
+- Count: 5 above + 14 = **19** = `npm audit` total. 🟡 Medium carried, dev-only; re-check at spec 37 (`npm audit fix --dry-run`).
+
+Other notes:
+- The reviewer's dry-run "added 31 packages" (bc44a13) and this run's dry-run after the fix ("added 32 packages") are **not** lockfile
+  additions: the 32 `add` lines are optional platform binaries (`fsevents`, 20 `@unrs/resolver-binding-*`, 11 `@parcel/watcher-*`) already in the
+  lockfile but not installed on Windows. The real `npm audit fix` printed `changed 3 packages` and the lockfile diff adds 0 entries. 🟢
+- The Python timing test `test_the_domain_pattern_is_fast_on_hostile_input` (50 ms bound) failed again under load (`npm ci` / container jest
+  running): 54-78 ms; passes on a quiet machine. Already carried (spec 30 review N1); Python untouched by this spec. 🟢
+- The first `docker compose run --rm test` ran concurrently with the Python suite and showed `3 failed` suites (570 total) — the spec 28 C5
+  load flake; re-run alone for the logged result. 🟢
