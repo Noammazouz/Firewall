@@ -6252,5 +6252,87 @@ Windows after V4: git status --short -> (empty).
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-16 - SPEC 11 IMPLEMENTATION (pass 1)
+================================================================================
+What I did and why: protocol v2 + the module's three IP sets (any/src/dst), written, not run (ruling 20).
+ A. kernel/firewall_protocol.h: version 2; FIREWALL_RULE_ATTR_DIRECTION appended after PORT; enum
+    firewall_rule_direction + FIREWALL_DIR_MAX; comments updated.
+ B. kernel/firewall_module.c: struct with ips_any/src/dst; enum firewall_set (kernel-internal); alloc with 4
+    per-term cap checks then the sum; free/finalize for 4 arrays; install log line per B3; policy range
+    ANY..DST; firewall_parse_rule returns a set (missing direction -> ANY, switch with reject default,
+    direction on PORT rejected); replace handler counts/fills 4 arrays; firewall_match_addr +
+    firewall_ip_match + firewall_ip_hit_name; hook uses them (PRE_ROUTING only, rest frozen).
+ C. Self-test: selftest_build takes 3 IP sets (named replacement, same inputs/results); 7 new case groups.
+ D. test_protocol.c (2 named line changes + new test_rule_direction_values); fw_probe.c (PROBE_BAD_VERSION,
+    raw_put_ip_dir, 8 new raw cases appended). firewall-agent/src untouched.
+Questions/notes: criterion 1's `grep -A5` window is too short for firewall spec 32 (the entry is long); it
+ prints 0 although line 199 of ../firewall-Noammazouz/ralph/fix_plan.md reads "- [x] Reviewed (Opus)".
+ I read the real line and treated the dependency as met. The spec author may widen the -A in criterion 1.
+
+CRITERIA (outputs as run in this iteration; <start> = 8cb1553)
+1. 10 -> 1; firewall 32 -> 0 with -A5 (see note above); sed of lines 183-206 shows "[x] Reviewed (Opus)".
+2. version 2 (line 27); ATTR_PORT line 67 < ATTR_DIRECTION line 69; DIR_UNSPEC 85, ANY 86, SRC 87, DST 88;
+   FIREWALL_DIR_MAX line 91.
+3. removed lines: "-#define FIREWALL_GENL_VERSION\t\t1" and "-\t/* blacklist: drop if source OR destination address matches */"  (exactly two).
+4. 24:#include <linux/types.h>   (only include)
+5. grep -nwE 'ips|n_ips|firewall_match_ip' kernel/firewall_module.c -> no output.
+6. kvfree count 4; sort count 4.
+7. 381:[FIREWALL_RULE_ATTR_DIRECTION] = NLA_POLICY_RANGE(NLA_U8, FIREWALL_DIR_ANY,
+   382:   FIREWALL_DIR_DST),
+8. 436 "rule direction out of range"; 444 "direction is only valid on ip rules".
+9. 224: pr_info("ruleset installed: generation %u, %u ip (%u any, %u src, %u dst), %u port\n",
+   324: pr_info_ratelimited("dropped %pI4 -> %pI4 (ip rule: %s)\n",
+10. only 362: .hooknum  = NF_INET_PRE_ROUTING,
+11. firewall_ruleset_alloc(): checks n_any, n_src, n_dst, n_ports each > max_rules, then the 4-term sum
+    (see the file; each term checked before the sum is evaluated, same || chain).
+12. firewall_ip_match( count 14: def 251, hook 322, checks 769,771,779,781,789,791,793,801,803,811,813,821
+    (12). alloc(342|512|0,0,1025): lines 827, 830, 832. Removed-vs-added ST_CHECK table: each old
+    firewall_match_ip(rs, X) line became firewall_match_addr(rs->ips_any, rs->n_ips_any, X) with the same X,
+    same name string, same expected result (13 assertions: empty 0.0.0.0/255.255.255.255, unsorted loop /
+    8.8.4.4 / 1.1.1.2, dups 8.8.8.8 / 8.8.8.9, 1024 first/middle/last/past-end). Some were re-wrapped.
+13. 6 lines matched; RUN_TEST(test_rule_direction_values) 1; removed lines exactly the 2 D1 lines.
+14. 8 case names (lines 542-549); PROBE_BAD_VERSION (FIREWALL_GENL_VERSION + 1u); only removed line is the old define.
+15. git diff --stat for src/Makefile/deploy/tests/README/AGENT/CHANGELOG -> empty; MODULE_VERSION "1.0.0".
+16. scope: probe, test_protocol, module .c, protocol.h, fix_plan.md (+ this log).
+Extra (prose, not numbered): added PROBE_OLD_VERSION (FIREWALL_GENL_VERSION - 1u) for old-version.
+
+GATES
+G1 files read: AGENT.md (kernel hook path: no alloc/sleep; policy AND explicit range checks), closeout plan
+   (rulings 6,7,10,11: receiver first; enumerators only appended), fix_plan.md (spec 11 first unimplemented,
+   approved), spec 11, PROMPT.md (never run code), kernel module/header, probe, test_protocol.c.
+G2 every criterion above run this pass.
+G3 API table:
+ | NLA_POLICY_RANGE(NLA_U8,min,max) | include/net/netlink.h v7.0 (raw.githubusercontent tag v7.0; fetched, no line numbers) | `{.type=NLA_ENSURE_INT_OR_BINARY_TYPE(tp), .validation_type=NLA_VALIDATE_RANGE,.min,.max}` ; already used in this file for TYPE |
+ | NL_VALIDATE_STRICT / length check | lib/nlattr.c v7.0 validate_nla | nla_attr_len[NLA_U8]=1; mismatch with NL_VALIDATE_STRICT_ATTRS -> -EINVAL "invalid attribute length"; STRICT includes STRICT_ATTRS. So a 2-byte DIRECTION (dir-u16) is rejected, provided the nested parse uses strict validation - not verified for the nested-array path; M11 dir-u16 observes it |
+ | nla_get_u8 | include/net/netlink.h | `u8 nla_get_u8(const struct nlattr *nla)`; already used in this file; body not verified verbatim |
+ | nla_put / nla_put_u8 / nla_put_u16 / nla_nest_* (libnl3 3.12.0) | <netlink/attr.h> | nla_put(struct nl_msg*, int attrtype, int datalen, const void *data); previously used in this probe except nla_put with a width I pass (uint8_t -> int) |
+ | sort, bsearch, kvmalloc_array, kvfree | already used in the file; no new use |
+ Bootlin pages returned no source to the fetch tool; raw GitHub used instead. Unverified items are listed.
+G4 error paths: alloc: any failure -> fail: firewall_ruleset_free (kvfree NULL-safe) -> NULL, nothing leaked;
+   parse_rule allocates nothing, returns set>=0 or -EINVAL; replace handler: pass 1 rejects before alloc;
+   alloc failure -> reject_alloc; fill/index failure -> reject_fill frees rs (never published). Hook and
+   firewall_ip_match/match_addr/hit_name: atomic (RCU read side), no alloc/sleep. install unchanged order.
+   Self-test: each case frees rs; cap case frees the 1024-sum ruleset before the next alloc.
+G5 tests written, not run (ruling 20): selftest src/dst/any/src+dst/src+any/empty/cap-split (C2 1-7);
+   test_rule_direction_values + updated version/attr pins; probe cases old-version, dir-src/dst/any
+   (accept), dir-unspec, dir-too-big, dir-u16, dir-on-port (reject).
+G6 security: policy range + explicit switch (grep lines 381, 428-437); port+direction rejected (442-446);
+   cap per term then sum (alloc); sum in handler cannot wrap (seen<=count<=1024); no hook allocation;
+   no secrets/strings from API. No findings.
+G7 scope: see criterion 16; no questions beyond the criterion-1 note.
+G8 committed on feature/closeout-stages-1-12; git status clean after the commits (see below).
+G9 (a) open-literal scan: no string literal ends a line unclosed in the 4 changed C files (checked by eye of
+   the diff; every literal added is closed on its line). (b) FIREWALL_DIR_* are int enum constants 0..3, assigned to u8/uint8_t only as
+   constants that fit; (uint8_t)(FIREWALL_DIR_MAX + 1)=4; n_any+n_src+n_dst+n_ports are u32 sums bounded
+   by 4*1024; nla_get_u8 returns u8 promoted to int in the switch (case labels are int constants) - no
+   sign compare; PROBE_BAD_VERSION = int 2 + 1u -> unsigned 3u, cast to uint8_t; PROBE_OLD_VERSION 2-1u=1u;
+   raw_put_ip_dir takes uint8_t, passes dir_len to nla_put's int param (promotion, no narrowing).
+   (c) every new static function is used: firewall_match_addr, firewall_ip_match, firewall_ip_hit_name
+   (hook), raw_put_ip_dir (raw_fill), case_* (cases[]).
+Written, not run (ruling 20): nothing was compiled or loaded.
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================
