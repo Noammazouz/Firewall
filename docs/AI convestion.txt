@@ -26228,3 +26228,114 @@ ralph/PROMPT.md (Q23 named as the one dependency exception, order line, baseline
 Note: the queue moved during this session - a parallel loop re-ran spec 36 (4b4b96c, 8d035f2); re-read before editing, edits made on top.
 
 SESSION - 2026-12-16 - SPEC 37a APPROVED (Opus 5.5): user, verbatim: "approve spec 37a". fix_plan item 37a Approved ticked. Next in queue: spec 36 re-review (with M4), then 37a.
+
+SESSION - 2026-12-16 - SPEC 36 RE-REVIEW: sent back (1 finding) (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8) - Postman collection (item 9)
+Range: 65a366e (first review) .. 53c0853 (HEAD). Spec 36 commits: 4b4b96c fix(postman), 8d035f2 docs. (ee35db4, 53c0853 = Q23 / spec 37a docs, not spec 36.)
+
+§0 PREFLIGHT (Read tool, this session) - file: one rule that applies
+  AGENT.md: Ralph work gated twice; reviewer runs §0-§8 incl. its own 12-row audit. FIREWALL_RULES.md: Security Audit is its own step.
+  preflight.mdc: verify by executing, a tick is a claim. CLAUDE.local.md + tutor.mdc: tutor mode suspended only via H2/ruling 23 (confirmed
+  2026-12-08). ralph/PROMPT.md: G6 = exact command as run + count per row, "never a shortened command, never `...`". ralph/REVIEW.md: §7 is a stop.
+  closeout-ralph-plan.md ruling 20 (no newman, Runner = M4); todo item 9 "Done when: Collection Runner all green; README says how to import";
+  ralph/specs/36-postman-collection.md (§1 item 3 as amended by Q22 A).
+
+§1 ORIENT: git diff 65a366e..HEAD --stat -> docs/AI convestion.txt, docs/postman/firewall.postman_collection.json (+7), ralph/PROMPT.md,
+  ralph/fix_plan.md, ralph/specs/37a-npm-audit-fix.md. Collection diff = 7 added lines in the "Get IP rules (wait for create)" test script, 0
+  removed. Read the implementer entry "CLOSE-OUT SPEC 36 RE-RUN" and the first review's findings 1-2 in fix_plan.
+
+§2 RE-RUN (this session, stack up: backend/db/python-rule-service running, migrate/seed exited 0)
+  npx tsc --noEmit -> exit 0 | npm run lint -> ✖ 10 problems (0 errors, 10 warnings) | npm test -> Test Suites: 41 passed, 41 total / Tests: 585 passed
+  npm audit -> 20 moderate severity vulnerabilities | npm audit --omit=dev -> found 0 vulnerabilities
+  npx jest --coverage | grep "All files" -> All files | 100 | 94.97 | 99.42 | 100 |
+  python -m mypy src -> Success: no issues found in 45 source files | pytest tests/unit -q -rw -> 613 passed | pytest -q -rw -> 653 passed
+  pip-audit -r requirements.txt -> No known vulnerabilities found | alembic current -> 0003_rule_direction (head). No new warning. = baseline.
+  Criterion 2 (node -e JSON.parse both files) -> ok. Criterion 3 npx jest tests/unit/docs/postmanCollection.test.ts -> Tests: 9 passed, 9 total.
+  Criterion 5 grep -ciE "amqps?://|password|secret" docs/postman/dev.postman_environment.json docs/postman/firewall.postman_collection.json .env.example -> 0 / 0 / 4.
+  Criterion 7 grep -n "Postman" README.md -> 709, 726, 728, 731.
+  Finding 1's command: node -e "const c=require('./docs/postman/firewall.postman_collection.json');const r=c.item[2].item[1];console.log(/every\(/.test(r.event.find(e=>e.listen==='test').script.exec.join('\n')))" -> true.
+  Criterion 6 (live, reviewer): the collection's REAL pre-request + test scripts executed in folder order against localhost:3000 by a scratch
+  runner (pm shim: test / expect.to.eql|match|have.property|have.all.keys|be.an / response.to.have.status / collectionVariables / execution.setNextRequest;
+  a stand-in for the Runner, not M4). Absence first 0. Every request: Health 200; POST ips/domains/ports 202; GET /rules 200; ?type=ip 200 (3 PASS
+  incl. "the only key is ip and every rule has type ip", appeared attempt 1); PATCH {"ids":[763],"active":false} 202; DELETE 763/764/765 202
+  (domain/port lookups attempt 1); 999.1.1.1 -> 400 INVALID_IPV4; /nope -> 404 ROUTE_NOT_FOUND; {"invalid":json} -> 400 INVALID_JSON.
+  SUMMARY tests passed=19 failed=0 requests_sent=15; leftover after 3 s: 0.
+
+§3 HUNT
+  Weakened tests: git diff 65a366e..HEAD --name-status -- '*test*' | wc -l -> 0. Frozen code: diff over node-service python-rule-service contracts
+  README.md AGENT.md docs/TESTING.md docker-compose*.yml -> empty.
+  Mutations (reviewer, not the implementer's): (R30) ?type=ip answered with the UNFILTERED body -> HEAD script red (2 FAIL per attempt, then
+  "did not appear after 10 attempts"; 14 passed / 23 failed) - but the 65a366e script is red too (no `ip` key), so R30 does not isolate the fix.
+  (R31) live ?type=ip body + one domain rule leaked into ip.blacklist, only that request's real test script run: HEAD -> live body passed=2
+  failed=0, leaked passed=1 failed=1 (FAIL "the only key is ip and every rule has type ip"); 65a366e -> live passed=1 failed=0, leaked passed=1
+  failed=0. The new assertion catches what the old one missed. Collection file never edited (mutations in memory; git status clean).
+  R30 left id 766 (203.0.113.120, created by the reviewer's run) -> DELETE {"ids":[766]} 202, leftover 0.
+  Hostile inputs / two implementations / echo: no new boundary (7 lines of Postman script text). Scope creep: none. Stale docs: no count or name
+  changed (585 + 653 = 1238 unchanged); README Postman section still true. Requirements in prose: §1 item 3 now done.
+  Unrecorded notes -> fix_plan "From the spec 36 re-review" N1 (a red run leaves its rule), N2 (setTimeout delay idiom = M4), N3 (IPv4 echo, carried #17).
+  Finding 2 (first review) NOT closed: the re-run's G6 rows 2-6, 8, 9, 11, 12 are written `... | grep -cE '…' -> N ; control -> N`, row 4
+  "control (same regex, h) -> 71", d / h defined once - the forms its Done-when named. Expanded at 4b4b96c every count reproduces (below).
+  G1 names a rule for 2 of the 7 files read.
+
+§4 SECURITY AUDIT (own step; range 65a366e..4b4b96c, controls on history at 4b4b96c)
+  4a implementer: section present, all 12 rows + 3 audits, row 7 script body inline; rows 2-12 not reproducible as written -> finding 1.
+  4b reviewer, each command run as one line:
+  1 Input Validation  git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 30
+  2 ReDoS             git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 1 (the added pm.test( line; no regex)
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 55
+  3 Error Leakage     git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 122
+  4 Injection         git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 71
+  5 Path Traversal    git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\()' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\()' -> 72
+                      (postmanCollection.test.ts unchanged since e549bdd: two fixed paths)
+  6 XSS               git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 47
+  7 Sensitive Data    python -I secrets_count.py 65a366e..HEAD (count-only; reads CLOUDAMQP_URL's password and POSTGRES_PASSWORD from .env.dev, never prints them):
+                        import subprocess, sys, urllib.parse
+                        env = {}
+                        for line in open('.env.dev', encoding='utf-8'):
+                            if '=' in line and not line.lstrip().startswith('#'):
+                                k, v = line.rstrip('\n').split('=', 1)
+                                env[k.strip()] = v.strip().strip('"').strip("'")
+                        secrets = [s for s in (urllib.parse.urlparse(env.get('CLOUDAMQP_URL', '')).password, env.get('POSTGRES_PASSWORD')) if s]
+                        def run(*a: str) -> str:
+                            return subprocess.run(a, capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
+                        rng = sys.argv[1]
+                        diff = run('git', 'diff', rng)
+                        hist = run('git', 'log', '-p', '--all')
+                        tree = sum(1 for s in secrets if run('git', 'grep', '-c', '-F', s).strip())
+                        ctrl = sum(open('.env.dev', encoding='utf-8').read().count(s) for s in secrets)
+                        print('secrets read:', len(secrets), '| diff', rng + ':', sum(diff.count(s) for s in secrets), '| tree files:', tree,
+                              '| history:', sum(hist.count(s) for s in secrets), '| control (.env.dev):', ctrl)
+                      -> secrets read: 2 | diff 65a366e..HEAD: 0 | tree files: 0 | history: 0 | control (.env.dev): 2 ; git check-ignore -q .env.dev -> ignored
+                      grep -ciE "amqps?://|password|secret" docs/postman/dev.postman_environment.json docs/postman/firewall.postman_collection.json .env.example -> 0 / 0 / 4
+  8 Rate Limiting     git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 64 (read 1000 / write 100 unchanged; body-parser order carried)
+  9 CORS              git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 58
+  10 Dependencies     git diff 65a366e..4b4b96c --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0
+                      git log --oneline 4b4b96c -- node-service/package.json | wc -l -> 8 ; audits 20 moderate (dev-only, 🟡 -> spec 37a) / 0 / clean
+  11 Authentication   git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 41 (X-User-Id 🚫 carried, nothing worse)
+  12 Logging          git diff 65a366e..4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 0
+                      git log -p --format= 4b4b96c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 164
+  Seen live: the 400 for 999.1.1.1 echoes the value ("Invalid IPv4 address: 999.1.1.1") - carried post-P9 #17 🟢 Low, not new. No Critical/High.
+
+§5 RULES COMPLIANCE: hexagonal / coding standards / type precision / naming / error handling / duplication / Don'ts - no src change (diff empty);
+  dependencies none new; ambiguity - none resolved silently (finding 1 done as the spec says); docs - implementer entry present, CHANGELOG not
+  touched; git - Conventional commits on feature/closeout-stages-1-12, nothing pushed; G1-G10 reproduced, but G1 thin and G6 not reproducible
+  as written -> finding 1.
+
+§6 CRITERIA (todo item 9 "Done when" + spec 36)
+  Collection Runner all green against the dev stack | ⚠️ Partial | live script run 19/19, leftover 0; M4 itself deferred by the user
+  README says how to import | ✅ Met | README 726-731
+  Spec criteria 1-9 | ✅ Met except 9 | 9 (G1-G10) -> finding 1
+  First-review finding 1 | ✅ Met | node -e -> true; R31 red on HEAD, green on 65a366e
+  First-review finding 2 | ❌ Missing | rows 2-12 shorthand -> re-review finding 1
+
+§7 MANUAL M4: not observed. User, verbatim: "defer M4 to the next re-review". Collection final at 4b4b96c.
+
+§8 VERDICT: sent back (1 finding) - fix_plan spec 36 "Re-review findings" 1; Implemented unticked; Reviewed unticked; M4 unticked (deferral quoted).
+Looked for and did not find: a changed test, a src/compose/README change, a new dependency, a secret in diff/tree/history, a new advisory.

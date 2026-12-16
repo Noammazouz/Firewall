@@ -443,15 +443,32 @@ Promise: `<promise>CORS-403-COMPLETE</promise>` · max iterations 20 · **needs 
 - **36** — Item 9: Postman collection → `ralph/specs/36-postman-collection.md`
 Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual M4**
   - [x] Approved (user, H2)
-  - [x] Implemented (Sonnet 5.5) — re-run 2026-12-16 (log "CLOSE-OUT SPEC 36 RE-RUN", 4b4b96c): finding 1 closed (the `?type=ip` script asserts only key `ip` + every rule `type === 'ip'` on every attempt, mutation red against the live body); finding 2 closed (G6 restated, 12 rows with literal commands + same-pattern controls, row 7 script body inline, counts 0/0/0 control 2). First pass: 2026-12-16 (log "CLOSE-OUT SPEC 36", e549bdd): `docs/postman/` collection (v2.1, 6 folders, 18 scripts) + `dev` environment + 9-test structure test (route list read from the real router); README "Postman" section; Node 585 / 41 suites, coverage 100, Python 613 / 653, mypy clean. Criteria 1-9 pass (curl run in folder order leaves 0 rules; mutations a-c red then green). `npm audit` 20 moderate vs baseline 19 (new `semver` advisory, package files untouched) - see Notes. Q22 written.
+  - [ ] Implemented (Sonnet 5.5) — **unticked by the 2026-12-16 re-review (1 finding, "Re-review findings" below).** Re-run 2026-12-16 (log "CLOSE-OUT SPEC 36 RE-RUN", 4b4b96c): finding 1 closed (the `?type=ip` script asserts only key `ip` + every rule `type === 'ip'` on every attempt, mutation red against the live body); finding 2 closed (G6 restated, 12 rows with literal commands + same-pattern controls, row 7 script body inline, counts 0/0/0 control 2). First pass: 2026-12-16 (log "CLOSE-OUT SPEC 36", e549bdd): `docs/postman/` collection (v2.1, 6 folders, 18 scripts) + `dev` environment + 9-test structure test (route list read from the real router); README "Postman" section; Node 585 / 41 suites, coverage 100, Python 613 / 653, mypy clean. Criteria 1-9 pass (curl run in folder order leaves 0 rules; mutations a-c red then green). `npm audit` 20 moderate vs baseline 19 (new `semver` advisory, package files untouched) - see Notes. Q22 written.
     **Unticked by the 2026-12-16 review (2 findings below).** The rest passed review: criteria 2, 3, 5, 7 reproduce as written; criterion 6 re-run
     live (ids 670-672, every lookup on attempt 1, `direction` `src`, leftover 0/0/0); mutations a-c + reviewer R28 (new route in `firewallRoutes`
     with no request) and R29 (`X-User-Id` dropped from one request) red then green; frozen-code diff 0; no existing test changed; every logged G6
     count reproduces once its shorthand is expanded at e549bdd; secrets 0/0/0 (control 2); gates = baseline, `npm audit` 20 = lockfile drift.
     A re-run changes **only** the `?type=ip` request's test script (finding 1) and the log (finding 2) — nothing under `node-service/` or the docs.
   - [ ] Manual M4 observed (user — REVIEW §7) — **deferred by the user 2026-12-16: "defer M4 to the re-review"** (finding 1 changes the
-    collection, so the Runner must run on the final file).
-  - [ ] Reviewed (Opus) — 2026-12-16 first review **sent back** (log "SPEC 36 REVIEW: sent back (2 findings)").
+    collection, so the Runner must run on the final file). **Deferred again at the 2026-12-16 re-review: "defer M4 to the next re-review"**
+    (the collection is final at 4b4b96c; the open finding is log-only, so a Runner run on that file counts).
+  - [ ] Reviewed (Opus) — 2026-12-16 first review **sent back** (log "SPEC 36 REVIEW: sent back (2 findings)"); 2026-12-16 re-review **sent
+    back** (log "SPEC 36 RE-REVIEW: sent back (1 finding)").
+  - **Re-review findings (2026-12-16, Opus — log "SPEC 36 RE-REVIEW: sent back (1 finding)"):** first-review finding 1 is **closed** (reviewer:
+    `node -e` check -> `true`; the collection's real scripts run live in folder order 19/19 passed, leftover 0; reviewer mutation "one domain rule
+    leaked into the `ip` group" -> HEAD script red, 65a366e script green). A re-run changes **only** `docs/AI convestion.txt` (a new entry) and
+    this file — nothing under `docs/postman/`, `node-service/`, `python-rule-service/` or the README.
+    1. **First-review finding 2 not closed — G6 still does not reproduce as written** (REVIEW §4a). Its Done-when: "each command and each
+       same-pattern control written out in full on its own line (no `D`, no "(history)", no "(same)"), exactly as run". The re-run's G6
+       (log "CLOSE-OUT SPEC 36 RE-RUN", lines ~26172-26202) writes only row 1 in full; rows 2-6, 8, 9, 11, 12 are `... | grep -cE '…' -> N ;
+       control -> N`, with a closing note "the "..." stands for the same `git diff …`"; row 4 reads "control (same regex, h) -> 71"; `d` / `h`
+       are defined once. Evidence: `grep -nE "^\s+[0-9]+ +[A-Za-z ]+ +\.\.\. \|" "docs/AI convestion.txt" | sed -n '1,20p'` lists those rows;
+       expanded at 4b4b96c every count does reproduce (reviewer: 0/30, 1/55, 0/122, 0/71, 0/72, 0/47, 0/64, 0/58, 0/41, 0/164; row 10 0 / 8) —
+       the evidence is right, the form is not. Also G1 names a rule for 2 of the 7 files it read (PROMPT.md G1: "+ one rule each").
+       **Done when:** the re-run's G6 restates all 12 rows for its own range at a named commit: every row's diff command **and** its control
+       written out in full, each on its own line, as one copy-pasteable command (no `...`, no `d` / `h` / `D`, no "(same …)", no "control ->"
+       without its command), with its count (every control ≥ 1); row 7 its script body + diff / tree / history / control counts; all three
+       audits re-run; G1 names one rule for each file read; G1-G10 restated. A reviewer copy-pastes any row and gets the logged count.
   - **Review findings (2026-12-16, Opus — `docs/AI convestion.txt` "SPEC 36 REVIEW: sent back (2 findings)"):**
     1. **A requirement in the spec's prose only partly done, narrowed without a Question** (REVIEW §3 "Requirements in prose"; §5 "ambiguity
        resolved on its own"). Spec 36 §1 item 3: "`GET /api/firewall/rules?type=ip` (200, every rule `type === "ip"`)". The collection's
@@ -1019,3 +1036,12 @@ pinned and asked, not changed.
 - N3 — the structure test hardcodes the mount prefix `/api/firewall` and `GET /health` (both live in `server.ts`, not in the router). A new route on
   `app` directly, outside `firewallRoutes`, would not be required by the test. 🟢 (spec asked for "every route `firewallRoutes` registers plus `/health`").
 - N4 — G6 evidence must live in the log itself: a scratchpad is session-only, so "commands are in g6.sh" cannot be reproduced later (finding 2). 🟢 process.
+
+### From the spec 36 re-review (2026-12-16)
+
+- N1 — "leaves nothing behind" holds only on a **green** run: when a lookup exhausts its 10 attempts, the created rule stays (reviewer's mutated
+  run left id 766, deleted by the reviewer). In Postman the PATCH / DELETE then send a stale `ruleId` (spec 36 review N2) or an unresolved
+  `{{ruleId}}`; the run is red either way. 🟢 — M4 step 3 is the check; if it shows a leftover, delete it by id.
+- N2 — the lookups' 500 ms wait is a pre-request `setTimeout(function () {}, 500)`, which relies on the Postman sandbox waiting for pending
+  timers. Not observable outside Postman; M4 observes it. 🟢
+- N3 — the live 400 for `999.1.1.1` echoes the value in `message` — already carried (post-P9 #17, 🟢 Low), not new.
