@@ -244,9 +244,11 @@ Fifteen specs (26-37, plus 33a and 35a written by the reviewer after a ruling, a
 implemented in a `/ralph-loop` session (or an interactive implementer session when the loop hit its limit)
 and reviewed against `ralph/REVIEW.md` in a fresh session. **Of the fourteen reviewed before this close-out,
 ten were sent back at least once** after the implementer said it was done; 27, 28, 33 and 37a passed their
-first review (28 and 37a after a ruling-driven re-run). **No review in this phase found a behaviour bug in shipped code** - every send-back
+first review (28 and 37a after a ruling-driven re-run). **No send-back in this phase concerned a behaviour bug in shipped code** - every send-back
 was evidence that did not reproduce as written, a doc made stale by the spec, or a requirement written in
-prose and narrowed. Spec 37 (this close-out) is awaiting its review and M5 at the time of writing.
+prose and narrowed. Review notes and manual checks did find two real ones: the spec 33 review's N1 (the seed's
+wrong-id guard was not atomic → spec 33a) and M1 in the spec 29 re-review (`npm run db:seed` -> `tsx: not found`,
+a broken script → Q9, fixed in spec 33). Spec 37 (this close-out) is awaiting its review and M5 at the time of writing.
 
 | Spec | Passes (implement + reviews) | What the reviews found | Why the loop missed it |
 |---|---|---|---|

@@ -87,10 +87,15 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    is missing and exits 0 (spec 33). Only then do `python-rule-service` and `backend` start. **There is no manual
    migration and no manual seed step** - do not run `alembic upgrade head` or `npm run db:seed` by hand in this
    flow. (`npm run db:seed` exists for the host-only flow; it is idempotent.)
-5. **Check it came up:**
+5. **Check it came up.** Give the backend a few seconds after `up -d` returns: the dev `backend` runs ts-node
+   under nodemon, so it compiles before it opens port 3000 (on Windows this can take 15 s or more), even though
+   `ps -a` already shows it `Up`. It is ready when its log shows `Firewall API listening on port 3000`.
+   `curl: (52) Empty reply from server` or "connection refused" right after `up` means it is not listening yet -
+   wait and retry, it is not a failure.
 
    ```bash
    docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a   # migrate and seed: exited (0); backend, db, python-rule-service: running
+   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend   # wait for: Firewall API listening on port 3000
    curl http://localhost:3000/health                                     # {"status":"ok"}
    curl -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules       # 200, the rules grouped by type
    ```
@@ -98,7 +103,11 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    ⚠️ `python-rule-service` consumes the queue named in `.env.dev` and writes a row for each valid message.
 6. **Next:** the endpoints below ([API Endpoints](#api-endpoints)), the curl walk-through in
    [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md), the Postman collection in [`docs/postman/`](docs/postman/)
-   ([Postman](#postman)), and the tests ([Testing](#testing); `./scripts/test-all.sh` runs all of them on the host).
+   ([Postman](#postman)), and the tests ([Testing](#testing)). To run every test on the host:
+   `./scripts/test-all.sh` (Git Bash / Linux) or `.\scripts\test-all.ps1` (Windows PowerShell). Both need the
+   host tools from step 1 - Node.js 24 with `npm install` run in `node-service/`, and the Python venv in
+   `python-rule-service/venv` with `pip install -r requirements.txt` (see
+   [Running locally](#running-locally-faster-iteration)); they start the dev `db` themselves if it is down.
 
 Stop with `docker compose --env-file .env.dev -f docker-compose.dev.yml down` (keeps the `db_data` volume and user 1).
 
