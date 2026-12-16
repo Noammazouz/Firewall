@@ -26751,3 +26751,100 @@ G9 Questions written, not decided silently: Q24 (17 advisories "fixAvailable: tr
 G10 Commits on feature/closeout-stages-1-12: 6afb081 chore(deps): npm audit fix, lockfile only (spec 37a, Q23); then docs(ralph) for this entry
    and fix_plan. git status --short clean after. Never pushed.
 Implemented left UNTICKED (criterion 8 blocked on Q25). No completion promise.
+
+SPEC 37a RE-RUN (Q25 A) - 2026-12-16 (Opus 5.5 as implementer, interactive session after the loop's 10 iterations) - criterion 8 closed
+User: "explain Q25 to me" -> explained (the compose test service mounts node-service + contracts only; spec 36's postmanCollection.test.ts reads
+../docs/postman -> ENOENT in the container, 576 of 585). User ruling: "Q25 A". Then, asked how to close the container line given the timeout flake:
+"Prove it's pre-existing (Recommended)".
+Commits: 989b221 chore(compose): mount docs read-only in the dev test services (spec 37a, Q25 A) [docker-compose.dev.yml + spec 37a addendum];
+1c553a5 docs(ralph): Q25 ruled (A) ...; this entry + fix_plan tick. Range for this pass: a3d6a89..1c553a5 (3 files changed, 15 insertions).
+
+WHAT / WHY / BEST PRACTICE
+  What: `- ./docs:/docs:ro` (+ one comment) on the dev compose `test` and `test-debug` services, beside the Q5 contracts mount.
+  Why: Q25 (A) - the container suite must run the same 41 suites as the host.
+  Best practice: Yes - read-only, fixed repo path, test-only services (profile `test`), prod compose untouched. docs/ holds no secret (row 7 tree 0).
+
+CRITERIA (this pass; 1-6 and 9 unchanged since a3d6a89 - lockfile diff a3d6a89..1c553a5 = 0)
+7 ✅ (amended by the Q25 addendum)
+  git diff --stat e851803..HEAD -- . ':!node-service/package-lock.json' ':!node-service/package.json' ':!docs/AI convestion.txt' ':!ralph/fix_plan.md' ':!docker-compose.dev.yml' ':!ralph/specs/37a-npm-audit-fix.md'
+  -> (no output)
+  git diff e851803..HEAD -- docker-compose.dev.yml | grep -E '^[+-][^+-]' ->
++      # Postman collection: tests/unit/docs/postmanCollection.test.ts reads ../docs/postman (spec 37a, Q25 ruling A).
++      - ./docs:/docs:ro
++      # Postman collection: tests/unit/docs/postmanCollection.test.ts reads ../docs/postman (spec 37a, Q25 ruling A).
++      - ./docs:/docs:ro
+  (exactly the 4 permitted lines, nothing removed)
+8 ✅ (container line per the user's choice "Prove it's pre-existing")
+  npx tsc --noEmit -> exit 0 | npx tsc -p tsconfig.scripts.json -> exit 0 | npm run lint -> ✖ 10 problems (0 errors, 10 warnings)
+  npx jest --coverage -> All files | 100 | 94.97 | 99.42 | 100 | / Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total
+  npm run test:system (backend on the new-lockfile image, up since the first pass) -> Test Suites: 1 passed, 1 total / Tests: 1 passed, 1 total
+  Container, plain command (no -v), app containers stopped during the runs (backend + python-rule-service `stop`, `start` after):
+    docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test
+      run A -> Test Suites: 1 failed, 40 passed, 41 total / Tests: 1 failed, 584 passed, 585 total / Time: 265.038 s
+               the 1 = rateLimits "keeps the counters independent ..." -> "Exceeded timeout of 60000 ms for a test."; no ENOENT (Postman suite passes)
+      run B -> Test Suites: 5 failed, 36 passed, 41 total / Tests: 4 failed, 580 passed, 584 total / Time: 570.766 s
+               getRulesAndCors / negativeConfirm / brokerUnavailable (5000 ms), rateLimits (60000 ms), CreateRulesPayload.types "Test suite
+               failed to run" + "ReferenceError: You are trying to `require` a file after the Jest environment has been torn down" (brokerUnavailable)
+    ... run --rm test npx jest tests/integration/adapters/in/http/rateLimits.test.ts -> Test Suites: 1 passed / Tests: 9 passed, 9 total / Time: 22.326 s
+    (first pass: ... run --rm test npx jest tests/integration/adapters/in/http -> 12 suites / 217 tests passed)
+  PRE-EXISTING PROOF - the same run on the e851803 (pre-fix) lockfile:
+    git archive e851803 node-service | tar -x -C <scratch>/oldlock ; docker build --target builder -t firewall-37a-oldlock:e851803 <scratch>/oldlock/node-service
+      -> "#10 [builder 4/7] RUN npm ci", "naming to docker.io/library/firewall-37a-oldlock:e851803"
+    docker run --rm --entrypoint node firewall-37a-oldlock:e851803 -e "console.log(require('/app/node_modules/semver/package.json').version)" -> 7.8.5
+    MSYS_NO_PATHCONV=1 docker run --rm --name firewall-37a-oldlock-test -v "$W/node-service:/app" -v /app/node_modules -v "$W/contracts:/contracts:ro"
+      -v "$W/docs:/docs:ro" --env-file .env.dev --env-file node-service/.env.dev firewall-37a-oldlock:e851803 npm test   (W = repo root, the compose mounts)
+      -> Test Suites: 3 failed, 38 passed, 41 total / Tests: 3 failed, 579 passed, 582 total / Time: 318.261 s
+         FAIL rateLimits (60000 ms), writeRoutesRouting (5000 ms x2), QueryLogger "Test suite failed to run"
+    => the same failure class (wall-clock timeouts, a suite lost to teardown, run-to-run variance 265-571 s) with semver 7.8.5: not the lockfile.
+    docker rmi firewall-37a-oldlock:e851803 -> Untagged (cleaned up).
+  The flake is carried (spec 28 review N1) - fix_plan Notes. Python: pip-audit -> No known vulnerabilities found; pytest tests/unit -q -rw -> 613 passed
+  in 7.31s; pytest -q -rw -> 653 passed in 14.90s; mypy -> Success: no issues found in 45 source files.
+
+G1-G10 (this pass)
+G1 Read with the Read tool this session, one rule each - see "CLOSE-OUT SPEC 37a" PREFLIGHT (AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md;
+   PROMPT.md / fix_plan / spec 37a in full via cat). Same session, no new file.
+G2 Criteria 7 and 8 re-run above; 1-6, 9 rest on a lockfile unchanged since a3d6a89 (git diff a3d6a89..1c553a5 --stat -- node-service/package.json
+   node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0); npm audit 19 / --omit=dev 0 re-run this pass.
+G3 tsc 0 / tsc scripts 0 / lint 0 errors 10 warnings / jest 585 of 41, coverage 100 / mypy clean / pytest unit 613 / full 653 /
+   git ls-files --eol node-service | grep -c "w/crlf" -> 0. No new warning.
+G4 Nothing stubbed or mocked; the container flake is shown on both lockfiles, not hidden. Nothing blocked.
+G5 git diff e851803..HEAD --name-status -- '*test*' | wc -l -> 0. No test touched.
+G6 SECURITY AUDIT (own section; HEAD 1c553a5, range a3d6a89..1c553a5; from the repo root)
+   npm audit -> 19 moderate severity vulnerabilities (= the "Accepted (Q23)" 19) | npm audit --omit=dev -> found 0 vulnerabilities
+   pip-audit -r requirements.txt -> No known vulnerabilities found
+   1  git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 30 (control)
+   2  git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 55 (control)
+   3  git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 122 (control)
+   4  git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 71 (control)
+   5  git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\(|:/[a-z]+:ro)' -> 5
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\(|:/[a-z]+:ro)' -> 89 (control)
+      The 5: the two `- ./docs:/docs:ro` lines + 3 doc lines quoting them (fix_plan Q25 ruling, spec addendum x2). A fixed repo path, read-only, in
+      test-profile services only; no user input reaches a path. 🟢 nothing found.
+   6  git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 47 (control)
+   7  python -I <script> from the repo root - the body pasted in "CLOSE-OUT SPEC 37a" row 7, with the diff range changed to 'a3d6a89..1c553a5':
+        diff = run('git', 'diff', 'a3d6a89..1c553a5'); hist = run('git', 'log', '-p', '--all')
+      -> secrets read: 2 | diff: 0 | tree: 0 | history: 0 | control (.env.dev itself): 2
+      (tree 0 = nothing under docs/, now mounted into the test container, holds a secret)
+   8  git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 64 (control)
+   9  git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 58 (control)
+   10 git diff a3d6a89..1c553a5 --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0
+      git log --oneline -- node-service/package-lock.json | wc -l -> 9 (control)
+      + criteria 1-6 of the first pass (lockfile unchanged since). 19 moderate dev-only, accepted (Q23) 🟡.
+   11 git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 41 (control)
+   12 git diff a3d6a89..1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 0
+      git log -p --format= 1c553a5 -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 164 (control)
+   Every control >= 1. No Critical/High; nothing new.
+G7 No src/, tests/ or scripts/ change. Compose: test-profile services only; prod compose untouched.
+G8 Docs: this entry, fix_plan (Q25 ruling, Blocked resolved, Implemented, Note), spec 37a addendum. Stale-doc grep:
+   grep -rnE "contracts:/contracts|/docs:ro|docs mount" README.md AGENT.md docs/*.md | grep -v "AI convestion" -> (no output) - no doc lists the test
+   service's mounts. No count changed (585 + 653 = 1238).
+G9 Q24 open for the reviewer (readings); Q25 ruled (A). The flake decision was the user's ("Prove it's pre-existing"). Seams: none.
+G10 Conventional Commits on feature/closeout-stages-1-12 (989b221 chore(compose), 1c553a5 docs(ralph), + this docs(ralph)); status clean; not pushed.

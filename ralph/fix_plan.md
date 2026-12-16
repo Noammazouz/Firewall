@@ -500,7 +500,12 @@ Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual 
 Promise: `<promise>AUDIT-FIX-COMPLETE</promise>` · max iterations 10 · no manual item
   - [x] Approved (user) — written 2026-12-16 by the reviewer (Opus) after Q23; **approved by the user 2026-12-16: "approve spec 37a"**. Placed
     before 37 so the close-out audit starts from the lower count.
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Opus 5.5 as implementer) — 2026-12-16 (log "CLOSE-OUT SPEC 37a" + "SPEC 37a RE-RUN (Q25 A)"): `npm audit fix` -> 6afb081, lockfile
+    only, 3 dev `semver` entries (6.3.1 -> 6.3.2 x2, 7.8.5 -> 7.8.6), 0 added / 0 removed / 0 crossing a major; GHSA-rfgr-cjwv-66j6 gone, full `npm audit`
+    20 -> 19, `--omit=dev` 0, prod tree identical (104 lines). Q25 (A): 989b221 `./docs:/docs:ro` on the dev `test` + `test-debug` services -> the
+    container counts 585 and the Postman suite runs. The container's wall-clock timeouts (584/585, 580/584) reproduce on an image built from the
+    e851803 lockfile (579/582) - pre-existing, per the user's choice "Prove it's pre-existing". Node 585 / 41 at 100 %, system test pass, Python 613 / 653,
+    mypy clean, audits as above. Q24 (two readings) open for the reviewer.
   - [ ] Reviewed (Opus)
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`
 Promise: `<promise>CLOSEOUT-COMPLETE</promise>` · max iterations 20 · **needs H6; manual M5**
@@ -1114,3 +1119,7 @@ Other notes:
   running): 54-78 ms; passes on a quiet machine. Already carried (spec 30 review N1); Python untouched by this spec. 🟢
 - The first `docker compose run --rm test` ran concurrently with the Python suite and showed `3 failed` suites (570 total) — the spec 28 C5
   load flake; re-run alone for the logged result. 🟢
+- **The container suite is never reliably green on this machine** (after Q25 A): three full `run --rm test` runs 584/585, 580/584 and, on the pre-fix
+  e851803 lockfile, 579/582 - all wall-clock timeouts (5 s default, 60 s in rateLimits) or a suite lost to teardown, 265-571 s per run; every failing
+  suite passes alone. Spec 28 N1, now affecting the close-out: spec 37's M5 / any "run --rm test -> 585" criterion should expect it. Possible fix
+  (needs a ruling, not done): `--runInBand` or a higher `testTimeout` for the container `test` command only. 🟡
