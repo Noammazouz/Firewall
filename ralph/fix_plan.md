@@ -148,9 +148,10 @@ Continue with the rest of the spec rather than guessing.
   ruling, and the spec 15 / REVIEW M12, M14 wording edited, before spec 15.
   **Answer (user, 2026-12-16): (A).** Spec 15 §B, the "Why" paragraph, §G and criteria 3 / 5a rewritten: EPERM
   is read from a UDP `sendto` (`PermissionError`), `ping` only separates `reply` / `timeout`, ping's text is
-  never matched. **Still to align (wording only, no code):** `ralph/REVIEW.md` M12 steps 2–4 and M14 steps 4–5
-  (read "ping → EPERM" as "UDP `sendto` → EPERM / `dropped … (ip rule: …)` in dmesg"), spec 14 line 105 and
-  spec 17 §10.10 / its criterion 6 (`Operation not permitted` is not printed by this ping).
+  never matched. **Aligned the same day (wording only, no code):** `ralph/REVIEW.md` M12 (a `udp1` helper
+  defined at the top of M12; steps 2–4 and 6) and M14 steps 4–5, spec 14's manual line, spec 17 §10.10 and
+  its criterion 6 (`Operation not permitted` there is Python's `sendto` message, not ping's). The plan of
+  record's "Done when" wording is left as written (rulings are final); this note is the correction.
 
 ### From the planning session (2026-12-08) — for the user
 

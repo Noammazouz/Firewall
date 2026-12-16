@@ -154,16 +154,31 @@ Warning filter for kernel builds (used below as `KFILTER`):
 
 ### M12 — spec 12: `LOCAL_OUT`
 
+**How EPERM is observed (Q8, M12 pass 2026-12-16).** The VM's iputils (`20250605`) does **not** print
+`Operation not permitted` and waits out `-W`: a dropped outgoing ping looks like a timeout. The kernel does
+return EPERM to the sender, so read it from a UDP send plus the dmesg drop line. Define once per shell (used
+by M12, M14, M17):
+```bash
+udp1() { python3 -c "
+import socket,sys
+s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+try: s.sendto(b'x',(sys.argv[1],9)); print('sendto ok')
+except OSError as e: print('sendto:',e)" "$1"; }
+```
+`udp1 1.1.1.1` prints `sendto: [Errno 1] Operation not permitted` when the packet is dropped at `LOCAL_OUT`
+(EPERM) and `sendto ok` when the send was allowed. "EPERM" below means exactly that. `ping` only separates
+reply from loss, and `sudo dmesg | grep dropped | tail` names the packet, the direction and the set.
+
 1. `make -C kernel -B W=1 KFILTER` → no output; checkpatch 0 errors.
-2. Agent stopped, module loaded from the build: `sudo ./firewall-agent/build/fw-probe dir-dst; time ping -c1 -W2 1.1.1.1`
-   → `ping: sendmsg: Operation not permitted`, `real` well under 1 s; `ping -c3 8.8.4.4` → 0%.
-3. `… dir-src; ping -c3 -W2 1.1.1.1` → 100% loss, **no** "Operation not permitted"; `… dir-any; ping -c1 -W2 1.1.1.1` → EPERM.
+2. Agent stopped, module loaded from the build: `sudo ./firewall-agent/build/fw-probe dir-dst; udp1 1.1.1.1; ping -c1 -W2 1.1.1.1`
+   → `sendto: [Errno 1] Operation not permitted`, dmesg `dropped <vm-ip> -> 1.1.1.1 (ip rule: dst)`, ping 100% loss; `ping -c3 8.8.4.4` → 0%.
+3. `… dir-src; udp1 1.1.1.1; ping -c3 -W2 1.1.1.1` → `sendto ok`, 100% loss, dmesg `dropped 1.1.1.1 -> <vm-ip> (ip rule: src)`; `… dir-any; udp1 1.1.1.1` → EPERM.
 4. Ports still work, now also outgoing: `sudo ./firewall-agent/build/fw-probe valid; nc -l 127.0.0.1 5555 & nc -l 127.0.0.1 5556 &`;
-   `nc -z -w2 127.0.0.1 5555; echo $?` → non-zero; `nc -z -w2 127.0.0.1 5556; echo $?` → `0`; `ping -c1 -W2 8.8.8.8` → EPERM.
+   `nc -z -w2 127.0.0.1 5555; echo $?` → non-zero (dmesg `dport 5555 (port rule)`); `nc -z -w2 127.0.0.1 5556; echo $?` → `0`; `udp1 8.8.8.8` → EPERM (`probe valid` puts `8.8.8.8` in `any`).
 5. Load/unload under traffic: `sudo ping -f -c 200000 8.8.4.4 >/dev/null & for i in $(seq 20); do sudo rmmod firewall_module; sudo insmod kernel/firewall_module.ko; sudo ./firewall-agent/build/fw-probe dir-any >/dev/null; done; wait`
    → `sudo dmesg | grep -ciE 'BUG|WARNING|Oops|refcount'` → `0` (counted after the first `loaded` line of this block).
-6. Mutation **M1**: `ARRAY_SIZE(firewall_hooks)` → `1` in both calls → `dir-dst` ping answers (red);
-   restore → EPERM (green).
+6. Mutation **M1**: `ARRAY_SIZE(firewall_hooks)` → `1` in both calls → after `dir-dst`, `udp1 1.1.1.1` prints
+   `sendto ok` and dmesg has no `dropped` line (red); restore → EPERM (green).
 7. Restore the service (`sudo sh deploy/install.sh`), `sync ok`.
 
 ### M13 — spec 13: agent parses `direction`
@@ -179,10 +194,11 @@ Warning filter for kernel builds (used below as `KFILTER`):
 2. Agent stopped: every M11 probe case plus `agent-src agent-dst agent-any` → all ` 0`.
 3. `sudo sh deploy/install.sh` → module "up to date" (unchanged since M12), agent restarted; `firewall-agent --version` → `… (protocol 2)`.
 4. Windows: `curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"1.1.1.1\"],\"mode\":\"blacklist\",\"direction\":\"dst\"}'`;
-   VM after one interval: `ping -c1 -W2 1.1.1.1` → EPERM; `ping -c3 8.8.4.4` → 0%;
+   VM after one interval: `udp1 1.1.1.1` → EPERM (define `udp1` as in M12); `ping -c3 8.8.4.4` → 0%;
    `sudo dmesg | grep 'ruleset installed' | tail -1` → `… dst` count ≥ 1.
-5. Windows: delete it, create again with `"direction":"src"` → VM: 100% loss without EPERM; then without
-   `direction` (`any`) → EPERM; `8.8.4.4` answers every time. Delete the rule (clean up).
+5. Windows: delete it, create again with `"direction":"src"` → VM: `udp1 1.1.1.1` → `sendto ok`, ping 100% loss,
+   dmesg `dropped 1.1.1.1 -> <vm-ip> (ip rule: src)`; then without `direction` (`any`) → `udp1` EPERM;
+   `8.8.4.4` answers every time. Delete the rule (clean up).
 6. Mutation **M1**: `netlink.c` puts `FIREWALL_DIR_ANY` regardless → `make -B test` → `test_direction_encoded` red; restore, green.
 
 ### M15 — spec 15: the system test (plan item 2 "Done when")

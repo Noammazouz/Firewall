@@ -102,7 +102,7 @@ reaches `fw_nl_replace()` inside `struct fw_ruleset`.
 
 **Manual — not a loop criterion (REVIEW §6 M14):** `make -B && make -B test && make -B probe`; every
 probe case (spec 11's and these three); with the agent running against the app (firewall spec 32
-deployed): `dst 1.1.1.1` → immediate EPERM, `src` → timeout, `any` → EPERM, `8.8.4.4` always answers
+deployed): `dst 1.1.1.1` → the send gets EPERM (`udp1`, REVIEW M12; not ping's text), `src` → send ok + timeout, `any` → EPERM, `8.8.4.4` always answers
 (plan item 1 "Done when"); dmesg `ruleset installed … (… any, … src, … dst)`; mutation: always send
 `FIREWALL_DIR_ANY` → `test_direction_encoded` red.
 

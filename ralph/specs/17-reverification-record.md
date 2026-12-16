@@ -30,7 +30,7 @@ Windows with `curl.exe` as in §1), an **Expected:** line, and an empty `text` b
 | 10.2 Install + versions | `sudo sh deploy/install.sh`; `firewall-agent --version`; `modinfo -F version /lib/modules/$(uname -r)/extra/firewall_module.ko`; `sudo dmesg \| grep 'ruleset installed' \| tail -1` | `firewall-agent 2.0.0 (protocol 2)`; module `2.0.0`; `… N ip (A any, S src, D dst), P port` |
 | 10.3–10.8 Task 8 steps 1–8 | the commands of §1–§6, each **referenced** by section number and repeated where a value changed (log format, versions) | as in §1–§6, with the new log line format |
 | 10.9 Reboot | `systemctl reboot -i`; after login: `uptime -s`, the §5 checks | module and service back unattended; first sync; rules enforced |
-| 10.10 Direction | from Windows: create `1.1.1.1` `dst` → VM `ping -c1 -W2 1.1.1.1` → `Operation not permitted`; delete + create `src` → timeout; delete + create without `direction` (stored `any`) → `EPERM` (dropped at `LOCAL_OUT`, so no reply can be observed); `8.8.4.4` answers in all three; clean up | plan item 1 "Done when" |
+| 10.10 Direction | from Windows: create `1.1.1.1` `dst` → VM `udp1 1.1.1.1` (REVIEW M12 helper; the VM's ping prints no EPERM text) → `sendto: [Errno 1] Operation not permitted` + dmesg `dropped … -> 1.1.1.1 (ip rule: dst)`; delete + create `src` → `sendto ok`, ping 100% loss, dmesg `dropped 1.1.1.1 -> … (ip rule: src)`; delete + create without `direction` (stored `any`) → `udp1` EPERM (dropped at `LOCAL_OUT`, so no reply can be observed); `8.8.4.4` answers in all three; clean up | plan item 1 "Done when" |
 | 10.11 System test | `python3 tests/system_test.py; echo "exit $?"` | `PASS` P0…P5 including P3a–P3c, exit `0` |
 | 10.12 Verdict | — | a table: block · pass / fail · note, filled by the reviewer |
 
@@ -57,7 +57,8 @@ carried Lows, what the next stage should do differently), counted from `ralph/fi
    one block per Task 8 step, say how they map).
 4. `grep -c '^\*\*Expected:\*\*' Docs/stage12_verification.md` → previous count + ≥ 12 (paste both counts).
 5. `grep -c 'Output (<date>):' Docs/stage12_verification.md` → ≥ 12 (empty output blocks for the reviewer).
-6. `grep -nE 'protocol 2|\(A any, S src, D dst\)|Operation not permitted' Docs/stage12_verification.md` → in §10.
+6. `grep -nE 'protocol 2|\(A any, S src, D dst\)|Operation not permitted' Docs/stage12_verification.md` → in §10
+   (`Operation not permitted` is Python's `sendto` message from `udp1`, not ping's; §10.10 shows the `udp1` definition).
 7. History untouched: `git diff <start>..HEAD -- Docs/stage12_verification.md | grep -E '^-[^-]'` → no output.
 8. `grep -n '^## How the loop went' Docs/plans/closeout-ralph-plan.md` → 1 line; its table has a row per
    spec 11–17.
