@@ -352,15 +352,37 @@ out:
 	return verdict;
 }
 
-/* NF_IP_PRI_FIRST places this hook ahead of connection tracking and the nat
- * and mangle tables, so packets are inspected as they arrive rather than after
- * another subsystem has rewritten their addresses.
+/* The same function runs at two points:
+ *
+ * The PRE_ROUTING point sees packets arriving at this machine.
+ * The LOCAL_OUT point sees packets this machine itself sends; only there can
+ * a "dst" rule stop our own traffic to an address.
+ *
+ * The first-priority value places both ahead of connection tracking and the
+ * nat and mangle tables, so packets are inspected before another subsystem has
+ * rewritten their addresses.
+ *
+ * Side effects of the second hook:
+ * - an "any" rule now blocks outgoing packets at once (the sender gets
+ *   EPERM), not only the replies coming back;
+ * - port rules also apply to our own outgoing packets to that destination
+ *   port, so a port rule on the API's port cuts the agent off from the API;
+ * - loopback traffic passes the function twice (LOCAL_OUT, then
+ *   PRE_ROUTING on lo) with the same verdict both times.
  */
-static struct nf_hook_ops firewall_hook = {
-	.hook     = firewall_hook_func,
-	.pf       = NFPROTO_IPV4,
-	.hooknum  = NF_INET_PRE_ROUTING,
-	.priority = NF_IP_PRI_FIRST,
+static struct nf_hook_ops firewall_hooks[] = {
+	{
+		.hook     = firewall_hook_func,
+		.pf       = NFPROTO_IPV4,
+		.hooknum  = NF_INET_PRE_ROUTING,
+		.priority = NF_IP_PRI_FIRST,
+	},
+	{
+		.hook     = firewall_hook_func,
+		.pf       = NFPROTO_IPV4,
+		.hooknum  = NF_INET_LOCAL_OUT,
+		.priority = NF_IP_PRI_FIRST,
+	},
 };
 
 /*
@@ -870,9 +892,14 @@ static int __init firewall_module_init(void)
 		goto err_free;
 	}
 
-	ret = nf_register_net_hook(&init_net, &firewall_hook);
+	/* Registration is the last step, so its failure needs no hook cleanup
+	 * here: the register-hooks call unregisters the hooks it already
+	 * registered before it returns an error.
+	 */
+	ret = nf_register_net_hooks(&init_net, firewall_hooks,
+				    ARRAY_SIZE(firewall_hooks));
 	if (ret) {
-		pr_err("failed to register netfilter hook: %d\n", ret);
+		pr_err("failed to register netfilter hooks: %d\n", ret);
 		goto err_family;
 	}
 
@@ -898,7 +925,8 @@ static void __exit firewall_module_exit(void)
 	/* Stop new packets reaching the set, then stop writers, then wait out
 	 * readers already inside it, then free.
 	 */
-	nf_unregister_net_hook(&init_net, &firewall_hook);
+	nf_unregister_net_hooks(&init_net, firewall_hooks,
+				ARRAY_SIZE(firewall_hooks));
 	/* genl_unregister_family() removes the family while holding cb_lock
 	 * for writing; every handler runs with cb_lock held for reading
 	 * (genl_rcv()), so once it returns no REPLACE_RULES is running and
