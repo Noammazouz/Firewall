@@ -475,8 +475,8 @@ Promise: `<promise>POSTMAN-COMPLETE</promise>` · max iterations 15 · **manual 
        control counts; no evidence refers to a file outside the repo. All three audits re-run; G1-G10 restated.
 - **37a** — Q23: `npm audit fix` (no `--force`), lockfile only; accept the rest in writing → `ralph/specs/37a-npm-audit-fix.md`
 Promise: `<promise>AUDIT-FIX-COMPLETE</promise>` · max iterations 10 · no manual item
-  - [ ] Approved (user) — written 2026-12-16 by the reviewer (Opus) after Q23; **not yet approved**. Placed before 37 so the close-out audit
-    starts from the lower count.
+  - [x] Approved (user) — written 2026-12-16 by the reviewer (Opus) after Q23; **approved by the user 2026-12-16: "approve spec 37a"**. Placed
+    before 37 so the close-out audit starts from the lower count.
   - [ ] Implemented (Sonnet)
   - [ ] Reviewed (Opus)
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`

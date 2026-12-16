@@ -26226,3 +26226,5 @@ tree `npm ls --omit=dev` identical, GHSA gone, gates incl. container `run --rm t
 ralph/fix_plan.md (item 37a before 37, Approved unticked - awaiting the user; Q23 closed as a ruling; the spec 36 run's semver note corrected);
 ralph/PROMPT.md (Q23 named as the one dependency exception, order line, baseline pointer). No code, test or package file touched.
 Note: the queue moved during this session - a parallel loop re-ran spec 36 (4b4b96c, 8d035f2); re-read before editing, edits made on top.
+
+SESSION - 2026-12-16 - SPEC 37a APPROVED (Opus 5.5): user, verbatim: "approve spec 37a". fix_plan item 37a Approved ticked. Next in queue: spec 36 re-review (with M4), then 37a.
