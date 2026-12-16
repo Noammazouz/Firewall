@@ -575,6 +575,7 @@ needed. Then stop **without** emitting a completion promise.
   `-v <repo>/docs:/docs:ro` the suite runs (9/9) and the total is 585, but that full run had 5 tests time out at 5 s (corsOriginDenied,
   writeRoutesRouting, unknownRoute — the spec 28 N1 bind-mount load flake; `run --rm test npx jest tests/integration/adapters/in/http` alone ->
   217/217). Implemented left unticked, no promise, until Q25 is ruled; then a re-run closes criterion 8 (a run with all 585 green).
+  - **Resolved 2026-12-16:** user ruled Q25 (A); the mount is added in the same session (log "SPEC 37a RE-RUN (Q25 A)").
 
 ## Questions
 
@@ -812,6 +813,8 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   change outside the package files, so it is not fixed here. Options: **(A)** a one-line `./docs:/docs:ro` on the compose `test` and
   `test-debug` services (the Q5 shape), as an addendum to spec 37a or in spec 37; **(B)** accept criterion 8 with the `-v` mount on the command
   line for this spec and carry the compose line to spec 37; **(C)** something else. The structure test itself is not changed either way.
+  - **User ruling (2026-12-16): (A)** — "Q25 A". `./docs:/docs:ro` on the dev compose `test` + `test-debug` services, as an addendum to spec 37a
+    (spec file "Addendum — Q25 (A)"). Closed.
 
 ## Notes for the next iteration
 
