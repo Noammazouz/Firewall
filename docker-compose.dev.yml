@@ -234,6 +234,8 @@ services:
       - /app/node_modules
       # Shared Node/Python contract files: the tests read ../contracts (spec 28, Q5 ruling A).
       - ./contracts:/contracts:ro
+      # Postman collection: tests/unit/docs/postmanCollection.test.ts reads ../docs/postman (spec 37a, Q25 ruling A).
+      - ./docs:/docs:ro
     env_file:
       - .env.dev
       - node-service/.env.dev
@@ -256,6 +258,8 @@ services:
       - /app/node_modules
       # Shared Node/Python contract files: the tests read ../contracts (spec 28, Q5 ruling A).
       - ./contracts:/contracts:ro
+      # Postman collection: tests/unit/docs/postmanCollection.test.ts reads ../docs/postman (spec 37a, Q25 ruling A).
+      - ./docs:/docs:ro
     ports:
       - "127.0.0.1:9230:9230"
     env_file:

@@ -77,6 +77,14 @@ spec makes the implementer **name** them and prove production is untouched.
 Commit: `chore(deps): npm audit fix, lockfile only (spec 37a, Q23)` for the lockfile (+ `package.json` only if
 criterion 3 allowed it), then `docs(ralph): …` for the log and `fix_plan.md`.
 
+## Addendum — Q25 (A), user ruling 2026-12-16: "Q25 A"
+
+Criterion 8's container run cannot reach 585 without a `docs` mount (spec 36's `postmanCollection.test.ts` reads `../docs/postman`).
+The **one** permitted change outside the package files: `docker-compose.dev.yml` — `./docs:/docs:ro` (+ one comment line) on the `test`
+and `test-debug` services, next to the `./contracts:/contracts:ro` line (the Q5 shape). Criterion 7 therefore also excludes
+`docker-compose.dev.yml`, and its diff must show only those 4 added lines (`git diff <start>..HEAD -- docker-compose.dev.yml | grep -E '^[+-][^+-]'`).
+Criterion 8's `run --rm test` → 585 passed is then measured on the plain command (no `-v`).
+
 ## Out of scope
 
 `npm audit fix --force`; upgrading `nodemon` or any other package by hand; changing any range in
