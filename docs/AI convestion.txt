@@ -27538,3 +27538,146 @@ Things the checklist does not cover (also in fix_plan Notes): README's quick-sta
 stack this session (`migrate`/`seed` exited (0)); the TESTING.md Node per-file tables (sections 1-4) are still the P9 spec 22 snapshot - labelled
 as such, not rewritten; docs/plans/project9-ralph-plan.md's working copy was CRLF before this pass (index LF; the spec 34 N1 class) -
 normalised to LF here; repo-wide `git ls-files --eol | grep -c "w/crlf"` -> 44 (none in node-service). M5 (newcomer README run) is the user's.
+
+====================================================================================================
+SESSION - 2026-12-16 - SPEC 37 REVIEW: sent back (3 findings) (Opus 5.5, reviewer, fresh session, ralph/REVIEW.md §0-§8)
+====================================================================================================
+Range 7560d2a..2d6f225 (work 7371dd4 + log/fix_plan 2d6f225). Verdict: SENT BACK - 2 findings from M5 (README steps 5 and 6) + 1 docs accuracy
+finding in the close-out section. Everything automated reproduces. Implemented unticked; Reviewed unticked; M5 observed with 2 deviations.
+
+§0 PREFLIGHT (Read tool, this session; one rule each)
+- ralph/REVIEW.md - §7 "This is a stop, not a step": nothing for §8 was written until the user answered M5.
+- AGENT.md - gate 6: a spec is done only when Reviewed is ticked.
+- .cursor/rules/FIREWALL_RULES.md - Security Audit (MANDATORY): npm audit + pip-audit + 12 categories, §4 below.
+- .cursor/rules/preflight.mdc - "Verify by executing, paste real output": every criterion re-run below.
+- CLAUDE.local.md + .cursor/rules/tutor.mdc - tutor mode suspended for this loop only because H2 confirmed ruling 23 (2026-12-08).
+- ralph/PROMPT.md - lockfile edits only in spec 37a (background of Q27).
+- docs/plans/closeout-ralph-plan.md - ruling 21: run order, agent URL, seven-row decisions table.
+- docs/plans/firewall-repo-todo-stages-1-12.md item 10 - "Done when: following only the README on a clean machine brings the stack up" (= M5).
+- ralph/specs/37-readme-and-closeout.md - addendum Q26: the README must not promise a green `run --rm test`.
+
+§1 ORIENT
+$ git diff --stat 7560d2a..HEAD -> 10 files, 827 insertions(+), 40 deletions(-): CHANGELOG.md, README.md, docs/AI convestion.txt, docs/ARCHITECTURE.md,
+  docs/QUICK_START.md, docs/TESTING.md, docs/plans/closeout-ralph-plan.md, docs/plans/project9-ralph-plan.md, node-service/package.json, ralph/fix_plan.md.
+Implementer entry "CLOSE-OUT SPEC 37" read in full (criteria 1-10, G6 12 rows + controls, row 7 script body, G1-G10). First review of spec 37.
+
+§2 RE-RUN (as the log wrote them)
+c1: grep -n -E "^\s+- \[x\] (Reviewed|Manual M[1-4])" ralph/fix_plan.md -> the same 18 lines (42 ... 509); H6 line now 537 (was 531: 2d6f225 added lines above it).
+c2: grep -c "http://192.168.56.1:3000/api/firewall/rules" README.md -> 1
+c3: the seven grep -nF -> 124, 125, 126, 127, 128, 129, 130; grep -n "^## " README.md -> 13 Features ... 118 Decisions and deviations ... 561 API Endpoints (same 13 headings).
+c4: grep -n "migrate\|db:seed\|.env.example" README.md | wc -l -> 21; grep -n "alembic upgrade head" -> 86, 88, 498, 520 (88 = "do not run ... by hand"; 520 = host-only table).
+c5: link one-liner -> "39 relative links, 28 with a path, 0 missing []"; anchor one-liner -> "11 in-page anchors, 0 unresolved; 3 cross-file anchors, 0 unresolved".
+c6: arch_refs.sh rebuilt verbatim from the log body -> 65 lines; diff with the log lines 27160-27224 differs only in sort order (locale);
+    diff <(LC_ALL=C sort log) <(LC_ALL=C sort now) -> empty, "65 IDENTICAL as sets". The 8 bare continuations (sed -n per pair) print the same 8 lines.
+    Meaning spot-check of untouched refs: handler.py:226/235/257/264 are the nack/requeue lines the doc names; consumer.py:197-198 the pause;
+    outcomes.py:45-47 the temporary-error isinstance; env.ts:383-386 ROUTING_SUFFIXES; __main__.py:93 check_schema_is_current; requestHelpers 5 / 6-7; responseHelpers 13.
+c7: package.json "version": "5.1.0"; CHANGELOG ## [5.1.0] - 2026-12-16 / ## [5.0.0] - 2026-12-03; grep -rn "5\.0\.0" README.md AGENT.md docs/*.md | wc -l -> 11 (all history).
+c8: errorHandler.ts:42 isBodyParserError(err); server.ts:72 express.json / :74 writeLimiter; ConflictError sum 0; routeNotFound.ts:19 new NotFoundError;
+    PostgresRuleRepository.ts:30 typed toDomain, any-count 0; 🚫 count (python) 3; rows 1/1a diff count 0; eslint src warning count 0;
+    npx jest malformedBody PostgresRuleRepository -> Tests: 19 passed, 19 total (= 14 + 5).
+c9: the numbers grep | wc -l -> 21 (= log); ConflictError|adapters/database/seed|tsx|node:20 -> project9-migration-analysis.md:20, :78 only;
+    malformed/500 grep -> 0; run --rm test -> README.md:354, 798, 804, QUICK_START.md:144, each with the Q26 wording (README 803-806 "The test gate is the host run ... carried, user ruling Q26").
+c10 gates:
+  node-service: npx tsc --noEmit -> exit 0; npx tsc -p tsconfig.scripts.json -> exit 0; npm run lint -> ✖ 10 problems (0 errors, 10 warnings);
+    npx jest --coverage -> All files | 100 | 94.97 | 99.42 | 100 ; Test Suites: 41 passed, 41 total ; Tests: 585 passed, 585 total;
+    npm audit -> 19 moderate severity vulnerabilities; npm audit --omit=dev -> found 0 vulnerabilities; git ls-files --eol . | grep -c "w/crlf" -> 0.
+  python-rule-service (env sourced): mypy src -> Success: no issues found in 45 source files; pytest tests/unit -q -rw -> 613 passed in 7.17s;
+    pytest -q -rw -> 653 passed in 17.51s; pip_audit -r requirements.txt -> No known vulnerabilities found; alembic current -> 0003_rule_direction (head).
+  queue first (read-only): scripts/queue_status.py -> messages=0 consumers=1; npm run test:system -> Tests: 1 passed, 1 total, Time: 8.345 s, exit 0;
+    curl -s -H "X-User-Id: 1" ".../rules?type=ip" | grep -c 203.0.113.110 -> 0.
+  "C:/Program Files/Git/bin/bash.exe" ./scripts/test-all.sh -> exit 0, "node-service PASS / python-rule-service PASS / All suites passed."
+  No new warning. Audits = phase baseline (19 / 0 / clean, fix_plan "Audit baseline", 37a).
+
+§3 HUNT
+- Weakened tests: git diff 7560d2a..HEAD --name-status -- '*test*' | wc -l -> 0. Code: git diff 7560d2a..HEAD --stat -- node-service/src
+  node-service/scripts node-service/tests python-rule-service contracts docker-compose.dev.yml docker-compose.prod.yml | wc -l -> 0. Nothing reads
+  the version (grep of package.json|.version in node-service src/tests/scripts -> no output).
+- Differential: no component changed (code diff 0) - nothing to diff.
+- Spec defects: none. (M5 needs a human, correctly outside the loop.)
+- Tests that cannot fail (reviewer mutations on criterion 5's checkers, run on a mutated copy in the session scratchpad; README.md itself untouched, git status 0):
+  R33 docs/BROKER_SETUP.md -> docs/BROKER_SETUPX.md (3 lines) -> "3 missing" (red); R34 (#postman) -> (#postmann) -> "1 unresolved" in-page (red);
+  R35 project9-ralph-plan.md#after-project-9 -> #after-project-8 -> "1 unresolved" cross-file (red). Unmutated: 0 / 0 / 0 (green).
+- Hostile inputs / two implementations / echo: no new boundary, no code.
+- Compose and secrets: README env table = the three example files' variable names exactly (.env.example 8, node-service 7, python 4); compose env_file
+  entries = .env.dev + <service>/.env.dev; examples' names pass the dev naming rules. No compose config printed anywhere.
+- Scope creep: none (docs + version line).
+- Stale docs: c9 above; README Getting Started / Database schema / Host-only sections consistent with the new run order.
+- Requirements in prose: spec items 1-10 each present (A1 run order, A2 URL string, A3 7 rows, A4 warning, A5 links; B6-B10).
+- Accuracy: docs/plans/closeout-ralph-plan.md:247 "No review in this phase found a behaviour bug in shipped code" - contradicted by the same section's
+  spec 33 row (N1 -> 33a) and "What worked" (M1 found Q9, `tsx: not found`) -> FINDING 3.
+- Unrecorded notes: README.md:277 backticked link (pre-existing at 7560d2a) -> fix_plan N3; criterion 6 "N match" is a human read -> N4.
+
+§4 SECURITY AUDIT (its own step)
+4a. Implementer's G6: present, 12 rows, every command and same-pattern control written out, range and commit named, row 7 script body inline.
+    Reviewer reproduction (pasted as written, range 7560d2a..7371dd4; columns: whole diff excl. log / code paths / control 5d24296..7560d2a):
+    r1 1/0/3, r2 0/0/35, r3 0/0/9, r4 0/0/14, r5 0/0/10, r6 0/0/5, r8 5/0/13, r9 4/0/26, r11 5/0/46, r12 0/0/22 - every number = the log.
+    r10: version line only (-5.0.0 / +5.1.0), control 23 = log. r7: g6_secrets.py rebuilt from the log body, `python -I g6_secrets.py 7560d2a 5d24296` ->
+    diff 0/0, whole phase 0/0, tree 0/0, history 0/0, control .env.dev 1/1 = log; credential-URL grep on changed docs -> 0, control .env.example 1 = log.
+4b. Reviewer's table:
+| Category | Finding | Severity |
+|---|---|---|
+| Input Validation | no code change (code-path diff 0); r1's 1 hit is ARCHITECTURE.md quoting IpController.ts:15 | none |
+| ReDoS | no regex added in code (r2 code 0) | none |
+| Error Leakage | no code change; docs describe fixed codes only (r3 0) | none |
+| Injection | no code, no SQL (r4 0/0) | none |
+| Path Traversal | no file read added (r5 0/0); the link checker is a review tool, not repo code | none |
+| XSS | no response code (r6 0/0) | none |
+| Sensitive Data | 0 in diff / whole phase / tree / history, control 1/1; M5 stack logs: amqp 0 / pg 0 (control 1/1), DB URL masked `****` | none |
+| Rate Limiting | docs only: README agent URL note (read 1000 / write 100, 5 s poll = 180) matches CONSTANTS; carried row 12 (limiter order) still stated | none (🟡 carried) |
+| CORS | docs only (r9 code 0); CHANGELOG / ARCHITECTURE describe the 403 | none |
+| Dependencies | npm audit 19 moderate dev-only = baseline (same 19 names), --omit=dev 0, pip-audit clean; no package change; lockfile root version 5.0.0 (Q27 A) | 🟡 carried (Q23) |
+| Authentication | X-User-Id still unauthenticated, identity-before-format open; README now warns at the top (🚫 rows 1/1a) - better documented, nothing worse | 🚫 carried |
+| Logging | no log line added (r12 0/0) | none |
+No Critical / High. Carried unchanged: 🚫 1/1a, 🟡 row 12, 🟡 Q23 dev advisories, 🟡 row 29 container flake.
+
+§5 RULES COMPLIANCE
+| Rule | Result |
+|---|---|
+| Hexagonal boundaries / import fences | no code change (diff 0) |
+| Coding standards / type precision / naming / error handling / duplication / Don'ts | no code change |
+| Dependencies | none new (r10) |
+| PDF / plan ambiguity | Q27, Q28 written, not decided silently; both ruled by the user in this review |
+| Docs part of done | implementer entry present; CHANGELOG written here (spec 37 is where it goes) |
+| Git | 7371dd4 "docs: ...", 2d6f225 "docs(ralph): ..." - Conventional; branch feature/closeout-stages-1-12; ahead 19, nothing pushed; main untouched (26bfe28) |
+| Implementer's G1-G10 | present, each with evidence |
+
+§6 CRITERIA vs the plan of record (todo item 10)
+| Criteria | Status | Evidence |
+|---|---|---|
+| Run order near the top: env files -> compose up, migrate runs itself | ✅ Met | README 57-116; c4; M5 step 4: no manual step |
+| Agent URL http://192.168.56.1:3000/api/firewall/rules | ✅ Met | c2 = 1; README 100-112 |
+| Decisions / deviations table, the 7 rows | ✅ Met | c3, lines 124-130 before "## API Endpoints" |
+| Done when: following only the README on a clean machine brings the stack up | ⚠️ Partial | M5: the stack came up with no manual step, but step 5 failed at first for a newcomer (finding 1) and step 6 has no PowerShell test command (finding 2). Follow-up: re-run fixes both; the user re-reads steps 5-6 at the re-review |
+| Spec Part B (ARCHITECTURE, CHANGELOG 5.1.0, close-out section, carried list, item 11 = Q1 A) | ⚠️ Partial | c6-c9 reproduce; close-out sentence inaccurate (finding 3) |
+
+§7 MANUAL M5 (user, 2026-12-16; the review stopped here until answered)
+Questions ruled during the stop, user verbatim: "Q27 A, Q28 confirm".
+Step 1 (user's PowerShell, verbatim excerpts): `docker compose --env-file .env.dev -f docker-compose.dev.yml down -v` -> containers removed,
+  "Volume firewall-noammazouz-dev_db_data Removed"; `git clone --branch feature/closeout-stages-1-12 "C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz" m5-fresh`
+  -> "Cloning into 'm5-fresh'... done."; `git log -1 --oneline` -> "2d6f225 (HEAD -> feature/closeout-stages-1-12, ...) docs(ralph): spec 37 - README and close-out, implemented".
+  (Local clone because origin is 19 commits behind.)
+Step 2 (README steps 1-3): Copy-Item of the three .env.example files to .env.dev, `notepad .env.dev` to fill the values; names-only check ->
+  ".env.dev: POSTGRES_USER POSTGRES_PASSWORD POSTGRES_DB_DEV POSTGRES_DB_PROD CLOUDAMQP_URL RABBITMQ_EXCHANGE RABBITMQ_QUEUE RABBITMQ_ROUTING_PREFIX /
+  node-service\.env.dev: ENV PORT DB_HOST DB_PORT DB_CONNECTION_INTERVAL DB_MAX_RETRIES DB_USE_EXPONENTIAL_BACKOFF / python-rule-service\.env.dev: ENV LOG_LEVEL DB_HOST DB_PORT".
+Step 3 (README steps 4-5): `up -d --build` -> "Container firewall-noammazouz-dev-db-1 Healthy", "migrate-1 Exited", "seed-1 Exited", backend +
+  python-rule-service Started; `ps -a` -> backend "Up 7 seconds", db "Up 20 seconds (healthy)", migrate "Exited (0) 12 seconds ago",
+  python-rule-service "Up 12 seconds", seed "Exited (0) 7 seconds ago"; `curl.exe http://localhost:3000/health` -> "curl: (52) Empty reply from server";
+  `curl.exe -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules` -> "curl: (52) Empty reply from server"; `logs seed` -> "Created user: {"id":1,"name":"Test User","role":"admin"}" at 14:40:06.
+  Reviewer: backend log "Firewall API listening on port 3000" at 14:40:20 -> the curls ran before the port answered; later /health {"status":"ok"} [200], rules [200].
+Step 4 (user re-ran step 5): `curl.exe http://localhost:3000/health` -> {"status":"ok"}; `curl.exe -H "X-User-Id: 1" .../rules` ->
+  {"ips":{"blacklist":[],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}.
+Candidate deviations put to the user: 1 PowerShell copy commands not in the README; 2 which variables must change; 3 no wait after `up` before step 5;
+  4 step 6 names only test-all.sh. User, verbatim: "1,2 no I don't. 3 yes 4 yes" -> 3 and 4 are findings 1 and 2; 1 and 2 are not findings (N2).
+M5 result: 2 deviations -> not zero -> findings against the README (REVIEW §7 M5).
+
+FINDINGS (full text + "Done when" in ralph/fix_plan.md item 37)
+1. README step 5 has no "wait until the backend listens" (M5 "3 yes"; curl (52) Empty reply; listening at 14:40:20).
+2. README step 6 names only ./scripts/test-all.sh, not .\scripts\test-all.ps1 (M5 "4 yes"; `sed -n '/^## Run it from zero/,/^## Decisions/p' README.md | grep -c "test-all.ps1"` -> 0).
+3. closeout-ralph-plan.md:247 "No review in this phase found a behaviour bug in shipped code" contradicted by its own rows (33 N1 -> 33a; M1 -> Q9). 🟢
+A re-run changes only README.md, docs/plans/closeout-ralph-plan.md, the log and fix_plan.md; no code, compose, test, lockfile.
+
+Looked for and did not find: a weakened or changed test; any code / compose / lockfile change; a stale count or name outside dated history; a broken
+link or anchor; a secret in diff, tree, history or the stack's logs; an ARCHITECTURE ref quoting the wrong line; a G6 row that does not reproduce.
+
+fix_plan: item 37 Implemented unticked, Review findings 1-3, M5 line (observed, 2 deviations, re-check at re-review), H5 M5 note, Q27 (A) and Q28
+(confirmed) ruling lines, Notes "From the spec 37 review" N1-N5.

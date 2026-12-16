@@ -511,15 +511,45 @@ Promise: `<promise>AUDIT-FIX-COMPLETE</promise>` · max iterations 10 · no manu
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`
 Promise: `<promise>CLOSEOUT-COMPLETE</promise>` · max iterations 20 · **needs H6; manual M5**
   - [x] Approved (user, H2)
-  - [x] Implemented (Opus 5.5 as implementer, Ralph loop) — 2026-12-16 (log "CLOSE-OUT SPEC 37", work commit 7371dd4): README top-level 🚫
+  - [ ] Implemented (Opus 5.5 as implementer, Ralph loop) — 2026-12-16 (log "CLOSE-OUT SPEC 37", work commit 7371dd4): README top-level 🚫
     warning, "Run it from zero (dev stack)" (6 steps, three env files by name, one `up`, no manual migrate/seed), the VM agent URL + read-limit note,
     the 7-row decisions table (before "## API Endpoints"), stale lines fixed (prod `down`, 413 / 429 rows, `exec -w`, Q26 `run --rm test` wording);
     QUICK_START / TESTING stale counts; ARCHITECTURE.md 73 refs re-checked (8 fixed), diagram + §5; CHANGELOG [5.1.0] + package.json 5.1.0 (H6);
     close-out plan "How the loop actually went"; carried list rows 10/12 (500 half), 13, 19, 25 marked + rows 26-32 added. All 10 criteria pass:
     links 28 paths 0 missing, anchors 11 + 3 resolved; Node 585 / 41 at 100 %, Python 613 / 653, mypy clean, test-all exit 0, test:system pass;
     audits = baseline (19 / 0 / clean); secrets 0 in diff / whole phase / tree / history (control 1/1). Questions Q27, Q28 (non-blocking).
-  - [ ] Manual M5 observed (user — REVIEW §7)
-  - [ ] Reviewed (Opus)
+    **Unticked by the 2026-12-16 review (3 findings below, docs only).** Everything automated passed review: criteria 1-10 reproduce as
+    written (ARCHITECTURE refs the same 65 + 8 as a set; link checker 28 / 0 missing, anchors 11 + 3 / 0); gates and audits = baseline;
+    test:system 1/1, leftover 0; test-all exit 0; every G6 row + control reproduces, row 7 0/0/0/0 control 1/1; reviewer mutations R33-R35
+    (broken path / in-page anchor / cross-file anchor in a README copy) red; code + test diff 0. A re-run changes **only** `README.md`,
+    `docs/plans/closeout-ralph-plan.md`, the log and this file — no code, compose, test, lockfile or other doc.
+  - [ ] Manual M5 observed (user — REVIEW §7) — **observed 2026-12-16 in the review, 2 deviations** (log "SPEC 37 REVIEW: sent back", §7
+    verbatim): fresh clone of 2d6f225 (local, origin is 19 behind) + `down -v`, PowerShell, env files copied from the examples; `up -d --build`
+    -> db healthy, migrate + seed exited (0), `Created user` id 1, backend + python running, no manual step; first `curl.exe /health` ->
+    `curl: (52) Empty reply from server` (backend listening only at 14:40:20, ~12 s after `up` returned), retried -> `{"status":"ok"}` + empty
+    rule lists. User on the four candidate points: "1,2 no I don't. 3 yes 4 yes" -> findings 1 and 2 below. **Re-check at the re-review:** the
+    user reads the fixed steps 5 and 6 and confirms (the stack-up behaviour is unchanged: code / compose diff 0, so no second from-zero run).
+  - [ ] Reviewed (Opus) — 2026-12-16 first review **sent back** (log "SPEC 37 REVIEW: sent back (3 findings)").
+  - **Review findings (2026-12-16, Opus — `docs/AI convestion.txt` "SPEC 37 REVIEW: sent back (3 findings)"):**
+    1. **README step 5 does not say the backend needs time after `up -d` returns** (M5, user: "3 yes"). The newcomer ran step 5's curls at once:
+       `curl.exe http://localhost:3000/health` -> `curl: (52) Empty reply from server` (same for `/api/firewall/rules`), with `ps -a` showing
+       `backend … Up 7 seconds`. `logs backend` -> `Firewall API listening on port 3000` at 14:40:20 (seed `Created user` 14:40:06): nodemon +
+       ts-node compile before the port answers. Retried later -> `{"status":"ok"}` / 200.
+       **Done when:** step 5 says the API answers some seconds after `up` returns (dev runs ts-node under nodemon), how to tell it is ready
+       (`docker compose … logs backend` shows `Firewall API listening on port 3000`), and that `Empty reply` / connection refused right after
+       `up` means wait and retry; the re-run pastes `grep -n "Firewall API listening" README.md` (≥ 1, inside "Run it from zero") and
+       `sed -n` of the new step 5; criteria 3-5 re-run (headings, run-order grep, links/anchors 0 missing).
+    2. **README step 6 names only the Git Bash test script** (M5, user: "4 yes"). "Run it from zero" opens with "Git Bash or a Linux shell
+       (Windows PowerShell 5.1: use `curl.exe` …)", but step 6 gives only `./scripts/test-all.sh`; `.\scripts\test-all.ps1` exists and AGENT.md
+       names it. Evidence: `sed -n '/^## Run it from zero/,/^## Decisions/p' README.md | grep -c "test-all.ps1"` -> 0.
+       **Done when:** step 6 names both scripts (and, in one clause, that the host run needs Node 24 + `npm install` and the Python venv — or a
+       link to where the README says so); the same command -> ≥ 1, pasted; criterion 5 re-run (0 missing).
+    3. **The close-out section opens with a claim its own table contradicts** (REVIEW §3 "Stale docs" / accuracy; 🟢). `docs/plans/
+       closeout-ralph-plan.md` "How the loop actually went": "**No review in this phase found a behaviour bug in shipped code**". The same section's
+       spec 33 row says "N1: the seed's wrong-id guard was not atomic → spec 33a", and "What worked" says "M1 found Q9" (`npm run db:seed` ->
+       `tsx: not found`, a broken script). Evidence: `grep -n "No review in this phase found a behaviour bug" docs/plans/closeout-ralph-plan.md` -> 1.
+       **Done when:** the sentence says that no **send-back** concerned a behaviour bug, while review notes / manual checks found two real ones
+       (33 N1 -> 33a, M1 -> Q9); the grep above -> no output, the corrected line pasted. Also add spec 37's own row result once reviewed (not now).
 - **Item 11** — AI chat records under `docs/ai/` — **no spec** (plan ruling 22: "Undecided" in the plan
 of record). See Questions.
 
@@ -533,7 +563,7 @@ of record). See Questions.
 | H2 | Approve each micro plan (tick its "Approved" line) — **and confirm plan ruling 23: tutor mode suspended for this loop** | ✅ ruling 23 confirmed by the user 2026-12-08 (tutor mode suspended for this loop — implementer and reviewer only) · specs 26–37 written and all approved by the user 2026-12-08 |
 | H3 | Docker Desktop running | ⏳ each session |
 | H4 | Queue empty, the four bindings present (28-day idle expiry) in the CloudAMQP UI | ⏳ before specs 29, 32, 35 · **spec 35: observed by the user 2026-12-13 16:45:56-16:46:01** (CloudAMQP screenshots): `noammazouz.rules` classic, durable, idle; Ready 0 / Unacked 0 / Total 0; Consumers 1 (the dev `python-rule-service`, up); Bindings (4) = (Default exchange binding) + `firewall.commands` -> `noammazouz.rule.create` / `.delete` / `.status`, no arguments; policy `expires 2419200000` (28 d), `max-length 10000` |
-| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4 ✅ 2026-12-16 (spec 36 second re-review) · M5 ⏳ |
+| H5 | REVIEW §7 manual checks M1–M7, each observed before its spec is Reviewed | M1 ✅ 2026-12-09 (spec 29 re-review) · M2 ✅ 2026-12-09 (spec 30 re-review) · M3 ✅ 2026-12-09 (spec 32 review) · M6 ✅ 2026-12-13 (spec 33 review) · M7 ✅ 2026-12-13 (spec 33a review) · M4 ✅ 2026-12-16 (spec 36 second re-review) · M5 ⏳ observed 2026-12-16 in the spec 37 review with 2 deviations (findings 1-2); re-check at the re-review |
 | H6 | Rule on the two Questions below (item 11, version number) | ✅ 2026-12-16, user verbatim: "Q1 A, Q2 A" — keep the compiled `docs/AI convestion.txt`; close-out version `5.1.0` |
 
 Audit baseline: **measured in spec 26 (criterion 0).** Last known (2026-12-02, P9): `npm audit --omit=dev`
@@ -849,10 +879,13 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   at the top and under `packages[""]`); PROMPT.md allows lockfile changes only in spec 37a. (A) leave it - the next `npm install` rewrites both lines,
   nothing reads them (no test or code reads a version: `grep -rn "5\.0\.0\|package.json" node-service/src node-service/tests --include=*.ts` -> no
   output); (B) a two-line lockfile edit as a named exception. Implementer's reading: (A), so the lockfile is untouched in 7371dd4.
+  - **User ruling (2026-12-16, spec 37 review): (A)** — "Q27 A". The lockfile's root `"version"` stays `5.0.0` until the next `npm install`. Closed.
 - **Q28 — spec 37 criterion 10 runs `npm run test:system`, which publishes and consumes real messages (a reading, not blocking).** PROMPT.md lists
   real-broker messages for specs 29, 32, 35, 35a B; spec 37 (user-approved) names the system test in criterion 10. Same shape as Q24 (2) for 37a,
   which the reviewer confirmed. Done with the phase's fixture value (`203.0.113.110`), queue checked read-only first (`messages=0 consumers=1`),
   nothing left behind (`grep -c 203.0.113.110` -> 0).
+  - **User ruling (2026-12-16, spec 37 review): confirmed** — "Q28 confirm". Spec 37's criterion 10 authorises `npm run test:system` (queue read
+    first, phase fixture value, leftover 0). The reviewer re-ran it the same way (`messages=0 consumers=1`; 1/1; leftover 0). Closed.
 
 ## Notes for the next iteration
 
@@ -1184,3 +1217,18 @@ Other notes:
   "w/crlf"` -> 44, none in `node-service/` (spec 34 review N1 class; the user's call). 🟢
 - `grep -c "🚫"` reads 0 in this Git Bash locale although the file has 3; count emoji with Python (criterion 8 does). 🟢 process.
 - M5 (REVIEW §7) is the user's: a fresh clone + fresh volume following only the README.
+
+### From the spec 37 review (2026-12-16)
+
+- N1 — M5 ran from `C:\Users\mazou\m5-fresh` (a local clone; `origin` is 19 commits behind, so a GitHub clone has the old README). The compose
+  project name is fixed (`name: firewall-noammazouz-dev`), so that clone's stack **is** the dev stack (same `db_data`, ports, containers), with
+  its bind mounts pointing at `m5-fresh`. The user switches back with `down` there and `up -d` in the main folder (no `-v`), and deletes
+  `m5-fresh` (it holds a real `.env.dev`). 🟢 housekeeping.
+- N2 — M5 candidate points the user did **not** confirm ("1,2 no I don't"): how to copy the env files in PowerShell, and which of the eight root
+  variables must change. Not findings; recorded so a later reviewer does not re-raise them. 🟢
+- N3 — `README.md:277` "`[node-service/](node-service/)`" is a link inside backticks (renders as literal text); present at 7560d2a, pre-existing.
+  🟢 docs tidy, optional in the re-run.
+- N4 — criterion 6's script prints the line at each ref but does not compare it with the doc's quote; "N match" is a human read. The reviewer
+  spot-checked the refs spec 37 did not touch (handler 226 / 235 / 257 / 264, consumer 197-198, outcomes 45-47, env.ts 383-386, __main__ 93,
+  requestHelpers 5 / 6-7, responseHelpers 13): all describe the quoted line. 🟢 process.
+- N5 — the stack's logs after the M5 run contain neither real password (count-only: amqp 0, pg 0; control `.env.dev` 1/1). 🟢
