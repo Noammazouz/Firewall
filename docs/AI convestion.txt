@@ -26339,3 +26339,80 @@ Range: 65a366e (first review) .. 53c0853 (HEAD). Spec 36 commits: 4b4b96c fix(po
 
 §8 VERDICT: sent back (1 finding) - fix_plan spec 36 "Re-review findings" 1; Implemented unticked; Reviewed unticked; M4 unticked (deferral quoted).
 Looked for and did not find: a changed test, a src/compose/README change, a new dependency, a secret in diff/tree/history, a new advisory.
+
+CLOSE-OUT SPEC 36 RE-RUN 2 - 2026-12-16 (Sonnet 5.5 as implementer, Ralph loop iteration 1 of re-run 2) - Postman collection, re-review finding 1 (G6 written out in full)
+Start/HEAD for this entry: 42e3c1c (review commit "docs(ralph): review spec 36 - sent back (1 finding)"). Range for G5/G6: 65a366e..42e3c1c (the spec 36 re-run's whole diff). Working tree clean before and after the runs (git status --short | wc -l -> 0).
+Scope: the re-review's only open finding is log form. No change under docs/postman/, node-service/, python-rule-service/, README or compose. The collection is final at 4b4b96c.
+
+PREFLIGHT (Read tool, this iteration): AGENT.md - Ralph work is gated twice, Security Audit is its own step; FIREWALL_RULES.md - Security Audit (12 categories + npm audit / pip-audit) before any "done"; preflight.mdc - verify by executing, paste real output; CLAUDE.local.md - the audit is never deferred; ralph/PROMPT.md - G6: exact command, no "...", every grep with a same-pattern control that matches; ralph/fix_plan.md - first unchecked Implemented = spec 36 (spec 35a Reviewed); ralph/REVIEW.md - 4a: a row that does not reproduce as pasted is a finding.
+
+RE-REVIEW FINDING 1 - closed in this entry
+Every row below is one copy-pasteable command, run from the repo root at HEAD 42e3c1c. The diff command is on the first line of each row, the same-pattern control (same regex, all history minus this log) on the second. No "...", no D / h, no "(same ...)".
+Files in the diff: git diff 65a366e..42e3c1c --stat -- . ':!docs/AI convestion.txt' ->
+  docs/postman/firewall.postman_collection.json | 7 ++ ; ralph/PROMPT.md | 9 ++- ; ralph/fix_plan.md | 47 +++ ; ralph/specs/37a-npm-audit-fix.md | 92 +++ (4 files changed, 149 insertions, 6 deletions)
+
+G1-G10
+G1 Files read this iteration with the Read tool, one rule each: see PREFLIGHT above (AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, ralph/PROMPT.md, ralph/fix_plan.md, ralph/REVIEW.md).
+G2 The finding is run this pass: the 12 rows below + the three audits, each with its output.
+G3 npx tsc --noEmit -> exit 0 | npm run lint -> "10 problems (0 errors, 10 warnings)" (= baseline) | npm test -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total | npx jest --coverage -> All files | 100 | 94.97 | 99.42 | 100 |
+   python -m mypy src -> Success: no issues found in 45 source files | pytest tests/unit -q -rw -> 613 passed | pytest -q -rw (db "Up 2 hours (healthy)") -> 653 passed | git ls-files --eol node-service | grep -c "w/crlf" -> 0. No new warning.
+G4 Nothing stubbed or mocked. Nothing blocked.
+G5 git diff 65a366e..42e3c1c --name-status -- '*test*' | wc -l -> 0. No test file changed (no assertion, expected value or input touched; outcome table untouched).
+G6 SECURITY AUDIT (own section, run this pass, HEAD 42e3c1c)
+   npm audit (node-service) -> 20 moderate severity vulnerabilities (same 20 as the first pass and re-run 1: glob, minimatch, semver GHSA-rfgr-cjwv-66j6, dev-only; package files diff 0; fixed by spec 37a, Q23)
+   npm audit --omit=dev -> found 0 vulnerabilities
+   pip-audit -r requirements.txt (python -m pip_audit) -> No known vulnerabilities found
+   1  Input Validation
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(req\.body|req\.query|req\.params|safeParse)' -> 30 (control)
+   2  ReDoS
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 1 (the added `pm.test(` line; no regex is added)
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(new RegExp\(|\.match\(/|\.test\(|/i;)' -> 55 (control)
+   3  Error Leakage
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(\.stack|error\.message|err\.message|res\.status)' -> 122 (control)
+   4  Injection
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(exec\(|spawn|eval\(|sql`|\.raw\(|new Function|execSync)' -> 71 (control)
+   5  Path Traversal
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\()' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(readFile|readdirSync|read_bytes|read_text|path\.join|join\()' -> 72 (control)
+   6  XSS
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(innerHTML|\)\.json\(|res\.send\(|\.html\()' -> 47 (control)
+   7  Sensitive Data - python -I <script> from the repo root, BODY (count-only; reads the CLOUDAMQP_URL password and POSTGRES_PASSWORD from .env.dev inside the script, prints counts, never the values):
+        import subprocess, urllib.parse
+        env = {}
+        for line in open('.env.dev', encoding='utf-8'):
+            if '=' in line and not line.lstrip().startswith('#'):
+                k, v = line.rstrip('\n').split('=', 1); env[k.strip()] = v.strip().strip('"').strip("'")
+        secrets = [s for s in (urllib.parse.urlparse(env.get('CLOUDAMQP_URL', '')).password, env.get('POSTGRES_PASSWORD')) if s]
+        def run(*a): return subprocess.run(a, capture_output=True, text=True, encoding='utf-8', errors='replace').stdout
+        diff = run('git', 'diff', '65a366e..42e3c1c'); hist = run('git', 'log', '-p', '--all')
+        tree = sum(int(run('git', 'grep', '-c', '-F', s).count('\n') > 0) for s in secrets)
+        print('secrets read:', len(secrets), '| diff:', sum(diff.count(s) for s in secrets), '| tree:', tree, '| history:', sum(hist.count(s) for s in secrets),
+              '| control (.env.dev itself):', sum(open('.env.dev', encoding='utf-8').read().count(s) for s in secrets))
+      -> secrets read: 2 | diff: 0 | tree: 0 | history: 0 | control (.env.dev itself): 2
+      grep -ciE "amqps?://|password|secret" docs/postman/dev.postman_environment.json docs/postman/firewall.postman_collection.json .env.example -> 0 / 0 / 4 (the 4 = control)
+   8  Rate Limiting
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(rateLimit|RATE_LIMIT)' -> 64 (control)
+   9  CORS
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(cors\(|ALLOWED_ORIGINS|Access-Control|CorsOrigin)' -> 58 (control)
+   10 Dependencies
+      git diff 65a366e..42e3c1c --stat -- node-service/package.json node-service/package-lock.json python-rule-service/requirements.txt | wc -l -> 0
+      git log --oneline -- node-service/package.json | wc -l -> 8 (control)
+   11 Authentication
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(Authorization|auth\.|extractUserId|jwt)' -> 41 (control)
+      (X-User-Id untouched; the carried production blocker stays carried.)
+   12 Logging
+      git diff 65a366e..42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 0
+      git log -p --format= 42e3c1c -- . ':!docs/AI convestion.txt' | grep -cE '^\+.*(logger\.|console\.(log|info|debug))' -> 164 (control)
+   Every control >= 1. No evidence refers to a file outside the repo (the script body is above). Severity: nothing new; the 20th npm advisory is the carried 🟡 (spec 37a).
+G7 No src/ change; the diff is one collection script (JSON text) plus ralph/ docs. Nothing to check for any / print / bare except / layering.
+G8 Docs: this entry + fix_plan. Stale-doc grep: grep -rnE "\b576\b|\b1229\b|40 suites|\b569\b" README.md AGENT.md docs/*.md scripts/test-all.sh scripts/test-all.ps1 | grep -v "AI convestion" | wc -l -> 0. No count changed (585 + 653 = 1238). CHANGELOG: spec 37 only.
+G9 Ambiguity: none. Seams added to production code: none.
+G10 Conventional Commit on feature/closeout-stages-1-12 (docs(ralph): spec 36 re-run 2 ...), git status --short clean after it, never pushed.
+Manual M4 stays UNTICKED - deferred by the user "to the next re-review" (collection final at 4b4b96c). Reviewed stays unticked.
