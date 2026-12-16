@@ -113,6 +113,8 @@ Approved, not Implemented.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
+Awaiting review of spec 11 (spec 12 cannot start until spec 11 is Reviewed).
+
 ## Questions
 
 Append here when the plan is genuinely ambiguous and the reading changes the structure of the work.
