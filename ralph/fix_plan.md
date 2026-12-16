@@ -511,7 +511,13 @@ Promise: `<promise>AUDIT-FIX-COMPLETE</promise>` · max iterations 10 · no manu
 - **37** — Item 10: README for setup from zero + phase close-out → `ralph/specs/37-readme-and-closeout.md`
 Promise: `<promise>CLOSEOUT-COMPLETE</promise>` · max iterations 20 · **needs H6; manual M5**
   - [x] Approved (user, H2)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Opus 5.5 as implementer, Ralph loop) — 2026-12-16 (log "CLOSE-OUT SPEC 37", work commit 7371dd4): README top-level 🚫
+    warning, "Run it from zero (dev stack)" (6 steps, three env files by name, one `up`, no manual migrate/seed), the VM agent URL + read-limit note,
+    the 7-row decisions table (before "## API Endpoints"), stale lines fixed (prod `down`, 413 / 429 rows, `exec -w`, Q26 `run --rm test` wording);
+    QUICK_START / TESTING stale counts; ARCHITECTURE.md 73 refs re-checked (8 fixed), diagram + §5; CHANGELOG [5.1.0] + package.json 5.1.0 (H6);
+    close-out plan "How the loop actually went"; carried list rows 10/12 (500 half), 13, 19, 25 marked + rows 26-32 added. All 10 criteria pass:
+    links 28 paths 0 missing, anchors 11 + 3 resolved; Node 585 / 41 at 100 %, Python 613 / 653, mypy clean, test-all exit 0, test:system pass;
+    audits = baseline (19 / 0 / clean); secrets 0 in diff / whole phase / tree / history (control 1/1). Questions Q27, Q28 (non-blocking).
   - [ ] Manual M5 observed (user — REVIEW §7)
   - [ ] Reviewed (Opus)
 - **Item 11** — AI chat records under `docs/ai/` — **no spec** (plan ruling 22: "Undecided" in the plan
@@ -838,6 +844,16 @@ It is an addition, not a removed/changed assertion or input; the reviewer should
   - **User ruling (2026-12-16): (A)** — "Accept, carry to 37". Spec 37a addendum Q26 states what criterion 8's container line now means;
     spec 37 addendum Q26: the README / QUICK_START must not promise a green `run --rm test`. No compose-command or test change. Closed.
 
+- **Q27 — spec 37: `node-service/package-lock.json`'s own root `"version"` stays `5.0.0` (raised by the implementer 2026-12-16; not blocking).**
+  Spec 37 criterion 7 asks for `package.json` to match H6; it is `5.1.0`. The lockfile repeats the root package's version twice (`"version": "5.0.0"`
+  at the top and under `packages[""]`); PROMPT.md allows lockfile changes only in spec 37a. (A) leave it - the next `npm install` rewrites both lines,
+  nothing reads them (no test or code reads a version: `grep -rn "5\.0\.0\|package.json" node-service/src node-service/tests --include=*.ts` -> no
+  output); (B) a two-line lockfile edit as a named exception. Implementer's reading: (A), so the lockfile is untouched in 7371dd4.
+- **Q28 — spec 37 criterion 10 runs `npm run test:system`, which publishes and consumes real messages (a reading, not blocking).** PROMPT.md lists
+  real-broker messages for specs 29, 32, 35, 35a B; spec 37 (user-approved) names the system test in criterion 10. Same shape as Q24 (2) for 37a,
+  which the reviewer confirmed. Done with the phase's fixture value (`203.0.113.110`), queue checked read-only first (`messages=0 consumers=1`),
+  nothing left behind (`grep -c 203.0.113.110` -> 0).
+
 ## Notes for the next iteration
 
 ### From the planning session (2026-12-08)
@@ -1154,3 +1170,17 @@ Other notes:
 - N4 — the implementer's log quotes the user's AskUserQuestion answer "Prove it's pre-existing" as the basis to tick Implemented with a criterion
   unmet. A criterion changed by a user answer needs a Q number and a spec addendum before Implemented is ticked (here: Q26, done in the
   review). 🟢 process.
+
+### From the spec 37 run (2026-12-16)
+
+- Carried, not edited (spec 37 "Out of scope: any code change"): compose header comments (spec 29 review N3 / N8) -> carried row 31; the
+  `routeNotFound.ts` JSDoc tidy (spec 27 review) and the `noRuleWrites.test.ts` JSDoc (spec 33 review N3); the seed transaction callback's
+  return type (33a review N4); `python-test`'s contracts mount (Q8, carried row 30). 🟢
+- `docs/TESTING.md` sections 1-4 (Node per-file tables) are the P9 spec 22 snapshot (449); spec 37 labels them as such and adds the measured
+  close-out breakdown (585) rather than rewriting ~40 rows. A later docs tidy may regenerate them from `jest --json`. 🟢
+- README's own `exec -w /app/node-service backend ...` lines (Testing section) had been wrong since the mount became `./node-service:/app`
+  (`ls -d /app/node-service` in the container -> No such file); fixed. 🟢
+- `docs/plans/project9-ralph-plan.md`'s working copy was CRLF (index LF) before this pass; normalised. Repo-wide `git ls-files --eol | grep -c
+  "w/crlf"` -> 44, none in `node-service/` (spec 34 review N1 class; the user's call). 🟢
+- `grep -c "🚫"` reads 0 in this Git Bash locale although the file has 3; count emoji with Python (criterion 8 does). 🟢 process.
+- M5 (REVIEW §7) is the user's: a fresh clone + fresh volume following only the README.
