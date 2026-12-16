@@ -16,6 +16,7 @@
  *   FIREWALL_RULE_ATTR_TYPE        __u8   enum firewall_rule_type
  *   FIREWALL_RULE_ATTR_IPV4        __be32 network order
  *   FIREWALL_RULE_ATTR_PORT        __u16  host order
+ *   FIREWALL_RULE_ATTR_DIRECTION   __u8   enum firewall_rule_direction
  */
 #ifndef FIREWALL_PROTOCOL_H
 #define FIREWALL_PROTOCOL_H
@@ -23,7 +24,7 @@
 #include <linux/types.h>
 
 #define FIREWALL_GENL_FAMILY_NAME	"FIREWALL"
-#define FIREWALL_GENL_VERSION		1
+#define FIREWALL_GENL_VERSION		2
 #define FIREWALL_MAX_RULES		1024
 #define FIREWALL_PORT_MIN		1
 #define FIREWALL_PORT_MAX		65535
@@ -64,18 +65,29 @@ enum firewall_rule_attr {
 	FIREWALL_RULE_ATTR_IPV4,
 	/* __u16, host order, FIREWALL_PORT_MIN..MAX; present iff type PORT */
 	FIREWALL_RULE_ATTR_PORT,
+	/* __u8, enum firewall_rule_direction; IP rules only; absent = ANY */
+	FIREWALL_RULE_ATTR_DIRECTION,
 	__FIREWALL_RULE_ATTR_MAX,
 };
 #define FIREWALL_RULE_ATTR_MAX (__FIREWALL_RULE_ATTR_MAX - 1)
 
 enum firewall_rule_type {
 	FIREWALL_RULE_TYPE_UNSPEC,
-	/* blacklist: drop if source OR destination address matches */
+	/* blacklist: drop by direction (enum firewall_rule_direction) */
 	FIREWALL_RULE_TYPE_IP,
 	/* blacklist: drop TCP/UDP whose destination port matches */
 	FIREWALL_RULE_TYPE_PORT,
 	__FIREWALL_RULE_TYPE_MAX,
 };
 #define FIREWALL_RULE_TYPE_MAX (__FIREWALL_RULE_TYPE_MAX - 1)
+
+enum firewall_rule_direction {
+	FIREWALL_DIR_UNSPEC,	/* never valid on the wire */
+	FIREWALL_DIR_ANY,	/* drop if source OR destination matches */
+	FIREWALL_DIR_SRC,	/* drop if the source matches */
+	FIREWALL_DIR_DST,	/* drop if the destination matches */
+	__FIREWALL_DIR_MAX,
+};
+#define FIREWALL_DIR_MAX (__FIREWALL_DIR_MAX - 1)
 
 #endif /* FIREWALL_PROTOCOL_H */

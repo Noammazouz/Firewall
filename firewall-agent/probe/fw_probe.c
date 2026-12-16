@@ -42,7 +42,8 @@
 
 #define PROBE_PORT          5555u
 #define PROBE_BAD_TYPE      3u   /* one past FIREWALL_RULE_TYPE_MAX */
-#define PROBE_BAD_VERSION   2u   /* FIREWALL_GENL_VERSION + 1 */
+#define PROBE_BAD_VERSION   (FIREWALL_GENL_VERSION + 1u)   /* one past the current version */
+#define PROBE_OLD_VERSION   (FIREWALL_GENL_VERSION - 1u)   /* the previous protocol */
 #define PROBE_UNKNOWN_ATTR  9    /* > FIREWALL_ATTR_MAX */
 #define PROBE_WRONG_ENTRY   2    /* != FIREWALL_RULES_ATTR_RULE */
 #define PROBE_SHORT_IPV4    2    /* bytes: half an IPv4 address */
@@ -230,6 +231,35 @@ static int raw_put_port(struct nl_msg *msg, uint32_t id, uint16_t port)
 			     FIREWALL_RULE_TYPE_PORT, 0, 0, 1, port);
 }
 
+/* An IP entry plus a DIRECTION attribute of dir_len bytes (1 = u8, 2 = u16),
+ * written with nla_put() so the width is under the probe's control. The
+ * payload is dir_value in its first byte; the rest is zero.
+ */
+static int raw_put_ip_dir(struct nl_msg *msg, uint32_t id, uint32_t addr_be,
+			  uint8_t dir_len, uint8_t dir_value)
+{
+	uint8_t dir[2] = { dir_value, 0 };
+	struct nlattr *nest;
+	int err;
+
+	nest = nla_nest_start(msg, FIREWALL_RULES_ATTR_RULE);
+	if (!nest)
+		return -NLE_NOMEM;
+	err = nla_put_u32(msg, FIREWALL_RULE_ATTR_ID, id);
+	if (err < 0)
+		return err;
+	err = nla_put_u8(msg, FIREWALL_RULE_ATTR_TYPE, FIREWALL_RULE_TYPE_IP);
+	if (err < 0)
+		return err;
+	err = nla_put_u32(msg, FIREWALL_RULE_ATTR_IPV4, addr_be);
+	if (err < 0)
+		return err;
+	err = nla_put(msg, FIREWALL_RULE_ATTR_DIRECTION, dir_len, dir);
+	if (err < 0)
+		return err;
+	return nla_nest_end(msg, nest);
+}
+
 /* The `valid` rule pair (8.8.8.8 + port 5555) inside a RULES nest. */
 static int raw_put_valid_rules(struct nl_msg *msg)
 {
@@ -261,6 +291,14 @@ enum raw_kind {
 	RAW_IP_SHORT,
 	RAW_WRONG_ENTRY_TYPE,
 	RAW_UNKNOWN_ATTR,
+	RAW_OLD_VERSION,
+	RAW_DIR_SRC,
+	RAW_DIR_DST,
+	RAW_DIR_ANY,
+	RAW_DIR_UNSPEC,
+	RAW_DIR_TOO_BIG,
+	RAW_DIR_U16,
+	RAW_DIR_ON_PORT,
 };
 
 /* Fill msg's attributes for one malformed case. */
@@ -273,6 +311,7 @@ static int raw_fill(struct nl_msg *msg, enum raw_kind kind)
 
 	switch (kind) {
 	case RAW_BAD_VERSION:		/* version set by the caller */
+	case RAW_OLD_VERSION:
 	case RAW_UNKNOWN_ATTR:
 		err = nla_put_u32(msg, FIREWALL_ATTR_RULE_COUNT, 2);
 		if (err < 0)
@@ -369,6 +408,61 @@ static int raw_fill(struct nl_msg *msg, enum raw_kind kind)
 		if (err < 0)
 			return err;
 		return nla_nest_end(msg, list);
+
+	case RAW_DIR_SRC:
+	case RAW_DIR_DST:
+	case RAW_DIR_ANY:
+	case RAW_DIR_UNSPEC:
+	case RAW_DIR_TOO_BIG:
+	case RAW_DIR_U16:
+	case RAW_DIR_ON_PORT:
+		err = nla_put_u32(msg, FIREWALL_ATTR_RULE_COUNT, 1);
+		if (err < 0)
+			return err;
+		list = nla_nest_start(msg, FIREWALL_ATTR_RULES);
+		if (!list)
+			return -NLE_NOMEM;
+		if (kind == RAW_DIR_ON_PORT) {	/* PORT rule + a DIRECTION */
+			nest = nla_nest_start(msg, FIREWALL_RULES_ATTR_RULE);
+			if (!nest)
+				return -NLE_NOMEM;
+			err = nla_put_u32(msg, FIREWALL_RULE_ATTR_ID,
+					  PROBE_ID_PORT);
+			if (err < 0)
+				return err;
+			err = nla_put_u8(msg, FIREWALL_RULE_ATTR_TYPE,
+					 FIREWALL_RULE_TYPE_PORT);
+			if (err < 0)
+				return err;
+			err = nla_put_u16(msg, FIREWALL_RULE_ATTR_PORT,
+					  (uint16_t)PROBE_PORT);
+			if (err < 0)
+				return err;
+			err = nla_put_u8(msg, FIREWALL_RULE_ATTR_DIRECTION,
+					 FIREWALL_DIR_ANY);
+			if (err < 0)
+				return err;
+			err = nla_nest_end(msg, nest);
+		} else if (kind == RAW_DIR_U16) {
+			err = raw_put_ip_dir(msg, PROBE_ID_IP, ip_be(1, 1, 1, 1),
+					     2, FIREWALL_DIR_ANY);
+		} else {
+			uint8_t dir = FIREWALL_DIR_ANY;
+
+			if (kind == RAW_DIR_SRC)
+				dir = FIREWALL_DIR_SRC;
+			else if (kind == RAW_DIR_DST)
+				dir = FIREWALL_DIR_DST;
+			else if (kind == RAW_DIR_UNSPEC)
+				dir = FIREWALL_DIR_UNSPEC;
+			else if (kind == RAW_DIR_TOO_BIG)
+				dir = (uint8_t)(FIREWALL_DIR_MAX + 1);
+			err = raw_put_ip_dir(msg, PROBE_ID_IP, ip_be(1, 1, 1, 1),
+					     1, dir);
+		}
+		if (err < 0)
+			return err;
+		return nla_nest_end(msg, list);
 	}
 	return -NLE_INVAL;
 }
@@ -382,6 +476,8 @@ static int send_raw(enum raw_kind kind)
 
 	if (kind == RAW_BAD_VERSION)
 		version = (uint8_t)PROBE_BAD_VERSION;
+	else if (kind == RAW_OLD_VERSION)
+		version = (uint8_t)PROBE_OLD_VERSION;
 
 	err = raw_open(&sk, &family);
 	if (err < 0)
@@ -417,6 +513,14 @@ static int case_port_zero(void)        { return send_raw(RAW_PORT_ZERO); }
 static int case_ip_short(void)         { return send_raw(RAW_IP_SHORT); }
 static int case_wrong_entry_type(void) { return send_raw(RAW_WRONG_ENTRY_TYPE); }
 static int case_unknown_attr(void)     { return send_raw(RAW_UNKNOWN_ATTR); }
+static int case_old_version(void)      { return send_raw(RAW_OLD_VERSION); }
+static int case_dir_src(void)          { return send_raw(RAW_DIR_SRC); }
+static int case_dir_dst(void)          { return send_raw(RAW_DIR_DST); }
+static int case_dir_any(void)          { return send_raw(RAW_DIR_ANY); }
+static int case_dir_unspec(void)       { return send_raw(RAW_DIR_UNSPEC); }
+static int case_dir_too_big(void)      { return send_raw(RAW_DIR_TOO_BIG); }
+static int case_dir_u16(void)          { return send_raw(RAW_DIR_U16); }
+static int case_dir_on_port(void)      { return send_raw(RAW_DIR_ON_PORT); }
 
 static const struct probe_case cases[] = {
 	{ "valid",            EXPECT_ACCEPT, case_valid },
@@ -435,6 +539,14 @@ static const struct probe_case cases[] = {
 	{ "ip-short",         EXPECT_REJECT, case_ip_short },
 	{ "wrong-entry-type", EXPECT_REJECT, case_wrong_entry_type },
 	{ "unknown-attr",     EXPECT_REJECT, case_unknown_attr },
+	{ "old-version",      EXPECT_REJECT, case_old_version },
+	{ "dir-src",          EXPECT_ACCEPT, case_dir_src },
+	{ "dir-dst",          EXPECT_ACCEPT, case_dir_dst },
+	{ "dir-any",          EXPECT_ACCEPT, case_dir_any },
+	{ "dir-unspec",       EXPECT_REJECT, case_dir_unspec },
+	{ "dir-too-big",      EXPECT_REJECT, case_dir_too_big },
+	{ "dir-u16",          EXPECT_REJECT, case_dir_u16 },
+	{ "dir-on-port",      EXPECT_REJECT, case_dir_on_port },
 };
 
 static void usage(const char *prog)

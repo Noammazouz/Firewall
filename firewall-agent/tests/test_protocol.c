@@ -15,7 +15,7 @@ static void test_family_name_fits(void)
 
 static void test_genl_version(void)
 {
-	ASSERT_EQ_INT(FIREWALL_GENL_VERSION, 1);
+	ASSERT_EQ_INT(FIREWALL_GENL_VERSION, 2);
 }
 
 static void test_command_values(void)
@@ -40,7 +40,8 @@ static void test_rule_attr_values(void)
 	ASSERT_EQ_INT(FIREWALL_RULE_ATTR_TYPE, 2);
 	ASSERT_EQ_INT(FIREWALL_RULE_ATTR_IPV4, 3);
 	ASSERT_EQ_INT(FIREWALL_RULE_ATTR_PORT, 4);
-	ASSERT_EQ_INT(FIREWALL_RULE_ATTR_MAX, FIREWALL_RULE_ATTR_PORT);
+	ASSERT_EQ_INT(FIREWALL_RULE_ATTR_DIRECTION, 5);
+	ASSERT_EQ_INT(FIREWALL_RULE_ATTR_MAX, FIREWALL_RULE_ATTR_DIRECTION);
 
 	ASSERT_EQ_INT(FIREWALL_RULES_ATTR_UNSPEC, 0);
 	ASSERT_EQ_INT(FIREWALL_RULES_ATTR_RULE, 1);
@@ -53,6 +54,15 @@ static void test_rule_type_values(void)
 	ASSERT_EQ_INT(FIREWALL_RULE_TYPE_IP, 1);
 	ASSERT_EQ_INT(FIREWALL_RULE_TYPE_PORT, 2);
 	ASSERT_EQ_INT(FIREWALL_RULE_TYPE_MAX, FIREWALL_RULE_TYPE_PORT);
+}
+
+static void test_rule_direction_values(void)
+{
+	ASSERT_EQ_INT(FIREWALL_DIR_UNSPEC, 0);
+	ASSERT_EQ_INT(FIREWALL_DIR_ANY, 1);
+	ASSERT_EQ_INT(FIREWALL_DIR_SRC, 2);
+	ASSERT_EQ_INT(FIREWALL_DIR_DST, 3);
+	ASSERT_EQ_INT(FIREWALL_DIR_MAX, FIREWALL_DIR_DST);
 }
 
 static void test_bounds(void)
@@ -74,5 +84,6 @@ void run_protocol_tests(void)
 	RUN_TEST(test_top_level_attr_values);
 	RUN_TEST(test_rule_attr_values);
 	RUN_TEST(test_rule_type_values);
+	RUN_TEST(test_rule_direction_values);
 	RUN_TEST(test_bounds);
 }
