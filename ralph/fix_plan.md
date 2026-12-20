@@ -70,8 +70,8 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>SPEC15-SYSTEM-TEST-COMPLETE</promise>` · max iterations 10 · **needs Q4; H4; manual M15**
   - [x] Approved (user, H2 — 2026-12-08)
   - [x] Implemented (Sonnet) — 2026-12-20 pass 1 (log "SPEC 15 IMPLEMENTATION (pass 1)")
-  - [ ] Manual M15 observed (user — REVIEW §6)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M15 observed (user — REVIEW §6) — 2026-12-20, blocks 6–8 ✅ after the initramfs fix (log "SPEC 15 REVIEW: pass" §6)
+  - [x] Reviewed (Opus) — 2026-12-20 **pass** (log "SPEC 15 REVIEW: pass"); Q10 accepted; 2 Low notes carried; Q11 raised
 
 - **16** — Item 3 + item 1's lock-out warning + item 4's rule table: README, versions, CHANGELOG →
   `ralph/specs/16-readme-versions-changelog.md`
@@ -167,6 +167,20 @@ Continue with the rest of the spec rather than guessing.
   (gone from GET, then `ping_outcome == "reply"`). I clear them as soon as `DIR_IP` is gone from GET, before the
   reply wait — the same point P3b uses — so a failing reply wait does not make `final_cleanup()` DELETE an id the
   app has already removed. Behaviour on the passing path is identical. Reviewer: confirm or send back.
+- **Reviewer (2026-12-20):** Q10 — accepted (raised, not silent; same passing path; avoids a second DELETE).
+
+### From the spec 15 review (2026-12-20) — for the user
+
+- **Q11 — The boot-time module comes from a stale initramfs.** M15 block 2 failed P3a because the running module
+  (srcversion `8F7F…`) had no `LOCAL_OUT` hook, while `/lib/modules/…/extra` and the build were `F49A…`. Ubuntu
+  26.04's dracut copies the `modules-load.d` module into the initramfs (`/boot/initrd.img-7.0.0-30-generic`, built
+  2026-12-16 16:27, held spec 11's module); `deploy/install.sh` never regenerates it, so every boot loads the
+  module current at the last initramfs build. Fixed by hand in M15 block 5 (`sudo update-initramfs -u -k $(uname -r)`
+  + `install.sh`). `uninstall.sh` has the mirror problem (the initramfs still loads a removed module). M17 reboots on
+  purpose and would hit this. Options: (A) a small spec (16a, before 17) — `install.sh` / `uninstall.sh` run
+  `update-initramfs -u -k "$(uname -r)"` after installing / removing the module and the `modules-load.d` file, the
+  README states it, M17 checks srcversion after the reboot — recommended; (B) document only (README + spec 17 steps
+  run the command by hand). Needs your ruling before spec 17.
 
 ### From the planning session (2026-12-08) — for the user
 

@@ -7277,5 +7277,148 @@ G6 - Security self-audit (REVIEW §4 rows this spec touches; others: no change, 
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-20 - SPEC 15 REVIEW: pass
+================================================================================
+Reviewer: Opus, fresh session, ralph/REVIEW.md. Spec 15 commits fee4aea..ae9eb79 (c0ff74d code, ae9eb79 docs).
+
+§0 Preflight (read with the Read tool this session)
+| File | Rule applied |
+|---|---|
+| AGENT.md | app repo read only (schemas.ts read, nothing written) |
+| ralph/PROMPT.md | only the spec's named lines may be removed from a test |
+| ralph/REVIEW.md | §6 only after §2-§5 clean; one block at a time, outputs verbatim |
+| Docs/plans/closeout-ralph-plan.md | ruling 14: P3a dst EPERM, P3b delete+create src timeout, P3c cleanup, reserved values refused |
+| ralph/specs/15-system-test-direction.md | Q8 (A): EPERM from UDP sendto PermissionError; ping text never read |
+| Docs/plans/kernel-repo-todo-stages-1-12.md §2 | Done when: PASS every step + visible fail with the agent frozen |
+
+§1 Orient: git log fee4aea..HEAD -> c0ff74d test(system), ae9eb79 docs(ralph). Full diff read (tests/system_test.py
++146/-2). Implementer entry "SPEC 15 IMPLEMENTATION (pass 1)" read; Q10 read. No previous review.
+
+§2 Static re-check (Git Bash, repo root, re-run by the reviewer)
+1 -> 1 | 2 py_compile -> 0 (the generated tests/__pycache__ deleted afterwards) | 3 -> 53:DIR_IP, 54:UDP_PROBE_PORT = 9,
+def lines 183/218/394/421/461 (5) | 4 -> 597 P3, 598 P3a, 599 P3b, 600 P3c, 601 P4 (increasing) | 5 "eperm" -> 227, 412;
+"timeout" -> 242, 243, 252 (connect), 387 (P3), 452, 485 (P4) | 5a -> 54, 225 sendto, 226 except PermissionError;
+'not permitted' -> no output | 6 -> 399 dst, 437 src | 7 -> absence check 345-346 and ping 350-351 in p0_preflight |
+8 -> 326/330, 401-403, 422-441, 462-472, 518-519, 536 | 9 -> only the "# Ids THIS run created (P1, P3)" comment and the
+_own_ids return line | 10 -> no output | 11 -> tests/system_test.py, ralph/fix_plan.md, Docs/AI convertion.txt only.
+All reproduce the implementer's log. "If blocked" check: firewall node-service schemas.ts:31-33 -> direction
+z.enum([SRC, DST, ANY]).default(ANY): POST /ips accepts direction.
+
+API verification (Python stdlib only; no C in the diff)
+| API | Source | Verdict |
+|---|---|---|
+| socket.socket(AF_INET, SOCK_DGRAM), settimeout, sendto(bytes, (host, port)), close | docs.python.org/3/library/socket.html | exists, used correctly; closed in finally on every path |
+| PermissionError | PEP 3151 / exceptions.html: raised for errno EPERM and EACCES | caught before the generic OSError (subclass order correct) |
+| subprocess.run(list, capture_output, text, timeout, check=False) | already used by ping() | list form, no shell |
+No missing G3 row. Compiler-eye: n/a (no C); Python syntax confirmed by py_compile.
+
+§3 Hunt
+- Weakened tests: git diff fee4aea..HEAD -- tests/system_test.py | grep '^-[^-]' -> the two named lines only. None.
+- Tests that cannot fail: mutation chosen - P3b POSTs "any" and accepts "any" from GET (= a stack that installs any
+  instead of src) -> P3b must fail on traffic with last outcome 'eperm'. Run in §6 block 8: red as predicted.
+- Error paths: every step failure is StepFailed; ids stored before any wait that can fail; final_cleanup deletes only
+  _own_ids(); dir_posted-without-id looks up DIR_IP, which P0 asserted absent.
+- Ordering / protocol / kernel: n/a (no C, no header). Fail-safe: the test never sends a CLEAR or touches other rules.
+- Scope creep: none (criterion 11). No 1.1.1.1 for direction, no PATCH-based change, no new imports.
+- Spec defects: none new. Q10 (P3c clears dir_id before the reply wait instead of after): raised by the implementer
+  under Questions, not silent; same behaviour on the passing path; avoids deleting an already-deleted id. ACCEPTED.
+- Requirements in prose: §G unchanged parts verified unchanged (ping(), connect(), listeners, args, exit status).
+- False claims: log says "Written, not run (ruling 20)"; py_compile is a permitted syntax check. None.
+- Low notes (carried, no action): (L1) between the dst and src syncs a single lost ICMP reply in a no-rule window
+  would read as 'timeout'; the GET direction=='src' check bounds it, and block 6 shows the sync went dst -> src in one
+  generation (24). Classifier is as the spec defines. (L2) rate limit: agent 10 s polls (90/15 min) + ~45 test
+  requests exceed 100/15 min; each M15 run was preceded by a backend restart (Stage 12 precedent).
+
+§4 Security audit (4a: implementer G6 present, evidence per row - ok)
+| Category | Evidence | Finding | Severity |
+|---|---|---|---|
+| Input validation | rule_direction returns only a str; ids only positive non-bool int (unchanged helpers) | none | - |
+| Bounds & integer overflow | no C, no counts; criterion 11 | n/a (no C) | - |
+| Memory safety | socket closed in finally; no C | none | - |
+| Concurrency | no C; listener threads unchanged | n/a | - |
+| Privilege | runs as the user; sudo only for dmesg in M15, not in the test | none | - |
+| Fail-safe | cleanup deletes only this run's ids (blocks 2, 7, 8 printed exactly this run's ids) | none | - |
+| Error leakage | failure text uses !r on values from GET | none | - |
+| Log injection & flooding | repr only; no new kernel log | none | - |
+| Secrets & config | API base / user id / wait from env or options, unchanged | none | - |
+| Network exposure | traffic to 1.0.0.1, 8.8.4.4 (UDP 9 + ICMP) and the configured API only | none | - |
+| Dependencies | imports unchanged (stdlib) | none | - |
+| Kernel boundary | diff has no kernel/ file | none | - |
+
+§5 Rules compliance
+Kernel rules: n/a (no kernel file). Agent rules: n/a (no agent file). Both: protocol header untouched; no magic
+numbers (UDP_PROBE_PORT, DIR_IP named). Git: Conventional Commits on feature/closeout-stages-1-12, no push, no main.
+Docs: entry above END OF LOG. G1-G9 table present with evidence on every line (G9 "n/a: no C").
+
+§6 Manual M15 (user ran, outputs verbatim; trimmed only of repeated prompts)
+Block 1 (Windows, rate-limit reset) - first try: Docker Desktop not running ("failed to connect to the docker API at
+npipe:////./pipe/dockerDesktopLinuxEngine"), wait loop hung (reviewer's loop had no timeout). Re-run with up -d:
+  [+] up 5/5 ... backend-1 Started ; node healthy ; ps: backend, db (healthy), python-rule-service Up ; check done
+  -> PASS (setup)
+Block 2 (VM, full run) -> FAIL:
+  active / firewall-agent 1.0.1 (protocol 2) / sync ok sent=0 (x2)
+  PASS P0 preflight / PASS P1 create ip blacklist rule / PASS P2 ip rule enforced / PASS P3 port rule enforced
+  FAIL P3a ip dst rule: outgoing dropped: 1.0.0.1 dst: last outcome 'reply' after 20.0s (want 'eperm')
+  cleanup: DELETE ids [182, 183, 184] accepted
+  real 0m45.232s / exit 1
+  [  131.444571] firewall_module: ruleset installed: generation 12, 2 ip (1 any, 0 src, 1 dst), 1 port
+  [  141.508982] firewall_module: ruleset installed: generation 13, 2 ip (1 any, 0 src, 1 dst), 1 port
+  (no "dropped ... 1.0.0.1" line)
+Block 3 (VM, read-only diagnosis):
+  loaded srcversion 8F7F79302EF571279552895 ; /lib/modules/7.0.0-30-generic/extra/firewall_module.ko and
+  kernel/firewall_module.ko both F49A3A474DEA8AC887CA829 (installed 2026-12-20 07:15:53, built 2026-12-16 16:46:51)
+  nft list hooks ip: hook prerouting { -2147483648 firewall_hook_func [firewall_module] / hook output { (no
+  firewall_hook_func) ; dmesg: firewall_module: loaded at [3.293141]
+  -> the running module was a pre-LOCAL_OUT build.
+Block 4 (VM, read-only): /boot/initrd.img-7.0.0-30-generic 2026-12-16 16:27:21 contains
+  etc/modules-load.d/firewall.conf and usr/lib/modules/7.0.0-30-generic/extra/firewall_module.ko (26992, Dec 16 16:27);
+  dracut + update-initramfs present.
+  ROOT CAUSE: dracut copies modules-load.d modules into the initramfs; install.sh never regenerates it, so each boot
+  loads the module current at the last initramfs build (spec 11's). M12/M14 had run on hand-loaded modules and stay
+  valid. Block 2's failure is the environment, not spec 15 - the test correctly detected a stale kernel. -> Q11.
+Block 5 (VM, snapshot taken; fix):
+  update-initramfs: Generating /boot/initrd.img-7.0.0-30-generic ; initrd 2026-12-20 08:08:15, module 27104 Dec 20 08:08
+  reloading firewall_module (8F7F79302EF571279552895 -> F49A3A474DEA8AC887CA829) ... ==> done
+  F49A3A474DEA8AC887CA829 ; hook prerouting { firewall_hook_func } / hook output { firewall_hook_func }
+  sync ok: sent=0  -> PASS
+Block 6 (backend restart; VM full run) -> PASS:
+  PASS P0 preflight / PASS P1 create ip blacklist rule / PASS P2 ip rule enforced / PASS P3 port rule enforced
+  PASS P3a ip dst rule: outgoing dropped / PASS P3b ip src rule: reply dropped / PASS P3c direction cleanup
+  PASS P4 deactivate ip rule / PASS P5 cleanup
+  real 1m8.072s / exit 0
+  [ 1085.860982] firewall_module: dropped 10.0.2.15 -> 1.0.0.1 (ip rule: dst)   (x3 to 1087.714760)
+  [ 1088.146285] firewall_module: ruleset installed: generation 24, 2 ip (1 any, 1 src, 0 dst), 1 port
+  [ 1088.701315] firewall_module: dropped 1.0.0.1 -> 10.0.2.15 (ip rule: src)   (x3 to 1095.761264)
+  [ 1097.502761] ... generation 25, 1 ip (1 any, 0 src, 0 dst), 1 port
+  [ 1106.749817] ... generation 26, 0 ip (0 any, 0 src, 0 dst), 1 port
+  [ 1116.059903] ... generation 27, 0 ip (0 any, 0 src, 0 dst), 0 port
+Block 7 (backend restart; frozen agent) -> PASS:
+  PASS P0 preflight / PASS P1 create ip blacklist rule
+  FAIL P2 ip rule enforced: 1.1.1.1 still reachable after 20.0s (never enforced)
+  cleanup: DELETE ids [189] accepted / exit 1
+  after SIGCONT: sync ok: sent=0 ; Windows GET grep 1.1.1.1|1.0.0.1|5555 -> "check done" only
+Block 8 (backend restart; mutation M1: P3b posts and accepts "any") -> red as predicted:
+  437: {"values": [DIR_IP], "mode": "blacklist", "direction": "any"}, / 444: if got_dir != "any":
+  PASS P0..P3a / FAIL P3b ip src rule: reply dropped: 1.0.0.1 src: last outcome 'eperm' after 20.0s (want 'timeout')
+  cleanup: DELETE ids [190, 191, 193] accepted / exit 1 / restored (cmp equal)
+  Windows git status --short -> empty. Green re-run = block 6 (byte-identical file, cmp).
+
+§7 Criteria vs the plan of record (item 2)
+| Criteria | Status | Evidence |
+|---|---|---|
+| Steps after P3: P3a dst -> EPERM | ✅ Met | block 6 PASS P3a; dmesg (ip rule: dst) |
+| P3b switch to src by delete + create -> timeout | ✅ Met | block 6 PASS P3b; dmesg (ip rule: src); mutation block 8 |
+| P3c clean up | ✅ Met | block 6 PASS P3c; generation 25..27 |
+| Refuses to run if reserved values exist | ✅ Met | p0_preflight 341-346 (DIR_IP added); criterion 7 |
+| Done when: PASS for every step | ✅ Met | block 6, exit 0 |
+| Done when: still fails visibly when the agent is frozen | ✅ Met | block 7, FAIL P2, exit 1, cleanup |
+
+§8 Verdict: PASS. Spec 15's code has no finding; Q10 accepted; L1, L2 carried. New stage-level question Q11
+(install.sh does not regenerate the initramfs) recorded in fix_plan.md for the user before spec 17.
+fix_plan: Manual M15 observed + Reviewed ticked.
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================
