@@ -12,6 +12,12 @@ Reserved test values - asserted ABSENT before anything is written; the test
 aborts if one is present and never touches a rule it did not create:
   IP   1.1.1.1 (blocked)  vs control 8.8.4.4
   port 5555    (blocked)  vs control 5556   (loopback listeners in threads)
+  IP   1.0.0.1 (direction steps P3a-P3c)
+
+Direction is told apart by how a probe fails: a `dst` rule drops the VM's own
+packet at LOCAL_OUT, so a UDP send fails at once with EPERM; a `src` rule lets
+it out and drops the reply at PRE_ROUTING, so ping times out. EPERM is read
+from the UDP send, never from ping's output text (iputils prints no error).
 
 Configuration (environment, overridable by the options of the same meaning):
   SYSTEM_TEST_API_BASE  default http://192.168.56.1:3000/api/firewall
@@ -41,6 +47,11 @@ DEFAULT_USER_ID = "1"
 DEFAULT_WAIT_S = "20"
 
 TEST_IP = "1.1.1.1"
+# Direction steps need their own address: TEST_IP (direction any) lives until
+# P5, and the app's unique key (user_id, type, value) would silently ignore a
+# second create of 1.1.1.1 with another direction.
+DIR_IP = "1.0.0.1"
+UDP_PROBE_PORT = 9  # discard port: one datagram, nothing listens or answers
 CONTROL_IP = "8.8.4.4"
 TEST_PORT = 5555
 CONTROL_PORT = 5556
@@ -169,6 +180,15 @@ def active_blacklist_id(doc: dict[str, Any], kind: str, value: Any) -> Optional[
     return None
 
 
+def rule_direction(doc: dict[str, Any], kind: str, value: Any) -> Optional[str]:
+    """The `direction` of the active blacklist rule with `value`, or None."""
+    for rule in _group(doc, kind, "blacklist"):
+        if _value_matches(rule, value) and rule.get("active") is True:
+            got = rule.get("direction")
+            return got if isinstance(got, str) else None
+    return None
+
+
 # --------------------------------------------------------------------------
 # Observations: ping, TCP connect, systemctl (subprocess lists, never a shell)
 # --------------------------------------------------------------------------
@@ -193,6 +213,34 @@ def ping(host: str, count: int) -> tuple[bool, Optional[float]]:
 def ping_once_ok(host: str) -> bool:
     ok, _ = ping(host, 1)
     return ok
+
+
+def ping_outcome(host: str) -> str:
+    """'reply', 'eperm' (dropped on the way out) or 'timeout' (no reply)."""
+    # 1. Send probe: a drop at LOCAL_OUT makes the send itself fail with EPERM.
+    #    Rules match by address, so a UDP datagram gets the ICMP packet's verdict.
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.settimeout(CONNECT_TIMEOUT_S)
+        sock.sendto(b"x", (host, UDP_PROBE_PORT))
+    except PermissionError:
+        return "eperm"
+    except OSError:
+        pass  # e.g. network unreachable: not a firewall drop, ask ping below
+    finally:
+        sock.close()
+    # 2. Reply probe: only the exit status counts, never ping's output text.
+    try:
+        res = subprocess.run(
+            ["ping", "-4", "-n", "-c", "1", "-W", PING_WAIT_S, host],
+            capture_output=True,
+            text=True,
+            timeout=SUBPROCESS_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "timeout"
+    return "reply" if res.returncode == 0 else "timeout"
 
 
 def connect(port: int) -> str:
@@ -272,12 +320,14 @@ class SystemTest:
     def __init__(self, api: Api, wait_s: float) -> None:
         self.api = api
         self.wait_s = wait_s
-        # Ids THIS run created (P1, P3) - the only ids the cleanup may delete.
+        # Ids THIS run created (P1, P3, P3a/P3b) - the only ids the cleanup may delete.
         self.ip_id: Optional[int] = None
         self.port_id: Optional[int] = None
+        self.dir_id: Optional[int] = None
         # A POST that was accepted but whose id was not seen yet.
         self.ip_posted = False
         self.port_posted = False
+        self.dir_posted = False
         self.cleaned = False
 
     # P0 -------------------------------------------------------------------
@@ -292,9 +342,13 @@ class SystemTest:
             raise StepFailed(f"test value {TEST_IP} already present - aborting")
         if rules_with_value(doc, "ports", TEST_PORT):
             raise StepFailed(f"test value {TEST_PORT} already present - aborting")
+        if rules_with_value(doc, "ips", DIR_IP):
+            raise StepFailed(f"test value {DIR_IP} already present - aborting")
         for host in (TEST_IP, CONTROL_IP):
             if not ping_once_ok(host):
                 raise StepFailed(f"{host} not reachable before the test")
+        if not ping_once_ok(DIR_IP):
+            raise StepFailed(f"{DIR_IP} not reachable before the test")
         for port in (TEST_PORT, CONTROL_PORT):
             got = connect(port)
             if got != "ok":
@@ -335,6 +389,89 @@ class SystemTest:
         got = connect(CONTROL_PORT)
         if got != "ok":
             raise StepFailed(f"connect {LOOPBACK}:{CONTROL_PORT} (control) -> {got}")
+
+    # P3a ------------------------------------------------------------------
+    def p3a_dst_outgoing_dropped(self) -> None:
+        self.api.expect(
+            "POST",
+            "/ips",
+            HTTP_ACCEPTED,
+            {"values": [DIR_IP], "mode": "blacklist", "direction": "dst"},
+        )
+        self.dir_posted = True
+        self.dir_id = self._wait_for_id("ips", DIR_IP)
+        if self.dir_id is None:
+            raise StepFailed(f"{DIR_IP} not present and active in GET within {self.wait_s}s")
+        got_dir = rule_direction(self.api.get_rules(), "ips", DIR_IP)
+        if got_dir != "dst":
+            raise StepFailed(f"GET: {DIR_IP} direction {got_dir!r} (want 'dst')")
+        seen: list[str] = [""]
+
+        def dropped_out() -> bool:
+            seen[0] = ping_outcome(DIR_IP)
+            return seen[0] == "eperm"
+
+        if not wait_until(dropped_out, self.wait_s, PROBE_POLL_S):
+            raise StepFailed(f"{DIR_IP} dst: last outcome {seen[0]!r} after {self.wait_s}s (want 'eperm')")
+        got = ping_outcome(CONTROL_IP)
+        if got != "reply":
+            raise StepFailed(f"{CONTROL_IP} (control) -> {got!r} (want 'reply')")
+
+    # P3b ------------------------------------------------------------------
+    def p3b_src_reply_dropped(self) -> None:
+        assert self.dir_id is not None
+        # The app has no "change direction": delete, then create again.
+        self.api.expect("DELETE", "/rules", HTTP_ACCEPTED, {"ids": [self.dir_id]})
+        if not wait_until(
+            lambda: not rules_with_value(self.api.get_rules(), "ips", DIR_IP),
+            self.wait_s,
+            GET_POLL_S,
+        ):
+            raise StepFailed(f"{DIR_IP} dst rule still in GET {self.wait_s}s after DELETE")
+        self.dir_id = None
+        self.dir_posted = False
+        self.api.expect(
+            "POST",
+            "/ips",
+            HTTP_ACCEPTED,
+            {"values": [DIR_IP], "mode": "blacklist", "direction": "src"},
+        )
+        self.dir_posted = True
+        self.dir_id = self._wait_for_id("ips", DIR_IP)
+        if self.dir_id is None:
+            raise StepFailed(f"{DIR_IP} not present and active in GET within {self.wait_s}s")
+        got_dir = rule_direction(self.api.get_rules(), "ips", DIR_IP)
+        if got_dir != "src":
+            raise StepFailed(f"GET: {DIR_IP} direction {got_dir!r} (want 'src')")
+        seen: list[str] = [""]
+
+        # 'reply' (between the two syncs) and a send drop (the old dst rule
+        # still installed) both keep waiting.
+        def reply_dropped() -> bool:
+            seen[0] = ping_outcome(DIR_IP)
+            return seen[0] == "timeout"
+
+        if not wait_until(reply_dropped, self.wait_s, PROBE_POLL_S):
+            raise StepFailed(f"{DIR_IP} src: last outcome {seen[0]!r} after {self.wait_s}s (want 'timeout')")
+        got = ping_outcome(CONTROL_IP)
+        if got != "reply":
+            raise StepFailed(f"{CONTROL_IP} (control) -> {got!r} (want 'reply')")
+
+    # P3c ------------------------------------------------------------------
+    def p3c_direction_cleanup(self) -> None:
+        assert self.dir_id is not None
+        self.api.expect("DELETE", "/rules", HTTP_ACCEPTED, {"ids": [self.dir_id]})
+        if not wait_until(
+            lambda: not rules_with_value(self.api.get_rules(), "ips", DIR_IP),
+            self.wait_s,
+            GET_POLL_S,
+        ):
+            raise StepFailed(f"{DIR_IP} src rule still in GET {self.wait_s}s after DELETE")
+        # Gone from the app: never DELETE this id again in final_cleanup().
+        self.dir_id = None
+        self.dir_posted = False
+        if not wait_until(lambda: ping_outcome(DIR_IP) == "reply", self.wait_s, PROBE_POLL_S):
+            raise StepFailed(f"{DIR_IP} still not answering {self.wait_s}s after DELETE")
 
     # P4 -------------------------------------------------------------------
     def p4_deactivate_ip(self) -> None:
@@ -378,6 +515,8 @@ class SystemTest:
                 self.ip_id = active_or_any_id(self.api.get_rules(), "ips", TEST_IP)
             if self.port_posted and self.port_id is None:
                 self.port_id = active_or_any_id(self.api.get_rules(), "ports", TEST_PORT)
+            if self.dir_posted and self.dir_id is None:
+                self.dir_id = active_or_any_id(self.api.get_rules(), "ips", DIR_IP)
         except StepFailed as err:
             print(f"cleanup: id lookup failed: {err}")
         ids = self._own_ids()
@@ -394,7 +533,7 @@ class SystemTest:
 
     # helpers --------------------------------------------------------------
     def _own_ids(self) -> list[int]:
-        return [i for i in (self.ip_id, self.port_id) if i is not None]
+        return [i for i in (self.ip_id, self.port_id, self.dir_id) if i is not None]
 
     def _wait_for_id(self, kind: str, value: Any) -> Optional[int]:
         found: list[Optional[int]] = [None]
@@ -456,6 +595,9 @@ def main(argv: list[str]) -> int:
         ("P1 create ip blacklist rule", test.p1_create_ip),
         ("P2 ip rule enforced", test.p2_ip_enforced),
         ("P3 port rule enforced", test.p3_port_enforced),
+        ("P3a ip dst rule: outgoing dropped", test.p3a_dst_outgoing_dropped),
+        ("P3b ip src rule: reply dropped", test.p3b_src_reply_dropped),
+        ("P3c direction cleanup", test.p3c_direction_cleanup),
         ("P4 deactivate ip rule", test.p4_deactivate_ip),
         ("P5 cleanup", test.p5_cleanup),
     ]
