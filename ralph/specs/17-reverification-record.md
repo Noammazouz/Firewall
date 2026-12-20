@@ -1,9 +1,9 @@
 # Spec 17 — Re-verification record: Stage 12 Task 8 again, plus direction, on what is installed
 
 Promise: `<promise>SPEC17-REVERIFY-COMPLETE</promise>` · max iterations 8
-**Depends on spec 16, Reviewed.**
+**Depends on spec 16a, Reviewed** (Q11 (A), 2026-12-20: 16a was inserted between 16 and 17).
 Rulings: 9, 16, 20, 21 (`Docs/plans/closeout-ralph-plan.md`).
-Start of spec (`<start>`): `git log -1 --format=%h --grep="docs(ralph): review spec 16 - pass"`.
+Start of spec (`<start>`): `git log -1 --format=%h --grep="docs(ralph): review spec 16a - pass"`.
 
 ## Why
 
@@ -27,9 +27,9 @@ Windows with `curl.exe` as in §1), an **Expected:** line, and an empty `text` b
 |---|---|---|
 | 10.0 Uninstall | `sudo sh deploy/uninstall.sh` | service gone, module unloaded, conf kept |
 | 10.1 Build | `make -C kernel -B W=1` (warning filter of §0), `make -C firewall-agent -B && make -C firewall-agent -B test` | 0 warnings from our files; `0 failure(s)` |
-| 10.2 Install + versions | `sudo sh deploy/install.sh`; `firewall-agent --version`; `modinfo -F version /lib/modules/$(uname -r)/extra/firewall_module.ko`; `sudo dmesg \| grep 'ruleset installed' \| tail -1` | `firewall-agent 2.0.0 (protocol 2)`; module `2.0.0`; `… N ip (A any, S src, D dst), P port` |
+| 10.2 Install + versions | `sudo sh deploy/install.sh`; `firewall-agent --version`; `modinfo -F version /lib/modules/$(uname -r)/extra/firewall_module.ko`; `sudo dmesg \| grep 'ruleset installed' \| tail -1` | `firewall-agent 2.0.0 (protocol 2)`; module `2.0.0`; `… N ip (A any, S src, D dst), P port`; install's `==> 7.` (initramfs) ran; `cat /sys/module/firewall_module/srcversion` = `modinfo -F srcversion kernel/firewall_module.ko` |
 | 10.3–10.8 Task 8 steps 1–8 | the commands of §1–§6, each **referenced** by section number and repeated where a value changed (log format, versions) | as in §1–§6, with the new log line format |
-| 10.9 Reboot | `systemctl reboot -i`; after login: `uptime -s`, the §5 checks | module and service back unattended; first sync; rules enforced |
+| 10.9 Reboot | `systemctl reboot -i`; after login: `uptime -s`, the §5 checks, `cat /sys/module/firewall_module/srcversion`, `modinfo -F srcversion kernel/firewall_module.ko`, `sudo nft list hooks ip \| grep -E 'hook (prerouting\|output)\|firewall_hook_func'` | module and service back unattended; the loaded srcversion **equals** the build (not a stale initramfs copy, Q11); `firewall_hook_func` under both `prerouting` and `output`; first sync; rules enforced |
 | 10.10 Direction | from Windows: create `1.1.1.1` `dst` → VM `udp1 1.1.1.1` (REVIEW M12 helper; the VM's ping prints no EPERM text) → `sendto: [Errno 1] Operation not permitted` + dmesg `dropped … -> 1.1.1.1 (ip rule: dst)`; delete + create `src` → `sendto ok`, ping 100% loss, dmesg `dropped 1.1.1.1 -> … (ip rule: src)`; delete + create without `direction` (stored `any`) → `udp1` EPERM (dropped at `LOCAL_OUT`, so no reply can be observed); `8.8.4.4` answers in all three; clean up | plan item 1 "Done when" |
 | 10.11 System test | `python3 tests/system_test.py; echo "exit $?"` | `PASS` P0…P5 including P3a–P3c, exit `0` |
 | 10.12 Verdict | — | a table: block · pass / fail · note, filled by the reviewer |
@@ -51,7 +51,7 @@ carried Lows, what the next stage should do differently), counted from `ralph/fi
 
 ## Acceptance criteria (Git Bash, repo root — paste each command and its output in the log)
 
-1. `grep -A7 '^- \*\*16\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'` → `1`.
+1. `grep -A7 '^- \*\*16a\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'` → `1`.
 2. `grep -n '^## 10\. Close-out re-verification' Docs/stage12_verification.md` → 1 line, after `^## 9\.`.
 3. `grep -cE '^### 10\.([0-9]|1[0-2]) ' Docs/stage12_verification.md` → `13` (10.0–10.12; if 10.3–10.8 are
    one block per Task 8 step, say how they map).

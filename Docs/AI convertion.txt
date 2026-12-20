@@ -7417,6 +7417,14 @@ Block 8 (backend restart; mutation M1: P3b posts and accepts "any") -> red as pr
 (install.sh does not regenerate the initramfs) recorded in fix_plan.md for the user before spec 17.
 fix_plan: Manual M15 observed + Reviewed ticked.
 
+Addendum (same session, after the commit) - user ruled Q11 (A). Written: ralph/specs/16a-initramfs-refresh.md
+(install.sh step 7 / uninstall.sh step 6 run `update-initramfs -u -k "$(uname -r)"`, guarded, last so a failure
+never leaves the agent down; README Install/Uninstall; CHANGELOG Fixed). fix_plan: item 16a (Approved unticked,
+for the user), Q11 answer. Spec 17: depends on 16a; 10.2 / 10.9 expect srcversion = build and the hook on both
+points. REVIEW.md: new M16a (sh -n, install, reboot, uninstall, reboot -> not loaded, install, reboot); M17 pass
+line names the srcversion check. Wording only; no code. The plan of record's spec table is left as written
+(rulings are final); this note and Q11 are the record.
+
 ================================================================================
 
 ================================================================================

@@ -219,12 +219,28 @@ On the **VM console** (VirtualBox window, not SSH from the host), snapshot first
    `journalctl -u firewall-agent -n 3` → `sync ok`; `sudo dmesg | grep 'ruleset installed' | tail -1` → the
    rule is gone. Any step that had to differ from the README is a finding against spec 16.
 
+### M16a — spec 16a: the initramfs carries the installed module (Q11 (A))
+
+Snapshot first; two reboots (`systemctl reboot -i`). "srcversion matches" below means
+`cat /sys/module/firewall_module/srcversion` equals `modinfo -F srcversion kernel/firewall_module.ko`.
+1. `sh -n deploy/install.sh && sh -n deploy/uninstall.sh && echo syntax ok` → `syntax ok`.
+2. `sudo sh deploy/install.sh 2>&1 | grep -E '^==>|install.sh:'` → steps 1–7 and `==> done`, no `install.sh:` error;
+   `(sudo lsinitrd /boot/initrd.img-$(uname -r) 2>/dev/null || sudo lsinitramfs /boot/initrd.img-$(uname -r)) | grep firewall_module.ko`
+   → dated now.
+3. Reboot → srcversion matches; `sudo nft list hooks ip | grep -E 'hook (prerouting|output)|firewall_hook_func'` →
+   the hook under both; `journalctl -u firewall-agent -n 1` → `sync ok`.
+4. `sudo sh deploy/uninstall.sh 2>&1 | grep -E '^==>|uninstall.sh:'` → steps 1–6, `==> done`; reboot →
+   `lsmod | grep -c '^firewall_module '` → `0` (before 16a this printed `1`: the stale initramfs copy — the
+   mutation is the pre-16a script, observed in M15 blocks 3–4).
+5. `sudo sh deploy/install.sh` again; reboot → srcversion matches, `sync ok`. Windows `git status --short` clean.
+
 ### M17 — spec 17: the re-verification (plan item 4 "Done when")
 
 Run `Docs/stage12_verification.md` §10 block by block (10.0 → 10.12), snapshot before 10.2 and 10.9. Paste
 each output into its `Output (<date>):` block **verbatim** (spec 17 exception), fill 10.12's verdict
 table, and complete spec 17's row of the plan's "How the loop went". Pass needs: `firewall-agent --version`
-→ `protocol 2`; dmesg `ruleset installed` with the three IP counts; every block judged ✅.
+→ `protocol 2`; dmesg `ruleset installed` with the three IP counts; after the reboot (10.9) the loaded
+srcversion equals the build and the hook is on both points (Q11); every block judged ✅.
 
 ## §7. Criteria self-check against the plan of record
 
