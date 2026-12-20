@@ -40,6 +40,7 @@ static void set_ip_rule(struct fw_rule *r, uint32_t id, uint32_t addr_be)
 	r->id = id;
 	r->type = FIREWALL_RULE_TYPE_IP;
 	r->ipv4_be = addr_be;
+	r->direction = FIREWALL_DIR_ANY;
 }
 
 static void set_port_rule(struct fw_rule *r, uint32_t id, uint16_t port)
@@ -157,6 +158,13 @@ static void test_ip_and_port_entries(void)
 			ASSERT_EQ_INT(nla_get_u8(rt[FIREWALL_RULE_ATTR_TYPE]),
 				      FIREWALL_RULE_TYPE_IP);
 			ASSERT_TRUE(rt[FIREWALL_RULE_ATTR_PORT] == NULL);
+			ASSERT_TRUE(rt[FIREWALL_RULE_ATTR_DIRECTION] != NULL);
+			if (rt[FIREWALL_RULE_ATTR_DIRECTION]) {
+				ASSERT_EQ_INT(nla_len(rt[FIREWALL_RULE_ATTR_DIRECTION]),
+					      1);
+				ASSERT_EQ_INT(nla_get_u8(rt[FIREWALL_RULE_ATTR_DIRECTION]),
+					      FIREWALL_DIR_ANY);
+			}
 			ASSERT_TRUE(rt[FIREWALL_RULE_ATTR_IPV4] != NULL);
 			if (rt[FIREWALL_RULE_ATTR_IPV4]) {
 				ASSERT_EQ_INT(nla_len(rt[FIREWALL_RULE_ATTR_IPV4]),
@@ -171,6 +179,7 @@ static void test_ip_and_port_entries(void)
 			ASSERT_EQ_INT(nla_get_u8(rt[FIREWALL_RULE_ATTR_TYPE]),
 				      FIREWALL_RULE_TYPE_PORT);
 			ASSERT_TRUE(rt[FIREWALL_RULE_ATTR_IPV4] == NULL);
+			ASSERT_TRUE(rt[FIREWALL_RULE_ATTR_DIRECTION] == NULL);
 			ASSERT_TRUE(rt[FIREWALL_RULE_ATTR_PORT] != NULL);
 			if (rt[FIREWALL_RULE_ATTR_PORT]) {
 				ASSERT_EQ_INT(nla_len(rt[FIREWALL_RULE_ATTR_PORT]),
@@ -274,6 +283,98 @@ static void test_strerror(void)
 	ASSERT_TRUE(fw_nl_strerror(-9999) != NULL);
 }
 
+/* N7: each IP entry carries a 1-byte DIRECTION with the rule's value. */
+static void test_direction_encoded(void)
+{
+	static const uint8_t want[3] = { FIREWALL_DIR_SRC, FIREWALL_DIR_DST,
+					 FIREWALL_DIR_ANY };
+	struct nlattr *tb[FIREWALL_ATTR_MAX + 1];
+	struct nlattr *rt[FIREWALL_RULE_ATTR_MAX + 1];
+	struct nlattr *entry;
+	struct nl_msg *msg = NULL;
+	int rem, idx = 0;
+	uint32_t i;
+
+	memset(&nl_rs, 0, sizeof(nl_rs));
+	for (i = 0; i < 3; i++) {
+		set_ip_rule(&nl_rs.rules[i], i + 1, ip_be(9, 9, 9, i + 1));
+		nl_rs.rules[i].direction = want[i];
+	}
+	nl_rs.count = 3;
+
+	ASSERT_EQ_INT(fw_nl_build_replace(&nl_rs, TEST_FAMILY_ID, &msg), 0);
+	if (!msg)
+		return;
+	ASSERT_EQ_INT(parse_top(msg, tb), 0);
+	ASSERT_TRUE(tb[FIREWALL_ATTR_RULES] != NULL);
+	if (!tb[FIREWALL_ATTR_RULES]) {
+		nlmsg_free(msg);
+		return;
+	}
+	nla_for_each_nested(entry, tb[FIREWALL_ATTR_RULES], rem) {
+		if (idx >= 3)
+			break;
+		ASSERT_EQ_INT(nla_parse_nested(rt, FIREWALL_RULE_ATTR_MAX,
+					       entry, NULL), 0);
+		ASSERT_TRUE(rt[FIREWALL_RULE_ATTR_DIRECTION] != NULL);
+		if (rt[FIREWALL_RULE_ATTR_DIRECTION]) {
+			ASSERT_EQ_INT(nla_len(rt[FIREWALL_RULE_ATTR_DIRECTION]),
+				      1);
+			ASSERT_EQ_INT(nla_get_u8(rt[FIREWALL_RULE_ATTR_DIRECTION]),
+				      want[idx]);
+		}
+		idx++;
+	}
+	ASSERT_EQ_INT(idx, 3);
+	nlmsg_free(msg);
+}
+
+/* N8: an IP rule with direction 0 or above the enum is refused, *out kept. */
+static void test_ip_without_valid_direction_rejected(void)
+{
+	int marker = 0;
+	struct nl_msg *const sentinel = (struct nl_msg *)(void *)&marker;
+	struct nl_msg *msg = sentinel;
+
+	memset(&nl_rs, 0, sizeof(nl_rs));
+	set_ip_rule(&nl_rs.rules[0], 1, ip_be(9, 9, 9, 9));
+	nl_rs.rules[0].direction = 0;
+	nl_rs.count = 1;
+	ASSERT_EQ_INT(fw_nl_build_replace(&nl_rs, TEST_FAMILY_ID, &msg),
+		      -NLE_INVAL);
+	ASSERT_TRUE(msg == sentinel);
+
+	nl_rs.rules[0].direction = FIREWALL_DIR_MAX + 1;
+	ASSERT_EQ_INT(fw_nl_build_replace(&nl_rs, TEST_FAMILY_ID, &msg),
+		      -NLE_INVAL);
+	ASSERT_TRUE(msg == sentinel);
+}
+
+/* N9: the worst case (1024 IP rules with direction) is 36,896 bytes and fits. */
+static void test_replace_size_worst_case(void)
+{
+	struct nl_msg *msg = NULL;
+	uint32_t i;
+
+	/* 16 (nlmsg) + 4 (genl) + 8 (RULE_COUNT) + (4 + 1024 * 36) */
+	ASSERT_TRUE(fw_nl_replace_size(FIREWALL_MAX_RULES) == 36896u);
+
+	memset(&nl_rs, 0, sizeof(nl_rs));
+	for (i = 0; i < FIREWALL_MAX_RULES; i++) {
+		set_ip_rule(&nl_rs.rules[i], i + 1,
+			    ip_be(198, 19, i >> 8, i & 0xffu));
+		nl_rs.rules[i].direction = FIREWALL_DIR_DST;
+	}
+	nl_rs.count = FIREWALL_MAX_RULES;
+
+	ASSERT_EQ_INT(fw_nl_build_replace(&nl_rs, TEST_FAMILY_ID, &msg), 0);
+	if (!msg)
+		return;
+	ASSERT_TRUE(nlmsg_hdr(msg)->nlmsg_len <=
+		    fw_nl_replace_size(FIREWALL_MAX_RULES));
+	nlmsg_free(msg);
+}
+
 void run_netlink_tests(void)
 {
 	RUN_TEST(test_genl_header);
@@ -282,4 +383,7 @@ void run_netlink_tests(void)
 	RUN_TEST(test_max_rules);
 	RUN_TEST(test_over_max_rejected);
 	RUN_TEST(test_strerror);
+	RUN_TEST(test_direction_encoded);
+	RUN_TEST(test_ip_without_valid_direction_rejected);
+	RUN_TEST(test_replace_size_worst_case);
 }

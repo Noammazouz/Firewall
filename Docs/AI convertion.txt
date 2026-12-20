@@ -6936,6 +6936,52 @@ Section 7 Criteria vs the plan of record (item 1c, parse half)
 | Done when: fw-probe, dst/src/any pings | Partial | specs 14 (M14), 15, 17 |
 
 ================================================================================
+SESSION - 2026-12-20 - SPEC 14 IMPLEMENTATION (pass 1)
+================================================================================
+Written, not run (ruling 20). <start> = bcc9309.
+
+What I did and why: netlink.c now puts FIREWALL_RULE_ATTR_DIRECTION (u8) in every IP rule entry; the builder
+refuses an IP rule whose direction is not ANY/SRC/DST (-NLE_INVAL, before anything is written for that rule, so
+the caller's fail: path frees the message and nothing partial is sent). Port rules never carry it. The worst-case
+size grew to 36 bytes per rule. test_netlink.c: two named additions + three new tests. Probe: add_ip() sets ANY;
+three builder cases agent-src/dst/any.
+
+A2 hand computation: rule nest = 4 + 4*8 = 36; fw_nl_replace_size(1024) = 16 + 4 + 8 + (4 + 1024*36)
+= 16 + 4 + 8 + 36,868 = 36,896 bytes (was 28,704). fw_nl_sockbuf_size() is derived from fw_nl_replace_size(), so it
+follows automatically.
+
+Criteria (commands run this pass):
+1. grep -A7 '^- \*\*13\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'  -> 1
+2. grep -n 'FIREWALL_RULE_ATTR_DIRECTION' firewall-agent/src/netlink.c -> 112: nla_put_u8(msg, FIREWALL_RULE_ATTR_DIRECTION,
+   (one nla_put_u8 call, continued on the next line)
+3. grep -nE 'FIREWALL_DIR_(ANY|SRC|DST)' netlink.c -> lines 88, 89, 90 (all three named in the A1 check)
+4. The nla_put_u8 sits inside the `if (r->type == FIREWALL_RULE_TYPE_IP)` branch of fw_nl_put_rule(): see netlink.c
+   lines 103-114 (nla_put_u32 IPV4, then nla_put_u8 DIRECTION; the else-if branch is PORT).
+5. fw_nl_replace_size(): rule = fw_nla_total(total(u32)+total(u8)+total(u32)+total(u8)) = 36; computation above.
+6. RUN_TEST count for the three new tests -> 3; grep -n '36896' test_netlink.c -> 360 (1 line).
+7. git diff bcc9309 -- firewall-agent/tests/ | grep -E '^-[^-]' -> no output.
+8. grep -nE '"agent-(src|dst|any)"' fw_probe.c -> lines 563, 564, 565; diff '^-[^-]' on fw_probe.c -> no output.
+9. grep -n 'protocol %d' main.c -> 473 (unchanged); git diff --stat on main.c/agent_version.h -> empty.
+10. Frozen-files diff --stat -> empty.
+11. git diff --stat bcc9309 (before the log/fix_plan commit): fw_probe.c, netlink.c, test_netlink.c only.
+12. Gates below.
+
+Gates
+| # | Evidence |
+|---|---|
+| G1 | AGENT.md (agent: no magic numbers, every return checked); closeout-ralph-plan.md (ruling 6 receiver before sender); fix_plan.md (spec 14 first unchecked, Approved, spec 13 Reviewed); spec 14; PROMPT.md |
+| G2 | commands and outputs above |
+| G3 | nla_put_u8: libnl 3.12.0 include/netlink/attr.h `int nla_put_u8(struct nl_msg *msg, int attrtype, uint8_t value)` — already used for TYPE in this file; cited once. No other new external API. FIREWALL_DIR_* from kernel/firewall_protocol.h:84-91. NOT fetched this pass: I relied on the existing in-repo use of nla_put_u8 (netlink.c TYPE line), not on a fresh source fetch. |
+| G4 | fw_nl_put_rule: new early `return -NLE_INVAL` happens before nla_nest_start, so nothing was allocated/written for that rule; fw_nl_build_replace's existing `goto fail` frees msg on any put-rule error (nlmsg_free), *out untouched. nla_put_u8 failure after the IPV4 put returns err the same way. No new allocation. Userspace; no atomic context. |
+| G5 | test_direction_encoded (N7: SRC,DST,ANY encoded as 1-byte attr in order); test_ip_without_valid_direction_rejected (N8: 0 and DIR_MAX+1 -> -NLE_INVAL, *out untouched); test_replace_size_worst_case (N9: 36896 and 1024 DST rules fit); N3 extended (IP has direction ANY len 1, port has none). Written, not run. |
+| G6 | REVIEW §4 rows touched: untrusted-value validation — the builder range-checks direction (diff hunk netlink.c:84-90); no new input parsing, no logging of strings. No findings. |
+| G7 | scope: git diff --stat above; nothing outside the spec. Questions: none new. |
+| G8 | see commits; git status clean after commit |
+| G9 | (a) open-literal scan of added lines in the three changed .c files: awk odd-quote check -> no output. (b) FIREWALL_DIR_ANY/SRC/DST: enumerators (int constants) compared with uint8_t r->direction (promoted to int) -> no sign change; `FIREWALL_DIR_MAX + 1` is int 4 assigned to uint8_t constant in range -> no -Wconversion warning; `36896u` unsigned compared with size_t -> no -Wsign-compare; `i >> 8`, `i & 0xffu` uint32_t as ip_be args (uint32_t) like N4; `ip_be(9,9,9,i+1)` uint32_t. want[idx] int index OK. The size arithmetic stays in size_t (fw_nla_total). (c) new static function send_one_ip() is used by three cases; no unused statics. |
+
+Manual M14 is not mine (REVIEW §6).
+
+================================================================================
 
 ================================================================================
 END OF LOG

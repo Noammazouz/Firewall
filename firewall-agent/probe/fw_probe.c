@@ -82,6 +82,7 @@ static void add_ip(struct fw_ruleset *rs, uint32_t id, uint32_t addr_be)
 	r->id = id;
 	r->type = FIREWALL_RULE_TYPE_IP;
 	r->ipv4_be = addr_be;
+	r->direction = FIREWALL_DIR_ANY;
 }
 
 static void add_port(struct fw_ruleset *rs, uint32_t id, uint16_t port)
@@ -514,6 +515,18 @@ static int case_ip_short(void)         { return send_raw(RAW_IP_SHORT); }
 static int case_wrong_entry_type(void) { return send_raw(RAW_WRONG_ENTRY_TYPE); }
 static int case_unknown_attr(void)     { return send_raw(RAW_UNKNOWN_ATTR); }
 static int case_old_version(void)      { return send_raw(RAW_OLD_VERSION); }
+/* Through the builder (src/netlink.c), exactly as the agent sends. */
+static int send_one_ip(uint8_t direction)
+{
+	memset(&probe_rs, 0, sizeof(probe_rs));
+	add_ip(&probe_rs, PROBE_ID_IP, ip_be(1, 1, 1, 1));
+	probe_rs.rules[0].direction = direction;
+	return send_ruleset(&probe_rs);
+}
+
+static int case_agent_src(void)        { return send_one_ip(FIREWALL_DIR_SRC); }
+static int case_agent_dst(void)        { return send_one_ip(FIREWALL_DIR_DST); }
+static int case_agent_any(void)        { return send_one_ip(FIREWALL_DIR_ANY); }
 static int case_dir_src(void)          { return send_raw(RAW_DIR_SRC); }
 static int case_dir_dst(void)          { return send_raw(RAW_DIR_DST); }
 static int case_dir_any(void)          { return send_raw(RAW_DIR_ANY); }
@@ -547,6 +560,9 @@ static const struct probe_case cases[] = {
 	{ "dir-too-big",      EXPECT_REJECT, case_dir_too_big },
 	{ "dir-u16",          EXPECT_REJECT, case_dir_u16 },
 	{ "dir-on-port",      EXPECT_REJECT, case_dir_on_port },
+	{ "agent-src",        EXPECT_ACCEPT, case_agent_src },
+	{ "agent-dst",        EXPECT_ACCEPT, case_agent_dst },
+	{ "agent-any",        EXPECT_ACCEPT, case_agent_any },
 };
 
 static void usage(const char *prog)

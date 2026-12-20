@@ -57,13 +57,15 @@ static size_t fw_nla_total(size_t payload)
 
 size_t fw_nl_replace_size(size_t n_rules)
 {
-	/* One rule entry: a nest holding ID (u32), TYPE (u8) and either IPV4
-	 * (u32) or PORT (u16); both pad to the same 8 bytes, so the u32 is the
-	 * worst case for every rule.
+	/* One rule entry, worst case = an IP rule: a nest holding ID (u32),
+	 * TYPE (u8), IPV4 (u32) and DIRECTION (u8), each padded to 8 bytes
+	 * (4 header + 4 payload/padding). A PORT rule (ID + TYPE + PORT, no
+	 * direction) is smaller. Nest header 4 + 4 * 8 = 36 bytes.
 	 */
 	const size_t rule = fw_nla_total(fw_nla_total(sizeof(uint32_t)) +
 					 fw_nla_total(sizeof(uint8_t)) +
-					 fw_nla_total(sizeof(uint32_t)));
+					 fw_nla_total(sizeof(uint32_t)) +
+					 fw_nla_total(sizeof(uint8_t)));
 	const size_t payload = (size_t)GENL_HDRLEN +
 			       fw_nla_total(sizeof(uint32_t)) +   /* RULE_COUNT */
 			       fw_nla_total(n_rules * rule);      /* RULES */
@@ -76,6 +78,17 @@ static int fw_nl_put_rule(struct nl_msg *msg, const struct fw_rule *r)
 {
 	struct nlattr *nest;
 	int err;
+
+	/* Check before writing anything for this rule. A zeroed fw_rule from a
+	 * caller that forgot the field must not become a kernel -EINVAL or,
+	 * worse, silently "any"; the caller's fail: path frees the message, so
+	 * no partial message is sent.
+	 */
+	if (r->type == FIREWALL_RULE_TYPE_IP &&
+	    r->direction != FIREWALL_DIR_ANY &&
+	    r->direction != FIREWALL_DIR_SRC &&
+	    r->direction != FIREWALL_DIR_DST)
+		return -NLE_INVAL;
 
 	nest = nla_nest_start(msg, FIREWALL_RULES_ATTR_RULE);
 	if (!nest)
@@ -94,6 +107,10 @@ static int fw_nl_put_rule(struct nl_msg *msg, const struct fw_rule *r)
 		 * kernel's nla_get_be32 reads the same four bytes back.
 		 */
 		err = nla_put_u32(msg, FIREWALL_RULE_ATTR_IPV4, r->ipv4_be);
+		if (err < 0)
+			return err;
+		err = nla_put_u8(msg, FIREWALL_RULE_ATTR_DIRECTION,
+				 r->direction);
 	} else if (r->type == FIREWALL_RULE_TYPE_PORT) {
 		err = nla_put_u16(msg, FIREWALL_RULE_ATTR_PORT, r->port);
 	} else {
