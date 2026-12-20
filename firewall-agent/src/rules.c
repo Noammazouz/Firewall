@@ -51,6 +51,59 @@ static const cJSON *get_unique(const cJSON *obj, const char *key)
 	return found;
 }
 
+/* Lookup for an OPTIONAL key. get_unique() cannot be used for it: it returns
+ * NULL both for absent and for duplicated, and for the direction key absent
+ * means ANY - so a duplicated key would be silently read as ANY.
+ * Returns false on a duplicate (ambiguous input -> invalid). On true, *out
+ * is the single member, or NULL when the key is absent.
+ */
+static bool get_optional_unique(const cJSON *obj, const char *key,
+				const cJSON **out)
+{
+	const cJSON *found = NULL;
+	const cJSON *it;
+
+	cJSON_ArrayForEach(it, obj) {
+		if (it->string != NULL && strcmp(it->string, key) == 0) {
+			if (found != NULL)
+				return false;
+			found = it;
+		}
+	}
+	*out = found;
+	return true;
+}
+
+/* The wire names of a direction and their protocol values. */
+static const struct {
+	const char *name;
+	uint8_t value;
+} direction_names[] = {
+	{ "any", FIREWALL_DIR_ANY },
+	{ "src", FIREWALL_DIR_SRC },
+	{ "dst", FIREWALL_DIR_DST },
+};
+
+/* Map a JSON value to a protocol direction. Only a string equal (exact,
+ * case-sensitive) to one of the three names qualifies; null, numbers,
+ * booleans, containers and every other string do not.
+ */
+static bool direction_from_json(const cJSON *item, uint8_t *out)
+{
+	size_t i;
+
+	if (!cJSON_IsString(item) || item->valuestring == NULL)
+		return false;
+	for (i = 0; i < sizeof(direction_names) / sizeof(direction_names[0]);
+	     i++) {
+		if (strcmp(item->valuestring, direction_names[i].name) == 0) {
+			*out = direction_names[i].value;
+			return true;
+		}
+	}
+	return false;
+}
+
 static size_t array_len(const cJSON *arr)
 {
 	size_t n = 0;
@@ -140,8 +193,9 @@ static bool parse_ipv4(const char *s, uint32_t *be)
 static bool parse_entry(const cJSON *el, bool is_ip, struct fw_rule *rule,
 			bool *active)
 {
-	const cJSON *id, *type, *mode, *act, *value;
+	const cJSON *id, *type, *mode, *act, *value, *dir;
 	uint32_t num;
+	uint8_t dir_val = FIREWALL_DIR_ANY;
 
 	memset(rule, 0, sizeof(*rule));
 	if (!cJSON_IsObject(el))
@@ -172,13 +226,29 @@ static bool parse_entry(const cJSON *el, bool is_ip, struct fw_rule *rule,
 		return false;
 	*active = cJSON_IsTrue(act);
 
+	/* Optional key: absent means ANY (an older API), a duplicate or an
+	 * unknown value is invalid. Checked for inactive entries too.
+	 */
+	dir = NULL;
+	if (!get_optional_unique(el, "direction", &dir))
+		return false;
+	if (dir != NULL && !direction_from_json(dir, &dir_val))
+		return false;
+
 	if (is_ip) {
 		if (!cJSON_IsString(value) || value->valuestring == NULL)
 			return false;
 		if (!parse_ipv4(value->valuestring, &rule->ipv4_be))
 			return false;
 		rule->type = FIREWALL_RULE_TYPE_IP;
+		rule->direction = dir_val;
 	} else {
+		/* Ports match the destination port only (ruling 2): a
+		 * direction other than ANY makes no sense and is rejected;
+		 * the field stays 0.
+		 */
+		if (dir_val != FIREWALL_DIR_ANY)
+			return false;
 		if (!get_uint_in_range(value, FIREWALL_PORT_MIN,
 				       FIREWALL_PORT_MAX, &num))
 			return false;

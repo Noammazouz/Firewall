@@ -18,6 +18,7 @@ struct fw_rule {
 	uint8_t  type;        /* FIREWALL_RULE_TYPE_IP or FIREWALL_RULE_TYPE_PORT */
 	uint32_t ipv4_be;     /* network byte order; 0 unless type IP */
 	uint16_t port;        /* host byte order; 0 unless type PORT */
+	uint8_t  direction;   /* FIREWALL_DIR_ANY/SRC/DST if type IP; 0 (UNSPEC) if type PORT */
 };
 
 struct fw_ruleset {

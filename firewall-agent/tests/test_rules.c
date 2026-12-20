@@ -176,6 +176,9 @@ static void test_grouped_fixture(void)
 	if (out.count == 3) {
 		check_ip(&out.rules[0], 10, 192, 168, 1, 20);
 		check_ip(&out.rules[1], 11, 8, 8, 8, 8);
+		ASSERT_EQ_INT(out.rules[0].direction, FIREWALL_DIR_SRC);
+		ASSERT_EQ_INT(out.rules[1].direction, FIREWALL_DIR_DST);
+		ASSERT_EQ_INT(out.rules[2].direction, 0);
 		ASSERT_EQ_INT(out.rules[2].id, 30);
 		ASSERT_EQ_INT(out.rules[2].type, FIREWALL_RULE_TYPE_PORT);
 		ASSERT_EQ_INT(out.rules[2].port, 8080);
@@ -797,6 +800,133 @@ out:
 	free(over);
 }
 
+/* --- spec 13: the direction field ---------------------------------------- */
+
+/* One IP (or port) entry; dir_frag is a JSON member list inserted after
+ * "value", e.g. "\"direction\":\"src\"" - or "" for none.
+ */
+static void mk_dir_entry(char *buf, size_t cap, int is_port,
+			 const char *active, const char *dir_frag)
+{
+	snprintf(buf, cap,
+		 "{\"id\":%s,\"type\":%s,\"mode\":\"blacklist\","
+		 "\"active\":%s,\"value\":%s%s%s,\"expiresAt\":null}",
+		 is_port ? "30" : "10", is_port ? "\"port\"" : "\"ip\"", active,
+		 is_port ? "8080" : "\"1.1.1.1\"", dir_frag[0] ? "," : "",
+		 dir_frag);
+}
+
+static enum fw_parse_result run_dir(int is_port, const char *active,
+				    const char *dir_frag,
+				    struct fw_ruleset *out)
+{
+	struct fw_parse_stats st;
+	char entry[256];
+
+	mk_dir_entry(entry, sizeof(entry), is_port, active, dir_frag);
+	return is_port ? run_lists("", entry, out, &st, NULL)
+		       : run_lists(entry, "", out, &st, NULL);
+}
+
+static void expect_dir(int is_port, const char *dir_frag, uint8_t expected)
+{
+	struct fw_ruleset out;
+	enum fw_parse_result res = run_dir(is_port, "true", dir_frag, &out);
+
+	if (res != FW_PARSE_OK)
+		printf("  direction rejected: %s\n", dir_frag);
+	ASSERT_EQ_INT(res, FW_PARSE_OK);
+	ASSERT_EQ_INT(out.count, 1);
+	if (res == FW_PARSE_OK && out.count == 1)
+		ASSERT_EQ_INT(out.rules[0].direction, expected);
+}
+
+static void test_direction_values(void)
+{
+	expect_dir(0, "\"direction\":\"src\"", FIREWALL_DIR_SRC);
+	expect_dir(0, "\"direction\":\"dst\"", FIREWALL_DIR_DST);
+	expect_dir(0, "\"direction\":\"any\"", FIREWALL_DIR_ANY);
+	expect_dir(0, "", FIREWALL_DIR_ANY);	/* an older API: no key */
+	expect_dir(1, "", 0);
+	expect_dir(1, "\"direction\":\"any\"", 0);
+}
+
+static void test_direction_invalid_rejects_poll(void)
+{
+	static const char *const bad[] = {
+		"\"up\"", "\"SRC\"", "\"Src\"", "\" src\"", "\"src \"", "\"\"",
+		"null", "1", "true", "{}", "[]",
+	};
+	char *good = ip_rule("\"1.1.1.1\"");
+	char entry[256];
+	char frag[64];
+	char list[1024];
+	char *body;
+	struct fw_ruleset out;
+	struct fw_parse_stats st;
+	size_t idx = 99;
+	size_t i;
+
+	ASSERT_TRUE(good != NULL);
+	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		snprintf(frag, sizeof(frag), "\"direction\":%s", bad[i]);
+		mk_dir_entry(entry, sizeof(entry), 0, "true", frag);
+		body = body_with(entry, "");
+		ASSERT_TRUE(body != NULL);
+		if (body == NULL)
+			continue;
+		check_untouched_on(bad[i], body, FW_PARSE_ERR_RULE);
+		free(body);
+	}
+
+	/* position: a valid entry first, the bad one second -> index 1 */
+	if (good != NULL) {
+		snprintf(frag, sizeof(frag), "\"direction\":%s", "\"up\"");
+		mk_dir_entry(entry, sizeof(entry), 0, "true", frag);
+		snprintf(list, sizeof(list), "%s,%s", good, entry);
+		ASSERT_EQ_INT(run_lists(list, "", &out, &st, &idx),
+			      FW_PARSE_ERR_RULE);
+		ASSERT_EQ_INT(idx, 1);
+	}
+	free(good);
+}
+
+static void test_direction_duplicate_key_rejected(void)
+{
+	struct fw_ruleset out;
+
+	/* the trap: get_unique() would read a duplicate as "absent" -> ANY */
+	ASSERT_EQ_INT(run_dir(0, "true",
+			      "\"direction\":\"src\",\"direction\":\"src\"", &out),
+		      FW_PARSE_ERR_RULE);
+	ASSERT_EQ_INT(run_dir(0, "true",
+			      "\"direction\":\"src\",\"direction\":\"dst\"", &out),
+		      FW_PARSE_ERR_RULE);
+}
+
+static void test_port_direction_rejected(void)
+{
+	static const char *const bad[] = { "\"src\"", "\"dst\"", "\"\"", "null" };
+	struct fw_ruleset out;
+	char frag[64];
+	size_t i;
+
+	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		snprintf(frag, sizeof(frag), "\"direction\":%s", bad[i]);
+		if (run_dir(1, "true", frag, &out) != FW_PARSE_ERR_RULE)
+			printf("  port direction accepted: %s\n", bad[i]);
+		ASSERT_EQ_INT(run_dir(1, "true", frag, &out), FW_PARSE_ERR_RULE);
+	}
+}
+
+static void test_inactive_direction_still_validated(void)
+{
+	struct fw_ruleset out;
+
+	ASSERT_EQ_INT(run_dir(0, "false", "\"direction\":\"up\"", &out),
+		      FW_PARSE_ERR_RULE);
+}
+
 /* --- T16: bad_index ------------------------------------------------------ */
 
 static void test_bad_index_reported(void)
@@ -1066,4 +1196,9 @@ void run_rules_tests(void)
 	RUN_TEST(test_real_response);
 	RUN_TEST(test_embedded_nul_rejected);
 	RUN_TEST(test_escaped_backslash_u0000_allowed);
+	RUN_TEST(test_direction_values);
+	RUN_TEST(test_direction_invalid_rejects_poll);
+	RUN_TEST(test_direction_duplicate_key_rejected);
+	RUN_TEST(test_port_direction_rejected);
+	RUN_TEST(test_inactive_direction_still_validated);
 }

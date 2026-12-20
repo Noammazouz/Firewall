@@ -8,6 +8,7 @@
         "mode": "blacklist",
         "value": "192.168.1.20",
         "active": true,
+        "direction": "src",
         "expiresAt": null
       },
       {
@@ -17,6 +18,7 @@
         "mode": "blacklist",
         "value": "8.8.8.8",
         "active": true,
+        "direction": "dst",
         "expiresAt": "2027-01-01T00:00:00.000Z"
       },
       {
@@ -26,6 +28,7 @@
         "mode": "blacklist",
         "value": "10.0.0.5",
         "active": false,
+        "direction": "any",
         "expiresAt": null
       }
     ],
@@ -37,6 +40,7 @@
         "mode": "whitelist",
         "value": "1.1.1.1",
         "active": true,
+        "direction": "any",
         "expiresAt": null
       }
     ]

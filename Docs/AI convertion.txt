@@ -6714,6 +6714,80 @@ Compiler-eye: added lines have no line over 80 columns, no trailing whitespace, 
 §8 VERDICT: PASS. No 🔴/🟠/🟡 findings; one 🟢 log-documentation finding carried forward; one spec/plan wording
 defect (Q8) recorded for the user. Manual M12 observed, Reviewed ticked.
 
+SESSION - 2026-12-20 - SPEC 13 IMPLEMENTATION (pass 1)
+================================================================================
+Written, not run (ruling 20): nothing was built or executed; only grep, git and
+`python -m json.tool` on the fixture were used.
+
+What / why: the agent now parses and validates the optional `direction` key into
+`struct fw_rule.direction` (ruling 13). Nothing is sent yet (spec 14), so the kernel keeps
+reading `any`.
+- rules.h: `uint8_t direction` after `port`.
+- rules.c: `get_optional_unique()` (absent -> *out NULL, duplicate -> false; get_unique() can't
+  tell them apart, so a duplicated key would have read as ANY); one `direction_names[]` table
+  (the only place the three literals appear); `direction_from_json()`; `parse_entry()` checks the
+  key for every entry, active or not: IP absent -> ANY, exact name -> value, anything else ->
+  invalid; port absent or exactly "any" -> valid with direction 0, else invalid.
+  The port "any" test compares the mapped value to FIREWALL_DIR_ANY, so no 4th literal.
+- fixture: direction on ids 10 src, 11 dst, 12 any, 13 any; port/domain entries left without it.
+- test_rules.c: additions only (D1 three asserts in test_grouped_fixture; five new tests,
+  helpers placed after check_untouched_on, which they use).
+
+Criteria (this pass; <start> = 6af5d6c):
+ 1. grep -A7 '^- \*\*12\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'   -> 1
+ 2. grep -n direction rules.h   -> 21: uint8_t  direction; /* ... */
+ 3. grep -nE '"(src|dst|any)"' rules.c -> lines 82, 83, 84 (the table only)
+ 4. get_optional_unique -> def line 60 + one call line 233 (parse_entry);
+    grep 'get_unique(el, "direction")' -> no output
+ 5. grep -c '"direction"' fixture -> 4 ; python -m json.tool ... ; echo $? -> 0
+ 6. RUN_TEST grep -c -> 5
+ 7. git diff 6af5d6c -- firewall-agent/tests/ | grep -E '^-[^-]' -> no output
+ 8. frozen-files git diff --stat -> empty
+ 9. git diff --stat 6af5d6c -> rules.c, rules.h, fixture, test_rules.c (mine) PLUS
+    ralph/REVIEW.md, ralph/fix_plan.md, ralph/specs/14,15,17: those come from the user's
+    Q8 commit f8ba567 made AFTER <start>, not from this pass. `git diff --stat f8ba567` shows
+    only the four implementation files. (Q9 in fix_plan: spec 13's <start> should arguably be
+    f8ba567.)
+10. Gates below.
+
+Gates
+ G1 Preflight: AGENT.md (rules.c pure), closeout plan ruling 13/2 (bad direction rejects whole
+    poll), fix_plan.md (12 Reviewed, 13 Approved), spec 13, PROMPT.md.
+ G2 every criterion run this pass, output above.
+ G3 API citations: no new cJSON call and no new libc function in rules.c. cJSON_IsString,
+    cJSON_ArrayForEach, strcmp, memset, snprintf (test) were already used in these files.
+    Header text: cJSON 1.7.19 `cJSON_IsString(const cJSON *)`; none else.
+ G4 error paths: get_optional_unique: no allocation, writes *out only on true. parse_entry:
+    new returns are false on duplicate / bad value / port direction != ANY; nothing allocated,
+    rule already memset, caller discards it; poll rejected as before. dir initialised to NULL.
+ G5 tests (written, not run): test_direction_values (src/dst/any/absent on IP; absent and any on
+    port -> 0); test_direction_invalid_rejects_poll (11 bad values -> ERR_RULE, outputs
+    untouched via check_untouched_on, bad_index == 1); test_direction_duplicate_key_rejected
+    (src+src, src+dst); test_port_direction_rejected (src,dst,"",null);
+    test_inactive_direction_still_validated ("up" on an inactive IP entry).
+    test_grouped_fixture gained 3 asserts (named change D1).
+ G6 security: input validation row (REVIEW §4). Values the field can take: absent -> ANY (IP) /
+    0 (port); "any"/"src"/"dst" -> value; every other string, "", null, number, bool, object,
+    array -> direction_from_json false -> parse_entry false (rules.c:233-236); duplicate key ->
+    get_optional_unique false (:233); port with src/dst -> rejected (port branch). No log
+    changes, no raw API string logged. Severity found: none.
+ G7 scope: four implementation files only (see criterion 9). No questions beyond the
+    <start> note above.
+ G8 committed on feature/closeout-stages-1-12, git status clean (see below).
+ G9 (a) open-literal scan of rules.c, rules.h, test_rules.c: only pre-existing comment lines
+    (rules.c 5-6, 217-218) and the pre-existing `"{\"a\":\"\u00"` literal in test_rules.c
+    (closed; my scanner mis-reads `\u`) - none in new code.
+    (b) types: FIREWALL_DIR_ANY/SRC/DST are enumerators (int constants 1,2,3) from
+    enum firewall_rule_direction; assigned to uint8_t via constant initialisers / `dir_val =
+    FIREWALL_DIR_ANY` (constant fits: no -Wconversion warning); `*out = direction_names[i].value`
+    is uint8_t -> uint8_t; `rule->direction = dir_val` uint8_t -> uint8_t; the comparison
+    `dir_val != FIREWALL_DIR_ANY` promotes uint8_t to int vs int (no sign-compare).
+    ASSERT_EQ_INT(rules[i].direction, FIREWALL_DIR_SRC) follows the existing uint8_t/enum uses.
+    (c) new static functions get_optional_unique, direction_from_json (both used in parse_entry),
+    direction_names (used), test helpers mk_dir_entry/run_dir/expect_dir (used).
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
