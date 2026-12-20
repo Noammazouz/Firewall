@@ -84,7 +84,7 @@ Review spec NN per ralph/REVIEW.md.
 - **16a** — Q11 (A): `deploy/install.sh` / `uninstall.sh` regenerate the initramfs; README Install/Uninstall;
   CHANGELOG → `ralph/specs/16a-initramfs-refresh.md`
   Promise: `<promise>SPEC16A-INITRAMFS-COMPLETE</promise>` · max iterations 6 · **manual M16a (two reboots)**
-  - [ ] Approved (user, H2)
+  - [x] Approved (user, H2 — 2026-12-20)
   - [ ] Implemented (Sonnet)
   - [ ] Manual M16a observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
@@ -190,7 +190,7 @@ Continue with the rest of the spec rather than guessing.
   README states it, M17 checks srcversion after the reboot — recommended; (B) document only (README + spec 17 steps
   run the command by hand). Needs your ruling before spec 17.
   **Answer (user, 2026-12-20): (A).** Written as `ralph/specs/16a-initramfs-refresh.md` (after 16, before 17;
-  awaiting the user's Approved tick). Aligned the same day (wording only, no code): spec 17 now depends on 16a
+  approved by the user 2026-12-20). Aligned the same day (wording only, no code): spec 17 now depends on 16a
   (header, `<start>`, criterion 1) and its 10.2 / 10.9 expect the loaded srcversion to equal the build and the
   hook on both points; `ralph/REVIEW.md` gains M16a and M17's pass line names the srcversion check.
 
