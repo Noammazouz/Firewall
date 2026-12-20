@@ -69,7 +69,7 @@ Review spec NN per ralph/REVIEW.md.
 - **15** — Item 2: `tests/system_test.py` P3a / P3b / P3c → `ralph/specs/15-system-test-direction.md`
   Promise: `<promise>SPEC15-SYSTEM-TEST-COMPLETE</promise>` · max iterations 10 · **needs Q4; H4; manual M15**
   - [x] Approved (user, H2 — 2026-12-08)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-20 pass 1 (log "SPEC 15 IMPLEMENTATION (pass 1)")
   - [ ] Manual M15 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
@@ -160,6 +160,13 @@ Continue with the rest of the spec rather than guessing.
   `f8ba567` the diff is only rules.c, rules.h, the fixture and test_rules.c. No code impact.
 - **Reviewer (2026-12-20):** Q9 — confirmed: the extra files come from the Q8 docs commits `505f4cc` / `f8ba567`;
   criterion 9's `<start>` is a spec defect, not a code one (no action for spec 13).
+
+### From spec 15 pass 1 (2026-12-20) — for the reviewer
+
+- **Q10 — When P3c clears `dir_id`.** Spec 15 §E lists "clear `self.dir_id` / `self.dir_posted`" after both waits
+  (gone from GET, then `ping_outcome == "reply"`). I clear them as soon as `DIR_IP` is gone from GET, before the
+  reply wait — the same point P3b uses — so a failing reply wait does not make `final_cleanup()` DELETE an id the
+  app has already removed. Behaviour on the passing path is identical. Reviewer: confirm or send back.
 
 ### From the planning session (2026-12-08) — for the user
 

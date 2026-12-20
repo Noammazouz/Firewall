@@ -7168,5 +7168,114 @@ Block 6 (mutation M1: netlink.c:113 r->direction -> FIREWALL_DIR_ANY) - OK (red,
 ================================================================================
 
 ================================================================================
+SESSION - 2026-12-20 - SPEC 15 IMPLEMENTATION (pass 1)
+================================================================================
+Written, not run (ruling 20). <start> = fee4aea (docs(ralph): review spec 14 - pass). Code commit c0ff74d.
+
+What I did and why (tests/system_test.py only):
+- A. DIR_IP = "1.0.0.1" next to TEST_IP with the unique-key comment (Q4 (A)); UDP_PROBE_PORT = 9 beside it.
+  Docstring: reserved line "IP   1.0.0.1 (direction steps P3a-P3c)" + a paragraph on EPERM (UDP send) vs
+  timeout (ping), and that ping's text is never read (Q8 (A)).
+- B. ping_outcome(host): UDP sendto to (host, 9) in try/finally close; PermissionError -> "eperm"; any other
+  OSError falls through; then `ping -4 -n -c 1 -W PING_WAIT_S host` (list form, SUBPROCESS_TIMEOUT_S): exit 0 ->
+  "reply", anything else -> "timeout". settimeout uses the existing CONNECT_TIMEOUT_S (2 s) - no new constant.
+- C. rule_direction(doc, kind, value): direction of the active blacklist rule, None if missing / not a str / no rule.
+- D. P0: DIR_IP absence check (abort like TEST_IP) and one ping_once_ok(DIR_IP) - added as new lines so the
+  existing `for host in (TEST_IP, CONTROL_IP)` line stays untouched (criterion 9).
+- E. p3a_dst_outgoing_dropped / p3b_src_reply_dropped / p3c_direction_cleanup, registered between P3 and P4.
+  Failure messages name the last outcome seen. P3b: 'reply' and the send drop both keep waiting (== "timeout").
+- F. __init__ dir_id / dir_posted + comment "(P1, P3, P3a/P3b)"; final_cleanup "posted but id unseen" lookup
+  for DIR_IP; _own_ids returns dir_id too. P5 unchanged.
+- Interpretation (also written under Questions, Q10): P3c clears dir_id / dir_posted as soon as DIR_IP is gone
+  from GET, before the "reply" wait (spec E lists the clear last). Reason: the rule is already deleted, so a
+  failing reply wait must not make final_cleanup DELETE an id that no longer exists. P3b clears at the same
+  point, as the spec says.
+
+Criteria (Git Bash, repo root, run this pass after commit c0ff74d):
+1. grep -A7 '^- \*\*14\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'
+   -> 1
+2. python -m py_compile tests/system_test.py; echo $?
+   -> 0   (syntax only; the generated tests/__pycache__ was deleted, not committed)
+3. grep -nE '^DIR_IP = "1\.0\.0\.1"' tests/system_test.py
+   -> 53:DIR_IP = "1.0.0.1"
+   grep -n '^UDP_PROBE_PORT = 9' -> 54:UDP_PROBE_PORT = 9  # discard port: one datagram, nothing listens or answers
+   grep -nE 'def (ping_outcome|rule_direction|p3a_|p3b_|p3c_)' ->
+   183:def rule_direction(...)   218:def ping_outcome(...)   394:def p3a_dst_outgoing_dropped
+   421:def p3b_src_reply_dropped  461:def p3c_direction_cleanup            (5 lines)
+4. grep -nE '"P3 port rule enforced"|"P3[abc] |"P4 deactivate ip rule"' ->
+   597 "P3 port rule enforced" / 598 "P3a ip dst rule: outgoing dropped" / 599 "P3b ip src rule: reply dropped" /
+   600 "P3c direction cleanup" / 601 "P4 deactivate ip rule"      (3 P3x lines, increasing, between P3 and P4)
+5. grep -n '"eperm"' -> 227: return "eperm" (classifier) ; 412: return seen[0] == "eperm" (P3a)
+   grep -n '"timeout"' -> 242, 243 (classifier), 252 (connect), 387 (P3, existing), 452 (P3b), 485 (P4, existing)
+5a. grep -nE 'PermissionError|sendto\(|UDP_PROBE_PORT' ->
+   54: UDP_PROBE_PORT = 9 ... ; 225: sock.sendto(b"x", (host, UDP_PROBE_PORT)) ; 226: except PermissionError:
+   grep -ni 'not permitted' -> no output (rc=1)
+6. grep -nE '"direction": ?"(dst|src)"' ->
+   399: {"values": [DIR_IP], "mode": "blacklist", "direction": "dst"},
+   437: {"values": [DIR_IP], "mode": "blacklist", "direction": "src"},
+7. grep -n 'DIR_IP' -> 53 (constant), 345-346 (absence check in p0_preflight), 350-351 (ping in p0_preflight),
+   399-474 (P3a-P3c), 519 (final_cleanup). p0_preflight as committed:
+       def p0_preflight(self) -> None:
+           if not os.path.isdir("/sys/module/firewall_module"):
+               raise StepFailed("/sys/module/firewall_module missing (module not loaded)")
+           if not service_active("firewall-agent"):
+               raise StepFailed("systemctl is-active firewall-agent != active")
+           doc = self.api.get_rules()
+           # Absence first: never touch a rule this run did not create.
+           if rules_with_value(doc, "ips", TEST_IP):
+               raise StepFailed(f"test value {TEST_IP} already present - aborting")
+           if rules_with_value(doc, "ports", TEST_PORT):
+               raise StepFailed(f"test value {TEST_PORT} already present - aborting")
+           if rules_with_value(doc, "ips", DIR_IP):
+               raise StepFailed(f"test value {DIR_IP} already present - aborting")
+           for host in (TEST_IP, CONTROL_IP):
+               if not ping_once_ok(host):
+                   raise StepFailed(f"{host} not reachable before the test")
+           if not ping_once_ok(DIR_IP):
+               raise StepFailed(f"{DIR_IP} not reachable before the test")
+           for port in (TEST_PORT, CONTROL_PORT):
+               got = connect(port)
+               if got != "ok":
+                   raise StepFailed(f"connect {LOOPBACK}:{port} -> {got} before the test")
+8. grep -nE 'dir_id|dir_posted' -> 326, 330 (__init__); 401-403 (P3a); 422-441 (P3b); 462-472 (P3c);
+   518-519 (final_cleanup); 536 (_own_ids)
+9. git diff fee4aea..HEAD -- tests/system_test.py | grep -E '^-[^-]' ->
+   -        # Ids THIS run created (P1, P3) - the only ids the cleanup may delete.
+   -        return [i for i in (self.ip_id, self.port_id) if i is not None]
+10. grep -nE 'shell=True|os\.system' -> no output (rc=1)
+11. git diff --stat fee4aea..HEAD (after the code commit) ->
+    tests/system_test.py | 146 ++++++++++++++++++++++++++++++++++++++++++++++++++-
+    1 file changed, 144 insertions(+), 2 deletions(-)
+    (this log entry and fix_plan.md follow in the docs commit - the other two allowed files)
+12. Gates below.
+
+Gate table
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Files read this iteration | ralph/PROMPT.md (never claim a run: "written, not run"); AGENT.md (Python system test = standard library; the VM has no curl/pip); Docs/plans/closeout-ralph-plan.md (ruling 14: P3a dst EPERM, P3b src timeout, P3c cleanup, still refuses reserved values); ralph/fix_plan.md (spec 15 Approved, spec 14 Reviewed; Q4 (A) 1.0.0.1, Q8 (A) EPERM from sendto); ralph/specs/15-system-test-direction.md (criterion 9: only two named removed lines); ralph/REVIEW.md §4 (security rows); tests/system_test.py; ../firewall-Noammazouz/node-service/src/adapters/in/http/validation/schemas.ts + domain/enums/RuleDirection.ts (read only: addIpSchema accepts direction src/dst/any, default any - the "If blocked" check passes) |
+| G2 | Every criterion checked this pass | criteria 1-11 above, each with the command and its output |
+| G3 | API-citation table | Python 3 stdlib only, first use in this spec: socket.socket(AF_INET, SOCK_DGRAM), socket.settimeout(float), socket.sendto(bytes, (host, port)) -> int, socket.close() - https://docs.python.org/3/library/socket.html ; PermissionError (OSError subclass for errno EPERM/EACCES) - https://docs.python.org/3/library/exceptions.html#PermissionError . subprocess.run(list, capture_output, text, timeout, check) already used by ping() - unchanged. No C, no kernel/libnl/libcurl/cJSON API. |
+| G4 | Error-path self-review | ping_outcome: the socket is closed in `finally` on every path (eperm return, OSError fall-through, success); PermissionError is caught before the generic OSError (it is a subclass); subprocess OSError/TimeoutExpired -> "timeout" (no exception escapes). rule_direction: no raise beyond _group()'s StepFailed on a malformed doc (same as active_blacklist_id). P3a/P3b/P3c: every failure is a StepFailed naming what was seen; ids are stored before any wait that can fail, so final_cleanup can delete them; dir_posted with no id -> final_cleanup looks DIR_IP up (asserted absent in P0, so any rule with it is this run's). |
+| G5 | Tests written | P3a (dst: app stored "dst", the VM's own send to 1.0.0.1 fails EPERM, control 8.8.4.4 replies), P3b (delete + create as src: app stored "src", send succeeds but ping times out, control replies), P3c (delete: gone from GET, 1.0.0.1 replies again). P0 gains the DIR_IP absence and reachability preconditions. Written, not run (ruling 20) - M15 runs them. |
+| G6 | Security self-audit | see section below |
+| G7 | Scope + questions | git diff --stat fee4aea..HEAD -> only tests/system_test.py at the code commit (criterion 11); docs commit adds Docs/AI convertion.txt and ralph/fix_plan.md. Interpretation of P3c's clear point written as Q10 under Questions. |
+| G8 | Committed correctly | c0ff74d test(system): ... on feature/closeout-stages-1-12; docs commit follows; `git status --short` before the docs commit -> empty (after deleting the py_compile cache) |
+| G9 | Compiler-eye pass | n/a: no C (criterion 11: no .c/.h in the diff) |
+
+G6 - Security self-audit (REVIEW §4 rows this spec touches; others: no change, criterion 11 shows no C/agent/kernel file)
+| Category | Evidence | Finding | Severity |
+|---|---|---|---|
+| Input validation | rule_direction returns the value only if isinstance(got, str), else None; ids accepted only as positive non-bool int (active_blacklist_id / active_or_any_id, unchanged) | none | - |
+| Fail-safe / cleanup | cleanup deletes only ids this run created: _own_ids() = (ip_id, port_id, dir_id); dir_id is set only from _wait_for_id("ips", DIR_IP) after this run's own POST (lines 402, 440) or from active_or_any_id(..., DIR_IP) when dir_posted is set (line 518-519); P0 aborts if DIR_IP already exists (line 345), so any DIR_IP rule is this run's | none | - |
+| Reserved values | new rule value only DIR_IP "1.0.0.1" (grep -n '"values"' -> TEST_IP, TEST_PORT, DIR_IP x2); UDP probe goes to DIR_IP / CONTROL_IP port 9 (discard), payload b"x" | none | - |
+| Dependencies | imports unchanged (lines 30-43): stdlib only, socket already imported | none | - |
+| No shell / injection | subprocess.run list form only (lines 200, 234, 259); criterion 10 -> no shell=True / os.system | none | - |
+| Network exposure | traffic only to 1.0.0.1 and 8.8.4.4 (one UDP datagram + one ICMP echo per probe), and the configured API base | none | - |
+| Log injection | printed failure text uses repr (!r) for outcomes/directions from GET | none | - |
+| Rate limit | P3a-P3c add ~2 POST, 2 DELETE and GET polls (2 s period) to the shared 100/15 min Node limit; the existing RATE_LIMIT_HINT names a 429 if it hits | note for M15 | Low (operational) |
+
+================================================================================
+
+================================================================================
 END OF LOG
 ================================================================================
