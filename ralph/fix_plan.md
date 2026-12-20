@@ -55,8 +55,8 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>SPEC13-AGENT-PARSE-COMPLETE</promise>` · max iterations 12 · **needs H4; manual M13**
   - [x] Approved (user, H2 — 2026-12-08)
   - [x] Implemented (Sonnet) — 2026-12-20 pass 1 (log "SPEC 13 IMPLEMENTATION (pass 1)")
-  - [ ] Manual M13 observed (user — REVIEW §6)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M13 observed (user — REVIEW §6) — 2026-12-20, blocks 1–3 ✅ (log "SPEC 13 REVIEW: pass" §6)
+  - [x] Reviewed (Opus) — 2026-12-20 **pass** (log "SPEC 13 REVIEW: pass"); 2 Low log notes carried; Q9 confirmed
 
 - **14** — Item 1c (second half): the agent sends `direction`; `fw_nl_replace_size`; `test_netlink.c`; probe
   builder cases → `ralph/specs/14-agent-send-direction.md`
@@ -158,6 +158,8 @@ Continue with the rest of the spec rather than guessing.
 - **Q9 — Spec 13 `<start>` is `6af5d6c`, but the Q8 docs commit `f8ba567` came after it.** Criterion 9's
   `git diff --stat <start>..HEAD` therefore also lists REVIEW.md, fix_plan.md and specs 14/15/17. Against
   `f8ba567` the diff is only rules.c, rules.h, the fixture and test_rules.c. No code impact.
+- **Reviewer (2026-12-20):** Q9 — confirmed: the extra files come from the Q8 docs commits `505f4cc` / `f8ba567`;
+  criterion 9's `<start>` is a spec defect, not a code one (no action for spec 13).
 
 ### From the planning session (2026-12-08) — for the user
 

@@ -6788,6 +6788,155 @@ Gates
 
 ================================================================================
 
+SESSION - 2026-12-20 - SPEC 13 REVIEW: pass
+================================================================================
+Reviewer: Opus, fresh session, per ralph/REVIEW.md. <start> = 6af5d6c; spec commits f137cc9
+(code), b09db6e (tick). Verdict: PASS - Sections 2-5 clean (two Low log notes carried), M13 blocks 1-3 OK.
+
+Section 0 Preflight (read with the Read tool this session)
+| File | Rule applied |
+|---|---|
+| AGENT.md | rules.c is pure (no I/O, no logging); a failure never clears the kernel rules |
+| ralph/PROMPT.md | tests only grow; spec 13's only named change is D1 |
+| ralph/REVIEW.md | Section 6 only after Sections 2-5 clean; Reviewed only once M13 observed |
+| Docs/plans/closeout-ralph-plan.md | rulings 13 (bad direction -> whole poll rejected), 2 (port: absent or "any"), 6 (parse before send) |
+| ralph/specs/13-agent-parse-direction.md | B1 duplicate != absent; criteria 1-10 |
+| Docs/plans/kernel-repo-todo-stages-1-12.md 1c | rules.h field; parse_entry mapping; fixture; test_rules.c |
+
+Section 1 Orient: full diff 6af5d6c..HEAD read; implementer entry "SPEC 13 IMPLEMENTATION (pass 1)"
+read; first review (no previous findings).
+
+Section 2.1 Criteria re-run (Git Bash, repo root)
+ 1 -> 1
+ 2 -> 21:	uint8_t  direction;   /* FIREWALL_DIR_ANY/SRC/DST if type IP; 0 (UNSPEC) if type PORT */
+ 3 -> 82 { "any", ...}, 83 { "src", ...}, 84 { "dst", ...} - the B2 table only
+ 4 -> 60 (definition), 233 (the one call, in parse_entry); 'get_unique(el, "direction")' -> no output
+ 5 -> 4 ; json.tool exit 0
+ 6 -> 5
+ 7 -> no output
+ 8 -> empty
+ 9 -> vs 6af5d6c also lists ralph/REVIEW.md and specs 14/15/17: these come from the Q8 docs
+      commits 505f4cc and f8ba567 (after <start>), not the implementer. vs f8ba567: only
+      AI convertion.txt, rules.c, rules.h, fixture, test_rules.c, fix_plan.md. Q9 confirmed:
+      a spec defect in <start>, no code action.
+10 -> G1-G9 present (see Section 5).
+
+Section 2.2 API verification
+| API | Source checked | Result |
+|---|---|---|
+| cJSON_IsString | cJSON v1.7.19 cJSON.h: CJSON_PUBLIC(cJSON_bool) cJSON_IsString(const cJSON * const item) | OK, already used |
+| cJSON_ArrayForEach | same header: macro over (array)->child / ->next | OK, as in get_unique |
+| cJSON.string / .valuestring | same header: char *string; char *valuestring | OK |
+| strcmp, memset | C11 <string.h>, already included | OK |
+| FIREWALL_DIR_ANY/SRC/DST | kernel/firewall_protocol.h:84-91 (enum, 1/2/3) | OK |
+| App wire format | ../firewall-Noammazouz RuleDirection.ts:7-9 ('src','dst','any'), PostgresRuleRepository.ts:37 | matches spec "Why" |
+No external call missing from the G3 table.
+
+Section 2.3 Compiler-eye pass (flags: -Wall -Wextra -Werror -Wformat=2 -Wconversion -Wshadow
+-Wstrict-prototypes -Wmissing-prototypes): new functions static and used; enum constants into
+uint8_t are constants that fit; uint8_t->uint8_t assignments; ASSERT_EQ_INT casts both sides to
+long long; no shadowing; format strings literal; no open literal. Confirmed by M13 block 1 (0 warnings).
+
+Section 3 Hunt
+- Weakened tests: criterion 7 empty; D1 is additions only. None.
+- Test that must fail: get_optional_unique duplicate -> absent -> test_direction_duplicate_key_rejected
+  (run in Section 6 block 3: red).
+- Error paths: no allocation in the rules.c change; test helpers free body/good on every path.
+- Hostile inputs: wrong case, whitespace, "", null, number, bool, {}, [], duplicate, on a port, on an
+  inactive entry - all tested; embedded NUL already rejected by has_embedded_nul. Whitelist/domain
+  entries only counted (unchanged, as specified).
+- Ordering / protocol: netlink.c, kernel untouched (criterion 8). Fail-safe: invalid -> whole poll
+  rejected, outputs untouched (check_untouched_on). Scope creep: none.
+- Spec defects: Q9 (criterion 9 <start>). Requirements in prose: B1 comment present; fixture key
+  after "active"; rules.h header comment does not list fields (no change needed). False claims: none
+  ("written, not run").
+
+Section 4 Security audit
+4a. Implementer G6 present with evidence (input validation row, rules.c:229-251).
+4b.
+| Category | Finding | Severity |
+|---|---|---|
+| Input validation | every direction value: absent->ANY/0; 3 names->value; else / duplicate / port non-any -> false (rules.c:233-251) | none |
+| Bounds & integer overflow | loop bound sizeof table; no arithmetic added | none |
+| Memory safety | no allocation in rules.c change; tests free on every path; ASan clean (M13 block 1) | none |
+| Concurrency | n/a: rules.c pure, single-threaded; no change to sync | none |
+| Privilege | no change (diff limited to rules.*, tests) | none |
+| Fail-safe behaviour | invalid direction -> FW_PARSE_ERR_RULE, *out/*stats untouched | none |
+| Error leakage | no new error output | none |
+| Log injection & flooding | rules.c logs nothing; no log line changed (criterion 8) | none |
+| Secrets & config | nothing hardcoded | none |
+| Network exposure | no HTTP/Netlink change (criterion 8) | none |
+| Dependencies | includes unchanged | none |
+| Kernel boundary | kernel/ untouched (criterion 8) | none |
+
+Section 5 Rules compliance
+| Rule | Evidence | OK |
+|---|---|---|
+| C11, -Werror set clean | M13 block 1: no warning | yes |
+| cJSON for JSON, no hand-rolled | cJSON_* only | yes |
+| Nothing deployment-specific | diff | yes |
+| rules.c pure | no I/O/log calls added | yes |
+| Failure never clears kernel rules | whole-poll reject only | yes |
+| Logs: no raw API strings | no log change | yes |
+| Return values checked / malloc-free | get_optional_unique result checked; tests free | yes |
+| Protocol header single source, no magic numbers | FIREWALL_DIR_* from header | yes |
+| Git: Conventional Commits, branch, no push | f137cc9 feat(agent), b09db6e docs(ralph) on feature/closeout-stages-1-12 | yes |
+| Docs: entry above END OF LOG | yes | yes |
+G1-G9 table present. Low L1: G8 says "git status clean (see below)" with no output pasted -
+reviewer verified clean; carried. Low L2: G9's "my scanner mis-reads \u" suggests a local script
+was run; nothing claimed built/tested; note only, carried.
+
+Section 6 Manual M13 (user in the VM; outputs verbatim)
+Block 1 - build + unit tests:
+  $ make -B 2>&1 | grep -E 'warning|error'; make -B test 2>&1 | tail -8; make -B test 2>&1 | grep -E 'RUN  test_(direction|port_direction|inactive_direction)|FAIL|failure'
+  cc ... -Werror ... -o build/firewall-agent -lcurl -lcjson -lnl-genl-3 -lnl-3   (matched "-Werror" only)
+  RUN  test_a3_invalid_json_keeps_state
+  RUN  test_a4_invalid_rule_keeps_state
+  RUN  test_a5_netlink_error_keeps_state
+  RUN  test_a6_retry_after_netlink_error
+  RUN  test_a7_valid_empty_applied
+  RUN  test_a8_long_sequence
+  RUN  test_a9_many_fetch_failures
+  0 failure(s)
+  RUN  test_direction_values
+  RUN  test_direction_invalid_rejects_poll
+  RUN  test_direction_duplicate_key_rejected
+  RUN  test_port_direction_rejected
+  RUN  test_inactive_direction_still_validated
+  RUN  test_fetch_failure_sends_nothing
+  RUN  test_a9_many_fetch_failures
+  0 failure(s)
+  -> OK (0 warnings, 0 failures, five new tests listed)
+Block 2 - real response. First run: user 1 had no rules ("real response: ok count=0 ...", no
+direction key) - not judged, rules created. Windows: POST /ips 192.0.2.1 dst, 198.51.100.1 src,
+203.0.113.1 (no direction), POST /ports 5555 - all {"status":"accepted",...}. VM re-run:
+  wget 0
+        2 "direction":"any"
+        1 "direction":"dst"
+        1 "direction":"src"
+    real response: ok count=4 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  0 failure(s)
+  -> OK. Cleanup (Windows): ids 175,177,176,178 DELETE accepted; GET -> all blacklists [].
+Block 3 - mutation M1 (rules.c:69 duplicate -> { *out = NULL; return true; }):
+  FAIL tests/test_rules.c:899: run_dir(0, "true", "\"direction\":\"src\",\"direction\":\"src\"", &out) == FW_PARSE_ERR_RULE (0 vs 3)
+  FAIL tests/test_rules.c:902: run_dir(0, "true", "\"direction\":\"src\",\"direction\":\"dst\"", &out) == FW_PARSE_ERR_RULE (0 vs 3)
+  2 failure(s)
+  restored from /tmp/rules.c.bak -> 0 failure(s)
+  -> OK (red, then green). Windows git status --short -> empty (reviewer-run).
+
+Section 7 Criteria vs the plan of record (item 1c, parse half)
+| Criteria | Status | Evidence |
+|---|---|---|
+| rules.h: uint8_t direction in struct fw_rule | Met | criterion 2 |
+| parse_entry: missing -> ANY; src/dst/any -> value; else whole poll rejected; port absent/"any" only | Met | criteria 3-4, tests, M13 blocks 1-3 |
+| tests/test_rules.c parse src/dst/any/missing/invalid | Met | criterion 6, M13 block 1 |
+| fixture IP rules carry direction | Met | criterion 5 |
+| netlink.c sends direction, version 2, --version, probe, test_netlink/test_protocol | Partial | spec 14 |
+| Done when: make -C firewall-agent test clean | Met (for this half) | M13 block 1 |
+| Done when: fw-probe, dst/src/any pings | Partial | specs 14 (M14), 15, 17 |
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
