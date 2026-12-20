@@ -54,7 +54,7 @@ Review spec NN per ralph/REVIEW.md.
   `ralph/specs/13-agent-parse-direction.md`
   Promise: `<promise>SPEC13-AGENT-PARSE-COMPLETE</promise>` · max iterations 12 · **needs H4; manual M13**
   - [x] Approved (user, H2 — 2026-12-08)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-20 pass 1 (log "SPEC 13 IMPLEMENTATION (pass 1)")
   - [ ] Manual M13 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
@@ -152,6 +152,12 @@ Continue with the rest of the spec rather than guessing.
   defined at the top of M12; steps 2–4 and 6) and M14 steps 4–5, spec 14's manual line, spec 17 §10.10 and
   its criterion 6 (`Operation not permitted` there is Python's `sendto` message, not ping's). The plan of
   record's "Done when" wording is left as written (rulings are final); this note is the correction.
+
+### From spec 13 pass 1 (2026-12-20) — for the reviewer
+
+- **Q9 — Spec 13 `<start>` is `6af5d6c`, but the Q8 docs commit `f8ba567` came after it.** Criterion 9's
+  `git diff --stat <start>..HEAD` therefore also lists REVIEW.md, fix_plan.md and specs 14/15/17. Against
+  `f8ba567` the diff is only rules.c, rules.h, the fixture and test_rules.c. No code impact.
 
 ### From the planning session (2026-12-08) — for the user
 
