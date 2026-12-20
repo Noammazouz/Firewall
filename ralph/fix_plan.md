@@ -63,8 +63,8 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>SPEC14-AGENT-SEND-COMPLETE</promise>` · max iterations 12 · **needs H4; manual M14**
   - [x] Approved (user, H2 — 2026-12-08)
   - [x] Implemented (Sonnet) — 2026-12-20 pass 1 (log "SPEC 14 IMPLEMENTATION (pass 1)")
-  - [ ] Manual M14 observed (user — REVIEW §6)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M14 observed (user — REVIEW §6) — 2026-12-20, blocks 1–6 ✅ (log "SPEC 14 REVIEW: pass" §6)
+  - [x] Reviewed (Opus) — 2026-12-20 **pass** (log "SPEC 14 REVIEW: pass"); 2 Low log notes carried (G6 Bounds row, G3 not fetched)
 
 - **15** — Item 2: `tests/system_test.py` P3a / P3b / P3c → `ralph/specs/15-system-test-direction.md`
   Promise: `<promise>SPEC15-SYSTEM-TEST-COMPLETE</promise>` · max iterations 10 · **needs Q4; H4; manual M15**

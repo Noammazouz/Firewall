@@ -6983,6 +6983,190 @@ Manual M14 is not mine (REVIEW §6).
 
 ================================================================================
 
+SESSION - 2026-12-20 - SPEC 14 REVIEW: pass
+================================================================================
+Reviewer: Opus, fresh session, per ralph/REVIEW.md. <start> = bcc9309; spec commits aa006ec
+(code), 5629225 (tick + log). Verdict: PASS - Sections 2-5 clean (two Low log notes carried), M14 blocks 1-6 OK.
+
+§0 Preflight (read with the Read tool this session)
+- AGENT.md - agent builds under -Wall -Wextra -Werror -Wformat=2 -Wconversion; a failure never clears/replaces rules.
+- ralph/PROMPT.md - tests only grow except the spec's named changes (set_ip_rule, N3, add_ip).
+- ralph/REVIEW.md - M14 only after Sections 2-5 are clean; Reviewed not ticked until M14 observed.
+- Docs/plans/closeout-ralph-plan.md - ruling 13 (netlink.c puts the attribute for IP rules), ruling 2 (never on ports),
+  ruling 6 (receiver before sender: kernel 11/12 and parse 13 are Reviewed).
+- ralph/specs/14-agent-send-direction.md - A1 check before writing; A2 36,896; B/C named changes; criteria 1-12.
+- Docs/plans/kernel-repo-todo-stages-1-12.md item 1 - "Done when" (dst EPERM, src timeout, any both, 8.8.4.4 ok).
+
+§1 Orient
+git log bcc9309..HEAD: 5629225 docs(ralph): tick spec 14 Implemented, log pass 1; aa006ec feat(agent): send the
+direction attribute for IP rules. Full diff read (netlink.c +25/-5, test_netlink.c +104, fw_probe.c +16). Implementer
+entry "SPEC 14 IMPLEMENTATION (pass 1)" read. First review of spec 14 (no earlier findings).
+
+§2 Static re-check (re-run by the reviewer, Git Bash, repo root)
+ 1. grep -A7 '^- \*\*13\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'  -> 1
+ 2. grep -n 'FIREWALL_RULE_ATTR_DIRECTION' netlink.c -> 112: err = nla_put_u8(msg, FIREWALL_RULE_ATTR_DIRECTION,  (one)
+ 3. grep -nE 'FIREWALL_DIR_(ANY|SRC|DST)' netlink.c -> 88, 89, 90 (the A1 check; all three named)
+ 4. line 112 sits in `if (r->type == FIREWALL_RULE_TYPE_IP)` (lines 104-114), after the IPV4 put and its err check.
+ 5. fw_nl_replace_size(): rule = total(total(4)+total(1)+total(4)+total(1)) = total(32) = 36; payload = 4 (genl)
+    + 8 (RULE_COUNT) + total(1024*36 = 36864) = 36880; + NLMSG_HDRLEN 16 = 36,896. Matches the log and N9.
+ 6. RUN_TEST count -> 3; grep -n '36896' test_netlink.c -> 360 (1 line)
+ 7. git diff bcc9309..HEAD -- firewall-agent/tests/ | grep -E '^-[^-]' -> (no output)
+ 8. "agent-(src|dst|any)" -> 563, 564, 565; probe '^-[^-]' -> (no output)
+ 9. 'protocol %d' -> main.c:473 (existing); diff --stat main.c agent_version.h -> (empty)
+10. frozen-files diff --stat -> (empty)
+11. diff --stat: Docs/AI convertion.txt, firewall-agent/probe/fw_probe.c, firewall-agent/src/netlink.c,
+    firewall-agent/tests/test_netlink.c, ralph/fix_plan.md - exactly the allowed five.
+12. open-literal scan of added C lines -> (no output); git status --short -> clean.
+
+API verification
+| API | Source (fetched this review) | Signature / behaviour relied on | OK |
+|---|---|---|---|
+| nla_put_u8 | libnl tag libnl3_12_0 include/netlink/attr.h; lib/attr.c | int nla_put_u8(struct nl_msg *, int, uint8_t) -> nla_put(msg, type, 1, &v); 0 / -NLE_NOMEM | yes |
+| nla_put / nla_reserve | libnl3_12_0 lib/attr.c | NULL only if tlen > msg->nm_size (exact fit allowed) -> the 1024-DST worst case (36,896 = alloc size) fits | yes |
+| nla_len, nla_get_u8, nla_parse_nested, nla_for_each_nested, nlmsg_hdr, nlmsg_free (tests) | already used in test_netlink.c since Stage 12 (compiled in M11-M13) | unchanged use | yes |
+No missing G3 row: the diff introduces no other external call.
+
+Compiler-eye pass (CFLAGS -std=c11 -Wall -Wextra -Werror -Wformat=2 -Wconversion -Wshadow -Wstrict-prototypes
+-Wmissing-prototypes): direction = FIREWALL_DIR_* / 0 / FIREWALL_DIR_MAX + 1 (=4) are in-range int constants into
+uint8_t (no -Wconversion); r->direction != FIREWALL_DIR_x promotes to int (no sign change); `i < FIREWALL_MAX_RULES`
+uint32_t vs non-negative int constant (no -Wsign-compare, as N4); `== 36896u` against size_t; nlmsg_len (__u32) <=
+size_t both unsigned; want[idx] uint8_t -> long long in ASSERT_EQ_INT; no shadowed names; send_one_ip() static and
+used three times; memset in the probe has <string.h>. Nothing that would fail -Werror. Confirmed by M14 block 1.
+
+§3 Hunt
+- Weakened tests: diff '^-[^-]' on tests/ and probe -> none; only the named additions (set_ip_rule, N3 two asserts,
+  add_ip) changed existing code. No kernel file touched.
+- Test that cannot fail: M1 (always FIREWALL_DIR_ANY at netlink.c:113) -> test_direction_encoded red (§6 block 6).
+- Error paths: the new -NLE_INVAL returns before nla_nest_start; fw_nl_build_replace's `goto fail` -> nlmsg_free(msg),
+  *out untouched (N8 pins it). nla_put_u8 failure returns err the same way. No new allocation.
+- Concurrency: n/a (user space, single-threaded builder).
+- Hostile inputs: direction 0 and 4 -> -NLE_INVAL (N8); >255 impossible (uint8_t). rules.c:198 defaults a missing key
+  to FIREWALL_DIR_ANY, so a real poll always passes A1. A port rule's direction field is not checked and never sent
+  (ruling 2; the kernel would reject it anyway) - acceptable, not a finding.
+- Ordering: kernel 11/12 and parse 13 Reviewed before this send; nothing from 15/16 pulled forward.
+- Protocol: firewall_protocol.h unchanged (criterion 10); version 2 on both sides (M14 block 3 --version).
+- Fail-safe: an invalid rule aborts the build before any send; sync.c unchanged keeps the last ruleset.
+- Scope creep: none (criterion 11). Spec defects: none found. Prose requirements: A1 comment present (netlink.c:82-86);
+  A2 comment rewritten (60-64); "sockbuf follows" stated in the log. False claims: the log says "Written, not run".
+
+§4 Security audit
+4a. Implementer G6 present with one row (input validation, diff hunk as evidence). It omits the Bounds row although
+    fw_nl_replace_size() changed -> Low finding L1 (log only), covered by 4b below.
+4b.
+| Category | Evidence (this diff) | Finding | Severity |
+|---|---|---|---|
+| Input validation | netlink.c:87-91 refuses direction not in {ANY,SRC,DST} for IP rules; kernel policy + switch unchanged | none | - |
+| Bounds & overflow | size 36/rule in size_t; 1024*36 no overflow; count cap at netlink.c:135 unchanged; N9 + exact-fit check | none | - |
+| Memory safety | no new allocation; fail: frees msg once; N8 sentinel | none | - |
+| Concurrency | n/a: user space builder, no threads added | none | - |
+| Privilege | deploy/ untouched (criterion 10) | none | - |
+| Fail-safe | invalid direction -> no send; no CLEAR; last ruleset kept | none | - |
+| Error leakage | -NLE_* only; no new log text | none | - |
+| Log injection | netlink.c has no logging; sync.c/main.c unchanged | none | - |
+| Secrets & config | no literal URL/id/IP in src (test/probe IPs are test data) | none | - |
+| Network exposure | http.c/config.c unchanged | none | - |
+| Dependencies | no #include added in the diff (grep '^\+#include' -> none) | none | - |
+| Kernel boundary | git diff --stat -- kernel -> empty | none | - |
+
+§5 Rules compliance
+- Kernel rules: n/a - no kernel file changed (criterion 10).
+- Agent C11 / -Werror: M14 block 1, no warnings.  libnl for Netlink: nla_put_u8, no hand encoding.
+- Nothing hardcoded: yes. rules.c pure: untouched. Failure never clears: A1 aborts before send.
+- Logs: none added. Return values: every nla_put_* checked (netlink.c:97-121). malloc/free: no new allocation.
+- Both: protocol header single source, unchanged; no magic numbers (FIREWALL_DIR_*, FIREWALL_MAX_RULES; 36896 is the
+  spec's named literal in a test).
+- Git: Conventional Commits feat(agent)/docs(ralph) on feature/closeout-stages-1-12; no push.
+- G1-G9 table present with evidence on every line. Low L2: G3 states nla_put_u8 was not fetched this pass (honest);
+  verified by the reviewer above.
+Low findings carried forward (log documentation only, no code impact): L1 G6 lacks the Bounds row; L2 G3 not fetched.
+
+§6 Manual M14 (user in the VM, 2026-12-20) - outputs verbatim
+Block 1 (build, test, probe) - OK
+  [make -B warnings: no output]
+  RUN  test_a6_retry_after_netlink_error
+  RUN  test_a7_valid_empty_applied
+  RUN  test_a8_long_sequence
+  RUN  test_a9_many_fetch_failures
+  0 failure(s)
+  RUN  test_direction_encoded
+  RUN  test_ip_without_valid_direction_rejected
+  RUN  test_replace_size_worst_case
+  [make -B probe warnings: no output]
+  -rwxrwx--- 1 root vboxsf 120848 Dec 20 07:10 build/firewall-agent
+  -rwxrwx--- 1 root vboxsf  58880 Dec 20 07:10 build/fw-probe
+Block 2 (agent stopped; every probe case + agent-*) - OK
+  valid 0 / valid-alt 0 / empty 0 / max 0 / bad-version 0 / no-count 0 / count-mismatch 0 / too-many 0 /
+  missing-rules 0 / empty-with-rules 0 / bad-type 0 / ip-and-port 0 / port-zero 0 / ip-short 0 / wrong-entry-type 0 /
+  unknown-attr 0 / old-version 0 / dir-unspec 0 / dir-too-big 0 / dir-u16 0 / dir-on-port 0 / dir-src 0 / dir-dst 0 /
+  dir-any 0 / agent-src 0 / agent-dst 0 / agent-any 0   (27 lines, one per line in the original)
+  [35640.698330] firewall_module: ruleset installed: generation 383, 1 ip (0 any, 1 src, 0 dst), 0 port
+  [35640.818305] firewall_module: ruleset installed: generation 384, 1 ip (0 any, 0 src, 1 dst), 0 port
+  [35640.930830] firewall_module: ruleset installed: generation 385, 1 ip (1 any, 0 src, 0 dst), 0 port
+Block 3 (install.sh, --version) - OK
+  ==> 6. systemd unit: ... Active: active (running) since Sun 2026-12-20 07:13:51 UTC ... ==> done
+  firewall-agent 1.0.1 (protocol 2)
+  [35774.310048] firewall_module: ruleset installed: generation 386, 0 ip (0 any, 0 src, 0 dst), 0 port
+  (3b) Dec 20 07:15:52 Ubuntu1 firewall-agent[8840]: firewall-agent: info: sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  [  803.988112] firewall_module: loaded
+  [35639.436764] firewall_module: replace rejected (version): -22     (block 2's bad-version)
+  [35640.019910] firewall_module: replace rejected (version): -22     (block 2's old-version)
+  module up to date (srcversion F49A3A474DEA8AC887CA829), not reloaded
+  App rules before block 4 (Windows GET): {"ips":{"blacklist":[],...},"ports":{"blacklist":[],...}}
+Block 4 (app: 1.1.1.1 dst, id 179) - OK
+  POST -> {"status":"accepted",...}; GET -> {"id":179,...,"direction":"dst","value":"1.1.1.1","active":true,...}
+  Dec 20 07:17:28 Ubuntu1 firewall-agent[9232]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  [35990.742135] firewall_module: ruleset installed: generation 408, 1 ip (0 any, 0 src, 1 dst), 0 port
+  sendto: [Errno 1] Operation not permitted
+  1 packets transmitted, 0 received, 100% packet loss, time 0ms
+  3 packets transmitted, 3 received, 0% packet loss, time 2011ms   (8.8.4.4)
+  [36000.735158] firewall_module: dropped 10.0.2.15 -> 1.1.1.1 (ip rule: dst)
+Block 5a (delete 179, create src, id 180) - OK
+  GET -> {"id":180,...,"direction":"src","value":"1.1.1.1","active":true,...}
+  [36211.328517] firewall_module: ruleset installed: generation 430, 1 ip (0 any, 1 src, 0 dst), 0 port
+  sendto ok
+  3 packets transmitted, 0 received, 100% packet loss, time 2001ms   (1.1.1.1)
+  3 packets transmitted, 3 received, 0% packet loss, time 1999ms   (8.8.4.4)
+  [36212.963487] firewall_module: dropped 1.1.1.1 -> 10.0.2.15 (ip rule: src)
+Block 5b (delete 180, create without direction, id 181) - OK
+  GET -> {"id":181,...,"direction":"any","value":"1.1.1.1","active":true,...}
+  [36359.518768] firewall_module: ruleset installed: generation 446, 1 ip (1 any, 0 src, 0 dst), 0 port
+  sendto: [Errno 1] Operation not permitted
+  3 packets transmitted, 3 received, 0% packet loss, time 1998ms   (8.8.4.4)
+  [36362.056917] firewall_module: dropped 10.0.2.15 -> 1.1.1.1 (ip rule: any)
+  (First cleanup attempt sent the reviewer's literal "<id>" placeholder -> INVALID_JSON, nothing changed; repeated with 181.)
+Block 5c (cleanup) - OK
+  DELETE [181] -> accepted; GET -> all lists empty
+  [36517.442609] firewall_module: ruleset installed: generation 463, 0 ip (0 any, 0 src, 0 dst), 0 port
+  sendto ok
+Block 6 (mutation M1: netlink.c:113 r->direction -> FIREWALL_DIR_ANY) - OK (red, then green)
+  err = nla_put_u8(msg, FIREWALL_RULE_ATTR_DIRECTION,
+           FIREWALL_DIR_ANY);
+  FAIL tests/test_netlink.c:323: nla_get_u8(rt[FIREWALL_RULE_ATTR_DIRECTION]) == want[idx] (1 vs 2)
+  FAIL tests/test_netlink.c:323: nla_get_u8(rt[FIREWALL_RULE_ATTR_DIRECTION]) == want[idx] (1 vs 3)
+  2 failure(s)
+  [restored from /tmp/netlink.c.bak] r->direction);
+  0 failure(s)
+  Windows git status --short (reviewer, after restore) -> (empty)
+
+§7 Criteria vs the plan of record (kernel-repo-todo item 1 "Done when" + 1c lines this spec owns)
+| Criteria | Status | Evidence |
+|---|---|---|
+| 1c netlink.c nla_put_u8 DIRECTION for IP rules; send version 2 | Met | §2 crit. 2-4; M14 block 2 agent-* counts |
+| 1c --version prints protocol 2 | Met | M14 block 3 "firewall-agent 1.0.1 (protocol 2)" (version string itself: spec 16) |
+| 1c probe: valid / out-of-range / on-port direction | Met | spec 11 dir-* + spec 14 agent-*; M14 block 2 |
+| 1c test_netlink.c: attribute emitted | Met | N3, N7, N8, N9; block 1; mutation block 6 |
+| Done: make -C kernel / SELFTEST / make test clean | Partial | make test clean (block 1); kernel build + self-test observed in M11/M12, module unchanged since (srcversion, block 3); full re-run is spec 17 |
+| Done: fw-probe passes against the loaded module | Met | M14 block 2, 27 cases 0 |
+| Done: dst 1.1.1.1 fails at once (EPERM) | Met | block 4 (EPERM read from udp1, Q8 ruling A) |
+| Done: src 1.1.1.1 sent but times out | Met | block 5a |
+| Done: any -> both | Met | block 5b EPERM + drop `any`; spec 11/12 observed the inbound side |
+| Done: 8.8.4.4 still works in all three | Met | blocks 4, 5a, 5b: 0% loss |
+| Lock-out warning in README | Partial | spec 16 |
+
+§8 Verdict: PASS. fix_plan: Manual M14 observed + Reviewed ticked.
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
