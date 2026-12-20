@@ -62,7 +62,7 @@ Review spec NN per ralph/REVIEW.md.
   builder cases → `ralph/specs/14-agent-send-direction.md`
   Promise: `<promise>SPEC14-AGENT-SEND-COMPLETE</promise>` · max iterations 12 · **needs H4; manual M14**
   - [x] Approved (user, H2 — 2026-12-08)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-20 pass 1 (log "SPEC 14 IMPLEMENTATION (pass 1)")
   - [ ] Manual M14 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
