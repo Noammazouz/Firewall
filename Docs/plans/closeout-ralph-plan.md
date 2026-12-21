@@ -270,13 +270,16 @@ items a passing review recorded for later; "Q" are questions raised in `fix_plan
 | 15 system test | 1 | 0 | 2 (log) | Run boot-path checks in the review, not only live ones: Q11 — M15 found the stale initramfs (the boot loaded an older module); Q10 a small, accepted ordering choice |
 | 16 README, versions, CHANGELOG | 1 | 0 | 4 (one open: `deploy/firewall-agent.conf.example` still says 100 requests, L4) | Make spec greps match the markup they search: Q12 — bold broke criterion 4, an IP `1.0.0.1` matched the version grep |
 | 16a initramfs refresh (inserted by Q11) | 1 | 0 | 3 (criterion 7 wording, outputs paraphrased, G3 not fetched) | An inserted spec needs the dependent specs' headers aligned at once (done for 17 the same day) |
-| 17 re-verification record | 1 | pending M17 | pending M17 | pending M17 — the reviewer completes this row after the VM run |
+| 17 re-verification record | 1 | 0 (M17 2026-12-21: every block 10.0–10.11 pass) | 6 (L1 `conf.example` edited outside scope — user-directed, Q13; L2 G6/G8 evidence; L3 snapshot reminder in 10.0, not 10.2; L4 10.10 (d) had no VM command; L5 `journalctl` without `sudo` prints nothing; L6 the "Run order" note is unneeded) | Dry-read every recorded command as the VM's own user before writing it down: L4 and L5 only showed when the commands were run |
 
 **Totals for specs 11–16a:** 7 implementer passes for 7 specs; **0** findings sent a pass back; 17 🟢 Low
 notes carried (3 + 1 + 2 + 2 + 2 + 4 + 3), none above Low. Every spec's static review passed on the first
 implementation, and every manual block (M11–M16a) was observed. The defects that cost real time were not in
 the code the loop wrote: two were facts about the VM that only a run could show (Q8 `ping`'s silence, Q11
 the initramfs), and three were spec wording that read differently from the files it grepped (Q6, Q9, Q12).
+**With spec 17 (completed by the reviewer after M17, 2026-12-21):** 8 passes for 8 specs, 0 sent back, 23 Lows
+carried; the close-out re-verification (`Docs/stage12_verification.md` §10) passed every block, including the
+reboot with the loaded module equal to the build (Q11 closed in practice).
 
 **What worked:** rulings fixed before any code (the receiver before the sender: kernel 11–12, agent 13–14);
 the compiler-eye gate G9, which Stage 12 asked for — no spec went back for a compile error this phase; one
