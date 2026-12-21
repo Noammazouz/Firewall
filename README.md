@@ -231,7 +231,7 @@ under `/usr/local/share/doc/firewall-agent` included) and the `modules-load.d` e
 |---|---|
 | `ip` + `blacklist` + `direction: src`, active | drop IPv4 packets whose **source** is that address |
 | `ip` + `blacklist` + `direction: dst`, active | drop IPv4 packets whose **destination** is that address — including the host's own outgoing packets (the sender gets `EPERM`) |
-| `ip` + `blacklist` + `direction: any` (or no `direction`), active | drop packets whose source **or** destination is that address |
+| `ip` + `blacklist` + `direction: any` (or no `direction`), active | drop packets whose source or destination is that address |
 | `port` + `blacklist`, active | drop TCP and UDP packets whose **destination port** is that port, incoming or outgoing (`1–65535`); non-first fragments are not port-matched; ports have no direction |
 | `domain` (any mode) | skipped and counted — not supported |
 | `whitelist` (any type) | skipped and counted — not supported (a later stretch goal; needs connection tracking) |
