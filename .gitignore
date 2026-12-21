@@ -1,0 +1,41 @@
+# Build output
+build/
+out/
+bin/
+obj/
+dist/
+*.o
+*.obj
+*.ko
+*.so
+*.dll
+*.exe
+*.a
+*.lib
+*.pdb
+
+# Logs and temp files
+*.log
+*.tmp
+*.swp
+
+# Environment / secrets
+.env
+.env.*
+
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+
+# IDE / editor
+.vscode/
+.idea/
+*.suo
+*.user
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
