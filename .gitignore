@@ -39,3 +39,9 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Course material: kept locally, never committed
+firewall/instraction/
+kernel/Instraction/
+!.env.example
+!**/.env.example
