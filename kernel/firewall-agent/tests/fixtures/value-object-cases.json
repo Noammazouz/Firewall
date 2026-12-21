@@ -1,0 +1,226 @@
+{
+  "_source": "firewall-Noammazouz/contracts/value-object-cases.json at commit 910ea32 (ipv4 and port arrays, verbatim)",
+  "_comment": "Shared by node-service/tests/unit/domain/valueObjectContract.test.ts and python-rule-service/tests/unit/test_value_object_contract.py (plan ruling 10). Both services must agree on every case; a disagreement is fixed in Python unless Node is clearly wrong (then a Question). normalized: the stored form (domain: trimmed+lower-cased; port: the number; ipv4: the input).",
+  "ipv4": [
+    {
+      "input": "1.1.1.1",
+      "valid": true,
+      "normalized": "1.1.1.1",
+      "note": "plain"
+    },
+    {
+      "input": "0.0.0.0",
+      "valid": true,
+      "normalized": "0.0.0.0",
+      "note": "all zero octets"
+    },
+    {
+      "input": "255.255.255.255",
+      "valid": true,
+      "normalized": "255.255.255.255",
+      "note": "max octets"
+    },
+    {
+      "input": "",
+      "valid": false,
+      "normalized": null,
+      "note": "empty"
+    },
+    {
+      "input": "   ",
+      "valid": false,
+      "normalized": null,
+      "note": "whitespace only"
+    },
+    {
+      "input": " 1.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "leading space - IP is not trimmed (as Node)"
+    },
+    {
+      "input": "1.1.1.1 ",
+      "valid": false,
+      "normalized": null,
+      "note": "trailing space"
+    },
+    {
+      "input": "1.1.1.1\n",
+      "valid": false,
+      "normalized": null,
+      "note": "trailing newline - Python's $ would accept it; fullmatch must not"
+    },
+    {
+      "input": "\ufeff1.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "U+FEFF prefix"
+    },
+    {
+      "input": "\u00a01.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "U+00A0 prefix"
+    },
+    {
+      "input": "1.1.1.1\u2028",
+      "valid": false,
+      "normalized": null,
+      "note": "U+2028 suffix"
+    },
+    {
+      "input": "\u001c1.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "U+001C prefix"
+    },
+    {
+      "input": "256.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "octet above 255"
+    },
+    {
+      "input": "192.168.001.1",
+      "valid": false,
+      "normalized": null,
+      "note": "leading-zero octet"
+    },
+    {
+      "input": "01.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "leading-zero first octet"
+    },
+    {
+      "input": "\u0661\u0662\u0667.0.0.1",
+      "valid": false,
+      "normalized": null,
+      "note": "Arabic-Indic digits, not ASCII 0-9"
+    },
+    {
+      "input": "1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "three octets"
+    },
+    {
+      "input": "1.1.1.1.1",
+      "valid": false,
+      "normalized": null,
+      "note": "five octets"
+    },
+    {
+      "input": "localhost",
+      "valid": false,
+      "normalized": null,
+      "note": "hostname, not an IP"
+    },
+    {
+      "input": "1.1.1.1/24",
+      "valid": false,
+      "normalized": null,
+      "note": "CIDR is not a single address"
+    }
+  ],
+  "port": [
+    {
+      "input": 1,
+      "valid": true,
+      "normalized": 1,
+      "note": "minimum"
+    },
+    {
+      "input": 80,
+      "valid": true,
+      "normalized": 80,
+      "note": "common"
+    },
+    {
+      "input": 65535,
+      "valid": true,
+      "normalized": 65535,
+      "note": "maximum"
+    },
+    {
+      "input": 0,
+      "valid": false,
+      "normalized": null,
+      "note": "zero"
+    },
+    {
+      "input": 65536,
+      "valid": false,
+      "normalized": null,
+      "note": "above maximum"
+    },
+    {
+      "input": -1,
+      "valid": false,
+      "normalized": null,
+      "note": "negative"
+    },
+    {
+      "input": 8080.5,
+      "valid": false,
+      "normalized": null,
+      "note": "fraction"
+    },
+    {
+      "input": true,
+      "valid": false,
+      "normalized": null,
+      "note": "JSON true is not a port"
+    },
+    {
+      "input": false,
+      "valid": false,
+      "normalized": null,
+      "note": "JSON false is not a port"
+    },
+    {
+      "input": "80",
+      "valid": false,
+      "normalized": null,
+      "note": "string"
+    },
+    {
+      "input": "",
+      "valid": false,
+      "normalized": null,
+      "note": "empty string"
+    },
+    {
+      "input": null,
+      "valid": false,
+      "normalized": null,
+      "note": "null"
+    },
+    {
+      "input": [
+        80
+      ],
+      "valid": false,
+      "normalized": null,
+      "note": "array"
+    },
+    {
+      "input": 2147483648,
+      "valid": false,
+      "normalized": null,
+      "note": "above int32"
+    },
+    {
+      "input": 100000,
+      "valid": false,
+      "normalized": null,
+      "note": "six digits"
+    },
+    {
+      "input": 443,
+      "valid": true,
+      "normalized": 443,
+      "note": "https"
+    }
+  ]
+}
