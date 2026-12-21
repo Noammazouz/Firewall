@@ -1,0 +1,297 @@
+# Development stack: hot reload (bind-mounted src + nodemon), db exposed for tooling.
+# Run with: docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
+name: firewall-noammazouz-dev
+
+# Both services log to stdout and never to a file inside the container, on the argument
+# that the platform should own the log file rather than the app. That argument is only
+# complete if the platform is actually told to manage it: Docker's default json-file
+# driver has NO size limit, so an unconfigured long-running container grows its host-side
+# log until the disk fills. 10MB x 3 caps each service at 30MB.
+#
+# An anchor rather than four copies - a rotation policy that has to be changed in four
+# places is one that ends up inconsistent.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  backend:
+    build:
+      context: ./node-service
+      target: builder
+    # --legacy-watch: Docker's bind-mount file events don't reliably reach
+    # nodemon's default watcher (especially on Windows hosts); polling does.
+    # --inspect must bind 0.0.0.0, not the default 127.0.0.1, to be reachable from
+    # outside the container. It's a node flag, not a ts-node flag - the `ts-node` CLI
+    # has its own arg parser and doesn't recognize it - so we invoke node directly
+    # with -r ts-node/register (ts-node's require-hook mode) instead of the ts-node
+    # CLI binary.
+    command: npx nodemon --legacy-watch --exec "node --inspect=0.0.0.0:9229 -r ts-node/register" src/main/index.ts
+    volumes:
+      # Bind-mount node-service/ only (its own build context) so any edit - source,
+      # tests, lint config - takes effect immediately. The anonymous volume on
+      # node_modules "shadows" the bind mount there, so the image's own Linux-built
+      # node_modules isn't overwritten by the host's.
+      - ./node-service:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+      # 127.0.0.1-bound: an open inspector port is remote code execution for anyone
+      # who can reach it. Plain "9229:9229" binds 0.0.0.0 and hands that to the LAN.
+      - "127.0.0.1:9229:9229"   # Node debugger (VS Code/Cursor "Attach" config)
+    # Root .env.dev: shared POSTGRES_* secrets. node-service/.env.dev: this service's
+    # own config (PORT, DB_CONNECTION_INTERVAL, ...). No key overlap, so order is moot.
+    env_file:
+      - .env.dev
+      - node-service/.env.dev
+    environment:
+      # Location only. The backend assembles its own connection string in
+      # src/main/env.ts from the root .env.dev's POSTGRES_* credentials plus these two
+      # values, so Compose no longer restates the URL - previously the same join lived
+      # here in YAML and in the service's env file, two places to keep in step.
+      # node-service/.env.dev's localhost is for a non-Docker `npm run dev`; inside
+      # Compose the backend reaches Postgres via the "db" service name on its own
+      # container port 5432 (the 5433 below is the host-side publish only).
+      DB_HOST: db
+      DB_PORT: 5432
+    logging: *default-logging
+    # Long syntax: the backend starts only after `migrate` has exited 0, i.e. once the
+    # schema is at alembic head. service_completed_successfully, not service_started - a
+    # one-shot job is "ready" when it has finished, and a failed migration (non-zero exit)
+    # must keep the backend down rather than let it read from a half-built schema.
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      # The dev user (spec 33, Q10): a failed seed keeps the backend down, visibly, as a failed
+      # migrate does.
+      seed:
+        condition: service_completed_successfully
+
+  # One-shot dev-user seed (closeout spec 33, Q10). Every write names a user, and rules.user_id
+  # references users.id: on an empty volume the users table is empty, so every write was accepted
+  # with 202 and then refused by the database (Python logs USER_NOT_FOUND) until someone ran
+  # `npm run db:seed` by hand. This runs it on every `up`, after `migrate` has built the schema.
+  # DEV ONLY: the seed user has a fixed test password and must never exist in production - there
+  # is deliberately no such service in docker-compose.prod.yml. Idempotent: scripts/seed.ts creates
+  # user 1 only if it is missing, so a second `up` adds nothing.
+  # Same build, volumes and env as `backend`: the builder image has ts-node, and the bind mount
+  # provides scripts/ (the image itself only copies what the build needs).
+  seed:
+    build:
+      context: ./node-service
+      target: builder
+    volumes:
+      - ./node-service:/app
+      - /app/node_modules
+    env_file:
+      - .env.dev
+      - node-service/.env.dev
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    command: npm run db:seed
+    # "no": a one-shot job, same reasoning as `migrate`.
+    restart: "no"
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # One-shot schema migration (closeout spec 29). Python owns the schema, and
+  # python-rule-service refuses to start until the database is at alembic head - so on an
+  # empty volume, or after a new migration, someone had to run `alembic upgrade head` by
+  # hand. This service does it on every `up`: it runs, applies whatever is missing (nothing,
+  # on a volume already at head - alembic upgrade is idempotent), and exits.
+  # The production target, not development: it already ships alembic.ini and migrations/
+  # (python-rule-service/Dockerfile), and a migration has no use for debugpy.
+  migrate:
+    build:
+      context: ./python-rule-service
+      target: production
+    # Same split as python-rule-service: root .env.dev for the POSTGRES_* credentials,
+    # the service file for ENV and the database selection rules settings.py enforces.
+    env_file:
+      - .env.dev
+      - python-rule-service/.env.dev
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    command: python -m alembic upgrade head
+    # "no": a one-shot job. Restarting it on exit would loop it forever after success, and
+    # re-run a failing migration on a timer instead of leaving the failure visible.
+    restart: "no"
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # The Python rule-processing service. It serves no HTTP traffic - it validates its config,
+  # proves Postgres is reachable from inside this network, logs "service.ready", then
+  # connects to RabbitMQ (CloudAMQP, via CLOUDAMQP_URL in the root .env.dev) and consumes
+  # create_rules commands. NOTE: that means a running container consumes real messages
+  # and writes rows. A misconfigured service fails here, visibly. The only port it
+  # publishes is the debugger's, and only in this dev file - never in prod.
+  python-rule-service: &python-rule-service
+    build:
+      context: ./python-rule-service
+      # `development` = the production image plus debugpy. See python-rule-service/Dockerfile.
+      target: development
+    volumes:
+      # Python is not compiled, so bind-mounting src/ over the image's copy is the whole
+      # dev loop - no separate builder target is needed the way node-service needs one for
+      # its devDependencies and ts-node.
+      - ./python-rule-service/src:/app/src
+    # debugpy is the Python equivalent of the backend's --inspect: the process starts and
+    # runs normally, and a debugger may attach at any point afterwards. --wait-for-client
+    # is deliberately absent for the same reason the backend uses --inspect and not
+    # --inspect-brk - a dev stack that refuses to boot until someone opens an IDE is a
+    # broken dev stack. To breakpoint the startup path itself, use the -debug variant below.
+    # -Xfrozen_modules=off: CPython 3.11+ ships frozen (precompiled) stdlib modules that
+    # pydevd cannot instrument, and debugpy warns at startup that it may miss breakpoints
+    # because of it. Costs a few ms of import time, which is free in a dev container.
+    command: python -Xfrozen_modules=off -m debugpy --listen 0.0.0.0:5678 -m main
+    # Root .env.dev: shared POSTGRES_* secrets. python-rule-service/.env.dev: this
+    # service's own ENV/LOG_LEVEL and DB location. Same split as backend, no key overlap.
+    env_file:
+      - .env.dev
+      - python-rule-service/.env.dev
+    environment:
+      # Overrides python-rule-service/.env.dev's localhost:5433, which exists for running
+      # this service from the host against the published port. Inside the network it
+      # reaches Postgres by service name on the container's own 5432.
+      DB_HOST: db
+      DB_PORT: 5432
+    ports:
+      # 127.0.0.1-bound on purpose: a debugger port is arbitrary code execution for anyone
+      # who can reach it. "5678:5678" would bind 0.0.0.0 and expose it to the whole LAN.
+      - "127.0.0.1:5678:5678"
+    logging: *default-logging
+    # Same gate as the backend: start only once `migrate` has exited 0. main/__main__.py
+    # would refuse to start below head anyway; this makes compose order it instead of
+    # letting the consumer crash and wait for someone. The -debug variant below inherits
+    # this block through the anchor.
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Startup-path debugging. --wait-for-client blocks before main() executes a single line,
+  # so bootstrap(), settings validation and wait_for_database() are all reachable with a
+  # breakpoint - the Python counterpart of the test-debug service's --inspect-brk.
+  # `profiles` keeps it out of a plain `up`, and it listens on its own port so it can run
+  # alongside the always-on listener above rather than fighting it for 5678.
+  # Run with:
+  #   docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug up -d python-rule-service-debug
+  python-rule-service-debug:
+    <<: *python-rule-service
+    profiles:
+      - debug
+    command: python -Xfrozen_modules=off -m debugpy --listen 0.0.0.0:5679 --wait-for-client -m main
+    ports:
+      - "127.0.0.1:5679:5679"
+
+  db:
+    image: postgres:18
+    env_file:
+      - .env.dev
+    environment:
+      # The postgres image creates exactly one database, named by POSTGRES_DB. Root
+      # .env.dev declares both names; this file picks the dev one, so the database the
+      # container creates always matches the one env.ts selects for ENV=dev.
+      POSTGRES_DB: ${POSTGRES_DB_DEV}
+    ports:
+      - "5433:5432"
+    # Same healthcheck as docker-compose.prod.yml. `migrate` waits on service_healthy - a
+    # started-but-not-accepting Postgres would fail the migration on first boot of a volume,
+    # while initdb is still running.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+    volumes:
+      - db_data:/var/lib/postgresql
+
+  # Test suite runs entirely against InMemoryRuleRepository - no real DB needed.
+  # `profiles` keeps it out of `docker compose up` (one-off only, not a long-running service).
+  # Run with: docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test
+  test:
+    profiles:
+      - test
+    build:
+      context: ./node-service
+      target: builder
+    volumes:
+      - ./node-service:/app
+      - /app/node_modules
+      # Shared Node/Python contract files: the tests read ../contracts (spec 28, Q5 ruling A).
+      - ./contracts:/contracts:ro
+      # Postman collection: tests/unit/docs/postmanCollection.test.ts reads ../docs/postman (spec 37a, Q25 ruling A).
+      - ./docs:/docs:ro
+    env_file:
+      - .env.dev
+      - node-service/.env.dev
+    command: npm test
+
+  # Debug variant: --inspect-brk pauses before any test runs and waits for a
+  # debugger to attach (plain --inspect could let fast tests finish before you
+  # connect); --runInBand forces Jest into a single process instead of parallel
+  # workers, since a debugger can only usefully attach to one process.
+  # `run --rm --service-ports` is required (docker compose run ignores `ports:`
+  # by default unless told to publish them).
+  test-debug:
+    profiles:
+      - test
+    build:
+      context: ./node-service
+      target: builder
+    volumes:
+      - ./node-service:/app
+      - /app/node_modules
+      # Shared Node/Python contract files: the tests read ../contracts (spec 28, Q5 ruling A).
+      - ./contracts:/contracts:ro
+      # Postman collection: tests/unit/docs/postmanCollection.test.ts reads ../docs/postman (spec 37a, Q25 ruling A).
+      - ./docs:/docs:ro
+    ports:
+      - "127.0.0.1:9230:9230"
+    env_file:
+      - .env.dev
+      - node-service/.env.dev
+    command: node --inspect-brk=0.0.0.0:9230 node_modules/.bin/jest --runInBand
+
+  # Python suite. Unlike the `test` service above, this one DOES need the database - its
+  # six integration tests run against real Postgres by design (Project 6 Task 5). The
+  # 39 unit tests need nothing, and can be run on the host far faster; this service exists
+  # for the integration half and for a clean-room run matching production's interpreter.
+  # Run with: docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test
+  python-test:
+    profiles:
+      - test
+    build:
+      context: ./python-rule-service
+      target: production
+    volumes:
+      # The whole directory, not just src/ - pytest needs pyproject.toml (for
+      # `pythonpath`) and tests/, and .dockerignore deliberately keeps both out of the
+      # image. /opt/venv lives outside /app, so the mount cannot shadow the dependencies.
+      - ./python-rule-service:/app
+    env_file:
+      - .env.dev
+      - python-rule-service/.env.dev
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    depends_on:
+      - db
+    command: python -m pytest -v
+
+volumes:
+  db_data:

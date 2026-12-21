@@ -1,0 +1,17 @@
+node_modules
+dist
+coverage
+
+*.log
+logs
+server_test.log
+
+.env
+.env.*
+!.env.example
+
+tests
+jest.config.js
+eslint.config.js
+.prettierrc.json
+.prettierignore

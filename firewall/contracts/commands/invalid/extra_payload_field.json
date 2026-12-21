@@ -1,0 +1,17 @@
+{
+  "message": {
+    "operation_id": "7d9c1c1e-4f0b-4b8e-9a52-0f6f3f7a1b01",
+    "command_type": "create_rules",
+    "payload": {
+      "type": "ip",
+      "mode": "blacklist",
+      "values": [
+        "203.0.113.61"
+      ],
+      "user_id": 1,
+      "extra": 1
+    }
+  },
+  "rejected_by": "contract",
+  "expected_code": "INVALID_MESSAGE"
+}

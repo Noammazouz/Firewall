@@ -1,0 +1,27 @@
+# The host virtualenv is Windows-built (venv/Scripts/, .pyd extensions) and would be
+# useless inside a Linux image even if it were copied - the Dockerfile builds its own
+# at /opt/venv. It is also by far the largest thing in this directory.
+venv/
+
+__pycache__/
+*.pyc
+*.pyo
+
+# Never bake environment files into an image. .env.dev/.env.prod are gitignored anyway,
+# but .dockerignore is a separate mechanism and has to say so itself - a file absent from
+# git is still present in the build context on the machine that builds.
+.env
+.env.*
+!.env.example
+
+# Tests are not part of the runtime image. The `python-test` compose service bind-mounts
+# the whole directory instead, so excluding them here costs nothing and keeps the shipped
+# image to source plus dependencies.
+tests/
+pyproject.toml
+
+# One-off verification script, not a runtime concern.
+scripts/
+
+.pytest_cache/
+.mypy_cache/

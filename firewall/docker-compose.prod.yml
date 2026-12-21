@@ -1,0 +1,139 @@
+# Production stack: lean production-target image, no source mount, no db port exposed to host,
+# Postgres healthcheck backs up the app's own connection-retry logic.
+# Run with: docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+name: firewall-noammazouz-prod
+
+# Both services log to stdout and never to a file inside the container, on the argument
+# that the platform should own the log file rather than the app. That argument is only
+# complete if the platform is actually told to manage it: Docker's default json-file
+# driver has NO size limit, so an unconfigured container grows its host-side log until
+# the disk fills. It matters more here than in dev - `restart: unless-stopped` means
+# these run indefinitely. 10MB x 3 caps each service at 30MB.
+#
+# An anchor rather than copies - a rotation policy that has to be changed in several
+# places is one that ends up inconsistent.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  backend:
+    build:
+      context: ./node-service
+      target: production
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.prod
+      - node-service/.env.prod
+    environment:
+      # Location only - the backend assembles its own connection string in
+      # src/main/env.ts from the root .env.prod's POSTGRES_* credentials plus these
+      # two values. See docker-compose.dev.yml for the full rationale.
+      DB_HOST: db
+      DB_PORT: 5432
+    logging: *default-logging
+    # Starts only after `migrate` has exited 0 (schema at alembic head). A failed migration
+    # keeps the backend down. See docker-compose.dev.yml for the full rationale.
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  # One-shot schema migration (closeout spec 29): runs `alembic upgrade head` on every `up`
+  # - on the first deploy's empty volume and after every new migration - then exits.
+  # Idempotent on a database already at head. See docker-compose.dev.yml for the rationale.
+  migrate:
+    build:
+      context: ./python-rule-service
+      target: production
+    env_file:
+      - .env.prod
+      - python-rule-service/.env.prod
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    command: python -m alembic upgrade head
+    # "no", unlike every other service here: a one-shot job. unless-stopped would restart
+    # it forever after success, and retry a failing migration instead of leaving it visible.
+    restart: "no"
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          # Same allowance as python-rule-service: same image and interpreter, and it holds
+          # one database connection for the length of a migration.
+          cpus: "0.5"
+          memory: 256M
+
+  # The Python rule-processing service. No ports: it listens on nothing and is not a
+  # public surface - Node remains the only one. It validates config, confirms
+  # Postgres is reachable, then consumes create_rules commands from RabbitMQ (CLOUDAMQP_URL in
+  # the root .env.prod). Gated on the db healthcheck rather than a retry loop, and on the
+  # one-shot `migrate` service above; docker-compose.dev.yml gates the same way.
+  python-rule-service:
+    build:
+      context: ./python-rule-service
+      target: production
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+      - python-rule-service/.env.prod
+    environment:
+      # Location only - settings.py assembles the connection string from the root
+      # .env.prod's POSTGRES_* credentials plus these two. See docker-compose.dev.yml.
+      DB_HOST: db
+      DB_PORT: 5432
+    logging: *default-logging
+    # Also gated on `migrate`: main/__main__.py refuses to start below alembic head.
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          # Half the backend's allowance: this process holds a connection pool and, in
+          # Phase 7, one queue consumer. It has no request concurrency to absorb.
+          cpus: "0.5"
+          memory: 256M
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      # Root .env.prod declares both database names; this file picks the production
+      # one, matching what env.ts selects for ENV=production. See
+      # docker-compose.dev.yml for the full rationale.
+      POSTGRES_DB: ${POSTGRES_DB_PROD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+    volumes:
+      - db_data:/var/lib/postgresql
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+volumes:
+  db_data:

@@ -1,0 +1,62 @@
+{
+  "name": "firewall-noammazouz",
+  "version": "5.1.0",
+  "description": "Firewall service with hexagonal architecture",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main/index.js",
+    "dev": "nodemon --exec ts-node src/main/index.ts",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage",
+    "test:system": "jest tests/system --runInBand --testPathIgnorePatterns=/node_modules/",
+    "lint": "eslint . --ext .ts",
+    "lint:fix": "eslint . --ext .ts --fix",
+    "format": "prettier --write \"**/*.{ts,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,json,md}\"",
+    "db:seed": "ts-node -P tsconfig.scripts.json scripts/seed.ts",
+    "test:connection": "ts-node -P tsconfig.scripts.json scripts/test-connection.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz/issues"
+  },
+  "homepage": "https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz#readme",
+  "dependencies": {
+    "amqplib": "^2.0.1",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "drizzle-orm": "^0.45.2",
+    "express": "^5.2.1",
+    "express-rate-limit": "^8.6.2",
+    "postgres": "^3.4.9",
+    "winston": "^3.19.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^26.1.2",
+    "@types/supertest": "^7.2.1",
+    "@typescript-eslint/eslint-plugin": "^8.66.0",
+    "@typescript-eslint/parser": "^8.66.0",
+    "eslint": "^10.8.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-prettier": "^5.5.6",
+    "jest": "^30.4.2",
+    "nodemon": "^3.1.14",
+    "prettier": "^3.9.6",
+    "supertest": "^7.2.2",
+    "ts-jest": "^29.4.12",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.2"
+  }
+}
