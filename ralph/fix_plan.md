@@ -122,6 +122,8 @@ Approved, not Implemented.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
+- Awaiting review of spec 16 (spec 16a cannot start before it is Reviewed).
+
 
 ## Questions
 
