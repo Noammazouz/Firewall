@@ -214,8 +214,7 @@ Continue with the rest of the spec rather than guessing.
 ### From spec 17 pass 1 (2026-12-21) — for the reviewer / user
 
 - **Q13 — L4 still open.** `deploy/firewall-agent.conf.example:21` still says "100 requests" (the app's limits are
-  1000 reads / 100 writes). Spec 17 forbids any script / config change, so it was not touched. Needs a one-line
-  edit by you or a tiny follow-up; not blocking M17.
+  1000 reads / 100 writes). Spec 17 forbids any script / config change, so it was not touched. **Fixed 2026-12-21 at the user's request:** the comment now says 1000 reads / 100 writes.
 
 ### From the planning session (2026-12-08) — for the user
 

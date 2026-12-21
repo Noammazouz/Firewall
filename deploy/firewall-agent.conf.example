@@ -18,7 +18,8 @@ FIREWALL_API_URL=http://192.168.56.1:3000/api/firewall/rules
 # An unknown id returns an empty ruleset, which clears the kernel rules.
 FIREWALL_USER_ID=1
 
-# The API allows 100 requests / 15 min per client address; at 10 s the agent
-# alone uses 90, so use 30 or more if other clients share this address.
+# The API allows 1000 reads and 100 writes / 15 min per client address; the
+# agent only reads, and at 10 s it uses 90 reads, so raise the interval if
+# other clients share this address.
 # Optional. Seconds between polls, 1..3600. Default 10.
 POLL_INTERVAL_SECONDS=10
