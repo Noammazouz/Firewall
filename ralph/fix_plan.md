@@ -205,6 +205,7 @@ Continue with the rest of the spec rather than guessing.
   (c) Criterion 6: `grep '1\.0\.[01]' README.md` also hits line 210, the IP `1.0.0.1` in the Tests text, not a version.
   `deploy/firewall-agent.conf.example` still says "100 requests" (deploy/** is frozen by spec 16 D); the README now
   states 1000 reads / 100 writes (firewall spec 30 Reviewed). Reviewer: confirm or send back.
+  **User (2026-12-21): (a) criterion 10 scope list — OK, accepted.** (b) and (c) still open for the reviewer.
 
 ### From the planning session (2026-12-08) — for the user
 
