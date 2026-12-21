@@ -78,8 +78,9 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>SPEC16-README-COMPLETE</promise>` · max iterations 8 · **needs Q2, Q5 (H6); manual M16**
   - [x] Approved (user, H2 — 2026-12-08)
   - [x] Implemented (Sonnet) — 2026-12-21 pass 1 (log "SPEC 16 IMPLEMENTATION (pass 1)")
-  - [ ] Manual M16 observed (user — REVIEW §6)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M16 observed (user — REVIEW §6) — 2026-12-21, blocks 1–3 ✅ (log "SPEC 16 REVIEW: pass" §6)
+  - [x] Reviewed (Opus) — 2026-12-21 **pass** (log "SPEC 16 REVIEW: pass"); Q12 (b)/(c) accepted; 4 Low notes carried
+    (L4: `deploy/firewall-agent.conf.example:21` still says 100 requests — for 16a or 17)
 
 - **16a** — Q11 (A): `deploy/install.sh` / `uninstall.sh` regenerate the initramfs; README Install/Uninstall;
   CHANGELOG → `ralph/specs/16a-initramfs-refresh.md`
@@ -122,7 +123,6 @@ Approved, not Implemented.
 Append here when an item cannot proceed: what you tried, the exact error, and what you believe is
 needed. Then stop **without** emitting a completion promise.
 
-- Awaiting review of spec 16 (spec 16a cannot start before it is Reviewed).
 
 
 ## Questions
@@ -206,6 +206,9 @@ Continue with the rest of the spec rather than guessing.
   `deploy/firewall-agent.conf.example` still says "100 requests" (deploy/** is frozen by spec 16 D); the README now
   states 1000 reads / 100 writes (firewall spec 30 Reviewed). Reviewer: confirm or send back.
   **User (2026-12-21): (a) criterion 10 scope list — OK, accepted.** (b) and (c) still open for the reviewer.
+- **Reviewer (2026-12-21):** Q12 (b) — accepted: spec A3's bold contradicts criterion 4's plain grep (spec defect);
+  `7256b61` drops the bold, cosmetic only. (c) — accepted: README:210 is the IP `1.0.0.1`, not a version. The
+  `conf.example` "100 requests" is carried as L4 (deploy/** frozen here).
 
 ### From the planning session (2026-12-08) — for the user
 

@@ -7492,6 +7492,132 @@ G9 (a) both changed literals closed: `#define FIREWALL_AGENT_VERSION "2.0.0"`, `
 
 ================================================================================
 
+SESSION - 2026-12-21 - SPEC 16 REVIEW: pass
+================================================================================
+Reviewer: Opus, fresh session, per ralph/REVIEW.md. Range b555adc..7256b61 (spec 16 pass 1 + the Q12 (b)
+README follow-up 7256b61; cdeea1d / ba224dc are spec 16a planning commits, Q12 (a)).
+
+§0 Preflight (read with the tool this session)
+- AGENT.md: README rewritten only where a spec says so; no C change beyond the declared lines.
+- ralph/PROMPT.md: a log claiming anything ran is a false claim; Manual / Reviewed boxes are not the implementer's.
+- ralph/REVIEW.md: §6 only after §2-§5 are clean; M16 on the VM console from a snapshot.
+- Docs/plans/closeout-ralph-plan.md: ruling 15 - README states 7.0 because of cmp_int, lock-out recovery command.
+- ralph/specs/16-readme-versions-changelog.md: §D frozen paths; criteria 1-11.
+- Docs/plans/kernel-repo-todo-stages-1-12.md: item 3 Done when; item 1 lock-out warning; item 4 rule table.
+
+§1 Orient - full diff read (README 105 lines, CHANGELOG 37, two version literals); implementer log pass 1 read;
+first review (no previous findings).
+
+§2 Static re-check (Git Bash, repo root, S=b555adc)
+1. grep -A7 '^- \*\*15\*\*' ... | grep -c '\[x\] Reviewed' -> 1; Answer lines 221 (2.0.0), 238 (broad wording).
+2. 'tested on' -> none; cmp_int / '7.0 or newer' -> README 100-102.
+3. '^## Lock-out warning' 251 after '^## Rule semantics' 228; recovery command 264 (1 line); .101 / .1 / 3000 at 253-254.
+4. 'direction: (src|dst|any)' -> 232, 233, 234; 'source or destination' -> 234 only (after 7256b61).
+5. 'Inbound only' -> none; LOCAL_OUT -> 14, 26, 90, 255, 281, 304.
+6. agent_version.h:4 "2.0.0", firewall_module.c:947 "2.0.0"; '1\.0\.[01]' -> 210 (IP 1.0.0.1), 301, 303 (History);
+   kernel diff: -MODULE_VERSION("1.0.0"); +MODULE_VERSION("2.0.0");
+7. CHANGELOG 8 "## [2.0.0] - 2026-12-21", 46 "## [1.0.1]", no [Unreleased]; "currently `2`" line 6.
+8. Citations, each printed at HEAD with sed:
+   firewall_module.c:883-887 empty ruleset alloc + rcu_assign_pointer      ok
+   firewall-agent.service:3-7 fail-open-at-boot comment; :27 ExecStart     ok
+   http.c:18 FW_HTTP_USER_HDR; :167 CURLOPT_HTTPHEADER                     ok
+   firewall_protocol.h:40-91 enum firewall_attr .. FIREWALL_DIR_MAX         ok
+   firewall_module.c:397-410 rule + attr policies (DIRECTION range)        ok
+   firewall_module.c:629 GENL_ADMIN_PERM; :305-312 pskb_may_pull / ihl<5    ok
+9. frozen-path diff -> empty.  10. diff --stat: spec-16 files + REVIEW/16a/17 (Q12 (a), user-accepted).
+API verification: no external API used or changed (G3 "none" confirmed). Compiler-eye: the two changed literals
+are closed; FIREWALL_AGENT_VERSION goes to printf "%s" (main.c:473); MODULE_VERSION takes a string. Nothing for -Werror/W=1.
+README claims checked against code: log strings firewall_module.c:224, :324, :343; --version main.c:473; Tests text
+order = system_test.py:594-602 (P3 -> P3a/b/c -> P4); rate limit: firewall spec 30 [x] Reviewed, env.ts:560-571
+(WRITE 100 / READ 1000 per 15 min), server.ts:11 READ_METHODS GET/HEAD. Stale scan
+(PRE_ROUTING|(ip rule)|protocol 1|ips[]|inbound) -> only the new two-hook text and History.
+Lock-out logic: src .101 / port 3000 -> request dropped at LOCAL_OUT; dst .101 / src .1 -> reply dropped at
+PRE_ROUTING; dst/any .1 -> request dropped at LOCAL_OUT. All listed cases are real.
+
+§3 Hunt
+- Weakened tests: frozen diff empty (tests, probe, rules.c, netlink.c, protocol header). None.
+- Test that cannot fail: docs spec; the behaviour is the recovery procedure - M16 exercises it (red state = blocks 1c/2b).
+- Error paths / concurrency / hostile inputs / ordering / protocol: no code change.
+- Fail-safe: README keeps "a failed request never clears"; lock-out section documents keep-last-ruleset.
+- Scope creep: none (no hardening Q3, deploy/** untouched, stage12_verification untouched).
+- Spec defects: Q12 (b) A3 bolds "**or**" while criterion 4 greps the plain phrase -> reviewer ruling: accepted,
+  7256b61 matches the criterion, cosmetic only. Q12 (c) criterion 6 also hits the IP 1.0.0.1 -> accepted, not a version.
+- Requirements in prose: A1-A4, B, C all present (A4 rate-limit bullet done since spec 30 is Reviewed).
+- False claims: log says "written, not run"; none.
+
+§4 Security audit
+4a. Implementer G6 present but not per-row (Low L2 below).
+4b. Scoped to this diff (README/CHANGELOG + two literals; evidence = frozen-path diff empty, C diff = 2 lines):
+| Input validation      | no change (docs: README states the whole-poll reject of a bad direction)      | none | - |
+| Bounds & overflow     | no change                                                                      | none | - |
+| Memory safety         | no change                                                                      | none | - |
+| Concurrency           | no change                                                                      | none | - |
+| Privilege             | no change; README still cites GENL_ADMIN_PERM (:629 verified)                  | none | - |
+| Fail-safe             | lock-out warning + recovery documented (README 251-268); M16 proves it         | none | - |
+| Error leakage         | no change                                                                      | none | - |
+| Log injection/flood   | no change; documented log lines match the ratelimited pr_info sites            | none | - |
+| Secrets & config      | only the lab addresses 192.168.56.x in README examples, none in C              | none | - |
+| Network exposure      | LOCAL_OUT consequences documented (Hook coverage, lock-out, rule table)        | none | - |
+| Dependencies          | no change                                                                      | none | - |
+| Kernel boundary       | no change                                                                      | none | - |
+
+§5 Rules compliance
+Kernel style / hook path / nla checks / allocation / no HTTP / v7.0 APIs: untouched (one MODULE_VERSION literal).
+Agent C11 / -Werror / libs / no hardcoding / rules.c pure / no CLEAR / log hygiene / returns: untouched (one literal).
+Both: protocol header unchanged (frozen diff empty); no magic numbers added.
+Git: Conventional Commits on feature/closeout-stages-1-12; no push; no main.
+G1-G9 table present; evidence thin on G6, G7, G8 (L1, L2).
+
+Low findings carried forward (documentation only, no send-back):
+- L1 G7/G8 say "pasted" / "below" but no git diff --stat / git status --short output is in the log.
+- L2 G6 is not the §4 per-row table.
+- L3 7256b61 (any row without bold) landed after the log entry; the log still describes the row as bold.
+- L4 deploy/firewall-agent.conf.example:21 still says 100 requests / 15 min (deploy/** frozen by spec 16 D) -
+  for spec 16a or 17 to correct.
+
+§6 Manual M16 (user, VM console, snapshot taken) - outputs verbatim
+Block 1a: firewall-agent --version -> "firewall-agent 1.0.1 (protocol 2)"; active. Expected: the installed binary
+  is M15's build (before spec 16); 2.0.0 is installed by M17. Not a finding. (journalctl without sudo: no entries.)
+  First attempt at 1b: Windows "Unable to connect to the remote server" - app stack down (H4); started with
+  docker compose ... up -d --build; nothing had been created.
+Block 1b (Windows): POST /ips 192.168.56.1 dst ->
+  {"status":"accepted","operation_id":"3f6b3bb6-dd41-421d-9c37-8b22cd6b0de8"}
+  GET -> id 194, value 192.168.56.1, direction dst, active True.                                       OK
+Block 1c (VM):
+  [ 1174.695098] firewall_module: ruleset installed: generation 16, 1 ip (0 any, 0 src, 1 dst), 0 port
+  Dec 21 13:03:04 ... sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  Dec 21 13:03:14 ... sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  Dec 21 13:03:29 ... sync failed: stage=fetch reason=transport status=0 (Timeout was reached) consecutive_failures=1
+  Dec 21 13:03:44 ... consecutive_failures=2
+  Dec 21 13:03:59 ... consecutive_failures=3                                                           OK
+Block 2a (Windows): DELETE /rules {"ids":[194]} -> {"status":"accepted","operation_id":"e41abc73-1dd4-4841-88c3-7a7020bbcde4"};
+  GET count for 192.168.56.1 -> 0.                                                                    OK
+Block 2b (VM): sync failed ... consecutive_failures=4, 5, 6 (13:04:14-13:04:47);
+  dmesg unchanged: generation 16, 1 ip (0 any, 0 src, 1 dst), 0 port - the deletion cannot reach the host. OK
+Block 3 (VM), the README's commands copied verbatim:
+  sudo systemctl stop firewall-agent && sudo rmmod firewall_module
+  sudo modprobe firewall_module && sudo systemctl start firewall-agent        -> no output, no error
+  Dec 21 13:05:43 Ubuntu1 firewall-agent[5337]: ... sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+  Dec 21 13:05:53 ... sync ok: sent=0 ...   Dec 21 13:06:03 ... sync ok: sent=0 ...
+  [ 1323.218689] firewall_module: ruleset installed: generation 2, 0 ip (0 any, 0 src, 0 dst), 0 port
+  [ 1333.278801] ... generation 3, 0 ip (0 any, 0 src, 0 dst), 0 port
+  [ 1343.297306] ... generation 4, 0 ip (0 any, 0 src, 0 dst), 0 port
+  ping -c2 -W2 192.168.56.1 -> 100% packet loss: the ruleset is empty, so not the module; the agent's
+  HTTP to 192.168.56.1:3000 succeeds on the same path; Windows Firewall drops inbound ICMP echo.     OK
+  New PID (5337 vs 1685) and generation reset (16 -> 2) prove agent restart and module reload.
+  No step differed from the README -> no finding against spec 16. No mutation; tree untouched.
+
+§7 Criteria against the plan of record
+| Item 3: README states the kernel requirement and why        | ✅ | criterion 2, README 100-103 |
+| Item 1: lock-out warning in the README + recovery command   | ✅ | criterion 3, README 251-268; M16 blocks 1-3 |
+| Item 4: Rule semantics table (src/dst/any, ports dst, whitelist stretch) | ✅ | criterion 4, README 230-241 |
+| Q2 versions 2.0.0 / 2.0.0                                   | ✅ | criterion 6 (source); running 2.0.0 -> ⚠️ M17 (spec 17) |
+| Item 4 --version prints protocol 2 / three IP counts        | ⚠️ spec 17 (M17); already seen in M16: "(protocol 2)", "(0 any, 0 src, 1 dst)" |
+
+§8 Verdict: PASS. Q12 (b) and (c) accepted by the reviewer. 4 Low notes carried (L1-L4).
+
+================================================================================
+
 ================================================================================
 END OF LOG
 ================================================================================
