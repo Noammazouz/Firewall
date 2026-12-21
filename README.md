@@ -134,6 +134,13 @@ built `.ko`'s (`modinfo`): equal → `module up to date …, not reloaded`; diff
 stopped, the module is reloaded (nothing is filtered until the agent's next sync, seconds later)
 and the agent is started again.
 
+`install.sh` finally regenerates the initramfs for the running kernel
+(`update-initramfs -u -k $(uname -r)`), because Ubuntu's dracut copies the module named in
+`modules-load.d` into it. If you install a module by hand (`make -C kernel install`), run
+`sudo update-initramfs -u -k $(uname -r)` yourself, or the next boot loads the older copy. To check
+after a reboot, `cat /sys/module/firewall_module/srcversion` must equal
+`modinfo -F srcversion kernel/firewall_module.ko`.
+
 ### Service hardening
 
 `firewall-agent.service` runs the agent as a `DynamicUser` with only `CAP_NET_ADMIN`
@@ -223,7 +230,8 @@ sudo sh deploy/uninstall.sh
 
 Stops and disables the service, unloads the module, removes the installed files (the README
 under `/usr/local/share/doc/firewall-agent` included) and the `modules-load.d` entry.
-`/etc/firewall-agent.conf` is kept.
+`/etc/firewall-agent.conf` is kept. `uninstall.sh` also regenerates the initramfs so the next boot no
+longer loads the module.
 
 ## Rule semantics
 

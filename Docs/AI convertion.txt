@@ -7618,6 +7618,47 @@ Block 3 (VM), the README's commands copied verbatim:
 
 ================================================================================
 
+SESSION - 2026-12-21 - SPEC 16a IMPLEMENTATION (pass 1)
+
+What and why: Q11 (A). Ubuntu 26.04's dracut copies the modules-load.d module into the initramfs, so after
+a reboot the older copy loaded (M15). install.sh gets a last step 7 and uninstall.sh a step 6, each running
+`update-initramfs -u -k "$(uname -r)"` behind a `command -v` guard; README Install/Uninstall and CHANGELOG
+[2.0.0] Fixed say so. Written, not run (ruling 20).
+<start> = 2095e64.
+
+Criteria (commands run this pass):
+1. Dependency: spec 16 `[x] Reviewed` -> count 1; Q11 answer at fix_plan.md:194 "Answer (user, 2026-12-20): (A)."
+2. install.sh:116 and uninstall.sh:58 hold `update-initramfs -u -k "$(uname -r)"` - one line each.
+3. install.sh: 97 enable --now < 111 step 7 < 116 command < 120 step "done". uninstall.sh: 49 make uninstall
+   < 53 step 6 < 58 command < 63 kept $CONF.
+4. `command -v update-initramfs`: install.sh:112, uninstall.sh:54. New `exit 1`: install.sh:114,118;
+   uninstall.sh:56,60 - all inside the new step (older ones: 16,37,64,73,105 / 13).
+5. `git diff 2095e64 -- deploy/install.sh deploy/uninstall.sh | grep -E '^-[^-]'` -> no output.
+6. README: initramfs at 137-140 (## Install 120-165) and 233 (## Uninstall 225-235);
+   `update-initramfs -u -k` at 138, 140.
+7. CHANGELOG: one line (38) between `## [2.0.0]` (8) and `## [1.0.1]` (48).
+8. Frozen paths: `git diff --stat` empty.
+9. Scope: see G7 (final diff stat in the commit).
+
+Gates:
+G1 Preflight: AGENT.md (log above footer; no VM), closeout plan (ruling 20 write only), fix_plan.md (16a
+   first unimplemented, approved, 16 reviewed), spec 16a (additions only).
+G2 Every criterion above checked this pass with its output.
+G3 update-initramfs -u -k <version> - update-initramfs(8), Ubuntu manpages
+   https://manpages.ubuntu.com/manpages/noble/man8/update-initramfs.8.html (cited, not fetched this pass;
+   the 26.04 page is not confirmed): -u updates an existing initramfs, -k names the kernel version.
+G4 Shell paths: missing tool -> message to stderr, exit 1 (module and agent already installed, running);
+   update-initramfs failure -> message, exit 1. Nothing allocated or removed. Under set -eu the `if !`
+   conditions keep a failing command from aborting silently; step 7 is last, so the agent stays up.
+   In uninstall.sh everything is already removed by step 6.
+G5 No new tests; the behaviour is manual M16a (reviewer's). Nothing claimed as run.
+G6 Security: the command takes no user input ($(uname -r) is quoted in the command; unquoted only in
+   echo text); no new privilege, file or path. Diff shows additions only (criterion 5). No findings.
+G7 Scope: only deploy/install.sh, deploy/uninstall.sh, README.md, CHANGELOG.md, fix_plan.md, this log.
+G8 Committed with Conventional Commits; git status clean (see below).
+G9 Shell-eye: no C changed. Substitutions quoted in commands; `command -v ... >/dev/null 2>&1` POSIX;
+   no [[ , $'..' or arrays (grep found none). `sh -n` is the reviewer's.
+
 ================================================================================
 END OF LOG
 ================================================================================

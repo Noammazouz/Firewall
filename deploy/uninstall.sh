@@ -48,5 +48,17 @@ fi
 step "5. remove the module from /lib/modules/$(uname -r)/extra, depmod"
 make -C kernel uninstall
 
+# dracut copies the module named in modules-load.d into the initramfs; without
+# this the next boot still loads the removed module (M15, 2026-12-20).
+step "6. initramfs: update-initramfs -u -k $(uname -r) (drop the boot-time copy)"
+if ! command -v update-initramfs >/dev/null 2>&1; then
+	echo "uninstall.sh: update-initramfs not found; run 'update-initramfs -u -k $(uname -r)' by hand, or the next boot may still load firewall_module" >&2
+	exit 1
+fi
+if ! update-initramfs -u -k "$(uname -r)"; then
+	echo "uninstall.sh: update-initramfs failed; the next boot may still load firewall_module" >&2
+	exit 1
+fi
+
 echo "kept $CONF (operator data) - remove it by hand if no longer needed"
 step "done"

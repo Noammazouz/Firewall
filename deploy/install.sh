@@ -104,4 +104,17 @@ if ! systemctl is-active --quiet "$UNIT"; then
 	echo "install.sh: $UNIT is not active - see: journalctl -u $UNIT -b" >&2
 	exit 1
 fi
+
+# Last, so a failure here never leaves the agent down. Ubuntu's dracut copies
+# the module named in modules-load.d into the initramfs; without this the next
+# boot loads the copy from the last initramfs build (M15, 2026-12-20).
+step "7. initramfs: update-initramfs -u -k $(uname -r) (the boot-time copy of the module)"
+if ! command -v update-initramfs >/dev/null 2>&1; then
+	echo "install.sh: update-initramfs not found; run 'update-initramfs -u -k $(uname -r)' by hand, or the next boot may load an older firewall_module" >&2
+	exit 1
+fi
+if ! update-initramfs -u -k "$(uname -r)"; then
+	echo "install.sh: update-initramfs failed; the next boot may load an older firewall_module" >&2
+	exit 1
+fi
 step "done"

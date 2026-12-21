@@ -35,6 +35,8 @@ Stage 1-12 close-out. Module `2.0.0`, agent `2.0.0`, Generic Netlink protocol `2
 - `make -C kernel` from the repo root now builds the module: `kernel/Makefile` passed the caller's
   `PWD` to kbuild as `M=` (the repo root) instead of make's own directory (`CURDIR`), and now calls
   the sub-make as `$(MAKE)`.
+- `deploy/install.sh` and `deploy/uninstall.sh` regenerate the initramfs; before, a reboot loaded the
+  module copied into the initramfs at its last build (found by the system test's `dst` step).
 
 ### Security
 
