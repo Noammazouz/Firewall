@@ -7872,5 +7872,606 @@ Questions: L4 (deploy/firewall-agent.conf.example:21 still says 100 requests) is
 of scope for spec 17 (a finding if done) - left as is; recorded in fix_plan Questions (Q13).
 
 ================================================================================
+SESSION - 2026-12-21 - SPEC 17 REVIEW: pass
+================================================================================
+
+Reviewer: Opus, fresh session, per ralph/REVIEW.md. Spec 17 = the re-verification record (§10 of
+Docs/stage12_verification.md) and the plan's closing "How the loop went". <start> = f298f51
+(`git log -1 --format=%h --grep="docs(ralph): review spec 16a - pass"`). Commits reviewed: abc3168, 358aedb,
+f0525f6. Verdict: PASS - §2-§5 clean (6 Low notes, none above Low), M17 blocks 10.0-10.11 all ✅.
+
+§0 Preflight (read with the Read tool this session)
+| File | Rule applied |
+|---|---|
+| AGENT.md | VM has no git / curl: app writes from Windows curl.exe, `sudo env` never `sudo -E` |
+| ralph/PROMPT.md | ruling 20: the implementer claims no output - all 12 §10 output blocks were empty |
+| ralph/REVIEW.md | spec 17 exception: reviewer pastes M17 outputs into §10, completes spec 17's plan row |
+| Docs/plans/closeout-ralph-plan.md | ruling 16: uninstall first, re-run Task 8 incl. reboot + direction |
+| ralph/specs/17-reverification-record.md | out of scope: any code / script / unit / README change |
+| Docs/plans/kernel-repo-todo-stages-1-12.md item 4 | Done when: protocol 2; three IP counts; every step pass |
+
+§1 Orient
+git log --oneline f298f51..HEAD -> f0525f6 docs(deploy): conf example ... (Q13); 358aedb docs(ralph): tick spec 17
+Implemented, log pass 1; abc3168 docs: spec 17 re-verification record (section 10) and close-out How the loop went.
+Full diff read (stage12_verification.md +423 insertions only, closeout-ralph-plan.md +33, fix_plan.md, the log,
+deploy/firewall-agent.conf.example). Implementer entry "SPEC 17 IMPLEMENTATION (pass 1)" read. First review.
+
+§2 Static re-check (Git Bash, re-run)
+1. `grep -A7 '^- \*\*16a\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'` -> 1 ✅
+2. `grep -n '^## 10\. Close-out re-verification'` -> 683 (## 9. at 659) ✅
+3. `grep -cE '^### 10\.([0-9]|1[0-2]) '` -> 13 ✅
+4. **Expected:** count 21, at f298f51 9 (+12) ✅
+5. `grep -c 'Output (<date>):'` -> 12 ✅ (before the M17 fill)
+6. protocol 2 / (A any, S src, D dst) / Operation not permitted -> lines 3, 683, 718, 724, 799, 801, 1035, 1041,
+   1099 - header and §10 only ✅
+7. `git diff f298f51..HEAD -- Docs/stage12_verification.md | grep -E '^-[^-]'` -> no output ✅
+8. `## How the loop went` at 257; 8 rows (11-16, 16a, 17) ✅
+9. --stat also lists deploy/firewall-agent.conf.example (f0525f6) -> L1 (user confirmed they asked for it)
+10. Command/format check, verified by the reviewer against HEAD: ruleset installed format firewall_module.c:224;
+   drop line :324 `(ip rule: %s)`; MODULE_VERSION("2.0.0") :947; install.sh steps 1-7 (:34-111) + done,
+   uninstall.sh 1-6 (:22-53), "kept $CONF (operator data)" :63; main.c sync ok :123, fetch failure :129,
+   consecutive_failures :117, recovered :156, --version :473; system_test.py step names :594-602; $API / @H /
+   psql-q helpers stage12_verification.md:46-48; /health loop as §4. ✅
+API verification table: n/a - no C, no external call in the diff (docs + one config comment).
+Compiler-eye pass: n/a - no .c/.h in the diff.
+
+§3 Hunt
+| Check | Result |
+|---|---|
+| Weakened tests | `git diff --stat f298f51..HEAD` lists no test, probe or kernel file - none |
+| Test that cannot fail | 10.9 srcversion equality: without install.sh step 7 the boot loads the stale initramfs copy (red observed in M15 / M16a); M17 green |
+| Error paths / concurrency / hostile inputs / protocol | n/a - no code |
+| Ordering | nothing pulled forward |
+| Fail-safe | 10.6 observes it (generation frozen while the API is down) |
+| Scope creep | conf.example comment (L1) - user-directed (Q13), accepted |
+| Spec defects | spec table puts the reboot at 10.9 after step 8; the implementer added a "Run order" note (9 before 8) that is unneeded - 10.9 re-activates 8.8.8.8 itself (L6) |
+| Requirements in prose | header line (B), snapshot reminders, reserved addresses - all present |
+| False claims | none of "run/passes"; but G6 says §10 shows "192.168.56.x style names" - grep of §10 finds none (L2) |
+
+§4 Security audit
+4a. Implementer G6 present but thin (no grep pasted) -> L2.
+4b. Scoped to this diff (docs + one config comment):
+| Category | Finding | Severity |
+|---|---|---|
+| Input validation | no code changed (--stat) | none |
+| Bounds & integer overflow | no code changed | none |
+| Memory safety | no code changed | none |
+| Concurrency | no code changed | none |
+| Privilege | unit / install unchanged (--stat) | none |
+| Fail-safe behaviour | unchanged; observed in 10.6 | none |
+| Error leakage | no code changed | none |
+| Log injection & flooding | no code changed | none |
+| Secrets & config | conf.example comment only (rate-limit wording); §10 has no credentials, `grep -oE '192\.168\.[0-9.]+|10\.0\.2\.[0-9]+'` on §10 -> none before the fill | none |
+| Network exposure | unchanged | none |
+| Dependencies | none added | none |
+| Kernel boundary | kernel untouched | none |
+
+§5 Rules compliance
+| Rule | Evidence | OK |
+|---|---|---|
+| Kernel / agent code rules | no C changed | n/a |
+| protocol header unchanged | not in --stat | yes |
+| Git: branch, Conventional Commits, no push / main | abc3168, 358aedb, f0525f6 on feature/closeout-stages-1-12 | yes |
+| Docs: entry above END OF LOG | implementer entry placed correctly | yes |
+| Frozen §0-§9 | criterion 7 empty; after the fill, the only removed lines are the 12 empty "Output (<date>):" and 12 empty verdict rows | yes |
+| G1-G9 table present with evidence | present; G6 / G8 evidence thin (L2) | partly |
+
+Carried Low notes (no send-back):
+L1 f0525f6 edits deploy/firewall-agent.conf.example outside spec 17's scope; the user confirmed it was at their
+   request (Q13) - accepted; that commit has no log entry of its own.
+L2 implementer G6 row cites "192.168.56.x style names" that §10 does not contain; no grep / git status pasted (G6, G8).
+L3 snapshot reminder placed in 10.0 rather than 10.2 - earlier, stricter; accepted.
+L4 10.10 (d) expects 1.1.1.1 to answer but gives no VM command; reviewer added `udp1 1.1.1.1; ping -c3 -W2 1.1.1.1`.
+L5 §10's journalctl lines (10.4, 10.6, 10.8, 10.9) lack sudo; as vboxuser they print "-- No entries --" (10.4
+   observed); run with sudo from then on. Stage 12's recorded outputs used sudo.
+L6 §10 "Run order" (10.9 before 10.8) is unneeded and contradicts the numbering; run in numbered order at the
+   user's call, 10.9 re-activated 8.8.8.8 first.
+§10's commands were not edited by the reviewer (spec 17 exception covers outputs only); L4-L6 are recorded in
+the outputs' "Judged" lines and the 10.12 table.
+
+§6 Manual M17 - run 2026-12-21, user in the VM, reviewer directing block by block; VM snapshot before 10.0 and
+10.9. Every output below is verbatim and is also pasted into Docs/stage12_verification.md §10 (commit 1cef07f).
+
+L1 (conf.example change, f0525f6): user confirmed they asked for it -> accepted as user-directed.
+
+## 10.0 — ✅
+```text
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ cd /media/sf_kernel-Noammazouz
+sudo sh deploy/uninstall.sh
+systemctl is-active firewall-agent; lsmod | grep firewall_module; ls /etc/firewall-agent.conf
+==> 1. stop and disable firewall-agent.service, remove the unit
+Removed '/etc/systemd/system/multi-user.target.wants/firewall-agent.service'.
+==> 2. remove /usr/local/sbin/firewall-agent and /usr/local/share/doc/firewall-agent/README.md
+make: Entering directory '/media/sf_kernel-Noammazouz/firewall-agent'
+rm -f /usr/local/sbin/firewall-agent
+make: Leaving directory '/media/sf_kernel-Noammazouz/firewall-agent'
+==> 3. remove /etc/modules-load.d/firewall.conf
+==> 4. unload firewall_module
+==> 5. remove the module from /lib/modules/7.0.0-30-generic/extra, depmod
+make: Entering directory '/media/sf_kernel-Noammazouz/kernel'
+rm -f /lib/modules/7.0.0-30-generic/extra/firewall_module.ko
+depmod -a 7.0.0-30-generic
+make: Leaving directory '/media/sf_kernel-Noammazouz/kernel'
+==> 6. initramfs: update-initramfs -u -k 7.0.0-30-generic (drop the boot-time copy)
+update-initramfs: Generating /boot/initrd.img-7.0.0-30-generic
+kept /etc/firewall-agent.conf (operator data) - remove it by hand if no longer needed
+==> done
+inactive
+/etc/firewall-agent.conf
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.1 — ✅
+```text
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ make -C kernel -B W=1 2>&1 | grep -E 'warning:|error:|Error' | grep -vE 'Clock skew|in the future|compiler differs'; echo "kernel build done"
+make -C firewall-agent -B && make -C firewall-agent -B test 2>&1 | tail -5
+kernel build done
+make: Entering directory '/media/sf_kernel-Noammazouz/firewall-agent'
+mkdir -p build
+cc -I/usr/include/x86_64-linux-gnu -isystem /usr/include/mit-krb5 -isystem /usr/include/mit-krb5 -I/usr/include/p11-kit-1 -I/usr/include/cjson -I/usr/include/libnl3 -I../kernel -Isrc -std=c11 -O2 -g -Wall -Wextra -Werror -Wformat=2 -Wconversion -Wshadow -Wstrict-prototypes -Wmissing-prototypes -D_POSIX_C_SOURCE=200809L src/main.c src/rules.c src/netlink.c src/config.c src/http.c src/sync.c src/agent.c src/log.c -o build/firewall-agent -lcurl -lcjson -lnl-genl-3 -lnl-3
+make: Leaving directory '/media/sf_kernel-Noammazouz/firewall-agent'
+RUN  test_a7_valid_empty_applied
+RUN  test_a8_long_sequence
+RUN  test_a9_many_fetch_failures
+0 failure(s)
+make: Leaving directory '/media/sf_kernel-Noammazouz/firewall-agent'
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.2 — ✅
+```text
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo sh deploy/install.sh
+/usr/local/sbin/firewall-agent --version
+modinfo -F version /lib/modules/$(uname -r)/extra/firewall_module.ko
+cat /sys/module/firewall_module/srcversion; modinfo -F srcversion kernel/firewall_module.ko
+systemctl is-active firewall-agent
+sleep 15; sudo dmesg | grep 'ruleset installed' | tail -1
+==> 1. checking build outputs
+==> 2. kernel module -> /lib/modules/7.0.0-30-generic/extra, depmod, modprobe
+make: Entering directory '/media/sf_kernel-Noammazouz/kernel'
+mkdir -p /lib/modules/7.0.0-30-generic/extra
+install -m 0644 firewall_module.ko /lib/modules/7.0.0-30-generic/extra/
+depmod -a 7.0.0-30-generic
+make: Leaving directory '/media/sf_kernel-Noammazouz/kernel'
+==> 3. boot-time load: /etc/modules-load.d/firewall.conf
+==> 4. agent -> /usr/local/sbin/firewall-agent, README -> /usr/local/share/doc/firewall-agent/README.md
+make: Entering directory '/media/sf_kernel-Noammazouz/firewall-agent'
+install -D -m 0755 build/firewall-agent /usr/local/sbin/firewall-agent
+make: Leaving directory '/media/sf_kernel-Noammazouz/firewall-agent'
+==> 5. configuration: /etc/firewall-agent.conf
+kept existing /etc/firewall-agent.conf
+==> 6. systemd unit: /etc/systemd/system/firewall-agent.service
+Created symlink '/etc/systemd/system/multi-user.target.wants/firewall-agent.service' → '/etc/systemd/system/firewall-agent.service'.
+● firewall-agent.service - Firewall agent - syncs the Node.js rules API into firewall_module
+     Loaded: loaded (/etc/systemd/system/firewall-agent.service; enabled; preset: enabled)
+     Active: active (running) since Mon 2026-12-21 13:47:58 UTC; 30ms ago
+ Invocation: b1aab44864d3422ab5e4d21c59b17d8d
+       Docs: file:///usr/local/share/doc/firewall-agent/README.md
+   Main PID: 10094 ((firewall-agen))
+      Tasks: 1 (limit: 4023)
+     Memory: 1.9M (peak: 1.9M)
+        CPU: 16ms
+     CGroup: /system.slice/firewall-agent.service
+             └─10094 "(firewall-agent)"
+
+Dec 21 13:47:58 Ubuntu1 systemd[1]: Started firewall-agent.service - Firewa…ule.
+Hint: Some lines were ellipsized, use -l to show in full.
+==> 7. initramfs: update-initramfs -u -k 7.0.0-30-generic (the boot-time copy of the module)
+update-initramfs: Generating /boot/initrd.img-7.0.0-30-generic
+==> done
+firewall-agent 2.0.0 (protocol 2)
+2.0.0
+8FE7F8F0E0101C6EE515A19
+8FE7F8F0E0101C6EE515A19
+active
+[  987.163785] firewall_module: ruleset installed: generation 5, 0 ip (0 any, 0 src, 0 dst), 0 port
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+Note: 0 ip at this point - user 1 has no active ip/port blacklist rule yet; 10.3 creates 8.8.8.8.
+
+## 10.3 — ✅ (8.8.8.8 id = 195)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> $API = "http://localhost:3000/api/firewall"
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> $H   = @("-H", "X-User-Id: 1", "-H", "Content-Type: application/json")
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> function psql-q($sql) { $sql | docker compose --env-file .env.dev -f docker-compose.dev.yml exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB' }
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"8.8.8.8\"],\"mode\":\"blacklist\"}'
+{"status":"accepted","operation_id":"95f0e4f8-ce43-4794-9a19-e8e46aa51678"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> psql-q "select id,type,mode,value,active from rules where value='8.8.8.8';"
+ id  | type |   mode    |  value  | active
+-----+------+-----------+---------+--------
+ 195 | ip   | blacklist | 8.8.8.8 | t
+(1 row)
+
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s "$API/rules" -H "X-User-Id: 1" | Select-String -Pattern '8\.8\.8\.8.{0,120}'
+
+{"ips":{"blacklist":[{"id":195,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"8.8.8.8","active":t
+rue,"expiresAt":null}],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]
+}}
+
+
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+```
+
+## 10.4 — part 1 (journalctl without sudo shows nothing -> L5: §10 journalctl lines need sudo)
+```text
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ lsmod | grep firewall_module
+systemctl is-active firewall-agent
+journalctl -u firewall-agent -n 5 --no-pager
+sudo dmesg | grep 'ruleset installed' | tail -1
+ping -c3 8.8.8.8
+ping -c3 8.8.4.4
+sudo dmesg | grep dropped | tail -2
+firewall_module        20480  0
+active
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal' can see all messages.
+      Pass -q to turn off this notice.
+-- No entries --
+[ 1127.593496] firewall_module: ruleset installed: generation 19, 1 ip (1 any, 0 src, 0 dst), 0 port
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2077ms
+
+PING 8.8.4.4 (8.8.4.4) 56(84) bytes of data.
+64 bytes from 8.8.4.4: icmp_seq=1 ttl=255 time=19.8 ms
+64 bytes from 8.8.4.4: icmp_seq=2 ttl=255 time=16.0 ms
+64 bytes from 8.8.4.4: icmp_seq=3 ttl=255 time=15.8 ms
+
+--- 8.8.4.4 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2028ms
+rtt min/avg/max/mdev = 15.757/17.157/19.751/1.835 ms
+[ 1133.206013] firewall_module: dropped 10.0.2.15 -> 8.8.8.8 (ip rule: any)
+[ 1134.237997] firewall_module: dropped 10.0.2.15 -> 8.8.8.8 (ip rule: any)
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+## 10.4 — part 2 ✅ (block 10.4 ✅ with L5)
+```text
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo journalctl -u firewall-agent -n 5 --no-pager
+Dec 21 13:52:31 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:52:41 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:52:51 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:53:01 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:53:11 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.5 — ✅ ("0 s": the VM loop started after the next sync had already applied it; within one interval either way)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[195],\"active\":false}'
+{"status":"accepted","operation_id":"bed5e75d-a9e2-45d6-8afc-901296235650"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ start=$(date +%s); until ping -c1 -W1 8.8.8.8 >/dev/null; do sleep 1; done; echo "passes after $(( $(date +%s) - start )) s"
+sudo dmesg | grep -c 'firewall_module: loaded'
+sudo dmesg | grep 'ruleset installed' | tail -2
+passes after 0 s
+2
+[ 1297.979133] firewall_module: ruleset installed: generation 36, 0 ip (0 any, 0 src, 0 dst), 0 port
+[ 1307.995188] firewall_module: ruleset installed: generation 37, 0 ip (0 any, 0 src, 0 dst), 0 port
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.6 — part 1 ✅ (down: failures, generation frozen at 43, 8.8.8.8 still dropped)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[195],\"active\":true}'
+{"status":"accepted","operation_id":"74e56233-1f34-4976-a53c-72ebbede2d71"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> Start-Sleep 15
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> docker compose --env-file .env.dev -f docker-compose.dev.yml stop backend
+[+] stop 1/1
+ ✔ Container firewall-noammazouz-dev-backend-1 Stopped                                                              1.7s
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo journalctl -u firewall-agent -n 4 --no-pager
+ping -c3 8.8.8.8
+sudo dmesg | grep 'ruleset installed' | tail -1; sleep 10; sudo dmesg | grep 'ruleset installed' | tail -1
+Dec 21 13:54:51 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:55:01 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:55:16 Ubuntu1 firewall-agent[10094]: firewall-agent: error: sync failed: stage=fetch reason=transport status=0 (Timeout was reached) consecutive_failures=1
+Dec 21 13:55:31 Ubuntu1 firewall-agent[10094]: firewall-agent: error: sync failed: stage=fetch reason=transport status=0 (Timeout was reached) consecutive_failures=2
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2038ms
+
+[ 1368.167351] firewall_module: ruleset installed: generation 43, 1 ip (1 any, 0 src, 0 dst), 0 port
+[ 1368.167351] firewall_module: ruleset installed: generation 43, 1 ip (1 any, 0 src, 0 dst), 0 port
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.6 — part 2 ✅ (block 10.6 ✅: recovered after 9 failed polls, deactivation applied, gen 47 0 ip)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> docker compose --env-file .env.dev -f docker-compose.dev.yml start backend
+[+] start 4/4
+ ✔ Container firewall-noammazouz-dev-db-1      Healthy                                                              0.0s
+ ✔ Container firewall-noammazouz-dev-migrate-1 Exited                                                               2.5s
+ ✔ Container firewall-noammazouz-dev-seed-1    Exited                                                               5.8s
+ ✔ Container firewall-noammazouz-dev-backend-1 Started                                                              0.4s
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> do { Start-Sleep 2; try { $ok = (Invoke-RestMethod http://localhost:3000/health).status } catch { $ok = $null } } until ($ok -eq 'ok'); "node healthy"
+node healthy
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[195],\"active\":false}'
+{"status":"accepted","operation_id":"d3a5d2f6-e5b9-4e95-bd0a-4e410b72bd2c"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo journalctl -u firewall-agent -n 5 --no-pager
+sudo dmesg | grep 'ruleset installed' | tail -1
+ping -c3 8.8.8.8
+Dec 21 13:57:21 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync recovered after 9 failed poll(s)
+Dec 21 13:57:21 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:57:31 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:57:41 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=0 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+Dec 21 13:57:51 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=0 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+[ 1538.500716] firewall_module: ruleset installed: generation 47, 0 ip (0 any, 0 src, 0 dst), 0 port
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+64 bytes from 8.8.8.8: icmp_seq=1 ttl=255 time=14.7 ms
+64 bytes from 8.8.8.8: icmp_seq=2 ttl=255 time=14.0 ms
+64 bytes from 8.8.8.8: icmp_seq=3 ttl=255 time=15.2 ms
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2012ms
+rtt min/avg/max/mdev = 14.046/14.649/15.184/0.467 ms
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.7 — ✅
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[195],\"active\":true}'
+{"status":"accepted","operation_id":"d83e89ea-a34b-4a31-b711-f25849b4cd01"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> do { Start-Sleep 2; try { $ok = (Invoke-RestMethod http://localhost:3000/health).status } catch { $ok = $null } } until ($ok -eq 'ok'); "node healthy"
+node healthy
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ ping -c3 8.8.8.8; ping -c3 8.8.4.4
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2072ms
+
+PING 8.8.4.4 (8.8.4.4) 56(84) bytes of data.
+64 bytes from 8.8.4.4: icmp_seq=1 ttl=255 time=16.5 ms
+64 bytes from 8.8.4.4: icmp_seq=2 ttl=255 time=17.5 ms
+64 bytes from 8.8.4.4: icmp_seq=3 ttl=255 time=19.3 ms
+
+--- 8.8.4.4 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2025ms
+rtt min/avg/max/mdev = 16.465/17.781/19.333/1.182 ms
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.8 — ✅ (run in numbered order, before 10.9, at the user's call -> L6: the "Run order" note is unneeded, 10.9 re-activates 8.8.8.8 itself)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> psql-q "select id,type,mode,value,active from rules where user_id=1 and type in ('ip','port') and mode='blacklist' and active;"
+ id  | type |   mode    |  value  | active
+-----+------+-----------+---------+--------
+ 195 | ip   | blacklist | 8.8.8.8 | t
+(1 row)
+
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[195],\"active\":false}'
+{"status":"accepted","operation_id":"b7f85014-a2ee-4015-a212-d9812f8a3f5d"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo journalctl -u firewall-agent -n 2 --no-pager
+sudo dmesg | grep 'ruleset installed' | tail -1
+ping -c3 8.8.8.8
+Dec 21 14:03:32 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=0 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+Dec 21 14:03:42 Ubuntu1 firewall-agent[10094]: firewall-agent: info: sync ok: sent=0 skipped_inactive=1 skipped_domain=0 skipped_whitelist=0
+[ 1889.296357] firewall_module: ruleset installed: generation 82, 0 ip (0 any, 0 src, 0 dst), 0 port
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+64 bytes from 8.8.8.8: icmp_seq=1 ttl=255 time=18.2 ms
+64 bytes from 8.8.8.8: icmp_seq=2 ttl=255 time=15.3 ms
+64 bytes from 8.8.8.8: icmp_seq=3 ttl=255 time=13.4 ms
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2006ms
+rtt min/avg/max/mdev = 13.383/15.631/18.201/1.979 ms
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.9 — ✅ (pre-reboot uptime not pasted; new boot shown by uptime -s 14:06:00 > 10.8's 14:03:42 journal lines, dmesg clock reset to 3.9 s, generation 1)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[195],\"active\":true}'
+{"status":"accepted","operation_id":"2bbea4fc-eaf8-49d9-9015-8f183b240abf"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+(VM: sudo systemctl reboot -i, then after logging in:)
+vboxuser@Ubuntu1:~/Desktop$ cd /media/sf_kernel-Noammazouz
+uptime -s
+lsmod | grep firewall_module
+systemctl is-active firewall-agent
+sudo journalctl -b -u firewall-agent -o short-monotonic --no-pager | grep -m1 'sync ok'
+sudo dmesg | grep -E 'firewall_module: (loaded|ruleset installed)' | head -2
+cat /sys/module/firewall_module/srcversion
+modinfo -F srcversion kernel/firewall_module.ko
+sudo nft list hooks ip | grep -E 'hook (prerouting|output)|firewall_hook_func'
+ping -c3 8.8.8.8
+ping -c3 8.8.4.4
+2026-12-21 14:06:00
+firewall_module        20480  0
+active
+[sudo: authenticate] Password:           
+[   24.183258] Ubuntu1 firewall-agent[1731]: firewall-agent: info: sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+[    3.945412] firewall_module: loaded
+[   24.308137] firewall_module: ruleset installed: generation 1, 1 ip (1 any, 0 src, 0 dst), 0 port
+8FE7F8F0E0101C6EE515A19
+8FE7F8F0E0101C6EE515A19
+	hook prerouting {
+		-2147483648 firewall_hook_func [firewall_module]
+	hook output {
+		-2147483648 firewall_hook_func [firewall_module]
+PING 8.8.8.8 (8.8.8.8) 56(84) bytes of data.
+
+--- 8.8.8.8 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2058ms
+
+PING 8.8.4.4 (8.8.4.4) 56(84) bytes of data.
+64 bytes from 8.8.4.4: icmp_seq=1 ttl=255 time=14.6 ms
+64 bytes from 8.8.4.4: icmp_seq=2 ttl=255 time=16.6 ms
+64 bytes from 8.8.4.4: icmp_seq=3 ttl=255 time=16.3 ms
+
+--- 8.8.4.4 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2097ms
+rtt min/avg/max/mdev = 14.608/15.847/16.642/0.888 ms
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.10 (a) dst — ✅ (1.1.1.1 id = 196)
+```text
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ udp1() { python3 -c "
+import socket,sys
+s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+try: s.sendto(b'x',(sys.argv[1],9)); print('sendto ok')
+except OSError as e: print('sendto:',e)" "$1"; }
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"1.1.1.1\"],\"mode\":\"blacklist\",\"direction\":\"dst\"}'
+{"status":"accepted","operation_id":"04835c29-20ac-4bed-bc46-43c466a3f9d2"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s "$API/rules" -H "X-User-Id: 1"
+{"ips":{"blacklist":[{"id":195,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"8.8.8.8","active":true,"expiresAt":null},{"id":196,"userId":1,"type":"ip","mode":"blacklist","direction":"dst","value":"1.1.1.1","active":true,"expiresAt":null}],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ udp1 1.1.1.1; ping -c3 -W2 1.1.1.1; ping -c3 8.8.4.4
+sudo dmesg | grep dropped | tail -2
+sudo dmesg | grep 'ruleset installed' | tail -1
+sendto: [Errno 1] Operation not permitted
+PING 1.1.1.1 (1.1.1.1) 56(84) bytes of data.
+
+--- 1.1.1.1 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2036ms
+
+PING 8.8.4.4 (8.8.4.4) 56(84) bytes of data.
+64 bytes from 8.8.4.4: icmp_seq=1 ttl=255 time=20.2 ms
+64 bytes from 8.8.4.4: icmp_seq=2 ttl=255 time=17.4 ms
+64 bytes from 8.8.4.4: icmp_seq=3 ttl=255 time=17.6 ms
+
+--- 8.8.4.4 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2009ms
+rtt min/avg/max/mdev = 17.379/18.416/20.228/1.285 ms
+[  237.510850] firewall_module: dropped 10.0.2.15 -> 1.1.1.1 (ip rule: dst)
+[  238.534527] firewall_module: dropped 10.0.2.15 -> 1.1.1.1 (ip rule: dst)
+[  234.947220] firewall_module: ruleset installed: generation 22, 2 ip (1 any, 0 src, 1 dst), 0 port
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.10 (b) src — ✅ (1.1.1.1 id = 197)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X DELETE "$API/rules" @H -d '{\"ids\":[196]}'
+{"status":"accepted","operation_id":"0eadc138-99b9-46c3-bdca-55299f6d59cd"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"1.1.1.1\"],\"mode\":\"blacklist\",\"direction\":\"src\"}'
+{"status":"accepted","operation_id":"b5a70add-1ec2-4b47-9a17-0440931cc452"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s "$API/rules" -H "X-User-Id: 1"
+{"ips":{"blacklist":[{"id":195,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"8.8.8.8","active":true,"expiresAt":null},{"id":197,"userId":1,"type":"ip","mode":"blacklist","direction":"src","value":"1.1.1.1","active":true,"expiresAt":null}],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ udp1 1.1.1.1; ping -c3 -W2 1.1.1.1; ping -c3 8.8.4.4
+sudo dmesg | grep dropped | tail -2
+sudo dmesg | grep 'ruleset installed' | tail -1
+sendto ok
+PING 1.1.1.1 (1.1.1.1) 56(84) bytes of data.
+
+--- 1.1.1.1 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2130ms
+
+PING 8.8.4.4 (8.8.4.4) 56(84) bytes of data.
+64 bytes from 8.8.4.4: icmp_seq=1 ttl=255 time=15.3 ms
+64 bytes from 8.8.4.4: icmp_seq=2 ttl=255 time=16.2 ms
+64 bytes from 8.8.4.4: icmp_seq=3 ttl=255 time=15.5 ms
+
+--- 8.8.4.4 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2013ms
+rtt min/avg/max/mdev = 15.272/15.648/16.218/0.409 ms
+[  315.476883] firewall_module: dropped 1.1.1.1 -> 10.0.2.15 (ip rule: src)
+[  316.501656] firewall_module: dropped 1.1.1.1 -> 10.0.2.15 (ip rule: src)
+[  315.267145] firewall_module: ruleset installed: generation 30, 2 ip (1 any, 1 src, 0 dst), 0 port
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.10 (c) any — ✅ (1.1.1.1 id = 198)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X DELETE "$API/rules" @H -d '{\"ids\":[197]}'
+{"status":"accepted","operation_id":"fec5d85b-2e11-4d77-974a-7646b7ecff39"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"1.1.1.1\"],\"mode\":\"blacklist\"}'
+{"status":"accepted","operation_id":"838514d7-329f-4f42-9786-6cefa1f577ad"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s "$API/rules" -H "X-User-Id: 1"
+{"ips":{"blacklist":[{"id":195,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"8.8.8.8","active":true,"expiresAt":null},{"id":198,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"1.1.1.1","active":true,"expiresAt":null}],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ udp1 1.1.1.1; ping -c3 8.8.4.4
+sudo dmesg | grep dropped | tail -2
+sudo dmesg | grep 'ruleset installed' | tail -1
+sendto: [Errno 1] Operation not permitted
+PING 8.8.4.4 (8.8.4.4) 56(84) bytes of data.
+64 bytes from 8.8.4.4: icmp_seq=1 ttl=255 time=15.9 ms
+64 bytes from 8.8.4.4: icmp_seq=2 ttl=255 time=15.9 ms
+64 bytes from 8.8.4.4: icmp_seq=3 ttl=255 time=44.1 ms
+
+--- 8.8.4.4 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2003ms
+rtt min/avg/max/mdev = 15.869/25.307/44.143/13.319 ms
+[  316.501656] firewall_module: dropped 1.1.1.1 -> 10.0.2.15 (ip rule: src)
+[  404.062593] firewall_module: dropped 10.0.2.15 -> 1.1.1.1 (ip rule: any)
+[  405.541165] firewall_module: ruleset installed: generation 39, 2 ip (2 any, 0 src, 0 dst), 0 port
+```
+
+## 10.10 (d) cleanup — ✅ (block 10.10 ✅; L4: §10 had no VM command for (d), reviewer added the ping)
+```text
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s -X DELETE "$API/rules" @H -d '{\"ids\":[198]}'
+{"status":"accepted","operation_id":"85f4f56e-2db3-422e-9089-04dd5cf73751"}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s "$API/rules" -H "X-User-Id: 1"
+{"ips":{"blacklist":[{"id":195,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"8.8.8.8","active":true,"expiresAt":null}],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ sudo dmesg | grep 'ruleset installed' | tail -1
+udp1 1.1.1.1; ping -c3 -W2 1.1.1.1
+[  455.714908] firewall_module: ruleset installed: generation 44, 1 ip (1 any, 0 src, 0 dst), 0 port
+sendto ok
+PING 1.1.1.1 (1.1.1.1) 56(84) bytes of data.
+64 bytes from 1.1.1.1: icmp_seq=1 ttl=255 time=14.5 ms
+64 bytes from 1.1.1.1: icmp_seq=2 ttl=255 time=16.3 ms
+64 bytes from 1.1.1.1: icmp_seq=3 ttl=255 time=16.0 ms
+
+--- 1.1.1.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2006ms
+rtt min/avg/max/mdev = 14.538/15.593/16.256/0.754 ms
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+```
+
+## 10.11 — ✅
+```text
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$ python3 tests/system_test.py; echo "exit $?"
+PASS P0 preflight
+PASS P1 create ip blacklist rule
+PASS P2 ip rule enforced
+PASS P3 port rule enforced
+PASS P3a ip dst rule: outgoing dropped
+PASS P3b ip src rule: reply dropped
+PASS P3c direction cleanup
+PASS P4 deactivate ip rule
+PASS P5 cleanup
+exit 0
+vboxuser@Ubuntu1:/media/sf_kernel-Noammazouz$
+
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz> curl.exe -s "$API/rules" -H "X-User-Id: 1" | Select-String -Pattern '1\.1\.1\.1|1\.0\.0\.1|5555'
+PS C:\Users\mazou\OneDrive\desktop\firewall-Noammazouz>
+```
+
+§7 Criteria self-check (plan item 4 "Done when")
+| Criteria | Status | Evidence |
+|---|---|---|
+| uninstall first, build both, install | ✅ Met | M17 10.0, 10.1, 10.2 |
+| re-run Task 8's 8 steps incl. reboot + direction checks | ✅ Met | 10.3-10.9, 10.10 (a)-(d), 10.11 |
+| update Docs/stage12_verification.md | ✅ Met | §10 written (abc3168), outputs + verdict (1cef07f) |
+| README rule-semantics table | ✅ Met | spec 16 (Reviewed) |
+| `firewall-agent --version` prints `protocol 2` | ✅ Met | 10.2: firewall-agent 2.0.0 (protocol 2) |
+| dmesg `ruleset installed` with the three IP counts | ✅ Met | 10.2, 10.4, 10.9, 10.10 |
+| every step in the updated log judged pass | ✅ Met | 10.12 table, 12/12 pass |
+| loaded srcversion = build after reboot, hook on both points (REVIEW M17) | ✅ Met | 10.9 |
+
+§8 Verdict: PASS. fix_plan: Manual M17 observed and Reviewed ticked. Commits: 1cef07f docs: record close-out
+verification; this entry + fix_plan: docs(ralph): review spec 17 - pass.
+Gates: files read ✅ · criteria re-run ✅ · APIs verified n/a (no code) · compiler-eye n/a (no C) · audit as its
+own step ✅ · M17 done (10.0-10.11 all ✅) · log entry written ✅ · committed ✅
+
+================================================================================
 END OF LOG
 ================================================================================

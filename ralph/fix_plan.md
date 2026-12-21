@@ -96,8 +96,9 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>SPEC17-REVERIFY-COMPLETE</promise>` · max iterations 8 · **manual M17 (uninstall, install, Task 8 + reboot + direction)**
   - [x] Approved (user, H2 — 2026-12-08)
   - [x] Implemented (Sonnet) — 2026-12-21 pass 1 (log "SPEC 17 IMPLEMENTATION (pass 1)")
-  - [ ] Manual M17 observed (user — REVIEW §6)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M17 observed (user — REVIEW §6) — 2026-12-21, blocks 10.0–10.11 ✅ (`Docs/stage12_verification.md` §10, log "SPEC 17 REVIEW: pass" §6)
+  - [x] Reviewed (Opus) — 2026-12-21 **pass** (log "SPEC 17 REVIEW: pass"); 6 Low notes carried (L1 conf.example user-directed,
+    L2 G6/G8 evidence, L3 snapshot placement, L4 10.10 (d) no VM command, L5 §10 `journalctl` needs `sudo`, L6 "Run order" note)
 
 - **Item 5** — AI chat records under `Docs/ai/` — **no spec** (plan ruling 17: "Undecided" in the plan of
   record). See Q1.
@@ -215,6 +216,8 @@ Continue with the rest of the spec rather than guessing.
 
 - **Q13 — L4 still open.** `deploy/firewall-agent.conf.example:21` still says "100 requests" (the app's limits are
   1000 reads / 100 writes). Spec 17 forbids any script / config change, so it was not touched. **Fixed 2026-12-21 at the user's request:** the comment now says 1000 reads / 100 writes.
+- **Reviewer (2026-12-21):** Q13 — the user confirmed in the spec 17 review that they asked for `f0525f6`; accepted as
+  user-directed (carried as L1, scope only).
 
 ### From the planning session (2026-12-08) — for the user
 
