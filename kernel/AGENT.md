@@ -26,7 +26,7 @@ The app side (Node read API, Python writer, PostgreSQL) is a **different repo**,
 | User | Ubuntu VM (VirtualBox, kernel `7.0.0-30-generic`), repo on a shared folder | every build, load, test, reboot |
 
 VM facts (recorded at spec 01's review): Ubuntu **26.04 LTS**, gcc 15.2.0, libcurl 8.18.0, cJSON
-1.7.19, libnl-3 / libnl-genl-3 3.12.0. Repo path in the VM: `/media/sf_kernel-Noammazouz`. The VM has
+1.7.19, libnl-3 / libnl-genl-3 3.12.0. Repo path in the VM: `/media/sf_Firewall/kernel`. The VM has
 **no `git` and no `curl` CLI** (use `wget`, `python3`; restore mutations from a `/tmp` copy). Host-only
 network: VM `192.168.56.101`, Windows host `192.168.56.1` (Node API on port 3000).
 
