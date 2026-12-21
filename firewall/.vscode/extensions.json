@@ -1,0 +1,20 @@
+{
+  // Prompted on first open of the workspace. Nothing here is required to *run* the project
+  // - it all runs in Docker - but the debug configurations in launch.json will not resolve
+  // without the Python pair below.
+  "recommendations": [
+    // Provides the Testing panel, test discovery and "Python: Select Interpreter".
+    "ms-python.python",
+    // Provides the debugger itself: the `"type": "debugpy"` used by the two Python attach
+    // configurations in launch.json resolves to this extension. It ships its own copy of
+    // debugpy, which is why nothing needs to be pip-installed for HOST-side debugging -
+    // python-rule-service/requirements-dev.txt exists for the container, which has no
+    // extension to borrow from. ms-python.python installs this as a dependency.
+    "ms-python.debugpy",
+    // Type checking and import resolution for the Python service.
+    "ms-python.vscode-pylance",
+    // TypeScript side: lint and format on save, matching node-service's own config.
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode"
+  ]
+}

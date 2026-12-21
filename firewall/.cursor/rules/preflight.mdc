@@ -1,0 +1,47 @@
+---
+description: Mandatory preflight - read the project rule files before any work, and the gates to pass before saying "done"
+alwaysApply: true
+---
+
+# Preflight (mandatory, every conversation that edits or runs anything)
+
+`@file` mentions in rules are hints, **not** loads - `FIREWALL_RULES.md` was "referenced" for weeks
+and its content was never in context. The only way to know a rule is to **Read the file with the tool**.
+
+## 1. Before the first edit or state-changing command, Read these (tool calls, not memory)
+
+1. `AGENT.md` - build/test commands and non-negotiable gates
+2. `.cursor/rules/FIREWALL_RULES.md` - the project's law
+3. `ralph/PROMPT.md` - **whenever the task touches `ralph/`, a spec, or Project 7**
+4. The spec / plan the task names (`ralph/specs/NN-*.md`, `docs/plans/*`)
+
+Open the first reply with a **`Preflight`** block: the files read, plus one concrete rule from each
+that applies to this task. If you cannot name one, you did not read it - go back.
+Skip only for pure Q&A that touches no file and runs no command.
+
+## 2. Hard rules that have already been broken once (do not need a lookup)
+
+- **Never stub or mock past a real failure.** Database down -> start it
+  (`docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db`; Docker Desktop is at
+  `C:\Program Files\Docker\Docker\Docker Desktop.exe`). Unreachable broker -> record **Blocked**.
+- **Verify by executing**, paste real output. A tick is a claim; output is evidence.
+- **Docs are part of done**: `docs/AI convestion.txt` entry in the same session - not after being asked.
+- **Security Audit is its own step** (`npm audit` / `pip-audit` + the category checklist) before any
+  final summary, proactively.
+- **Commit** with Conventional Commits when a Ralph spec is done. Never push. Never to `main`.
+- Counts in docs are **measured**, never copied; after changing a test count grep every doc for the old one.
+- **Real credentials live in `.env.dev`.** Starting the Python container *consumes real queue messages*;
+  check the queue first. Never destroy broker topology.
+- Tutor mode (`tutor.mdc`) applies unless the user says implement mode, or `ralph/` work is underway.
+
+## 3. Before the final summary, answer each line in the reply (a line you cannot answer = not done)
+
+| Gate | Evidence |
+|---|---|
+| Rule files read this session | named in the Preflight block |
+| Every acceptance criterion run **this pass** | output pasted in the log entry |
+| Nothing stubbed to get green | or: what was blocked and why |
+| `docs/AI convestion.txt` entry written | |
+| Security Audit run as a separate step | |
+| Stale docs grepped (old counts, "idles", "Phase 7 adds") | |
+| Committed (or why not) | |
