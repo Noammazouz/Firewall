@@ -86,7 +86,7 @@ Review spec NN per ralph/REVIEW.md.
   CHANGELOG → `ralph/specs/16a-initramfs-refresh.md`
   Promise: `<promise>SPEC16A-INITRAMFS-COMPLETE</promise>` · max iterations 6 · **manual M16a (two reboots)**
   - [x] Approved (user, H2 — 2026-12-20)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-21 pass 1 (log "SPEC 16a IMPLEMENTATION (pass 1)")
   - [ ] Manual M16a observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
