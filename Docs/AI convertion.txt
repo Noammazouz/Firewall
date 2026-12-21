@@ -7659,6 +7659,162 @@ G8 Committed with Conventional Commits; git status clean (see below).
 G9 Shell-eye: no C changed. Substitutions quoted in commands; `command -v ... >/dev/null 2>&1` POSIX;
    no [[ , $'..' or arrays (grep found none). `sh -n` is the reviewer's.
 
+SESSION - 2026-12-21 - SPEC 16a REVIEW: pass
+
+Reviewer: Opus, fresh session, per ralph/REVIEW.md. <start> = 2095e64; commits 385bbb2 (fix(deploy)), 0416e5e
+(docs(ralph) implemented). Verdict: PASS. Static §2-§5 clean (no Critical/High; 3 Low log notes + L4 carried);
+M16a blocks 1-5 all observed ✅ by the user in the VM.
+
+§0 Preflight (Read tool, this session)
+| File | Rule applied |
+|---|---|
+| AGENT.md | implementer writes only, user runs every build/reboot in the VM; log above END OF LOG |
+| ralph/PROMPT.md | every criterion pasted as run; G3 against real source, not memory |
+| ralph/REVIEW.md | §6 manual only after §2-§5 clean; Reviewed not ticked until M16a observed |
+| Docs/plans/closeout-ralph-plan.md | rulings 20/21 (reboots are manual); ruling 16 (item 4 needs the reboot) |
+| ralph/specs/16a-initramfs-refresh.md | additions only; step 7 last in install.sh, step 6 before "kept $CONF" |
+| Docs/plans/kernel-repo-todo-stages-1-12.md | item 4 "Done when" (spec 17's); 16a makes its reboot trustworthy |
+
+§1 Orient: git log 2095e64..HEAD -> 0416e5e, 385bbb2. Full diff read (deploy/install.sh +13, deploy/uninstall.sh
++12, README +8/-1, CHANGELOG +2, fix_plan 1 line, log +41). Implementer entry "SPEC 16a IMPLEMENTATION (pass 1)"
+read. First review (no previous findings).
+
+§2 Static re-check (Git Bash, repo root, re-run)
+1. grep -A7 '^- \*\*16\*\*' ... | grep -c '\[x\] Reviewed' -> 1; Q11 answer -> fix_plan.md:194 ✅
+2. deploy/install.sh:116 and deploy/uninstall.sh:58 `if ! update-initramfs -u -k "$(uname -r)"; then` ✅
+3. install.sh: 97 enable --now < 111/113/116 update-initramfs < 120 step "done";
+   uninstall.sh: 49 make -C kernel uninstall < 53/55/58 < 63 kept $CONF ✅
+4. command -v: install.sh:112, uninstall.sh:54. exit 1: install.sh 16,37,64,73,105,114,118; uninstall.sh 13,56,60
+   - new ones (114,118 / 56,60) inside the new step ✅
+5. git diff 2095e64..HEAD -- deploy/install.sh deploy/uninstall.sh | grep -E '^-[^-]' -> no output (rc 1) ✅
+6. README initramfs: 137,138,140 (## Install 120-165), 233 (## Uninstall 225-235); update-initramfs -u -k: 138,140 ✅
+7. CHANGELOG initramfs -> lines 38 AND 39 (the one bullet wraps), between ## [2.0.0] (8) and ## [1.0.1] (48).
+   Criterion says "1 line"; content = spec D's "one bullet". ⚠️ L1 (criterion wording; log claimed "one line (38)").
+8. frozen-path diff --stat -> empty ✅
+9. diff --stat -> CHANGELOG.md, Docs/AI convertion.txt, README.md, deploy/install.sh, deploy/uninstall.sh,
+   ralph/fix_plan.md (6 files, 78+/2-) ✅
+G3 verified: https://manpages.ubuntu.com/manpages/resolute/man8/update-initramfs.8.html - "Provided by: dracut
+(110-11ubuntu0.1)", a dracut-adapted wrapper. SYNOPSIS `update-initramfs {-c|-d|-u} [-k version] [-v] ...`;
+-u "updates an existing initramfs"; -k names the kernel version (e.g. `uname -r`). Usage legal. The implementer
+cited the noble (initramfs-tools) page, not fetched -> L3.
+Shell-eye pass redone: bash-ism grep (`[[`, `$'`, `local`, `function`, `==`, `((`) -> only `==>` inside echo
+strings (false positive). Command-argument substitutions quoted; unquoted $(uname -r) only inside double-quoted
+echo/step text. Under set -eu each new command sits in `if !`, so a failure prints its line to stderr and
+exits 1; install.sh step 7 runs after the agent is active (not left down); uninstall.sh step 6 runs after
+modules-load.d (step 3) and the module (step 5) are gone, so dracut no longer collects it.
+
+§3 Hunt
+| Check | Result |
+|---|---|
+| Weakened tests | no test, probe or kernel file in the diff (criterion 8 empty) |
+| Test that cannot fail | mutation = the pre-16a scripts (observed red in M15 blocks 3-4: stale 8F7F module after reboot); green = M16a blocks 3-5 below |
+| Error paths | both new failures: stderr line + exit 1, nothing removed or left half-done; agent running (install) |
+| Concurrency / hostile inputs / protocol | n/a: no C, no Netlink, no JSON in the diff |
+| Ordering | update after install / removal, as the spec says; nothing pulled from spec 17 |
+| Fail-safe | a failing step 7 leaves module + agent installed and running; no rules cleared |
+| Scope creep | grep initramfs in Makefiles/units/C -> none; no dracut config; steps 1-6 / 1-5 unchanged (criterion 5) |
+| Spec defects | criterion 7 "1 line" vs a wrapped bullet (L1) |
+| Requirements in prose | §A why-comment ✅ (install.sh:108-110); §B comment ✅ (uninstall.sh:51-52); §C sentences + srcversion check ✅; §D bullet under Fixed ✅ |
+| False claims | none of "compiled/run"; L1's "one line (38)" is an inaccurate reproduction (Low) |
+
+§4 Security audit
+4a. Implementer G6 present, short; evidence = criterion 5 and the quoting statement. Acceptable.
+4b.
+| Category | Finding | Severity |
+|---|---|---|
+| Input validation | no new input; only $(uname -r) | none |
+| Bounds & integer overflow | n/a: no C (criterion 8) | none |
+| Memory safety | n/a: no C | none |
+| Concurrency | n/a: no C | none |
+| Privilege | scripts already require root (install.sh:14, uninstall.sh:11); unit unchanged (criterion 8) | none |
+| Fail-safe behaviour | step 7 last; failure keeps module, rules and agent; message names the manual command | none |
+| Error leakage | stderr text only, no internal state | none |
+| Log injection & flooding | no new log path | none |
+| Secrets & config | nothing hardcoded; conf.example untouched (L4 still open) | none |
+| Network exposure | none added | none |
+| Dependencies | update-initramfs (dracut, part of the 26.04 base install); guarded by command -v | none |
+| Kernel boundary | kernel untouched | none |
+
+§5 Rules compliance
+| Rule | Evidence | OK |
+|---|---|---|
+| Kernel / agent code rules | no C changed (criterion 8 empty) | n/a |
+| Protocol header | untouched | yes |
+| Git: branch, Conventional Commits, no push/main | feature/closeout-stages-1-12; fix(deploy): / docs(ralph): | yes |
+| Docs: entry above END OF LOG; README change allowed by spec C | yes | yes |
+| G1-G9 table | present; G2 outputs paraphrased, G7 stat / G8 status not pasted ("see below", nothing below) -> L2; G3 not fetched -> L3 | partial (Low) |
+
+§6 Manual M16a (user, VM, 2026-12-21; snapshot taken first)
+Block 1 - `sh -n deploy/install.sh && sh -n deploy/uninstall.sh && echo syntax ok`
+    syntax ok                                                                                         ✅
+Block 2 - `sudo sh deploy/install.sh 2>&1 | grep -E '^==>|install.sh:'`; date; initrd listing; srcversions
+    ==> 1. checking build outputs
+    ==> 2. kernel module -> /lib/modules/7.0.0-30-generic/extra, depmod, modprobe
+    ==> 3. boot-time load: /etc/modules-load.d/firewall.conf
+    ==> 4. agent -> /usr/local/sbin/firewall-agent, README -> /usr/local/share/doc/firewall-agent/README.md
+    ==> 5. configuration: /etc/firewall-agent.conf
+    ==> 6. systemd unit: /etc/systemd/system/firewall-agent.service
+    ==> 7. initramfs: update-initramfs -u -k 7.0.0-30-generic (the boot-time copy of the module)
+    ==> done
+    Mon Dec 21 13:21:41 UTC 2026
+    -rw------- 1 root root 38256814 Dec 21 13:21 /boot/initrd.img-7.0.0-30-generic
+    -rw-r--r--   1 root     root        27104 Dec 21 13:21 usr/lib/modules/7.0.0-30-generic/extra/firewall_module.ko
+    F49A3A474DEA8AC887CA829
+    F49A3A474DEA8AC887CA829                                                                           ✅
+Block 3 - reboot; srcversion loaded vs build; nft hooks; journal
+    F49A3A474DEA8AC887CA829
+    F49A3A474DEA8AC887CA829
+    	hook prerouting {
+    		-2147483648 firewall_hook_func [firewall_module]
+    	hook output {
+    		-2147483648 firewall_hook_func [firewall_module]
+    (journalctl without sudo: "-- No entries --", re-run with sudo:)
+    Dec 21 13:25:21 Ubuntu1 firewall-agent[1916]: firewall-agent: info: sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+    Dec 21 13:25:31 Ubuntu1 firewall-agent[1916]: firewall-agent: info: sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+    Dec 21 13:25:41 Ubuntu1 firewall-agent[1916]: firewall-agent: info: sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0   ✅
+Block 4 - `sudo sh deploy/uninstall.sh 2>&1 | grep -E '^==>|uninstall.sh:'`; initrd grep -c firewall; reboot
+    ==> 1. stop and disable firewall-agent.service, remove the unit
+    ==> 2. remove /usr/local/sbin/firewall-agent and /usr/local/share/doc/firewall-agent/README.md
+    ==> 3. remove /etc/modules-load.d/firewall.conf
+    ==> 4. unload firewall_module
+    ==> 5. remove the module from /lib/modules/7.0.0-30-generic/extra, depmod
+    ==> 6. initramfs: update-initramfs -u -k 7.0.0-30-generic (drop the boot-time copy)
+    ==> done
+    0
+    (after reboot) lsmod | grep -c '^firewall_module ' ; ls /sys/module/firewall_module
+    0
+    ls: cannot access '/sys/module/firewall_module': No such file or directory                       ✅
+    (before 16a this printed 1 - the stale initramfs copy, M15)
+Block 5 - install again; reboot
+    ==> 1. ... ==> 7. initramfs: update-initramfs -u -k 7.0.0-30-generic (the boot-time copy of the module)
+    ==> done
+    (after reboot)
+    F49A3A474DEA8AC887CA829
+    F49A3A474DEA8AC887CA829
+    2
+    Dec 21 13:34:19 Ubuntu1 firewall-agent[1867]: firewall-agent: info: sync ok: sent=0 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0
+    Windows `git status --short` -> empty                                                             ✅
+
+§7 Criteria vs the plan of record (item 4, which 16a serves; Q11 (A))
+| Criteria | Status | Evidence |
+|---|---|---|
+| Q11 (A): install/uninstall regenerate the initramfs | ✅ Met | §2 crit 2-4; M16a blocks 2, 4 |
+| After a reboot the loaded module = the build, hooked at both points | ✅ Met | M16a blocks 3, 5 |
+| Uninstall + reboot -> module not loaded | ✅ Met | M16a block 4 |
+| README / CHANGELOG state it | ✅ Met | §2 crit 6, 7 |
+| Item 4 "--version prints protocol 2" | ⚠️ spec 17 | M17 |
+| Item 4 "dmesg ruleset installed with three IP counts" | ⚠️ spec 17 | M17 |
+| Item 4 "every step judged pass" (incl. reboot) | ⚠️ spec 17 | M17 10.9 (now trustworthy) |
+
+Carried Low notes (no action for 16a):
+- L1 criterion 7 "1 line" vs a wrapped bullet (spec wording); log said "one line (38)".
+- L2 log paraphrases outputs; G7 diff stat and G8 git status not pasted.
+- L3 G3 cited the noble initramfs-tools page, not fetched; reviewer verified the 26.04 dracut page.
+- L4 (from spec 16) deploy/firewall-agent.conf.example:21 "100 requests" - still for spec 17.
+
+Gates: files read ✅ · criteria re-run ✅ · API (update-initramfs(8), 26.04) verified ✅ · shell-eye pass redone ✅
+· audit as its own step ✅ · M16a done (5/5) ✅ · log entry written ✅ · committed ✅
+
 ================================================================================
 END OF LOG
 ================================================================================

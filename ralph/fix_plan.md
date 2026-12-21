@@ -87,8 +87,9 @@ Review spec NN per ralph/REVIEW.md.
   Promise: `<promise>SPEC16A-INITRAMFS-COMPLETE</promise>` · max iterations 6 · **manual M16a (two reboots)**
   - [x] Approved (user, H2 — 2026-12-20)
   - [x] Implemented (Sonnet) — 2026-12-21 pass 1 (log "SPEC 16a IMPLEMENTATION (pass 1)")
-  - [ ] Manual M16a observed (user — REVIEW §6)
-  - [ ] Reviewed (Opus)
+  - [x] Manual M16a observed (user — REVIEW §6) — 2026-12-21, blocks 1–5 ✅ (log "SPEC 16a REVIEW: pass" §6)
+  - [x] Reviewed (Opus) — 2026-12-21 **pass** (log "SPEC 16a REVIEW: pass"); 3 Low log notes carried (L1 criterion 7
+    wording, L2 outputs paraphrased, L3 G3 not fetched); L4 from 16 still open for 17
 
 - **17** — Item 4: the re-verification record (`Docs/stage12_verification.md` §10) and the plan's closing
   section → `ralph/specs/17-reverification-record.md`
