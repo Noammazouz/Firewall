@@ -3,15 +3,16 @@
 A stateless IPv4 packet-filtering firewall: an out-of-tree Linux kernel module that enforces a
 ruleset, and a small user-space agent that keeps that ruleset in step with the firewall
 application. Built across stages 10–12 of the Cyber Security project; this is stage 12,
-**Netfilter Integration**: agent version `1.0.1`, kernel module `1.0.0`, protocol `1`.
+**Netfilter Integration**, after its close-out (rule `direction`): agent version `2.0.0`, kernel
+module `2.0.0`, protocol `2`.
 
 The rules live in the firewall application (`../firewall-Noammazouz`): users create, activate and
 delete them through its Node.js API, a Python service is the single writer into PostgreSQL, and
 Node.js serves them back on `GET /api/firewall/rules`. On the firewall host, `firewall-agent`
 polls that endpoint, validates and converts the active rules, and pushes the **complete** ruleset
 into `firewall_module.ko` with one Generic Netlink command, `REPLACE_RULES`. The module only stores
-that snapshot and applies it in a Netfilter hook on `PRE_ROUTING`; it never sees HTTP, JSON, a file
-or a database. A failure anywhere on the way keeps the last ruleset the kernel accepted.
+that snapshot and applies it in Netfilter hooks on `PRE_ROUTING` and `LOCAL_OUT`; it never sees
+HTTP, JSON, a file or a database. A failure anywhere on the way keeps the last ruleset the kernel accepted.
 
 ```mermaid
 flowchart LR
@@ -22,7 +23,7 @@ flowchart LR
     pg -->|SELECT| node[Node.js API<br/>GET /api/firewall/rules]
     node -->|HTTP JSON, X-User-Id<br/>every POLL_INTERVAL_SECONDS| agent[firewall-agent<br/>user space, systemd]
     agent -->|Generic Netlink<br/>REPLACE_RULES, CAP_NET_ADMIN| mod[firewall_module.ko<br/>RCU ruleset]
-    mod -->|hook on PRE_ROUTING| nf{Netfilter verdict<br/>NF_DROP / NF_ACCEPT}
+    mod -->|hooks on PRE_ROUTING and LOCAL_OUT| nf{Netfilter verdict<br/>NF_DROP / NF_ACCEPT}
 ```
 
 **Work inside a disposable VM.** A kernel module runs with full kernel privileges, so a bug here
@@ -44,9 +45,9 @@ before the first `insmod` or `install.sh`, and commit before each test.
 
 **Why PostgreSQL is the authoritative state.** It is the only copy that is durable and shared:
 the application writes there and nowhere else. The kernel's copy is a cache — the module starts
-every load with an empty ruleset (`kernel/firewall_module.c:629-632`) and a reboot erases it; the
+every load with an empty ruleset (`kernel/firewall_module.c:883-887`) and a reboot erases it; the
 service brings it back by re-reading the API at boot, not from any local file
-(`deploy/firewall-agent.service:3-7`, `ExecStart` at `:26`). If the two ever disagree, the next
+(`deploy/firewall-agent.service:3-7`, `ExecStart` at `:27`). If the two ever disagree, the next
 poll makes the kernel match the database, never the other way round.
 
 **Why the agent talks to Node.js rather than directly to the database.** Node.js owns the read
@@ -54,21 +55,21 @@ contract (the grouped `ips/domains/ports × blacklist/whitelist` shape) and the 
 (`X-User-Id`). Going through it keeps database credentials off the firewall host, keeps Python as
 the single writer and Node.js as the single reader API, and means a schema change in PostgreSQL
 does not break the kernel side. The agent therefore only knows a URL and a user id: it builds one
-GET with that header (`firewall-agent/src/http.c:18`, `:162`) and nothing else.
+GET with that header (`firewall-agent/src/http.c:18`, `:167`) and nothing else.
 
 **Why Generic Netlink is only the user-space-to-kernel boundary.** The kernel cannot do
 HTTP/TLS/JSON, and the packet path cannot block on a network call. So everything that talks to the
 outside world stays in user space, and the only thing that crosses into the kernel is a small,
-typed message: a rule count and a nested list of `{id, type, IPv4 | port}` entries defined in one
-shared header (`kernel/firewall_protocol.h:39-69`). The kernel checks it against a strict
-attribute policy (`kernel/firewall_module.c:286-297`), cross-checks the count, and only a
-`CAP_NET_ADMIN` process may send it (`GENL_ADMIN_PERM`, `kernel/firewall_module.c:470`).
+typed message: a rule count and a nested list of `{id, type, IPv4 + direction | port}` entries
+defined in one shared header (`kernel/firewall_protocol.h:40-91`). The kernel checks it against a
+strict attribute policy (`kernel/firewall_module.c:397-410`), cross-checks the count, and only a
+`CAP_NET_ADMIN` process may send it (`GENL_ADMIN_PERM`, `kernel/firewall_module.c:629`).
 
 ## Layout
 
 ```
 kernel/
-├── firewall_module.c      module: ruleset, RCU swap, Generic Netlink family, Netfilter hook
+├── firewall_module.c      module: ruleset, RCU swap, Generic Netlink family, Netfilter hooks
 ├── firewall_protocol.h    the Generic Netlink contract (the only file shared with the agent)
 └── Makefile               Kbuild wrapper; `install` / `uninstall` (/lib/modules/$(uname -r)/extra)
 firewall-agent/
@@ -86,6 +87,7 @@ tests/system_test.py       Task 9 system test (Python 3 standard library, runs i
 Docs/
 ├── stage12_verification.md        stage 12: end-to-end evidence (brief Task 8)
 ├── plans/stage12-ralph-plan.md    stage 12 plan and rulings
+├── plans/closeout-ralph-plan.md   stage 1-12 close-out plan and rulings (direction, LOCAL_OUT)
 ├── task9_verification.md          stage 11: filtering evidence
 └── task1_*                        stage 10: strace trace and write-up
 CHANGELOG.md
@@ -95,8 +97,10 @@ Build artifacts (`*.ko`, `*.o`, `build/`, …) are excluded via `.gitignore`.
 
 ## Requirements
 
-Ubuntu (tested on 26.04 LTS, kernel `7.0.0-30-generic`) with headers for the running kernel and the
-agent's libraries:
+**Ubuntu 26.04 LTS / Linux 7.0 or newer**, with headers for the running kernel and the agent's
+libraries. The module's sort comparators use `cmp_int()`, which older kernels do not have: a build
+against 6.8 headers (Ubuntu 24.04) stops with `implicit declaration of function 'cmp_int'`. It was
+built and run on `7.0.0-30-generic`.
 
 ```bash
 sudo apt install build-essential linux-headers-$(uname -r) pkg-config \
@@ -167,12 +171,13 @@ The agent reads a fourth variable, `FIREWALL_LOCK_FILE`; the unit already sets i
 After editing: `sudo systemctl restart firewall-agent`. An invalid configuration makes the agent
 exit `2`, which systemd does not restart (fix the file, then restart).
 
-**The API rate limit is shared.** The application's limiter allows 100 requests per 15 minutes
-**per client address**. At the default 10 s the agent alone makes 90 of them, so anything else
-from the same address — the system test, a manual `wget` from the VM — can push the agent's polls
-to `429`. The kernel keeps its rules, but changes stall until the window passes. Use `30` s or
-more when other clients share the address; before running the system test, wait out the window or
-restart the backend (as in `Docs/stage12_verification.md` §7).
+**The API rate limit is shared.** The application keeps two limiters, each per client address: reads
+(`GET` / `HEAD`, which is all the agent sends) allow 1000 requests per 15 minutes, writes allow 100
+(`CONSTANTS.RATE_LIMIT` in the app's `env.ts`). At the default 10 s the agent makes 90 reads per
+window, so other readers on the same address — a manual `wget` from the VM, a short poll interval —
+share the 1000. Over the limit the polls get `429`: the kernel keeps its rules, but changes stall
+until the window passes. The system test's rule writes count against the separate write limit.
+(`Docs/stage12_verification.md` §7 describes the older single limit of 100.)
 
 ## Run and observe
 
@@ -180,9 +185,9 @@ restart the backend (as in `Docs/stage12_verification.md` §7).
 systemctl status firewall-agent
 journalctl -u firewall-agent -f        # "sync ok: sent=N skipped_inactive=…", "sync failed: stage=… reason=…",
                                        # "sync recovered after N failed poll(s)"
-sudo dmesg | grep firewall_module      # "loaded", "ruleset installed: generation G, I ip, P port",
-                                       # ratelimited "dropped A -> B (ip rule)" / "… dport N (port rule)"
-firewall-agent --version               # firewall-agent 1.0.1 (protocol 1)
+sudo dmesg | grep firewall_module      # "loaded", "ruleset installed: generation G, I ip (A any, S src, D dst), P port",
+                                       # ratelimited "dropped A -> B (ip rule: src|dst|any)" / "… dport N (port rule)"
+firewall-agent --version               # firewall-agent 2.0.0 (protocol 2)
 ```
 
 One sync by hand (another copy may not run while the service holds the lock, so give it its own):
@@ -201,9 +206,12 @@ python3 tests/system_test.py           # from the repo root, in the VM, with the
 ```
 
 `tests/system_test.py` drives the real chain: it creates an ip rule (`1.1.1.1`) and a port rule
-(`5555`) through the API, observes both enforced against controls (`8.8.4.4`, port `5556`),
-deactivates the ip rule and observes only it lifted, then deletes both. It refuses to run if those
-values already exist and deletes only the ids it created, even after a failure. Configure it with
+(`5555`) through the API, observes both enforced against controls (`8.8.4.4`, port `5556`), then
+proves direction with a second address (`1.0.0.1`): a `dst` rule makes the host's own send fail
+at once with `EPERM`, replaced by a `src` rule the send goes out but no reply comes back (timeout),
+and after cleanup the replies return. It deactivates the first ip rule and observes only it lifted,
+then deletes everything. It refuses to run if those values already exist and deletes only the ids
+it created, even after a failure. Configure it with
 `SYSTEM_TEST_API_BASE`, `SYSTEM_TEST_USER_ID` and `SYSTEM_TEST_WAIT_S`. The full end-to-end record
 is `Docs/stage12_verification.md`.
 
@@ -221,11 +229,16 @@ under `/usr/local/share/doc/firewall-agent` included) and the `modules-load.d` e
 
 | Rule in the API | Enforced as |
 |---|---|
-| `ip` + `blacklist`, active | drop IPv4 packets whose **source or destination** is that address |
-| `port` + `blacklist`, active | drop TCP and UDP packets whose **destination port** is that port (`1–65535`); non-first fragments are not port-matched |
+| `ip` + `blacklist` + `direction: src`, active | drop IPv4 packets whose **source** is that address |
+| `ip` + `blacklist` + `direction: dst`, active | drop IPv4 packets whose **destination** is that address — including the host's own outgoing packets (the sender gets `EPERM`) |
+| `ip` + `blacklist` + `direction: any` (or no `direction`), active | drop packets whose source **or** destination is that address |
+| `port` + `blacklist`, active | drop TCP and UDP packets whose **destination port** is that port, incoming or outgoing (`1–65535`); non-first fragments are not port-matched; ports have no direction |
 | `domain` (any mode) | skipped and counted — not supported |
-| `whitelist` (any type) | skipped and counted — not supported |
+| `whitelist` (any type) | skipped and counted — not supported (a later stretch goal; needs connection tracking) |
 | inactive (`active: false`) | skipped and counted |
+
+A `direction` other than `src` / `dst` / `any`, or a direction on a port rule other than `any`,
+rejects the whole poll like any invalid field.
 
 A poll is all or nothing. A supported rule with invalid data, malformed JSON, a non-2xx status, a
 missing group, a transport error, or more than 1024 supported rules rejects the **whole** poll:
@@ -235,18 +248,38 @@ There is no "clear" command.
 A **valid empty** response — no active supported rules — is a real state: it is sent as an empty
 ruleset and clears the kernel rules on purpose. A failed request never does.
 
+## Lock-out warning
+
+**Never create an IP rule, in any direction, for the firewall host's own address (`192.168.56.101`
+here) or for the API host (`192.168.56.1`), and never a port rule for the API's port (`3000`).**
+With hooks at `PRE_ROUTING` and `LOCAL_OUT`, each of these drops either the agent's request or the
+API's reply.
+
+The agent then can no longer fetch, so it keeps enforcing its last ruleset — including the bad
+rule — and deleting the rule in the web app changes nothing on the host.
+
+Recovery, on the firewall host's console (not over the network):
+
+```bash
+sudo systemctl stop firewall-agent && sudo rmmod firewall_module
+# delete the rule in the application, then:
+sudo modprobe firewall_module && sudo systemctl start firewall-agent
+```
+
+The agent does not refuse such a rule in this version (an optional hardening, not done).
+
 ## Known limitations
 
 These are properties of the design, recorded rather than hidden:
 
 - **Fail-open on an unreadable IP header.** A packet whose IPv4 header cannot be read safely is
-  accepted: fail-open, unchanged from stage 11 (`kernel/firewall_module.c:213-220`).
+  accepted: fail-open, unchanged from stage 11 (`kernel/firewall_module.c:305-312`).
 - **Fail-open at boot.** The module loads with an empty ruleset (accept all, fail-open); filtering starts at
   the agent's first successful poll, normally seconds after the network is up. If the API is
   unreachable at boot, nothing is filtered until it is. The last ruleset is not persisted to disk.
-- **Inbound only.** The hook is on `PRE_ROUTING`: it sees packets arriving on an interface
-  (including loopback). Traffic the host originates leaves through `OUTPUT`/`POST_ROUTING`; it is
-  only affected when the reply comes back. Source matching is advisory — a source can be spoofed.
+- **Hook coverage.** Incoming packets are filtered at `PRE_ROUTING` and the host's own outgoing
+  packets at `LOCAL_OUT` (loopback traffic passes both). Forwarded traffic is only seen at
+  `PRE_ROUTING`. Source matching is advisory — a source can be spoofed.
 - **`expiresAt` is ignored.** The application always writes `NULL` and enforces nothing.
 - **Domain and whitelist rules are not supported** (skipped and counted, never reinterpreted).
 - **`X-User-Id` is unauthenticated** — inherited from the application: whoever can reach the API
@@ -256,8 +289,8 @@ These are properties of the design, recorded rather than hidden:
   (`CURLOPT_NOPROXY` `"*"`): the agent always connects to `FIREWALL_API_URL` directly.
 - **One user's rules per firewall host** (`FIREWALL_USER_ID`). An unknown user id returns a valid
   empty ruleset, which clears the kernel rules.
-- **The API rate limit is shared** (100 requests / 15 min per client address; the agent uses 90 at
-  10 s), so other clients on the same address can make polls fail with `status=429`; the kernel keeps its rules.
+- **The API rate limit is shared** (reads: 1000 requests / 15 min per client address, the agent uses
+  90 at 10 s), so other readers on the same address can make polls fail with `status=429`; the kernel keeps its rules.
 - **Stop latency.** A stop waits for the one poll in flight at most (HTTP timeout 10 s plus the
   Netlink ACK), whatever the interval; the kernel keeps its ruleset.
 
@@ -268,3 +301,5 @@ These are properties of the design, recorded rather than hidden:
 - Stage 12 (`1.0.0`) — runtime rules from the application through `firewall-agent` and Generic
   Netlink (`Docs/stage12_verification.md`, `CHANGELOG.md`).
 - Stage 12 cleanup (agent `1.0.1`, module `1.0.0`) — the carried low-severity items (`CHANGELOG.md`).
+- Stage 1-12 close-out (agent and module `2.0.0`, protocol `2`) — rule `direction`, the `LOCAL_OUT`
+  hook, the kernel requirement and the lock-out warning (`Docs/plans/closeout-ralph-plan.md`).

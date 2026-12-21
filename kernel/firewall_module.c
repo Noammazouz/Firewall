@@ -944,4 +944,4 @@ module_exit(firewall_module_exit);
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Noam Mazouz");
 MODULE_DESCRIPTION("IPv4 firewall enforcing a runtime ruleset (IPs by direction: any, src, dst; and destination ports)");
-MODULE_VERSION("1.0.0");
+MODULE_VERSION("2.0.0");

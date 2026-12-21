@@ -3,16 +3,45 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The Generic Netlink protocol
-has its own version, `FIREWALL_GENL_VERSION` (currently `1`).
+has its own version, `FIREWALL_GENL_VERSION` (currently `2`).
 
-## [Unreleased]
+## [2.0.0] — 2026-12-21
+
+Stage 1-12 close-out. Module `2.0.0`, agent `2.0.0`, Generic Netlink protocol `2`.
+
+### Added
+
+- `direction` on IP rules (`src` / `dst` / `any`; no direction means `any`): `FIREWALL_RULE_ATTR_DIRECTION`
+  and `enum firewall_rule_direction` in the protocol header, parsed and validated by the agent, enforced
+  by the module. Port rules keep matching the destination port only and take no direction.
+- A second Netfilter hook at `LOCAL_OUT`, so a `dst` rule also stops the host's own outgoing packets
+  (the sender gets `EPERM`); the hook at `PRE_ROUTING` stays.
+- The system test's direction steps (`dst`, then `src`, with `1.0.0.1`) and probe cases for a valid,
+  an out-of-range and a misplaced direction.
+- README: the kernel requirement (Ubuntu 26.04 / Linux 7.0 or newer, because of `cmp_int()`), the
+  lock-out warning with its recovery command, and the direction rows of the rule table.
+
+### Changed
+
+- Generic Netlink protocol `2`: an agent and a module of different protocol versions refuse each
+  other, so install both together (run `deploy/uninstall.sh` first, the module changed).
+- The module keeps three sorted IP sets (`any`, `src`, `dst`) instead of one; `FIREWALL_MAX_RULES`
+  caps their total.
+- Log lines: `ruleset installed: generation G, I ip (A any, S src, D dst), P port` and
+  `dropped A -> B (ip rule: src|dst|any)`.
 
 ### Fixed
 
 - `make -C kernel` from the repo root now builds the module: `kernel/Makefile` passed the caller's
   `PWD` to kbuild as `M=` (the repo root) instead of make's own directory (`CURDIR`), and now calls
-  the sub-make as `$(MAKE)`. The module (`1.0.0`), agent (`1.0.1`) and Generic Netlink protocol
-  (`1`) are unchanged.
+  the sub-make as `$(MAKE)`.
+
+### Security
+
+- The lock-out warning: an IP rule for the host or the API host, or a port rule for the API port,
+  cuts the agent off from its own rules (recovery in the README).
+- Stricter `direction` validation: an unknown value, a duplicated `direction` key, or a direction on
+  a port rule rejects the whole poll; the kernel also range-checks the attribute.
 
 ## [1.0.1] — 2026-12-08
 

@@ -7425,6 +7425,71 @@ points. REVIEW.md: new M16a (sh -n, install, reboot, uninstall, reboot -> not lo
 line names the srcversion check. Wording only; no code. The plan of record's spec table is left as written
 (rulings are final); this note and Q11 are the record.
 
+SESSION - 2026-12-21 - SPEC 16 IMPLEMENTATION (pass 1)
+================================================================================
+<start> = b555adc (docs(ralph): review spec 15 - pass). Nothing was built or run (ruling 20): written, not run.
+
+What I did and why
+- README: requirement (Ubuntu 26.04 / Linux 7.0+, cmp_int), new "Lock-out warning" section after "Rule semantics",
+  direction rows in the rule table, stale text corrected (hooks, message shape, log lines, --version, Tests,
+  Layout, Known limitations "Inbound only" -> "Hook coverage", History), citations re-checked.
+- Versions: MODULE_VERSION and FIREWALL_AGENT_VERSION both 2.0.0 (Q2 (A)).
+- CHANGELOG: [Unreleased] -> [2.0.0] - 2026-12-21; Added / Changed / Fixed / Security; "(currently `2`)".
+- Rate limit (A4 last bullet): firewall spec 30 is [x] Reviewed (firewall fix_plan.md, "Reviewed (Opus) - 2026-12-09
+  ... re-review pass"), so the README paragraph and the limitation bullet were restated from env.ts at its HEAD:
+    RATE_LIMIT: { WRITE: { WINDOW_MS: 15 * 60 * 1000, MAX_REQUESTS: 100 },
+                  READ:  { WINDOW_MS: 15 * 60 * 1000, MAX_REQUESTS: 1000 } }   (node-service/src/main/env.ts:560-571)
+  deploy/firewall-agent.conf.example still says 100 (deploy/** is frozen by D) - left, noted here.
+  Docs/stage12_verification.md section 7 is frozen (spec 17); the README says it describes the older limit.
+
+Criteria (commands run this pass in Git Bash; output abridged to the relevant lines)
+1. grep -A7 '^- \*\*15\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'  -> 1
+   grep -nE 'Answer \(user.*(2\.0\.0|broad wording)' ralph/fix_plan.md ->
+   208: **Answer (user, 2026-12-08): (A) - module `2.0.0`, agent `2.0.0`.**
+   225: **Answer (user, 2026-12-08): (A) - the broad wording (spec 16 A2 as written).**
+2. grep -n 'tested on' README.md -> no output. grep -nE 'cmp_int|7\.0 or newer' README.md -> lines 100-102.
+3. '^## Lock-out warning' -> 251, after '^## Rule semantics' 228. 'sudo systemctl stop firewall-agent && sudo
+   rmmod firewall_module' -> 1 line (264). The 192.168.56.101 / 192.168.56.1 / 3000 mentions are lines 251-257 of
+   that section.
+4. 'direction: (src|dst|any)' -> rows 232, 233, 234. 'source or destination' -> no literal match: the any row
+   writes it as "source **or** destination" (bold), so the plain phrase no longer appears anywhere else.
+5. 'Inbound only' -> no output. LOCAL_OUT -> lines 14 (intro), 26 (diagram), 90, 255, 281 (limitations), 304.
+6. Versions -> agent_version.h:4 "2.0.0"; firewall_module.c:947 "2.0.0". grep '1\.0\.[01]' README.md -> 210
+   (the IP address 1.0.0.1 in the Tests text, not a version), 301 and 303 (History). kernel diff:
+   -MODULE_VERSION("1.0.0");  +MODULE_VERSION("2.0.0");
+7. CHANGELOG: 8 "## [2.0.0] - 2026-12-21", 46 "## [1.0.1]", no [Unreleased]; "currently `2`" -> line 6.
+8. Citations table:
+   citation                                   old        new       what is there at HEAD
+   firewall_module.c (empty set at load)      629-632    883-887   comment, firewall_ruleset_alloc(0,0,0,0), rcu_assign_pointer(active_ruleset, empty)
+   firewall-agent.service ExecStart           :26        :27       ExecStart=/usr/local/sbin/firewall-agent
+   firewall-agent.service header comment      3-7        3-7       fail-open-at-boot comment (unchanged)
+   http.c X-User-Id define                    :18        :18       #define FW_HTTP_USER_HDR "X-User-Id: "
+   http.c header set                          :162       :167      curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers)
+   firewall_protocol.h                        39-69      40-91     enum firewall_attr ... FIREWALL_DIR_MAX
+   firewall_module.c attribute policies       286-297    397-410   firewall_rule_policy + firewall_attr_policy
+   firewall_module.c GENL_ADMIN_PERM          :470       :629      .flags = GENL_ADMIN_PERM
+   firewall_module.c fail-open header         213-220    305-312   pskb_may_pull, ip_hdr, ihl < 5
+9. git diff --stat b555adc -- <frozen paths> -> empty.
+10. git diff --stat b555adc..HEAD -> README.md, CHANGELOG.md, kernel/firewall_module.c (1 line),
+    firewall-agent/src/agent_version.h, ralph/fix_plan.md, Docs/AI convertion.txt (pasted in G7).
+
+Gates
+G1 Files read: AGENT.md (kernel/agent code rules; README rewritten only where a spec says - spec 16 says so);
+   Docs/plans/closeout-ralph-plan.md (rulings 4, 15, 20: README states 7.0 requirement and lock-out; no VM);
+   ralph/fix_plan.md (spec 16 first unticked, 15 Reviewed, Approved ticked); ralph/specs/16-...md; ralph/PROMPT.md.
+G2 Every criterion checked this pass - above.
+G3 No external function/macro/struct used - none new. Only two string literals changed.
+G4 n/a: no function added or changed.
+G5 No behaviour added; no tests written. Nothing claimed as run.
+G6 Security: lock-out warning section added (grep 'Lock-out warning' -> 251); direction rejection rule documented
+   (README line after the rule table); no code path changed; no secrets: grep of the diff for tokens - none.
+G7 Scope: see git diff --stat in G8. Interpretation: criterion 4's plain "source or destination" phrase
+   written bold - noted above; Docs/stage12_verification.md, deploy/** untouched. Rate-limit restatement per A4.
+G8 Committed on feature/closeout-stages-1-12 (below); git status --short clean after the final commit.
+G9 (a) both changed literals closed: `#define FIREWALL_AGENT_VERSION "2.0.0"`, `MODULE_VERSION("2.0.0");`.
+   (b) no new macro or expression (a string-literal change only). (c) no new static function.
+
+
 ================================================================================
 
 ================================================================================
