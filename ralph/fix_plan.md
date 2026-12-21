@@ -194,6 +194,16 @@ Continue with the rest of the spec rather than guessing.
   (header, `<start>`, criterion 1) and its 10.2 / 10.9 expect the loaded srcversion to equal the build and the
   hook on both points; `ralph/REVIEW.md` gains M16a and M17's pass line names the srcversion check.
 
+### From spec 16 pass 1 (2026-12-21) — for the reviewer
+
+- **Q12 — Three spec-16 greps do not read literally.** (a) Criterion 10's `git diff --stat b555adc..HEAD` also lists
+  `ralph/REVIEW.md`, `ralph/specs/16a-*.md` and `17-*.md`: the spec 16a docs commits (`cdeea1d`, `ca…`) came after
+  `<start>`, as with Q9. Only README, CHANGELOG, the two version lines, fix_plan and the log are this pass's.
+  (b) Criterion 4: the `any` row writes "source **or** destination" (bold), so the plain phrase matches nowhere.
+  (c) Criterion 6: `grep '1\.0\.[01]' README.md` also hits line 210, the IP `1.0.0.1` in the Tests text, not a version.
+  `deploy/firewall-agent.conf.example` still says "100 requests" (deploy/** is frozen by spec 16 D); the README now
+  states 1000 reads / 100 writes (firewall spec 30 Reviewed). Reviewer: confirm or send back.
+
 ### From the planning session (2026-12-08) — for the user
 
 - **Q1 — Item 5, AI chat records (plan of record: "Undecided").** (A) Keep the compiled
