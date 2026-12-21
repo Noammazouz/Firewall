@@ -77,7 +77,7 @@ Review spec NN per ralph/REVIEW.md.
   `ralph/specs/16-readme-versions-changelog.md`
   Promise: `<promise>SPEC16-README-COMPLETE</promise>` · max iterations 8 · **needs Q2, Q5 (H6); manual M16**
   - [x] Approved (user, H2 — 2026-12-08)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-21 pass 1 (log "SPEC 16 IMPLEMENTATION (pass 1)")
   - [ ] Manual M16 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
