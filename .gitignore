@@ -54,3 +54,7 @@ desktop.ini
 # Course material: kept locally, never committed
 firewall/instraction/
 kernel/Instraction/
+
+# Personal Claude Code files
+CLAUDE.local.md
+.claude/settings.local.json
