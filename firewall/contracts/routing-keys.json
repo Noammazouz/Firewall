@@ -1,0 +1,5 @@
+{
+  "create_rules": "rule.create",
+  "delete_rules": "rule.delete",
+  "set_rule_status": "rule.status"
+}

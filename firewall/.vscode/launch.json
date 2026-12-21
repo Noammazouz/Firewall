@@ -1,0 +1,89 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // localRoot is node-service/, NOT the repo root: docker-compose.dev.yml
+      // bind-mounts ./node-service to /app, so /app/src/... is <repo>/node-service/src/...
+      // Pointing this at ${workspaceFolder} makes every breakpoint unbound (hollow grey).
+      "type": "node",
+      "request": "attach",
+      "name": "Docker: Attach to backend",
+      "port": 9229,
+      "address": "localhost",
+      "restart": true,
+      "localRoot": "${workspaceFolder}/node-service",
+      "remoteRoot": "/app",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      // Pairs with the `test-debug` compose service, which runs --inspect-brk and
+      // blocks until this attaches:
+      //   docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm --service-ports test-debug
+      "type": "node",
+      "request": "attach",
+      "name": "Docker: Attach to tests",
+      "port": 9230,
+      "address": "localhost",
+      "localRoot": "${workspaceFolder}/node-service",
+      "remoteRoot": "/app",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      // No Docker: runs the backend on the host under the debugger. The db container
+      // still has to be up, since node-service/.env.dev points at localhost:5433.
+      // envFile is the root .env.dev for the POSTGRES_* credentials; the per-service
+      // values below mirror node-service/.env.dev (dotenv in src/main/env.ts does not
+      // load when the vars are already set by the launcher).
+      "type": "node",
+      "request": "launch",
+      "name": "Local: backend (ts-node)",
+      "cwd": "${workspaceFolder}/node-service",
+      "runtimeArgs": ["-r", "ts-node/register"],
+      "program": "${workspaceFolder}/node-service/src/main/index.ts",
+      "envFile": "${workspaceFolder}/.env.dev",
+      "env": {
+        "ENV": "dev",
+        "PORT": "3000",
+        "DB_HOST": "localhost",
+        "DB_PORT": "5433"
+      },
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      // The always-on debugpy listener on the `python-rule-service` container.
+      // The process runs normally and this can attach at any time - the Python
+      // counterpart of the backend's --inspect. It cannot catch bootstrap(), which is
+      // over in milliseconds; use the config below for that.
+      // remoteRoot is /app/src because the Dockerfile sets PYTHONPATH=/app/src and
+      // compose bind-mounts ./python-rule-service/src there.
+      "type": "debugpy",
+      "request": "attach",
+      "name": "Docker: Attach to python-rule-service",
+      "connect": { "host": "localhost", "port": 5678 },
+      "pathMappings": [
+        {
+          "localRoot": "${workspaceFolder}/python-rule-service/src",
+          "remoteRoot": "/app/src"
+        }
+      ],
+      "justMyCode": true
+    },
+    {
+      // Pairs with the `python-rule-service-debug` compose service (profile: debug),
+      // which runs --wait-for-client and so blocks before a single line of main() runs.
+      // Use it to step through settings validation and wait_for_database():
+      //   docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug up -d
+      "type": "debugpy",
+      "request": "attach",
+      "name": "Docker: Attach to python-rule-service (startup)",
+      "connect": { "host": "localhost", "port": 5679 },
+      "pathMappings": [
+        {
+          "localRoot": "${workspaceFolder}/python-rule-service/src",
+          "remoteRoot": "/app/src"
+        }
+      ],
+      "justMyCode": true
+    }
+  ]
+}

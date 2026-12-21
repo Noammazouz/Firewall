@@ -1,0 +1,42 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+.idea/
+*.pdf
+# .vscode/ is ignored by default - it collects machine-specific state - but the three
+# files below are project configuration, not personal preference: they carry the debug
+# configurations, the interpreter/pytest wiring and the extension recommendations that
+# README's "Debugging" section tells a new contributor to use. Ignoring them would
+# leave that section pointing at files nobody else has.
+.vscode/*
+!.vscode/launch.json
+!.vscode/settings.json
+!.vscode/extensions.json
+*.tsbuildinfo
+
+# Compiled output from TypeScript test sources. Tests run straight from .ts through
+# ts-jest, so these are never executed - they are leftovers from an older tsconfig that
+# emitted in place. The current config (rootDir ./src, outDir ./dist) cannot produce
+# them, but ignoring them keeps a stray `tsc` invocation from re-committing the noise.
+node-service/tests/**/*.js
+node-service/tests/**/*.js.map
+node-service/tests/**/*.d.ts
+CLAUDE.local.md
+venv/
+__pycache__/
+*.pyc
+
+# Ralph loop state. The plugin writes iteration counters and the active prompt here
+# while a loop runs; it is per-session scratch, not a project artifact. The plan and
+# specs under ralph/ ARE tracked - only the running loop's state is not.
+.claude/ralph-loop.local.md
+
+# Web research notes and the reports written from them. Personal study material, not
+# project artifacts. Anchored to the repo root so no other folder of these names is hidden.
+/research_notes/
+/reports/

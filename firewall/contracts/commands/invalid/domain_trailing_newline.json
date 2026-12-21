@@ -1,0 +1,16 @@
+{
+  "message": {
+    "operation_id": "7d9c1c1e-4f0b-4b8e-9a52-0f6f3f7a1b01",
+    "command_type": "create_rules",
+    "payload": {
+      "type": "domain",
+      "mode": "whitelist",
+      "values": [
+        "a.com\n"
+      ],
+      "user_id": 1
+    }
+  },
+  "rejected_by": "domain",
+  "expected_code": "INVALID_DOMAIN"
+}

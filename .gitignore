@@ -1,9 +1,16 @@
-# Build output
-build/
-out/
-bin/
-obj/
-dist/
+# Root .gitignore for the combined repo.
+# firewall/ and kernel/ each keep their own .gitignore for their build output.
+# Rules here are either anchored to the repo root (leading "/") or safe anywhere.
+
+# Build output - repo root only. An unanchored "out/" would also hide the
+# hexagonal adapters/out/ and ports/out/ folders inside firewall/.
+/build/
+/out/
+/bin/
+/obj/
+/dist/
+
+# Compiled artifacts (safe anywhere)
 *.o
 *.obj
 *.ko
@@ -19,18 +26,22 @@ dist/
 *.tmp
 *.swp
 
-# Environment / secrets
+# Environment / secrets: every .env file except the committed examples
 .env
 .env.*
+!.env.example
 
-# Dependencies
+# Dependencies and Python caches
 node_modules/
 __pycache__/
 *.pyc
 .venv/
+venv/
+.mypy_cache/
+.pytest_cache/
 
-# IDE / editor
-.vscode/
+# IDE / editor - root only, so firewall/.vscode/ keeps its shared debug configs
+/.vscode/
 .idea/
 *.suo
 *.user
@@ -39,3 +50,11 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Course material: kept locally, never committed
+firewall/instraction/
+kernel/Instraction/
+
+# Personal Claude Code files
+CLAUDE.local.md
+.claude/settings.local.json
