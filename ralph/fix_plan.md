@@ -95,7 +95,7 @@ Review spec NN per ralph/REVIEW.md.
   section → `ralph/specs/17-reverification-record.md`
   Promise: `<promise>SPEC17-REVERIFY-COMPLETE</promise>` · max iterations 8 · **manual M17 (uninstall, install, Task 8 + reboot + direction)**
   - [x] Approved (user, H2 — 2026-12-08)
-  - [ ] Implemented (Sonnet)
+  - [x] Implemented (Sonnet) — 2026-12-21 pass 1 (log "SPEC 17 IMPLEMENTATION (pass 1)")
   - [ ] Manual M17 observed (user — REVIEW §6)
   - [ ] Reviewed (Opus)
 
@@ -210,6 +210,12 @@ Continue with the rest of the spec rather than guessing.
 - **Reviewer (2026-12-21):** Q12 (b) — accepted: spec A3's bold contradicts criterion 4's plain grep (spec defect);
   `7256b61` drops the bold, cosmetic only. (c) — accepted: README:210 is the IP `1.0.0.1`, not a version. The
   `conf.example` "100 requests" is carried as L4 (deploy/** frozen here).
+
+### From spec 17 pass 1 (2026-12-21) — for the reviewer / user
+
+- **Q13 — L4 still open.** `deploy/firewall-agent.conf.example:21` still says "100 requests" (the app's limits are
+  1000 reads / 100 writes). Spec 17 forbids any script / config change, so it was not touched. Needs a one-line
+  edit by you or a tiny follow-up; not blocking M17.
 
 ### From the planning session (2026-12-08) — for the user
 

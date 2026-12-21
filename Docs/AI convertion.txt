@@ -7816,5 +7816,61 @@ Gates: files read ✅ · criteria re-run ✅ · API (update-initramfs(8), 26.04)
 · audit as its own step ✅ · M16a done (5/5) ✅ · log entry written ✅ · committed ✅
 
 ================================================================================
+SESSION - 2026-12-21 - SPEC 17 IMPLEMENTATION (pass 1)
+================================================================================
+
+What / why: spec 17 = the written-in-advance record of the close-out re-verification. Appended
+`## 10. Close-out re-verification (protocol 2, direction)` to Docs/stage12_verification.md (blocks 10.0-10.12,
+each with commands, an **Expected:** line and an empty `Output (<date>):` block for the reviewer; VM snapshot
+reminders before 10.0 and 10.9; reserved addresses named), one header line under the title (B), and the closing
+`## How the loop went` section of Docs/plans/closeout-ralph-plan.md (C; spec 17's row says "pending M17").
+Nothing was built, run or tested (ruling 20); no output is claimed - every output block is empty.
+Prose requirements done without a numbered criterion: the header line (B); the snapshot reminders; a Run order
+note (10.9 before 10.8, as Stage 12 did, because step 8 empties the ruleset); the 10.3-10.8 mapping (below).
+Mapping of 10.3-10.8 to Task 8: 10.3 step 1 (§1) | 10.4 steps 2-3 (§2) | 10.5 step 4 (§3) | 10.6 steps 5-6 (§4)
+| 10.7 housekeeping (re-activate 8.8.8.8 after the outage test) | 10.8 step 8 (§6) | step 7 (§5) is 10.9.
+
+Criteria (commands run this pass, Git Bash, <start> = f298f51):
+1. grep -A7 '^- \*\*16a\*\*' ralph/fix_plan.md | grep -c '\[x\] Reviewed'  -> 1
+2. grep -n '^## 10\. Close-out…' / '^## 9\.'  -> 659:## 9. Why ... ; 683:## 10. Close-out re-verification (protocol 2, direction)  (one line, after §9)
+3. grep -cE '^### 10\.([0-9]|1[0-2]) '  -> 13
+4. Expected count: before (at f298f51) 9 ; after 21  (+12)
+5. grep -c 'Output (<date>):'  -> 12
+6. grep -nE 'protocol 2|\(A any, S src, D dst\)|Operation not permitted'  -> header line 3, §10 lines 683, 718, 724, 799,
+   801 ("(A any, S src, D dst)"), 1035, 1041, 1099 - all in §10 / header; the `udp1` definition is in §10's intro
+7. git diff f298f51 -- Docs/stage12_verification.md | grep -E '^-[^-]'  -> no output (insertions only)
+8. grep -n '^## How the loop went' Docs/plans/closeout-ralph-plan.md -> 257 (1 line); rows 11-17: 7
+9. git diff --stat f298f51..HEAD (before this log/tick): closeout-ralph-plan.md +33, stage12_verification.md +423;
+   this entry and fix_plan.md are the other two allowed files
+10. Command / format check table:
+| command / format | verified by |
+|---|---|
+| sudo sh deploy/uninstall.sh; steps 1-6, "kept /etc/firewall-agent.conf", step 6 initramfs | deploy/uninstall.sh:22,53,63 |
+| sudo sh deploy/install.sh; steps 1-7, step 7 initramfs | deploy/install.sh:34-111 |
+| make -C kernel -B W=1; make -C firewall-agent -B / -B test | kernel/Makefile, firewall-agent/Makefile (test target) exist |
+| firewall-agent 2.0.0 (protocol 2); module 2.0.0 | firewall-agent/src/agent_version.h:4; kernel/firewall_module.c:947 MODULE_VERSION |
+| ruleset installed: generation %u, %u ip (%u any, %u src, %u dst), %u port | kernel/firewall_module.c:224 |
+| dropped %pI4 -> %pI4 (ip rule: any/src/dst); loaded | firewall_module.c:324, 265-278, 906 |
+| sync ok: sent=… / sync failed: stage=fetch / sync recovered after … | firewall-agent/src/main.c:123,129,156 |
+| python3 tests/system_test.py, steps P0,P1,P2,P3,P3a,P3b,P3c,P4,P5; reserved 1.0.0.1/5555 | tests/system_test.py:45-53,593-603 |
+| DELETE /rules {"ids":[…]}, POST /ips {"direction":…} | tests/system_test.py:399,424 |
+| udp1 helper | copied from ralph/REVIEW.md M12 (lines 162-166) |
+| nft list hooks ip \| grep … | ralph/REVIEW.md M16a block 3 (same command) |
+
+Gates:
+| G1 | Preflight: AGENT.md, closeout-ralph-plan.md, fix_plan.md, spec 17 read this iteration; rules: no code/README/script change; output blocks stay empty |
+| G2 | criteria 1-10 above, run this pass |
+| G3 | n/a: no external API used (docs only) |
+| G4 | n/a: no code; no allocation, no function |
+| G5 | n/a: no behaviour; §10 is the test record, written not run (ruling 20) |
+| G6 | docs only: REVIEW §4 rows touched - "no secrets/hosts in docs": grep of §10 shows only the already-documented 192.168.56.x style names (none new); no code, so no severity findings |
+| G7 | git diff --stat f298f51..HEAD pasted in criterion 9; Question below (L4) |
+| G8 | Conventional commit abc3168 on feature/closeout-stages-1-12; git status --short clean after the final commit (see fix_plan commit) |
+| G9 | n/a: no C |
+
+Questions: L4 (deploy/firewall-agent.conf.example:21 still says 100 requests) is a script/config change, out
+of scope for spec 17 (a finding if done) - left as is; recorded in fix_plan Questions (Q13).
+
+================================================================================
 END OF LOG
 ================================================================================
