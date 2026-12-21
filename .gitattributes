@@ -1,0 +1,20 @@
+# Line endings are LF in the repository AND in every working tree, on every platform.
+#
+# Why: on Windows, git otherwise writes CRLF into the working tree. Prettier
+# (node-service/.prettierrc.json, endOfLine "lf") then reports every CRLF line, so
+# `npm run lint` failed on correct code. The kernel side needs LF too: the VM builds
+# the C sources, Makefiles, shell scripts and systemd units from this same checkout.
+#
+# `text=auto` lets git decide what is text and what is binary; `eol=lf` pins the
+# working-tree ending for everything classified as text. Binary files are unaffected.
+* text=auto eol=lf
+
+# Binary files: never convert or diff as text
+*.pdf    binary
+*.png    binary
+*.jpg    binary
+*.ico    binary
+*.cap    binary
+*.pcap   binary
+*.pcapng binary
+*.ko     binary
