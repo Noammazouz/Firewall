@@ -1,5 +1,7 @@
 # Stage 12 — Netfilter Integration Verification (Tasks 8–9)
 
+§10 re-runs Tasks 8–9 after the Stage 1-12 close-out (protocol 2).
+
 Evidence for the end-to-end integration: a rule written through the application reaches
 PostgreSQL, is read back through the Node.js API by `firewall-agent`, crosses into the kernel as
 one Generic Netlink `REPLACE_RULES`, and changes the Netfilter verdict — and every failure keeps
@@ -675,3 +677,424 @@ Walked through with the user at the end of the VM phase (2026-12-07), against RE
   (kernel/firewall_protocol.h:39-69, firewall_module.c:286-297), and only from a CAP_NET_ADMIN
   sender (GENL_ADMIN_PERM, :470). Section 4: with Node down nothing crossed, and nothing changed.
 ```
+
+---
+
+## 10. Close-out re-verification (protocol 2, direction)
+
+**Proves:** after the Stage 1-12 close-out (rule `direction`, protocol `2`, three IP sets, a second hook
+at `LOCAL_OUT`, the initramfs refresh in `deploy/`), what is **installed** is what the code says, and
+Task 8's eight steps plus the direction checks still hold. §0–§9 above are the Stage 12 record and stay
+as they were; this section re-runs them against module `2.0.0`, agent `2.0.0`, protocol `2`.
+
+Written in advance, with the commands and the expected results, **before** the run. Every `Output
+(<date>):` block below is empty on purpose: the reviewer fills it verbatim from `ralph/REVIEW.md` §6
+**M17**, with the user, and judges each block in 10.12. Nothing here was run by the loop (ruling 20).
+
+**Conventions** (unchanged from the top of this file): VM commands run from the repo root
+(`cd /media/sf_kernel-Noammazouz`); a manual agent run passes its environment with `sudo env …`, never
+`sudo -E`; the reboot is `sudo systemctl reboot -i`; the VM has no `git` and no `curl` CLI, so app
+writes are made **from Windows** with `curl.exe` (the `$API` / `@H` helpers of the top of this file),
+and downloads in the VM use `wget`.
+
+**Reserved addresses and ports.** `8.8.8.8` (Task 8 rule, `any`), `8.8.4.4` and port `5556` (controls,
+on no list), `1.1.1.1` (direction steps in 10.10, and the system test's P1), `1.0.0.1` and port `5555`
+(system test). `tests/system_test.py` refuses to start if its reserved values already exist, so delete
+the 10.10 rule before 10.11.
+
+**Run order.** 10.0 → 10.7 as numbered, then **10.9 (the reboot, Task 8 step 7) before 10.8 (step 8)**,
+the order Stage 12 used: step 8 empties the ruleset, and the reboot check needs a rule to enforce.
+Then 10.10, 10.11, 10.12.
+
+**Mapping to Task 8.** 10.3 = step 1 (§1) · 10.4 = steps 2–3 (§2) · 10.5 = step 4 (§3) ·
+10.6 = steps 5–6 (§4) · 10.9 = step 7 (§5) · 10.8 = step 8 (§6). 10.10 and 10.11 are new
+(direction; Task 9 with P3a–P3c).
+
+**What changed in what you will see (compare with §2–§6 above):**
+
+| Was (§0–§8) | Is now |
+|---|---|
+| `ruleset installed: generation <g>, <n> ip, <m> port` | `ruleset installed: generation <g>, <n> ip (<a> any, <s> src, <d> dst), <m> port` — `n = a + s + d` |
+| `firewall-agent 1.0.0 (protocol 1)`, module `1.0.0` | `firewall-agent 2.0.0 (protocol 2)`, module `2.0.0` |
+| one hook, `PRE_ROUTING`; `ping` to a blocked address times out because the **reply** is dropped | two hooks (`PRE_ROUTING`, `LOCAL_OUT`); an `any` or `dst` rule drops the **outgoing** packet, so the send fails with EPERM — but this VM's `ping` (iputils 20250605) prints no such text and just waits, so it still shows `100% packet loss`; read EPERM from `udp1` below |
+| `dropped <src> -> <dst> (ip rule)` | `dropped <src> -> <dst> (ip rule: any\|src\|dst)` — the set that matched |
+| boot loaded whatever module the last initramfs build held | `install.sh` step 7 / `uninstall.sh` step 6 regenerate the initramfs; the loaded module equals the build |
+
+**`udp1`** — define once per shell in the VM (the same helper as `ralph/REVIEW.md` M12). It prints
+`sendto: [Errno 1] Operation not permitted` when the packet is dropped at `LOCAL_OUT` (EPERM, **Python's**
+message from `sendto`, not ping's) and `sendto ok` when the send was allowed:
+
+```bash
+udp1() { python3 -c "
+import socket,sys
+s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+try: s.sendto(b'x',(sys.argv[1],9)); print('sendto ok')
+except OSError as e: print('sendto:',e)" "$1"; }
+```
+
+**Kernel build warning filter** (§0's, extended): `2>&1 | grep -E 'warning:|error:|Error' | grep -vE 'Clock skew|in the future|compiler differs'`.
+
+---
+
+### 10.0 Uninstall first (the module changed)
+
+**Proves:** a clean slate before the new module goes in: `install.sh` never reloads a newer `.ko` over a
+loaded one, so the old one must be removed (§0's note), and `uninstall.sh` now also refreshes the
+initramfs.
+
+> **Take a VM snapshot now** (H3): 10.2 loads a module and 10.9 reboots.
+
+**Commands (VM):**
+
+```bash
+sudo sh deploy/uninstall.sh
+systemctl is-active firewall-agent; lsmod | grep firewall_module; ls /etc/firewall-agent.conf
+```
+
+**Expected:** the steps `==> 1.` … `==> 6.` (the last one `initramfs: update-initramfs -u -k …`), then
+`kept /etc/firewall-agent.conf (operator data) …` and `==> done`; `is-active` prints `inactive` (or
+`unknown`), `lsmod` prints nothing, the conf file is still listed.
+
+Output (<date>):
+
+```text
+```
+
+### 10.1 Build and unit tests at the new versions
+
+**Proves:** the sources at HEAD build warning-free and the unit tests pass.
+
+**Commands (VM):**
+
+```bash
+make -C kernel -B W=1 2>&1 | grep -E 'warning:|error:|Error' | grep -vE 'Clock skew|in the future|compiler differs'; echo "kernel build done"
+make -C firewall-agent -B && make -C firewall-agent -B test 2>&1 | tail -5
+```
+
+**Expected:** nothing before `kernel build done` (0 warnings from our files); the agent builds under
+`-Werror`; the last lines of `make test` end with `0 failure(s)`.
+
+Output (<date>):
+
+```text
+```
+
+### 10.2 Install and the installed versions
+
+**Proves:** `install.sh` puts both binaries in place **together** (one breaking protocol change), the
+boot-time copy of the module is refreshed (step 7), and what is loaded is what was built.
+
+**Commands (VM):**
+
+```bash
+sudo sh deploy/install.sh
+/usr/local/sbin/firewall-agent --version
+modinfo -F version /lib/modules/$(uname -r)/extra/firewall_module.ko
+cat /sys/module/firewall_module/srcversion; modinfo -F srcversion kernel/firewall_module.ko
+systemctl is-active firewall-agent
+sleep 15; sudo dmesg | grep 'ruleset installed' | tail -1
+```
+
+**Expected:** the install prints `==> 1.` … `==> 7.` (step 7 is the initramfs: `update-initramfs -u -k
+7.0.0-30-generic`) and `==> done`; `firewall-agent 2.0.0 (protocol 2)`; module version `2.0.0`; the two
+`srcversion` values are **identical**; `active`; a line of the form `ruleset installed: generation <g>,
+N ip (A any, S src, D dst), P port` with `N = A + S + D` (three counts, the new format).
+
+Output (<date>):
+
+```text
+```
+
+### 10.3 Task 8 step 1 — a blacklist rule through the application, present in PostgreSQL
+
+**Proves:** as §1: the rule is written by the application's own flow, not by hand. `8.8.8.8` has no
+direction in the request, so the app stores `any`.
+
+**Commands (Windows):** as §1 — the POST (or the PATCH if the rule exists but is inactive) and the
+`psql-q` check; then read the direction back through the read API:
+
+```powershell
+curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"8.8.8.8\"],\"mode\":\"blacklist\"}'
+# if the rule already exists but is inactive, activate it instead:
+# curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[<id>],\"active\":true}'
+psql-q "select id,type,mode,value,active from rules where value='8.8.8.8';"
+curl.exe -s "$API/rules" -H "X-User-Id: 1" | Select-String -Pattern '8\.8\.8\.8.{0,120}'
+```
+
+**Expected:** as §1 (`202` `{"status":"accepted",…}`; one row `ip | blacklist | 8.8.8.8 | t`), and the
+GET shows `"direction":"any"` on the `8.8.8.8` rule.
+
+Output (<date>):
+
+```text
+```
+
+### 10.4 Task 8 steps 2–3 — the agent fetches, the kernel receives, matching traffic is dropped
+
+**Proves:** as §2, with the new log format; `8.8.8.8` (`any`) is dropped, the control `8.8.4.4` passes.
+
+**Commands (VM):**
+
+```bash
+lsmod | grep firewall_module
+systemctl is-active firewall-agent
+journalctl -u firewall-agent -n 5 --no-pager
+sudo dmesg | grep 'ruleset installed' | tail -1
+ping -c3 8.8.8.8
+ping -c3 8.8.4.4
+sudo dmesg | grep dropped | tail -2
+```
+
+**Expected:** module listed; `active`; `sync ok: sent=<n> …` lines; `ruleset installed: generation <g>,
+<n> ip (<a> any, <s> src, <d> dst), <m> port` with the `8.8.8.8` rule counted under `any`; `8.8.8.8`
+100% packet loss, `8.8.4.4` 0% loss; a `dropped <vm-ip> -> 8.8.8.8 (ip rule: any)` line (dropped at
+`LOCAL_OUT`; before the second hook it was the reply at `PRE_ROUTING`).
+
+Output (<date>):
+
+```text
+```
+
+### 10.5 Task 8 step 4 — deactivate through the application; filtering changes within one interval
+
+**Proves:** as §3: a rule change takes effect without reloading the module — same instance, higher
+generation.
+
+**Commands (Windows, then VM immediately):** as §3.
+
+```powershell
+curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[<id of 8.8.8.8>],\"active\":false}'
+```
+
+```bash
+start=$(date +%s); until ping -c1 -W1 8.8.8.8 >/dev/null; do sleep 1; done; echo "passes after $(( $(date +%s) - start )) s"
+sudo dmesg | grep -c 'firewall_module: loaded'
+sudo dmesg | grep 'ruleset installed' | tail -2
+```
+
+**Expected:** passes after ≤ `POLL_INTERVAL_SECONDS` + a few seconds; the `loaded` count has not grown
+since 10.2 (no reload); the generation rose without a reset, and the last line has one `any` fewer.
+
+Output (<date>):
+
+```text
+```
+
+### 10.6 Task 8 steps 5–6 — Node.js down: failures reported, last rules kept; back up: recovery
+
+**Proves:** as §4: an API outage never clears or replaces the kernel rules (rulings 5, 9), and the agent
+recovers by itself.
+
+**Commands:** exactly §4's four blocks (Windows: re-activate `8.8.8.8`, wait one interval, stop
+`backend`; VM after two intervals; Windows: start `backend`, deactivate `8.8.8.8`; VM after one
+interval). The only change is the log format of the `dmesg` line.
+
+**Expected:** while down: `sync failed: stage=fetch reason=… consecutive_failures=<n>` lines, `8.8.8.8`
+still 100% loss, **no new** `ruleset installed` line (generation frozen); after the start: `sync
+recovered after <n> failed poll(s)`, `sync ok`, and `8.8.8.8` passes (the change made while recovering
+is applied).
+
+Output (<date>):
+
+```text
+```
+
+### 10.7 Re-activate `8.8.8.8` after the outage test
+
+**Proves:** nothing new — it leaves the stack ready for 10.9: `8.8.8.8` active again, Node.js healthy.
+(Not a Task 8 step: housekeeping.)
+
+**Commands (Windows):**
+
+```powershell
+curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[<id of 8.8.8.8>],\"active\":true}'
+do { Start-Sleep 2; try { $ok = (Invoke-RestMethod http://localhost:3000/health).status } catch { $ok = $null } } until ($ok -eq 'ok'); "node healthy"
+```
+
+**Commands (VM, after one interval):**
+
+```bash
+ping -c3 8.8.8.8; ping -c3 8.8.4.4
+```
+
+**Expected:** `node healthy`; `8.8.8.8` 100% loss, `8.8.4.4` 0%.
+
+Output (<date>):
+
+```text
+```
+
+### 10.8 Task 8 step 8 — a valid empty active ruleset clears the kernel on purpose
+
+**Proves:** as §6: an empty but valid response is a real state (`RULE_COUNT = 0`), unlike a failed
+request. **Run after 10.9** (see Run order).
+
+**Commands:** exactly §6 (Windows: list and deactivate every ip/port blacklist rule of user 1; VM after one
+interval: `journalctl -u firewall-agent -n 2 --no-pager`, `sudo dmesg | grep 'ruleset installed' | tail
+-1`, `ping -c3 8.8.8.8`).
+
+**Expected:** `sync ok: sent=0 …`; `ruleset installed: generation <g>, 0 ip (0 any, 0 src, 0 dst), 0
+port`; `8.8.8.8` 0% loss. Re-activate the rules you deactivated for the run, if they were active before.
+
+Output (<date>):
+
+```text
+```
+
+### 10.9 Task 8 step 7 — reboot: module, service and rules come back unattended
+
+**Proves:** as §5, and that the module the boot loads is **the one just built** — not an older copy
+inside a stale initramfs (Q11, spec 16a) — with both hooks registered.
+
+> **Take a VM snapshot now** (H3). **Windows first:** re-activate `8.8.8.8` as in §5.
+
+**Commands (Windows):**
+
+```powershell
+curl.exe -s -X PATCH "$API/rules/status" @H -d '{\"ids\":[<id of 8.8.8.8>],\"active\":true}'
+```
+
+**Commands (VM):**
+
+```bash
+sudo systemctl reboot -i
+# after logging in again, repo root:
+uptime -s
+lsmod | grep firewall_module
+systemctl is-active firewall-agent
+journalctl -b -u firewall-agent -o short-monotonic --no-pager | grep -m1 'sync ok'
+sudo dmesg | grep -E 'firewall_module: (loaded|ruleset installed)' | head -2
+cat /sys/module/firewall_module/srcversion
+modinfo -F srcversion kernel/firewall_module.ko
+sudo nft list hooks ip | grep -E 'hook (prerouting|output)|firewall_hook_func'
+ping -c3 8.8.8.8
+ping -c3 8.8.4.4
+```
+
+**Expected:** `uptime -s` later than before the reboot; module listed and `active` with no manual step;
+the first `sync ok` within seconds of the network; `loaded` then `ruleset installed: generation 1, … ip
+(<a> any, <s> src, <d> dst), …`; the two `srcversion` values are **identical** (the loaded module equals
+the build); `firewall_hook_func` listed under **both** `hook prerouting` and `hook output`; `8.8.8.8`
+100% loss, `8.8.4.4` 0%.
+
+Output (<date>):
+
+```text
+```
+
+### 10.10 Direction — `dst`, `src`, `any` through the application, observed as packets
+
+**Proves:** plan item 1's "Done when": the same address behaves differently per direction, end to end.
+Uses `1.1.1.1` (a rule with `dst` stops the VM's own packets at `LOCAL_OUT`; with `src` it only drops
+packets arriving **from** it, which a VM that cannot see `1.1.1.1`'s traffic first sends out freely) and
+the control `8.8.4.4`. The app has no "change direction": a change is **delete + create**. Define `udp1`
+(above) in the VM shell first.
+
+**Commands (Windows → VM, one case at a time; wait one `POLL_INTERVAL_SECONDS` after each Windows
+write):**
+
+```powershell
+# (a) dst
+curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"1.1.1.1\"],\"mode\":\"blacklist\",\"direction\":\"dst\"}'
+```
+
+```bash
+udp1 1.1.1.1; ping -c3 -W2 1.1.1.1; ping -c3 8.8.4.4
+sudo dmesg | grep dropped | tail -2
+sudo dmesg | grep 'ruleset installed' | tail -1
+```
+
+```powershell
+# (b) delete it, create again as src  (<id> from: curl.exe -s "$API/rules" -H "X-User-Id: 1")
+curl.exe -s -X DELETE "$API/rules" @H -d '{\"ids\":[<id>]}'
+curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"1.1.1.1\"],\"mode\":\"blacklist\",\"direction\":\"src\"}'
+```
+
+```bash
+udp1 1.1.1.1; ping -c3 -W2 1.1.1.1; ping -c3 8.8.4.4
+sudo dmesg | grep dropped | tail -2
+```
+
+```powershell
+# (c) delete it, create again without direction (stored as any)
+curl.exe -s -X DELETE "$API/rules" @H -d '{\"ids\":[<id>]}'
+curl.exe -s -X POST "$API/ips" @H -d '{\"values\":[\"1.1.1.1\"],\"mode\":\"blacklist\"}'
+```
+
+```bash
+udp1 1.1.1.1; ping -c3 8.8.4.4
+sudo dmesg | grep dropped | tail -2
+```
+
+```powershell
+# (d) clean up — delete the 1.1.1.1 rule
+curl.exe -s -X DELETE "$API/rules" @H -d '{\"ids\":[<id>]}'
+```
+
+**Expected:**
+- (a) `dst`: `udp1 1.1.1.1` → `sendto: [Errno 1] Operation not permitted` (dropped at `LOCAL_OUT`); ping
+  100% loss; dmesg `dropped <vm-ip> -> 1.1.1.1 (ip rule: dst)`; the `ruleset installed` line counts
+  `1 dst`; `8.8.4.4` answers.
+- (b) `src`: `udp1 1.1.1.1` → `sendto ok` (the outgoing packet is not matched); ping still 100% loss (the
+  reply, whose **source** is `1.1.1.1`, is dropped at `PRE_ROUTING`); dmesg `dropped 1.1.1.1 -> <vm-ip>
+  (ip rule: src)`; `8.8.4.4` answers.
+- (c) no direction = `any`: `udp1 1.1.1.1` → `Operation not permitted` again; it is dropped at
+  `LOCAL_OUT`, so no reply can be observed; dmesg `dropped <vm-ip> -> 1.1.1.1 (ip rule: any)`; `8.8.4.4`
+  answers.
+- (d) clean: `1.1.1.1` answers again after one interval.
+- In all three cases `8.8.4.4` answers: only the rule explains the difference (the control).
+
+Output (<date>):
+
+```text
+```
+
+### 10.11 System test — the whole chain, with P3a–P3c
+
+**Proves:** one automated run: create and enforce an ip rule and a port rule, then a `dst` rule (outgoing
+dropped at once) and a `src` rule (reply dropped) on `1.0.0.1`, clean up, deactivate, delete.
+
+**Commands (VM):**
+
+```bash
+python3 tests/system_test.py; echo "exit $?"
+```
+
+**Commands (Windows, afterwards — cleanup worked):**
+
+```powershell
+curl.exe -s "$API/rules" -H "X-User-Id: 1" | Select-String -Pattern '1\.1\.1\.1|1\.0\.0\.1|5555'
+```
+
+**Expected:** `PASS P0 preflight`, `PASS P1 create ip blacklist rule`, `PASS P2 ip rule enforced`, `PASS
+P3 port rule enforced`, `PASS P3a ip dst rule: outgoing dropped`, `PASS P3b ip src rule: reply dropped`,
+`PASS P3c direction cleanup`, `PASS P4 deactivate ip rule`, `PASS P5 cleanup`, `exit 0`; the Windows
+check prints nothing. If the run ends at `FAIL P0 preflight` because a reserved value exists, delete it
+and re-run (the test never touches rules it did not create).
+
+Output (<date>):
+
+```text
+```
+
+### 10.12 Verdict
+
+Filled in by the reviewer after M17, one row per block; "pass" only if the block's **Expected** held.
+
+| Block | Pass / fail | Note |
+|---|---|---|
+| 10.0 Uninstall | | |
+| 10.1 Build + unit tests | | |
+| 10.2 Install + versions + srcversion | | |
+| 10.3 Task 8 step 1 | | |
+| 10.4 Task 8 steps 2–3 | | |
+| 10.5 Task 8 step 4 | | |
+| 10.6 Task 8 steps 5–6 | | |
+| 10.7 Re-activation | | |
+| 10.8 Task 8 step 8 | | |
+| 10.9 Task 8 step 7, reboot | | |
+| 10.10 Direction (a)–(d) | | |
+| 10.11 System test | | |
+
+**Done when** (plan item 4): `--version` prints `protocol 2`, dmesg shows the three IP counts, and every
+block above is judged pass.

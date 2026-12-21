@@ -251,3 +251,36 @@ expected results, filled by the reviewer from M17; the closing "How the loop wen
 2. Wait for firewall spec 32 to be Reviewed (ruling 5); spec 11 blocks itself until then.
 3. Run spec 11: `/ralph-loop:ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise "SPEC11-KERNEL-DIRECTION-COMPLETE" --max-iterations 15`.
 4. Review it in a fresh chat: `Review spec 11 per ralph/REVIEW.md.` Then 12, 13, … one at a time.
+
+---
+
+## How the loop went
+
+Appended at spec 17's implementation (2026-12-21). Counts come from `ralph/fix_plan.md` and
+`git log --format=%s --grep="review spec NN"`, not from memory. A "pass" is one implementer run that ended
+in a review; "findings" are the numbered review findings that sent a pass back; "carried" are the 🟢 Low
+items a passing review recorded for later; "Q" are questions raised in `fix_plan.md`.
+
+| Spec | Passes | Findings that sent it back (kind) | Carried Lows | What the next stage should do differently |
+|---|---|---|---|---|
+| 11 protocol v2 + three sets | 1 | 0 | 3 (log documentation) | Test the spec's own criteria against the file they read: Q6 — criterion 1's `grep -A5` stopped before the `Reviewed` line it counted |
+| 12 `LOCAL_OUT` hook | 1 | 0 | 1 (log) | Check what the VM's tools print before a spec depends on it: Q8 — `ping` shows no `Operation not permitted` (iputils 20250605), found at M12 and fixed in spec 15's wording before it ran |
+| 13 agent parse | 1 | 0 | 2 (log) | Pin `<start>` after the last docs commit that touches the spec's neighbours: Q9 — the `--stat` scope check listed files from later docs commits |
+| 14 agent send | 1 | 0 | 2 (G6 Bounds row, G3 not fetched) | Give G3 rows a fetched-source line each; "not fetched" recurs in 14, 16a |
+| 15 system test | 1 | 0 | 2 (log) | Run boot-path checks in the review, not only live ones: Q11 — M15 found the stale initramfs (the boot loaded an older module); Q10 a small, accepted ordering choice |
+| 16 README, versions, CHANGELOG | 1 | 0 | 4 (one open: `deploy/firewall-agent.conf.example` still says 100 requests, L4) | Make spec greps match the markup they search: Q12 — bold broke criterion 4, an IP `1.0.0.1` matched the version grep |
+| 16a initramfs refresh (inserted by Q11) | 1 | 0 | 3 (criterion 7 wording, outputs paraphrased, G3 not fetched) | An inserted spec needs the dependent specs' headers aligned at once (done for 17 the same day) |
+| 17 re-verification record | 1 | pending M17 | pending M17 | pending M17 — the reviewer completes this row after the VM run |
+
+**Totals for specs 11–16a:** 7 implementer passes for 7 specs; **0** findings sent a pass back; 17 🟢 Low
+notes carried (3 + 1 + 2 + 2 + 2 + 4 + 3), none above Low. Every spec's static review passed on the first
+implementation, and every manual block (M11–M16a) was observed. The defects that cost real time were not in
+the code the loop wrote: two were facts about the VM that only a run could show (Q8 `ping`'s silence, Q11
+the initramfs), and three were spec wording that read differently from the files it grepped (Q6, Q9, Q12).
+
+**What worked:** rulings fixed before any code (the receiver before the sender: kernel 11–12, agent 13–14);
+the compiler-eye gate G9, which Stage 12 asked for — no spec went back for a compile error this phase; one
+spec per manual block, so a VM surprise (Q8, Q11) stopped at the spec that met it. **What to change:** write
+each spec's grep criteria against a pasted run of the grep, not the plan's prose; ask the VM what a tool
+prints before a spec relies on its text; and give the review a reboot step whenever the code installs a
+boot-time artefact.
