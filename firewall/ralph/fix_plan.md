@@ -60,7 +60,7 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22)
   - [ ] Implemented
-  - [ ] Manual M11 observed (user)
+  - [ ] Manual M11 observed (user) — with the full stage run; needs the VM
   - [ ] Reviewed
 
 Stages 14–20 have no specs yet. Opus writes them at the end of the stage before (outline in the plan).

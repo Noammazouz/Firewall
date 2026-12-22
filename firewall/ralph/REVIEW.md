@@ -85,7 +85,23 @@ each appear, with a true message? (2) Try IP `1.2.3`, port `70000`, domain `1.2.
 (4) Add the same IP again as whitelist: does the page say it already exists? (5) Delete all three. (6) If the VM is at hand: add `8.8.4.4` as blacklist, wait for one poll,
 `ping -c 3 8.8.4.4` fails; delete the rule, and it works again.
 
-**M11 — spec 45, a newcomer's start.** Follow only the README's start section. Where did you have to guess?
+**M11 — spec 45.** First a newcomer's start: follow only the README's start section. Where did you have to guess? Then the full stage run below.
+
+### Full stage run — the last spec of every stage (plan ruling 25)
+
+The user and the reviewer run the **whole** project by hand, not only what the stage changed. One step at a time; record each answer word for word. Any
+step that fails is a finding, also when an older stage caused it. Only the user can skip a step, in their own words. Each new stage adds its own steps
+here.
+
+1. **Tests:** `./scripts/test-all.sh` → every suite passes.
+2. **Start:** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `… ps -a`: `migrate` and `seed` exited with 0, everything else is running.
+3. **API:** run the Postman collection against the dev environment → every test green.
+4. **Browser:** open `http://127.0.0.1:3001` and visit every page and tab. Add one IP, one domain and one port; switch each off and on; try one wrong value of each kind.
+5. **Kernel (VM):** the module is loaded (`lsmod | grep firewall_module`) and the agent is running (`systemctl status firewall-agent`). Blacklist an address the VM can ping, wait for one poll
+   → the ping fails and `sudo dmesg | grep dropped` shows it. A second address still answers. Switch the rule off → the ping works again.
+6. **Restart:** `… stop`, then `… up -d` → the rules are still there. Restart the agent in the VM → the active rules are enforced again.
+7. **Logs:** `… logs --since 15m` → no unexpected error and no password or token.
+8. **Clean up:** delete the rules made in this run.
 
 ## §8. Verdict
 

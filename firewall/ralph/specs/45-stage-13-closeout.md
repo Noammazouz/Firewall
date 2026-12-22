@@ -51,7 +51,7 @@ final state for this stage.
 
 **Commit:** `docs: close stage 13`
 
-**Manual — not a loop criterion:** M11.
+**Manual — not a loop criterion:** M11, which includes the full stage run (plan ruling 25). It needs the VM.
 
 ## Out of scope
 

@@ -105,6 +105,9 @@ because they depend on what that stage builds. The user approves every spec, one
 23. Spec numbers continue at 38. The close-out's driver files are in `ralph/archive/closeout-*.md`, its specs in
     `ralph/archive/specs/`.
 24. The CHANGELOG is written once per stage, in that stage's last spec.
+25. **Every stage ends with a full manual run of the whole project** by the user and the reviewer (user, 2026-12-22: "so we will check that is working and
+    nothing is broken"). It is a manual check of the stage's last spec; the stage is not done, and its branch not merged, before it is observed.
+    Steps: `ralph/REVIEW.md` §7, "Full stage run".
 
 ---
 

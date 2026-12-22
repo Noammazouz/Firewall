@@ -28167,3 +28167,12 @@ SESSION - 2026-12-22 - SPECS 42-45 APPROVED (Opus 5.6)
 USER: "approve spec 42-45"
 
 ASSISTANT: fix_plan.md records it; every stage 13 spec (38-45) is now approved. Documents only. SECURITY AUDIT: no code, dependency or setting changed.
+
+====================================================================================================
+SESSION - 2026-12-22 - FULL MANUAL RUN AT THE END OF EVERY STAGE (Opus 5.6)
+====================================================================================================
+USER: "at the end of each stage I want us to make a full manual run of the project so we will check that is working and nothing is broken, add it to your
+memmory"
+
+ASSISTANT: plan ruling 25; REVIEW.md section 7 has the steps ("Full stage run"); spec 45 and its fix_plan item require it. Documents only. SECURITY AUDIT: no code,
+dependency or setting changed.
