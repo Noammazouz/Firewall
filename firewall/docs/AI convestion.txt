@@ -28101,3 +28101,29 @@ that does not reproduce.
 
 fix_plan: item 37 Manual M5 + Reviewed ticked; H5 M5 ✅; Notes "From the spec 37 re-review" N1-N4 (N1: the close-out table's spec 37 row and the
 "awaiting its review" sentence are left for the user - outside the reviewer's write scope).
+
+====================================================================================================
+SESSION - 2026-12-22 - STAGES 13-20: REVIEW FILE, PLAN AND RALPH LOOP SET UP (Opus 5.6)
+====================================================================================================
+USER (2026-12-21, on scope): the user owns the project now that the course is finished; a front end is added from stage 13; no mock data script,
+because the project runs on Docker with real data; logs stay on the console and Docker keeps the files.
+
+USER: "I want to work in ralph loop like I worked before. put everything of the review into md file that we can work with and start doing the
+ralph loops, we will go like the stages says, 13-20, if we will need to improve things than we will do that."
+
+ASSISTANT:
+- Branch feature/stage-13-front-end from dev/feature. No product code changed; nothing pushed.
+- docs/plans/project-review-stages-13-20.md: the review of 2026-12-21 with the user's decisions applied. 76 mandatory requirements remain: 46 complete,
+  6 partial, 2 need improvement, 22 missing (counted by script from the table's rows).
+- docs/plans/stages13-20-ralph-plan.md: 24 rulings, stage 13 in eight specs (38-45), an outline of the later stages, open question Q1.
+- ralph/: the close-out's PROMPT, REVIEW, fix_plan moved to ralph/archive/closeout-*.md and specs 26-37a to ralph/archive/specs/; new PROMPT, REVIEW, fix_plan
+  and specs. Specs for stages 14-20 are written when the stage before is done.
+- Assumptions tested in a throwaway Next.js 16.5.3 project outside the repo: the build needs no settings; process.exit(1) in register() stops dev, start and
+  standalone servers with exit code 1; `node --env-file` breaks `next dev`, a launcher with process.loadEnvFile works; winston and server-only work in
+  instrumentation and under next/jest; npm audit --omit=dev 0.
+- Found while checking the audit design: POSTGRES_PASSWORD in .env.prod still equals the .env.example placeholder. Production is not deployed. Planned for stage 15.
+
+SECURITY AUDIT (documents only): no code, dependency, port or setting changed. Counts of the real CLOUDAMQP_URL (dev, prod) and of the dev POSTGRES_PASSWORD in
+tracked files: 0, 0, 0. The plan keeps the front end on 127.0.0.1 until login exists (ruling 12) and gives it no database or broker settings (ruling 11).
+The known High finding, X-User-Id trusted without proof (T14), is unchanged and planned for stage 15.
+NOT DONE: no spec is approved or implemented; the project's test suites were not run in this session because no code changed.

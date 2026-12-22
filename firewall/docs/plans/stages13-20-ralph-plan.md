@@ -1,0 +1,166 @@
+# Stages 13–20 — father plan, executed as a Ralph loop
+
+**Take the project from "backend and kernel firewall" to the full product in the 2026 brief:** a Next.js front
+end, authentication, PCAP analysis, source ports and whitelists in the kernel.
+
+Source of record: [`project-review-stages-13-20.md`](./project-review-stages-13-20.md) (requirements R, tasks T).
+Successor to [`closeout-ralph-plan.md`](./closeout-ralph-plan.md). Written 2026-12-22 on the user's request to work
+"in ralph loop like I worked before … like the stages says, 13-20, if we will need to improve things than we
+will do that."
+
+**Only stage 13 has specs so far (38–45).** Each later stage gets its specs when the stage before it is done,
+because they depend on what that stage builds. The user approves every spec, one at a time.
+
+---
+
+## Context — where the code stands (verified 2026-12-22)
+
+| Fact | Where |
+|---|---|
+| No front end exists; no compose service for one | `docker-compose.dev.yml`, `docker-compose.prod.yml` |
+| The API listens on host port 3000; the VM agent polls `http://192.168.56.1:3000/api/firewall/rules` | `docker-compose.dev.yml`, `kernel/README.md` |
+| CORS allows `http://localhost:3000` and `:3001`, and only the headers `Content-Type` and `Authorization`: a browser cannot send `X-User-Id` cross-origin | `node-service/src/main/env.ts:558`, `adapters/in/http/server.ts:46` |
+| Limits per IP per 15 minutes: 100 writes, 1000 reads. All browser users behind one Next.js server share its IP | `env.ts` `CONSTANTS.RATE_LIMIT` |
+| Writes answer 202 `{status, operation_id}` before the rule exists; there is no operation-status endpoint | `utils/responseHelpers.ts` |
+| `GET /rules` returns `{ips, domains, ports}`, each `{blacklist: [], whitelist: []}`; a rule is `{id, userId, type, mode, direction, value, active, expiresAt}` | `GetRulesUseCase.ts` |
+| A port outside 1–65535 answers `VALIDATION_ERROR`; the brief wants `INVALID_PORT` | `adapters/in/http/validation/schemas.ts:46` |
+| `1.2.3.4`, `999.999.999.999` and `a.-bad-` are accepted as domains by both services; `1.2.3.4` is pinned as valid | `Domain.ts`, `domain.py`, `contracts/commands/valid/create_domain_ipv4_looking.json` |
+| `direction` on a domain or port POST is dropped and still answers 202; two tests pin that | `ipDirection.test.ts:81-107` |
+| Dropped packets are logged only in the VM's kernel log | `kernel/kernel/firewall_module.c:324`, `:343` |
+| The combined checkout has no `python-rule-service/venv` | — |
+| Host Node is v22.21.0; images use `node:24-alpine` | `node-service/Dockerfile` |
+
+**Checked with a throwaway Next.js 16.5.3 project (2026-12-22):**
+
+- `next build` succeeds with no environment variables, and `register()` does not run during the build.
+- `process.exit(1)` called from `register()` stops the server with exit code 1 in `next dev`, `next start` and
+  the standalone server. "Ready" is printed first, but no request is answered.
+- `next start` warns that it does not work with `output: "standalone"`; the image must run `node server.js`.
+- `npm audit` on the fresh project: 0. After adding Jest 30.5: moderate findings in dev tools only (`glob`, the same
+  family already accepted for `node-service`); `--omit=dev` stays 0.
+- `node --env-file=.env.dev …/next dev` fails ("--env-file= is not allowed in NODE_OPTIONS"). A small launcher that calls
+  `process.loadEnvFile('.env.dev')` and then starts `next dev` works, and `PORT` is respected.
+- winston, a console override and `server-only` work inside `instrumentation`, and `next/jest` handles `server-only`.
+- `next dev` shows its network address and listens on every interface unless told otherwise.
+
+---
+
+## Rulings (the loop executes these, it does not revisit them)
+
+### From the user (final)
+
+1. The user owns the project and makes every decision. Course submission is not a requirement.
+2. Stage order is the brief's: 13, 14, 15 (authentication), 15 (cap files), 17, 18, 19, 20.
+3. Existing code is improved when a stage needs it, or in the close-out. Nothing else is improved on the side.
+4. No mock data. A page never shows invented rules, users, logs or numbers. When there is no data it says so.
+5. Logs go to the console only.
+
+### Design rulings for the front end (approved with the first spec that uses them)
+
+6. **Place and stack:** `firewall/frontend/`, npm, Next.js 16 App Router with TypeScript, port **3001**. It joins
+   the existing two compose files.
+7. **Tailwind from the start.** The brief introduces it in stage 14. Installing it with the project avoids writing
+   the layout's CSS twice. shadcn/ui still waits for stage 14.
+8. **Only the Next.js server talks to the API.** Pages read through server components and write through server
+   actions. The browser never calls port 3000. All calls live in one `server-only` module.
+9. **The acting user is `FIREWALL_USER_ID`, a server-side setting, until stage 15.** It is sent as `X-User-Id` from
+   one place, so stage 15 can swap it for a token.
+10. **`env.ts` validates on first use, not on import.** The brief wants an exported config object, but a build
+    imports pages without any settings. `getConfig()` returns that object, and `instrumentation.ts` calls it at
+    start-up so a bad setting stops the server.
+11. **The front end gets only its own env file,** never the root `.env.*`, which holds the database and broker
+    passwords.
+12. **The front end is published on `127.0.0.1` only** until stage 15, because it has no login.
+13. **The selected tab lives in the URL** (`/?tab=rules`). The server then loads only that tab's data, and a tab can
+    be linked and refreshed. `/rules` redirects to `/?tab=rules`.
+14. **After a write the page reads the rules again for a few seconds.** If the change does not appear, the page says
+    that the request was accepted but is not applied yet, and shows the operation ID. It never shows a change that
+    the API has not confirmed.
+15. **Tests: Jest 30 through `next/jest`, with Testing Library.** Same runner as `node-service`. Statement coverage
+    is 100% over `frontend/src`, excluding only type files and, from stage 14, generated shadcn files in
+    `src/components/ui/`.
+16. **Allowed new packages (stage 13), all inside `frontend/`:** what `create-next-app@16.5.3` installs, plus `zod`,
+    `winston`, `server-only`, `jest`, `@types/jest`, `ts-node`, `jest-environment-jsdom`, `@testing-library/react`,
+    `@testing-library/dom`, `@testing-library/jest-dom`, `@testing-library/user-event`, `prettier`,
+    `eslint-config-prettier`. Any other package is a Question.
+
+### API rulings (approved with spec 39)
+
+17. **Bad port numbers answer `INVALID_PORT`,** through the `Port` value object, the way IPs already work.
+    A value that is not a number at all stays `VALIDATION_ERROR`.
+18. **A domain's last label must contain a character that is not a digit, and no label starts or ends with a
+    hyphen.** This rejects everything that looks like an IPv4 address. It **reverses** the older pinned contract
+    that `1.2.3.4` is a valid domain. Rules already stored are not touched and can still be listed and deleted.
+19. **`direction` on a domain or port POST answers 400.** Other unknown fields are still ignored. Stage 19 gives
+    ports a real direction.
+
+### Process rulings (carried over; the user confirms ruling 20 with the first approval)
+
+20. **Tutor mode is suspended for this loop** (implementer and reviewer), as in the earlier phases.
+21. Opus writes plan, specs, PROMPT and REVIEW and reviews every spec in a fresh chat. Sonnet implements each
+    spec in a fresh terminal `/ralph-loop:ralph-loop` session.
+22. **One branch per stage,** cut from the tip of the previous stage's branch or from `main` after the user merged
+    it. Stage 13: `feature/stage-13-front-end`. The loop never commits to `main` and never pushes. The user opens
+    and merges the PR.
+23. Spec numbers continue at 38. The close-out's driver files are in `ralph/archive/closeout-*.md`, its specs in
+    `ralph/archive/specs/`.
+24. The CHANGELOG is written once per stage, in that stage's last spec.
+
+---
+
+## Scope fence for stage 13
+
+Not in this stage: login, tokens or roles; shadcn/ui; profile and settings content; dark mode, translations,
+filter bar; a change to `GET /rules`; the `?type=` names; any kernel or agent change; an operation-status endpoint;
+WebSockets; mock data. If a spec seems to need one of these, write a Question.
+
+---
+
+## Specs — stage 13
+
+| Spec | What | Closes | Manual check |
+|---|---|---|---|
+| **38** | Working environment, measured baseline, `scripts/audit-g6.sh` | — | — |
+| **39** | API input fixes: `INVALID_PORT`, domain rule, `direction` | R12, T9, T10, T11 | — |
+| **40** | Front-end project: `env.ts`, `Logger.ts`, `instrumentation.ts`, env files, tests | R59, R60, R65 | — |
+| **41** | Front-end image and both compose files | R21, R24, T28 | M8 |
+| **42** | Layout: Navbar, TabsBar, MainView, Footer, pages | R61 | M9 |
+| **43** | API client; rules list, Overview, API Interface, Kernel Modules | part of R63 | — |
+| **44** | Add, toggle and delete rules | R62, R63 | M10 |
+| **45** | Stage close-out: Logs tab per Q1, docs, CHANGELOG | R64 if Q1 = B | M11 |
+
+R13 stays open until stage 15, where the `X-User-Id` header is replaced (T17).
+
+## Later stages (outline, not specs)
+
+| Stage | Work | Tasks | To decide at its start |
+|---|---|---|---|
+| **14** | shadcn/ui; `/profile`; `/settings` with `SettingsMenu` | R66–R68 | Which optional items to build (R69–R74) |
+| **15 authentication** | Sign-up, login, JWT, salted hashes, user and admin roles; a read-only token for the agent; login pages; a first production user; a real `POSTGRES_PASSWORD` in `.env.prod`, which still holds the example value | R43, R75–R78, T14–T19, T27, T29 | `POST /login` instead of the brief's endpoint that returns the hash; which service writes users |
+| **15 cap files** | `POST /api/firewall/analyze-cap`, `pass.cap`, `fail.cap`, filtered-packet table, tests with Wireshark samples | R79–R82 | How long result files are kept |
+| **17** | `?type=ips\|urls\|ports`, one response key; the Docker stack inside the VM | R83, R84, T8, T13, T31 | — |
+| **18** | Nothing to build: already met | R86 | — |
+| **19** | Port direction in both services, UI, agent and module; whitelists; both in one protocol v3 | R87, R88, R90, R92 | Whether to skip unchanged rulesets (R58) |
+| **20** | System test covers source ports and whitelists | R93, T24 | — |
+| **Close-out** | Unused code, `updated_at`, `expires_at`, readiness check, CI | T12, T20, T21, T23, T32 | Implement or drop `expires_at` |
+
+Whitelists belong to stage 20 in the brief. They move to stage 19 so the kernel protocol changes once.
+
+---
+
+## Open question
+
+**Q1 — where do the filter logs in the "Logs & Testing" tab come from?** The brief wants the tab to show the
+filter's logs. Today a dropped packet is only written to the VM's kernel log.
+
+- **A (recommended): build it in stage 19.** The agent reads the drops and sends them to a new API endpoint. That
+  endpoint needs the agent's token (stage 15), and the drop messages change in stage 19 anyway. Until then the tab
+  says that no log source is connected and shows the command that prints the drops in the VM.
+- **B: build it now, before spec 45.** It needs a new table, a new endpoint without authentication, and agent
+  changes that are partly redone later.
+
+This does not block specs 38–44.
+
+## How the loop actually went
+
+*(Written in the close-out.)*
