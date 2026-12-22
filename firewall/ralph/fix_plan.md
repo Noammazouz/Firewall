@@ -30,12 +30,12 @@ Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
   - [ ] Reviewed
 - **40** — Front-end project → `ralph/specs/40-frontend-project.md`
 Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
-  - [ ] Approved (user) — includes the packages in ruling 16
+  - [x] Approved (user, 2026-12-22) — includes the packages in ruling 16
   - [ ] Implemented
   - [ ] Reviewed
 - **41** — Image and compose → `ralph/specs/41-frontend-docker.md`
 Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · needs H3, H4
-  - [ ] Approved (user)
+  - [x] Approved (user, 2026-12-22)
   - [ ] Implemented
   - [ ] Manual M8 observed (user)
   - [ ] Reviewed
@@ -70,7 +70,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | # | Step | Status |
 |---|---|---|
 | H1 | Stage branch exists, planning files committed | ✅ 2026-12-22, `feature/stage-13-front-end` from `dev/feature` |
-| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · approved so far: 38, 39 |
+| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · approved so far: 38, 39, 40, 41 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ⏳ |
 | H5 | Manual checks M8–M11 | ⏳ |

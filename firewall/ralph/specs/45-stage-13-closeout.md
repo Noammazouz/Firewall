@@ -15,6 +15,21 @@ final state for this stage.
    command for the VM. Do not mention stage numbers on the page. R64 stays open in the review file, planned for stage 19.
 2. README: what the front end is, how to start it (whole stack, or alone with `npm run dev`), its address, its settings, and the warning that there is
    no login until stage 15. Update the service list, the run order and the test commands. Update the root `README.md` table of the repo.
+   **For an outsider, near the top of `README.md`** (user's request, 2026-12-22), before any setup step: a table of the folders and a small flow diagram.
+   The service folders stay where they are; there is no `backend/` folder.
+
+   | Folder | What it is |
+   |---|---|
+   | `frontend/` | The website (Next.js) |
+   | `node-service/` | Backend: the API |
+   | `python-rule-service/` | Backend: checks the rules and saves them |
+   | `../kernel/` | The Linux part that blocks the packets |
+
+   ```text
+   Browser → frontend (3001) → node-service (3000) → RabbitMQ → python-rule-service → PostgreSQL
+   ```
+
+   One sentence under the diagram: `node-service` reads the rules directly from PostgreSQL, and the kernel agent gets them from `node-service`.
 3. `docs/ARCHITECTURE.md`: the request path browser → Next.js server → API → broker → Python → database, for one read and one write, and why the page reads again.
 4. `docs/TESTING.md`, `docs/QUICK_START.md`, `AGENT.md`: counts and commands.
 5. CHANGELOG `[6.0.0]`: a front end, and the API answers from spec 39 that changed, listed one by one. Same version in `node-service/package.json` and
@@ -31,7 +46,8 @@ final state for this stage.
 4. ☐ The review file's summary table equals a count of its rows by a pasted command.
 5. ☐ No code change apart from the tab's text and the version numbers (`git diff --stat`).
 6. ☐ Every relative link in the changed documents points to an existing file; checked by a pasted command.
-7. ☐ G1–G10.
+7. ☐ The README's folder table and flow diagram come before its first setup step (line numbers pasted), and every folder in the table exists.
+8. ☐ G1–G10.
 
 **Commit:** `docs: close stage 13`
 
