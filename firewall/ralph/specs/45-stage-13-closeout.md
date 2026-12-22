@@ -2,7 +2,7 @@
 
 **Completion promise:** `<promise>STAGE-13-COMPLETE</promise>` · **Max iterations:** 10
 
-**Depends on:** spec 44 Reviewed; **H6: the user's answer to Q1.** Without it: Blocked. **Plan rulings:** 4, 24.
+**Depends on:** spec 44 Reviewed. **Plan rulings:** 4, 24.
 
 ## Why
 
@@ -11,8 +11,8 @@ final state for this stage.
 
 ## What to do
 
-1. **Q1 = A:** keep the tab as spec 43 left it, and add a line saying that the logs arrive with stage 19. R64 stays open, planned for stage 19.
-   **Q1 = B:** stop. The log pipeline needs its own spec, written by Opus, before this one.
+1. The user decided to build the filter logs in stage 19 (Q1 in the plan). Keep the tab as spec 43 left it: no log source is connected yet, plus the
+   command for the VM. Do not mention stage numbers on the page. R64 stays open in the review file, planned for stage 19.
 2. README: what the front end is, how to start it (whole stack, or alone with `npm run dev`), its address, its settings, and the warning that there is
    no login until stage 15. Update the service list, the run order and the test commands. Update the root `README.md` table of the repo.
 3. `docs/ARCHITECTURE.md`: the request path browser → Next.js server → API → broker → Python → database, for one read and one write, and why the page reads again.
@@ -25,7 +25,7 @@ final state for this stage.
 
 ## Acceptance criteria
 
-1. ☐ The user's answer to Q1 is quoted, and the tab matches it.
+1. ☐ The Logs & Testing tab says that no log source is connected and shows the command; HTML pasted. R64 is still open, planned for stage 19.
 2. ☐ Every command in the README's start section was run in this pass, in order, on the existing volume.
 3. ☐ Stale-doc greps over `git ls-files '*.md' 'scripts/*'` in both halves of the repo: old test counts, "no front end", old service lists. Before and after.
 4. ☐ The review file's summary table equals a count of its rows by a pasted command.

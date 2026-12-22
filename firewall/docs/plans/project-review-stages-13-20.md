@@ -190,7 +190,7 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 |---|---|---|---|---|---|
 | T1 (A) | Sign-up, login, JWT and roles. Everything per-user depends on it | R43, R75–78 | New auth routes, use cases and middleware; `requestHelpers.ts`; `seed.ts` | No token 401; wrong role 403; hashes differ for equal passwords | 15 |
 | T2 (A) | Next.js app: layout, rules tab, profile, settings, styling | R59–63, R65–68 | New `firewall/frontend/` | Add, toggle and delete a rule in the browser | 13, 14 |
-| T3 (A) | Filter logs in the UI. Drops never leave the VM today | R64 | Front end, plus a new path from the agent to the API | A blocked ping appears in the tab | 13 or 19 (Q1) |
+| T3 (A) | Filter logs in the UI. Drops never leave the VM today | R64 | Front end, plus a new path from the agent to the API | A blocked ping appears in the tab | 19 |
 | T4 (A) | PCAP analysis and filtered-packet storage | R79–82 | New route, use case, Alembic migration, download route | Packet totals match Wireshark for a sample | 15 (cap files) |
 
 ### Incomplete or incorrect functionality

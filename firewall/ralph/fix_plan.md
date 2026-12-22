@@ -25,7 +25,7 @@ Promise: `<promise>BASELINE-COMPLETE</promise>` · max iterations 10
   - [ ] Reviewed
 - **39** — API input fixes and success tests (R28) → `ralph/specs/39-api-input-fixes.md`
 Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
-  - [ ] Approved (user) — includes ruling 18, which makes `1.2.3.4` an invalid domain
+  - [x] Approved (user, 2026-12-22) — includes ruling 18, which makes `1.2.3.4` an invalid domain
   - [ ] Implemented
   - [ ] Reviewed
 - **40** — Front-end project → `ralph/specs/40-frontend-project.md`
@@ -57,7 +57,7 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
   - [ ] Manual M10 observed (user)
   - [ ] Reviewed
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
-Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10 · needs H6
+Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [ ] Approved (user)
   - [ ] Implemented
   - [ ] Manual M11 observed (user)
@@ -70,11 +70,11 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | # | Step | Status |
 |---|---|---|
 | H1 | Stage branch exists, planning files committed | ✅ 2026-12-22, `feature/stage-13-front-end` from `dev/feature` |
-| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · approved so far: 38 |
+| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · approved so far: 38, 39 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ⏳ |
 | H5 | Manual checks M8–M11 | ⏳ |
-| H6 | Answer Q1 before spec 45 | ⏳ |
+| H6 | Answer Q1 before spec 45 | ✅ 2026-12-22: A, stage 19 |
 
 ## Baseline
 
@@ -86,8 +86,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 
 ## Questions
 
-- **Q1 (for the user, before spec 45):** where do the filter logs in the "Logs & Testing" tab come from?
-  **A (recommended):** built in stage 19, sent by the agent with its own token. **B:** built now, without authentication and partly redone later. Details in the plan.
+- **Q1 — answered by the user 2026-12-22: A.** "build the filter logs in stage 19". Until then the "Logs & Testing" tab says that no log source is connected.
 
 ## Notes for the next iteration
 

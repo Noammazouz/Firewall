@@ -127,7 +127,7 @@ WebSockets; mock data. If a spec seems to need one of these, write a Question.
 | **42** | Layout: Navbar, TabsBar, MainView, Footer, pages | R61 | M9 |
 | **43** | API client; rules list, Overview, API Interface, Kernel Modules | part of R63 | — |
 | **44** | Add, toggle and delete rules | R62, R63 | M10 |
-| **45** | Stage close-out: Logs tab per Q1, docs, CHANGELOG | R64 if Q1 = B | M11 |
+| **45** | Stage close-out: Logs tab text, docs, CHANGELOG | — (R64 moves to stage 19) | M11 |
 
 R13 stays open until stage 15, where the `X-User-Id` header is replaced (T17).
 
@@ -140,7 +140,7 @@ R13 stays open until stage 15, where the `X-User-Id` header is replaced (T17).
 | **15 cap files** | `POST /api/firewall/analyze-cap`, `pass.cap`, `fail.cap`, filtered-packet table, tests with Wireshark samples | R79–R82 | How long result files are kept |
 | **17** | `?type=ips\|urls\|ports`, one response key; the Docker stack inside the VM | R83, R84, T8, T13, T31 | — |
 | **18** | Nothing to build: already met | R86 | — |
-| **19** | Port direction in both services, UI, agent and module; whitelists; both in one protocol v3 | R87, R88, R90, R92 | Whether to skip unchanged rulesets (R58) |
+| **19** | Port direction in both services, UI, agent and module; whitelists; both in one protocol v3. Filter logs from the agent to the API and the Logs & Testing tab | R64, R87, R88, R90, R92, T3 | Whether to skip unchanged rulesets (R58) |
 | **20** | System test covers source ports and whitelists | R93, T24 | — |
 | **Close-out** | Unused code, `updated_at`, `expires_at`, readiness check, CI | T12, T20, T21, T23, T32 | Implement or drop `expires_at` |
 
@@ -148,18 +148,12 @@ Whitelists belong to stage 20 in the brief. They move to stage 19 so the kernel 
 
 ---
 
-## Open question
+## Answered question
 
-**Q1 — where do the filter logs in the "Logs & Testing" tab come from?** The brief wants the tab to show the
-filter's logs. Today a dropped packet is only written to the VM's kernel log.
-
-- **A (recommended): build it in stage 19.** The agent reads the drops and sends them to a new API endpoint. That
-  endpoint needs the agent's token (stage 15), and the drop messages change in stage 19 anyway. Until then the tab
-  says that no log source is connected and shows the command that prints the drops in the VM.
-- **B: build it now, before spec 45.** It needs a new table, a new endpoint without authentication, and agent
-  changes that are partly redone later.
-
-This does not block specs 38–44.
+**Q1 — where do the filter logs in the "Logs & Testing" tab come from?** The brief wants the tab to show the filter's logs, but a dropped
+packet is only written to the VM's kernel log today. **User, 2026-12-22: "build the filter logs in stage 19".** The agent will read the
+drops and send them to a new API endpoint, using the token it gets in stage 15. Until then the tab says that no log source is
+connected and shows the command that prints the drops in the VM.
 
 ## How the loop actually went
 
