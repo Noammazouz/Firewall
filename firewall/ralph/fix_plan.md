@@ -41,24 +41,24 @@ Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · n
   - [ ] Reviewed
 - **42** — Layout → `ralph/specs/42-layout.md`
 Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
-  - [ ] Approved (user)
+  - [x] Approved (user, 2026-12-22)
   - [ ] Implemented
   - [ ] Manual M9 observed (user)
   - [ ] Reviewed
 - **43** — API client and read-only tabs → `ralph/specs/43-api-client-and-read-tabs.md`
 Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
-  - [ ] Approved (user)
+  - [x] Approved (user, 2026-12-22)
   - [ ] Implemented
   - [ ] Reviewed
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
-  - [ ] Approved (user)
+  - [x] Approved (user, 2026-12-22)
   - [ ] Implemented
   - [ ] Manual M10 observed (user)
   - [ ] Reviewed
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
-  - [ ] Approved (user)
+  - [x] Approved (user, 2026-12-22)
   - [ ] Implemented
   - [ ] Manual M11 observed (user)
   - [ ] Reviewed
@@ -70,7 +70,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | # | Step | Status |
 |---|---|---|
 | H1 | Stage branch exists, planning files committed | ✅ 2026-12-22, `feature/stage-13-front-end` from `dev/feature` |
-| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · approved so far: 38, 39, 40, 41 |
+| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ⏳ |
 | H5 | Manual checks M8–M11 | ⏳ |
