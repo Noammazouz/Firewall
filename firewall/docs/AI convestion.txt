@@ -28127,3 +28127,14 @@ SECURITY AUDIT (documents only): no code, dependency, port or setting changed. C
 tracked files: 0, 0, 0. The plan keeps the front end on 127.0.0.1 until login exists (ruling 12) and gives it no database or broker settings (ruling 11).
 The known High finding, X-User-Id trusted without proof (T14), is unchanged and planned for stage 15.
 NOT DONE: no spec is approved or implemented; the project's test suites were not run in this session because no code changed.
+
+====================================================================================================
+SESSION - 2026-12-22 - SPEC 38 APPROVED, R28 ADDED TO SPEC 39 (Opus 5.6)
+====================================================================================================
+USER: "yes add R28 to spec 39, approve spec 38, tutor mode off"
+
+ASSISTANT:
+- fix_plan.md: spec 38 approved; H2 records that tutor mode is suspended for this loop (plan ruling 20).
+- Spec 39: new part E and criteria 13-14, at least 4 success tests with different valid input for each of the 6 endpoints. Reason: R28 (brief, stage 5) was
+  open in the review and no spec covered it. Spec 39 itself is not approved yet.
+- Documents only. SECURITY AUDIT: no code, dependency or setting changed; nothing to re-measure.

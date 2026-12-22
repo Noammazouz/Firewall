@@ -20,10 +20,10 @@ Review spec NN per ralph/REVIEW.md.
 
 - **38** — Environment, baseline, audit script → `ralph/specs/38-baseline-and-audit-script.md`
 Promise: `<promise>BASELINE-COMPLETE</promise>` · max iterations 10
-  - [ ] Approved (user)
+  - [x] Approved (user, 2026-12-22)
   - [ ] Implemented
   - [ ] Reviewed
-- **39** — API input fixes → `ralph/specs/39-api-input-fixes.md`
+- **39** — API input fixes and success tests (R28) → `ralph/specs/39-api-input-fixes.md`
 Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
   - [ ] Approved (user) — includes ruling 18, which makes `1.2.3.4` an invalid domain
   - [ ] Implemented
@@ -70,7 +70,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | # | Step | Status |
 |---|---|---|
 | H1 | Stage branch exists, planning files committed | ✅ 2026-12-22, `feature/stage-13-front-end` from `dev/feature` |
-| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ⏳ |
+| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · approved so far: 38 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ⏳ |
 | H5 | Manual checks M8–M11 | ⏳ |

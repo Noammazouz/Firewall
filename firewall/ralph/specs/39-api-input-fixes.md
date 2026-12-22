@@ -2,7 +2,7 @@
 
 **Completion promise:** `<promise>API-INPUT-COMPLETE</promise>` · **Max iterations:** 15
 
-**Depends on:** spec 38 Reviewed. **Plan rulings:** 17, 18, 19. **Closes:** R12, T9, T10, T11.
+**Depends on:** spec 38 Reviewed. **Plan rulings:** 17, 18, 19. **Closes:** R12, R28, T9, T10, T11.
 
 ## Why
 
@@ -45,6 +45,19 @@ the API really has. Today the API has three gaps:
 the Postman collection and `AGENT.md` for `INVALID_PORT`, `VALIDATION_ERROR`, `ipv4_looking` and the domain rule. Dated
 history (AI log, CHANGELOG, `docs/project9-migration-analysis.md`, archived files) stays as it is.
 
+### E. Success tests per endpoint (R28)
+
+The brief, stage 5: "test each endpoint with … Successful input - at least 3-4 tests with different parameters."
+
+1. Endpoints: `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules`, `PATCH /rules/status`, `GET /rules`.
+2. After A–C, count for each one the existing HTTP tests that send **different valid input** and check both the success status and
+   the effect: the published command for writes, the returned rules for `GET`. The same input twice counts once. A row
+   of `it.each` counts as one test. A test that checks only the status does not count.
+3. Add what is missing, so that each endpoint has at least 4. Vary what matters: one and several values, both modes, each direction,
+   limits such as port 1 and 65535, one and several IDs, `active` true and false, `GET` with and without `?type=` and with
+   no rules.
+4. Use the existing fixtures (`buildTestApp`, `FakeCommandPublisher`, `SeedableRuleRepository`). Add tests only; change no existing one for this part.
+
 ## Acceptance criteria
 
 1. ☐ The new contract cases fail on the old code in both services (output pasted), then pass.
@@ -66,10 +79,13 @@ history (AI log, CHANGELOG, `docs/project9-migration-analysis.md`, archived file
 11. ☐ `grep -c "value-object-cases\|domain" ../kernel/firewall-agent/tests/test_rules.c` pasted, with one sentence on
     whether the agent uses the domain cases. The file is not changed.
 12. ☐ The doc greps from D, before and after. R12, T9, T10 and T11 updated in the review file.
-13. ☐ G1–G10.
+13. ☐ R28: a table of the 6 endpoints with the count before, the count after, and each counted test by file and title. Every count
+    after is at least 4. R28 updated in the review file.
+14. ☐ R28 mutations: `PATCH /rules/status` always publishes `active: true`; `POST /ips` publishes only the first value. Each turns a test red.
+15. ☐ G1–G10.
 
 **Commits:** `fix(api): answer INVALID_PORT for a port out of range`, `fix: reject IPv4-like and hyphen-edged domains`,
-`fix(api): reject direction on port and domain rules`
+`fix(api): reject direction on port and domain rules`, `test(api): cover at least four success cases per endpoint`
 
 ## Out of scope
 
