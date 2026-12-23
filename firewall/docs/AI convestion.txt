@@ -28788,3 +28788,173 @@ python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
 .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
 
 RESULT: OK (every control matched, no secret found)
+
+====================================================================================================
+SESSION - 2026-12-23 - SPEC 39 IMPLEMENTATION, pass 2: Q5 answered, all criteria pass (Sonnet 5.6)
+====================================================================================================
+USER: asked what Q6, the failing test and its reversed version are, then "yes, replace it with the reversed test and correct Q5".
+
+WHAT: the one red test is replaced by test_a_stored_domain_that_looks_like_an_ipv4_does_not_block_the_same_ip; Q5 corrected;
+the "one test is red" note left AGENT.md; Blocked emptied. No product code changed since pass 1.
+WHY: a domain 1.2.3.4 can no longer be added, but one stored earlier stays, and the same IP must still be added. Pass 1's Q5 said
+the case could no longer happen, which was wrong for this direction.
+BEST PRACTICE: partial - it pins the use case against a fake repository; the Postgres query's type filter is not covered by it.
+MUTATION: duplicate lookup forced to DOMAIN -> this test fails ("1 failed, 23 passed"); restored -> "24 passed", tree unchanged.
+<base> = 80f3809e0c08d8a54b86e0e54614188169f9d6fd.  Test-change commit: e02fe11.
+
+---------- CRITERIA, run again this pass ----------
+1-6  pass: old code fails the 7 new contract cases in both services (C1 below); the HTTP and handler tests are in the suites below.
+7,8,9,11,12,14  output below.
+10   as pass 1, plus one line approved by the user (Q5): test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4
+     (IP stored, domain 1.2.3.4 added) -> test_a_stored_domain_..._does_not_block_the_same_ip (domain stored, IP added), with
+     the IPv4Address import.
+13   R28 table of pass 1 unchanged (no HTTP test changed): 6 / 6 / 4 / 5 / 6 / 7.
+15   G1-G10 below.
+     C1 old code
+     Tests:       7 failed, 86 passed, 93 total
+     7 failed, 86 passed in 0.46s
+     C9 node digits
+     Tests:       3 failed, 144 passed, 147 total
+     C9 node hyphen
+     Tests:       8 failed, 139 passed, 147 total
+     C9 python digits
+     3 failed, 90 passed in 0.60s
+     C9 python hyphen
+     6 failed, 87 passed in 0.54s
+     C9 direction
+     Tests:       8 failed, 246 passed, 254 total
+     C14 patch
+     Tests:       3 failed, 251 passed, 254 total
+     C14 ips
+     Tests:       3 failed, 251 passed, 254 total
+     C8
+     node aaaa: 0.18 ms valid=false
+     node ----: 0.10 ms valid=false
+     node a.a.: 5.74 ms valid=false
+     node 1.1.: 5.41 ms valid=false
+     python aaaa: 1.30 ms valid=False
+     python ----: 0.60 ms valid=False
+     python a.a.: 28.45 ms valid=False
+     python 1.1.: 26.65 ms valid=False
+     C7
+     created s13_probe
+     stored: [(1, 'domain', '1.2.3.4', True)]
+     node exit 0 | ['probe database selected: true', 'listed: [{"id":1,"userId":1,"type":"domain","mode":"blacklist","direction":"any","value":"1.2.3.4","active":true,"expiresAt":null}]']
+     python switch off: outcome=APPLIED settled=['ack'] rows=[(1, 'domain', '1.2.3.4', False)]
+     python delete: outcome=APPLIED settled=['ack'] rows=[]
+     dropped s13_probe remaining: 0
+     C11 27
+     C12 matches: 0
+     tree:
+
+---------- Full gates ----------
+     $ npx tsc --noEmit
+     exit 0
+     $ npx tsc -p tsconfig.scripts.json
+     exit 0
+     $ npm run lint
+     ✖ 10 problems (0 errors, 10 warnings)
+     $ npm test
+     Test Suites: 43 passed, 43 total
+     Tests:       632 passed, 632 total
+     $ npx jest --coverage
+     All files                        |     100 |    94.83 |   99.42 |     100 |                   
+     Tests:       632 passed, 632 total
+     $ venv/Scripts/python -m mypy src
+     Success: no issues found in 45 source files
+     $ venv/Scripts/python -m pytest tests/unit -q -rw
+     ........................................................................ [ 91%]
+     .....................................................                    [100%]
+     629 passed in 10.41s
+     $ venv/Scripts/python -m pytest -q -rw
+     ........................................................................ [ 96%]
+     .....................                                                    [100%]
+     669 passed in 18.46s
+
+---------- GATES ----------
+G1 read in this session before the first edit: AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, PROMPT.md (pass 1).
+G2 above.   G3 all suites green: below.   G4 nothing stubbed or mocked past a failure.
+G5 test diff read: pass 1's list plus the one replacement above, approved by the user.
+G6 script output below. Judgement as pass 1, unchanged: this pass changed one test and two documents. No new finding; the 19
+   moderate npm advisories are dev-only and the baseline; --omit=dev 0; pip-audit none; real secrets 0.
+G7 no product code changed in this pass.   G8 counts unchanged: 632 Node, 629 + 40 Python.
+G9 Q5 answered; Q6 open for information (the wrapper of the moved contract file).
+G10 Conventional Commits on the stage branch, nothing pushed.
+
+---------- scripts/audit-g6.sh 80f3809 ----------
+Security audit (G6), diff base 80f3809e0c08d8a54b86e0e54614188169f9d6fd
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate
+  added lines: 1
+  control: 10 in node-service/src python-rule-service/src
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 4
+  control: 7 in node-service/src python-rule-service/src
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str\((e|err|error|exc)\)
+  added lines: 0
+  control: 25 in node-service/src python-rule-service/src
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+
+[XSS]
+  pattern: dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY
+  added lines: 0
+  control: 2 in .env.example
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 1
+  control: 21 in node-service/src
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"[\^~]?[0-9]+\.|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 6
+  control: 74 in node-service/src python-rule-service/src
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+
+== Secrets (lines containing the real value; the value is never printed) ==
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every control matched, no secret found)

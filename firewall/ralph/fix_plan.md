@@ -26,7 +26,7 @@ Promise: `<promise>BASELINE-COMPLETE</promise>` · max iterations 10
 - **39** — API input fixes and success tests (R28) → `ralph/specs/39-api-input-fixes.md`
 Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22) — includes ruling 18, which makes `1.2.3.4` an invalid domain
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Reviewed
 - **38a** — Close the gaps in the audit script (from Q2 and Q4) → `ralph/specs/38a-audit-script-gaps.md`
 Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before the stage branch is pushed
