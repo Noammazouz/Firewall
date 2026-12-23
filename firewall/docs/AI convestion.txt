@@ -28565,3 +28565,226 @@ SECURITY AUDIT: documents only; no code, dependency or setting changed.
 USER: "approve 38a"
 
 ASSISTANT: ticked Approved for spec 38a in ralph/fix_plan.md. Documents only. SECURITY AUDIT: no code, dependency or setting changed.
+
+====================================================================================================
+SESSION - 2026-12-23 - SPEC 39 IMPLEMENTATION, pass 1: BLOCKED on one existing test (Sonnet 5.6)
+====================================================================================================
+USER: started /ralph-loop with "Read ralph/PROMPT.md and follow it exactly.", promise AUDIT-GAPS-COMPLETE, 10 iterations.
+
+NOTE ON THE PROMISE: AUDIT-GAPS-COMPLETE belongs to spec 38a, which needs spec 39 Reviewed. The first unchecked item is spec 39,
+so this pass implemented 39. The promise is not emitted.
+
+<base> = 80f3809e0c08d8a54b86e0e54614188169f9d6fd
+
+RESULT: all of parts A-E are done and committed. ONE existing test is red, so G3 fails and "Implemented" is NOT ticked (Q5):
+  tests/unit/test_command_bounds_and_log_pins.py::test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4
+It calls Domain.parse("1.2.3.4").unwrap(). Ruling 18 makes that domain invalid, which is what the spec asks for. PROMPT.md does not
+list this test among the permitted replacements, so it was not touched.
+
+WHY: the front end (specs 40-44) can only mirror rules the API really has. A bad port now answers INVALID_PORT, an IPv4-like or
+hyphen-edged domain is refused by both services, and a direction on a port or domain rule is refused instead of silently dropped.
+BEST PRACTICE: yes - range rules live in the value object, not twice in the schema; the domain check is per label and linear.
+Trade-off: a domain such as 1.2.3.4 already stored stays stored (ruling 18); it can still be listed, switched off and deleted.
+
+COMMITS: fix(api) INVALID_PORT; fix: domains; fix(api) direction; test(api) success cases; docs.
+
+---------- CRITERIA ----------
+1. New contract cases fail on the old code, then pass.                                                            MET
+   Old code:  Node  "Tests: 7 failed, 86 passed, 93 total"
+              Python "7 failed, 86 passed" (test_domain_matches_the_contract, the 7 new invalid cases; the 4 new valid ones pass)
+   New code:  both pass (see Full gates; npx jest tests/unit/domain "147 passed", test_value_object_contract.py "93 passed").
+2. Ports 0, 65536, 70000, -1, 80.5 -> 400 INVALID_PORT; "80", null, true -> VALIDATION_ERROR; 1, 65535 -> 202.   MET
+   inputRules.test.ts "ports" (in npm test, 632 passed).
+3. [443, 70000] publishes nothing.                                                                               MET
+   inputRules.test.ts "one bad port in a list publishes nothing".
+4. Every invalid domain of B2 sent to POST /domains -> 400 INVALID_DOMAIN, nothing published.                    MET
+   inputRules.test.ts "domains" (7 rows).
+5. The same sent to Python's message handler are rejected and write nothing.                                     MET
+   test_rabbitmq_handler.py::test_an_invalid_domain_message_is_rejected_and_writes_nothing (7 rows).
+6. direction "dst" / "any" / null on /ports and /domains -> 400 with the fixed message; another extra field 202;  MET
+   POST /ips with a direction still works. inputRules.test.ts "POST /domains|ports has no direction", ipDirection.test.ts.
+7. Old data, probe database s13_probe (created and dropped by a driver script, dev rows untouched):              MET
+     created s13_probe
+     stored: [(1, 'domain', '1.2.3.4', True)]
+     node exit 0 | ['probe database selected: true', 'listed: [{"id":1,"userId":1,"type":"domain","mode":"blacklist",
+                    "direction":"any","value":"1.2.3.4","active":true,"expiresAt":null}]']
+     python switch off: outcome=APPLIED settled=['ack'] rows=[(1, 'domain', '1.2.3.4', False)]
+     python delete: outcome=APPLIED settled=['ack'] rows=[]
+     dropped s13_probe remaining: 0
+8. 100 000 characters, both checks, under 100 ms.                                                                MET
+     node all a: 0.11 ms   all -: 0.08 ms   a. repeated: 5.03 ms   digits and dots: 3.71 ms (all valid=false)
+     python all a: 0.95 ms   all -: 0.37 ms   a. repeated: 19.60 ms   digits and dots: 18.65 ms (all valid=False)
+9. Mutations, each red, each restored (git status empty afterwards).                                             MET
+     Node, "not only digits" removed:  3 failed, 144 passed (the three digits-only contract cases)
+     Node, hyphen rule removed:        8 failed, 139 passed
+     Python, "not only digits" removed: 3 failed, 90 passed
+     Python, hyphen rule removed:       6 failed, 87 passed
+     direction check replaced by z.unknown().optional(): 8 failed, 235 passed
+10. git diff <base>..HEAD -- '*test*' holds additions and these changes only (before -> after):                  MET
+   api.test.ts "should reject port out of range": code 'VALIDATION_ERROR' -> 'INVALID_PORT'. Input unchanged.
+   writeRoutes.test.ts rows "port 0", "port 65536", "a fractional port": 'VALIDATION_ERROR' -> 'INVALID_PORT'. Inputs unchanged.
+   ipDirection.test.ts, the two "a sent direction is not in the published payload" tests: 202 + payload keys -> 400
+     VALIDATION_ERROR + no publish; inputs unchanged; titles "... is refused and nothing is published".
+   PublishWriteUseCases.test.ts: row 'create_domain_ipv4_looking.json' left the valid list; title "all eight" -> "all seven".
+   test_handler_outcome_table.py: "valid/create_domain_ipv4_looking.json": _APPLIED -> "invalid/...": REJECTED INVALID_DOMAIN.
+   test_rabbitmq_handler.py: the ("domain", ["1.2.3.4"]) row and its id "domain-ipv4-looking" removed; new rejection test added.
+   scripts/test-all.sh, test-all.ps1 match the pathspec by name: only the test counts in two comments each.
+   contracts/commands: create_domain_ipv4_looking.json moved valid/ -> invalid/ (Q6 about the wrapper).
+11. grep -c "value-object-cases\|domain" ../kernel/firewall-agent/tests/test_rules.c -> 27. The agent does NOT use the domain
+   cases: its copy, tests/fixtures/value-object-cases.json, has only the keys _source, _comment, ipv4, port. Not changed.   MET
+12. Doc greps.                                                                                                    MET
+   Before: docs/API_EXAMPLES.md:35 "a direction sent to POST /domains or /ports is ignored"; :224-225 "VALIDATION_ERROR ...
+   not INVALID_PORT"; README.md:748 "Domains: Must have extension".
+   After: grep -rnE "ipv4_looking|is ignored\.|not .INVALID_PORT" README.md docs/*.md docs/postman AGENT.md (without the AI
+   log and project9-migration-analysis.md) -> no match. R12, T9, T10, T11 updated in the review file.
+13. R28, HTTP tests with different valid input that check status AND effect.                                      MET
+   "before" = after parts A-C, before part E. Files: api = api.test.ts, ipPub = ipPublishing.test.ts, ipDir =
+   ipDirection.test.ts, wr = writeRoutes.test.ts, in = inputRules.test.ts, sc = successCases.test.ts.
+   | Endpoint            | Before | After | Counted tests (file: title) |
+   | POST /ips           | 6 | 6 | api: should accept a valid request, publish it and return 202 / ipPub: accepts the brief
+   |                     |   |   | example 1.1.1.1... ; publishes every value of a batch... / ipDir: direction "%s" -> 202 (3 rows)
+   | POST /domains       | 3 | 6 | api: should accept domains for the blacklist... / wr: answers 202 with only status and
+   |                     |   |   | operation_id... (POST /domains row) ; POST /domains publishes the normalized domain /
+   |                     |   |   | sc: "%s -> 202 and the values as sent" (3 rows)
+   | POST /ports         | 4 | 4 | api: should accept ports for the blacklist... / wr: answers 202... (POST /ports row) /
+   |                     |   |   | in: port %s is a limit and answers 202 (2 rows, added by part A)
+   | DELETE /rules       | 3 | 5 | api: should accept ids, publish one delete_rules command... ; should answer 202, not 404... /
+   |                     |   |   | wr: answers 202... (DELETE row) / sc: "%s -> 202 and those ids" (2 rows)
+   | PATCH /rules/status | 3 | 6 | api: should accept ids, publish one set_rule_status command... ; should answer 202, not 404... /
+   |                     |   |   | wr: answers 202... (PATCH row) / sc: "%s -> 202 and the same active value" (3 rows)
+   | GET /rules          | 4 | 7 | api: should return all rules ; should filter by type / ipDir: without ?type=... ; with
+   |                     |   |   | ?type=ip... / sc: ?type=%s -> 200 and only that type (2 rows) ; with no rules -> 200
+14. R28 mutations, each red, restored.                                                                            MET
+     PATCH always publishes active true: 3 failed, 251 passed (includes sc "switching one rule off")
+     POST /ips publishes only the first value: 3 failed, 251 passed
+15. G1-G10: below. G3 FAILS.                                                                                      NOT MET
+
+---------- GATES ----------
+G1 rules read this iteration: AGENT.md (npm test needs no broker); FIREWALL_RULES.md (Security Audit is its own step);
+   preflight.mdc (never mock past a real failure); CLAUDE.local.md (GET /rules changes must keep the kernel agent working);
+   PROMPT.md (first unchecked item).
+G2 every criterion run this pass: above.
+G3 all suites green: NO - one Python test (above). Full gates:
+     $ npx tsc --noEmit
+     exit 0
+     $ npx tsc -p tsconfig.scripts.json
+     exit 0
+     $ npm run lint
+       40:3  warning  Unexpected console statement. Only these console methods are allowed: warn, error  no-console
+     
+     ✖ 10 problems (0 errors, 10 warnings)
+     
+     $ npm test
+     Test Suites: 43 passed, 43 total
+     Tests:       632 passed, 632 total
+     $ npx jest --coverage
+     All files                        |     100 |    94.83 |   99.42 |     100 |                   
+     Test Suites: 43 passed, 43 total
+     Tests:       632 passed, 632 total
+     $ venv/Scripts/python -m mypy src
+     Success: no issues found in 45 source files
+     $ venv/Scripts/python -m pytest tests/unit -q -rw
+     1 failed, 628 passed in 9.59s
+     $ venv/Scripts/python -m pytest -q -rw
+     1 failed, 668 passed in 17.99s
+     $ alembic current
+     0003_rule_direction (head)
+     FAILED tests/unit/test_command_bounds_and_log_pins.py::test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4
+G4 nothing stubbed or mocked past a real failure: yes. The red test is reported, not edited. The frontend does not exist yet.
+G5 no test weakened: the diff was read; every changed or removed line is in criterion 10.
+G6 security audit: scripts/audit-g6.sh, output whole below. Judgement per category:
+   Input Validation: tighter - ports are checked by the value object, domains per label, direction refused on two routes.
+   ReDoS: the 4 lines are the label and digits patterns in both services; no nested unbounded repeat, timed in criterion 8.
+   Error Leakage: no new error text built from internals; the new message is fixed text.
+   Injection: nothing added.   Path Traversal: nothing added.   XSS: nothing added.
+   Sensitive Data: nothing added; real secrets counted 0.   Rate Limiting: unchanged.
+   CORS: the 1 line is a comment or test text, no CORS setting changed.
+   Dependencies: no package added; the 6 lines are not manifest changes. npm audit 19 moderate, dev only (the baseline);
+     --omit=dev 0; pip-audit none.
+   Authentication: the 6 lines are X-User-Id headers in new tests; no behaviour changed.
+   Logging: nothing added.
+G7 rules compliance: layers - value objects in domain/, schema in adapters/; types - no new loose type; no any; no swallowed
+   errors; RuleMode / RuleDirection enums in tests; naming LABEL / DIGITS_ONLY alike in both; duplication - one noDirection
+   schema shared by both routes.
+G8 docs: README, AGENT.md, API_EXAMPLES, TESTING, QUICK_START, test-all scripts. Measured: Node 632 (43 suites), Python 629 unit
+   + 40 integration = 669, total 1301. Sums: 147+44+254+187 = 632; 15+30+41+6+47+19+3+6+11+9 = 187. Dated measurements left.
+G9 ambiguity: Q5, Q6 in fix_plan.md.
+G10 committed: Conventional Commits on feature/stage-13-front-end, nothing pushed.
+
+---------- scripts/audit-g6.sh 80f3809 ----------
+Security audit (G6), diff base 80f3809e0c08d8a54b86e0e54614188169f9d6fd
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 4
+  control: 7 in node-service/src python-rule-service/src
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str\((e|err|error|exc)\)
+  added lines: 0
+  control: 25 in node-service/src python-rule-service/src
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+
+[XSS]
+  pattern: dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY
+  added lines: 0
+  control: 2 in .env.example
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 1
+  control: 21 in node-service/src
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"[\^~]?[0-9]+\.|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 6
+  control: 74 in node-service/src python-rule-service/src
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+
+== Secrets (lines containing the real value; the value is never printed) ==
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every control matched, no secret found)

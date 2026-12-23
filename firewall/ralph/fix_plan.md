@@ -102,7 +102,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 ## Blocked
 
-*(empty)*
+- **Spec 39: waiting for Q5.** Parts A-E are implemented and committed (2026-12-23); one existing Python test is red, so "Implemented"
+  stays unticked and no promise is emitted. Spec 38a waits for spec 39 to be Reviewed.
 
 ## Questions
 
@@ -113,6 +114,13 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   counts every response write, `res.json` included.
 - **Q4 — answered by the user 2026-12-23: yes,** extend `audit-g6.sh` to close C1, C3 and C4. Spec 38a, after spec 39 and before spec 40.
 
+- **Q5 (spec 39, open).** `test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4`
+  (`python-rule-service/tests/unit/test_command_bounds_and_log_pins.py`) builds the domain `1.2.3.4`, which ruling 18 makes invalid.
+  PROMPT.md does not permit changing it. **May this one test be removed?** The case it pins (a new domain with the same text as an
+  IP rule) can no longer happen; its neighbour still pins that a stored duplicate is found under its own type. Recommended: yes.
+- **Q6 (spec 39, interpretation).** "Moves to `invalid/`, content unchanged": files there are `{message, rejected_by, expected_code}` and
+  the contract tests read those keys, so the command message is unchanged and now sits inside that wrapper.
+
 ## Notes for the next iteration
 
 - The repo is public. Nothing under `ralph/` or in the AI log may contain an env value, a private address beyond the documented `192.168.56.1`, or personal data.
@@ -121,3 +129,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 38: `npm test` passes but prints "A worker process has failed to exit gracefully". Present on the untouched code; not fixed here.
 - Spec 38: the dev `db`, `backend` and `python-rule-service` containers were already running and were left running.
 - Review of spec 38: `test_the_domain_pattern_is_fast_on_hostile_input` (limit 50 ms) fails while Jest runs beside it and passes alone. Run the Python suites again alone before calling it red.
+- Spec 39: domains have no 253-character total limit (out of scope there).
+- Spec 39: the `INVALID_DOMAIN` message still says only "Must not include protocol, path, or port", also for `1.2.3.4`.
+- Spec 39: R13 in the review file still lists port 70000; T9 is done, the `X-User-Id: 1.5` half of R13 is not.
+- Spec 39: branch coverage is now 94.83 (baseline 94.97); statements stay 100.
+- Spec 39: the dev `backend` and `python-rule-service` containers were not restarted; restart them before a manual check of the new rules.
