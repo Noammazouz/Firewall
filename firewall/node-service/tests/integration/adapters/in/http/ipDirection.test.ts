@@ -79,30 +79,26 @@ describe('direction on the write routes (spec 32)', () => {
   });
 
   describe('domains and ports never carry a direction (Python would reject it, ruling 4)', () => {
-    it('POST /domains: a sent direction is not in the published payload', async () => {
-      await post('domains', {
+    it('POST /domains: a sent direction is refused and nothing is published', async () => {
+      const response = await post('domains', {
         values: ['closeout-a.example.test'],
         mode: 'blacklist',
         direction: 'src',
-      }).expect(202);
+      }).expect(400);
 
-      expect(Object.keys(publishedPayload(publisher)).sort()).toEqual([
-        'mode',
-        'type',
-        'user_id',
-        'values',
-      ]);
+      expect(response.body).toMatchObject({ status: 'error', code: 'VALIDATION_ERROR' });
+      expect(publisher.calls).toHaveLength(0);
     });
 
-    it('POST /ports: a sent direction is not in the published payload', async () => {
-      await post('ports', { values: [59100], mode: 'blacklist', direction: 'dst' }).expect(202);
+    it('POST /ports: a sent direction is refused and nothing is published', async () => {
+      const response = await post('ports', {
+        values: [59100],
+        mode: 'blacklist',
+        direction: 'dst',
+      }).expect(400);
 
-      expect(Object.keys(publishedPayload(publisher)).sort()).toEqual([
-        'mode',
-        'type',
-        'user_id',
-        'values',
-      ]);
+      expect(response.body).toMatchObject({ status: 'error', code: 'VALIDATION_ERROR' });
+      expect(publisher.calls).toHaveLength(0);
     });
   });
 

@@ -21,6 +21,13 @@ const TOO_MANY_IDS_MESSAGE = `ids must contain at most ${MAX_ITEMS_PER_COMMAND} 
 /** A rule id as Python's `RuleId` accepts it: an integer in 1..MAX_RULE_ID. */
 const ruleIdSchema = z.number().int().min(1).max(MAX_RULE_ID);
 
+/**
+ * Domain and port rules have no direction, and dropping a sent one without a word would let the
+ * caller believe it applies (plan ruling 19). Any value, `null` included, is refused; other
+ * unknown fields are still ignored.
+ */
+const noDirection = z.never({ error: 'direction is supported only for IP rules' }).optional();
+
 export const addIpSchema = z.object({
   values: z
     .array(z.string())
@@ -39,6 +46,7 @@ export const addDomainSchema = z.object({
     .min(1, 'values must contain at least one domain')
     .max(MAX_ITEMS_PER_COMMAND, TOO_MANY_VALUES_MESSAGE),
   mode: z.enum(['blacklist', 'whitelist']),
+  direction: noDirection,
 });
 
 export const addPortSchema = z.object({
@@ -49,6 +57,7 @@ export const addPortSchema = z.object({
     .min(1, 'values must contain at least one port')
     .max(MAX_ITEMS_PER_COMMAND, TOO_MANY_VALUES_MESSAGE),
   mode: z.enum(['blacklist', 'whitelist']),
+  direction: noDirection,
 });
 
 export const deleteRulesSchema = z.object({

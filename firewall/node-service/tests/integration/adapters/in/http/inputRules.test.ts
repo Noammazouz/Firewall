@@ -58,4 +58,50 @@ describe('input rules of the create routes (spec 39)', () => {
       expect(publisher.calls).toHaveLength(0);
     });
   });
+
+  describe('domains', () => {
+    it.each([
+      '1.2.3.4',
+      '999.999.999.999',
+      'a.-bad-',
+      'a.-b.com',
+      'a.b-.com',
+      'a.com-',
+      'example.123',
+    ])('domain %s -> 400 INVALID_DOMAIN and nothing published', async domain => {
+      const response = await post('domains', { values: [domain], mode: 'blacklist' }).expect(400);
+
+      expect(response.body.code).toBe('INVALID_DOMAIN');
+      expect(publisher.calls).toHaveLength(0);
+    });
+  });
+
+  describe.each([
+    ['domains', 's13-input.example.test'],
+    ['ports', 59200],
+  ])('POST /%s has no direction', (path, value) => {
+    it.each([['dst'], ['any'], [null]])(
+      'direction %j -> 400 with the fixed message and nothing published',
+      async direction => {
+        const response = await post(path, {
+          values: [value],
+          mode: 'blacklist',
+          direction,
+        }).expect(400);
+
+        expect(response.body).toStrictEqual({
+          status: 'error',
+          code: 'VALIDATION_ERROR',
+          message: 'direction is supported only for IP rules',
+        });
+        expect(publisher.calls).toHaveLength(0);
+      }
+    );
+
+    it('another unknown field is still ignored: 202', async () => {
+      await post(path, { values: [value], mode: 'blacklist', comment: 'x' }).expect(202);
+
+      expect(publisher.calls).toHaveLength(1);
+    });
+  });
 });
