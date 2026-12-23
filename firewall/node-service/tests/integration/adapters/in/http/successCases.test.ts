@@ -50,6 +50,26 @@ describe('success cases per endpoint (R28)', () => {
     });
   });
 
+  describe('POST /ports', () => {
+    it('several ports, whitelist -> 202 and the values as sent', async () => {
+      const values = [59202, 59203];
+
+      const response = await request(app)
+        .post('/api/firewall/ports')
+        .set('X-User-Id', '1')
+        .send({ values, mode: RuleMode.WHITELIST })
+        .expect(202);
+
+      expect(publisher.calls).toStrictEqual([
+        {
+          operation_id: response.body.operation_id,
+          command_type: 'create_rules',
+          payload: { type: 'port', mode: RuleMode.WHITELIST, values, user_id: 1 },
+        },
+      ]);
+    });
+  });
+
   describe('DELETE /rules', () => {
     it.each([
       ['the smallest and the largest id', [1, 2147483647], '1'],
