@@ -102,8 +102,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 ## Blocked
 
-- **Spec 39: waiting for Q5.** Parts A-E are implemented and committed (2026-12-23); one existing Python test is red, so "Implemented"
-  stays unticked and no promise is emitted. Spec 38a waits for spec 39 to be Reviewed.
+*(empty)*
 
 ## Questions
 
@@ -114,10 +113,10 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   counts every response write, `res.json` included.
 - **Q4 — answered by the user 2026-12-23: yes,** extend `audit-g6.sh` to close C1, C3 and C4. Spec 38a, after spec 39 and before spec 40.
 
-- **Q5 (spec 39, open).** `test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4`
-  (`python-rule-service/tests/unit/test_command_bounds_and_log_pins.py`) builds the domain `1.2.3.4`, which ruling 18 makes invalid.
-  PROMPT.md does not permit changing it. **May this one test be removed?** The case it pins (a new domain with the same text as an
-  IP rule) can no longer happen; its neighbour still pins that a stored duplicate is found under its own type. Recommended: yes.
+- **Q5 (spec 39) — answered by the user 2026-12-23: replace the test with the reversed one.** The old test added a domain `1.2.3.4` next to
+  an IP rule, which ruling 18 now refuses. My first note ("the case can no longer happen", remove the test) was wrong for the other
+  direction: a domain `1.2.3.4` stored earlier stays, and the same IP must still be added. The new test pins that:
+  `test_a_stored_domain_that_looks_like_an_ipv4_does_not_block_the_same_ip`. An extra permitted replacement for spec 39 only.
 - **Q6 (spec 39, interpretation).** "Moves to `invalid/`, content unchanged": files there are `{message, rejected_by, expected_code}` and
   the contract tests read those keys, so the command message is unchanged and now sits inside that wrapper.
 

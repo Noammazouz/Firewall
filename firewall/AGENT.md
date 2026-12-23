@@ -49,8 +49,6 @@ npm run lint           # 0 errors; 10 `no-console` warnings in scripts/ (stage 1
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
 
-**Spec 39, one Python test is red until `ralph/fix_plan.md` Q5 is answered:** `test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4` builds the domain `1.2.3.4`, which is no longer valid.
-
 **Rate limits (spec 30):** two independent per-IP counters, 15-minute window - writes (POST / PATCH / DELETE and any other
 method) **100**, reads (GET / HEAD, incl. `/health` and unknown GET paths) **1000** (`CONSTANTS.RATE_LIMIT.WRITE` / `.READ`
 in `src/main/env.ts`; limiters in `adapters/in/http/server.ts`). Over the limit: 429 `RATE_LIMIT_EXCEEDED`. `OPTIONS` is
