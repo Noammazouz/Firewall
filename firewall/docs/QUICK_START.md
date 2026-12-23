@@ -38,7 +38,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml logs python-rule-se
 
 ## Run the tests
 
-All 1301 (632 Node + 669 Python), both services, one command — it starts the database if it is down:
+All 1302 (633 Node + 669 Python), both services, one command — it starts the database if it is down:
 
 ```bash
 ./scripts/test-all.sh      # Git Bash / Linux / CI

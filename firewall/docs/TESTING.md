@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**1301 tests across two services.** They are separate toolchains with different rules about
+**1302 tests across two services.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **632** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -25,7 +25,7 @@ rather than sleeping a guessed interval, and exits non-zero if either suite fail
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 632 tests, 43 suites
+## Node service — 633 tests, 43 suites
 
 ### Test Structure
 
@@ -84,7 +84,7 @@ node-service/tests/
     ├── rateLimits.test.ts           # Spec 30: separate read (1000) and write (100) counters, 429 body, each write method counts as a write
     ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
     ├── inputRules.test.ts           # Spec 39: refused ports, domains and `direction`, with the accepted limits
-    ├── successCases.test.ts         # Spec 39 (R28): varied successful input for domains, delete, status and GET
+    ├── successCases.test.ts         # Spec 39 (R28): varied successful input for domains, ports, delete, status and GET
     ├── writeRoutes.test.ts          # All five write routes: 202 / 400 + nothing published / 503, the 100-item bound
     ├── writeRoutesRouting.test.ts   # Real adapter: one routing key per command family; unroutable return -> 503
     ├── brokerUnavailable.test.ts    # Real adapter, amqplib always rejecting: degraded start still answers 503
@@ -223,9 +223,9 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
-**Stage 13 spec 39, 2026-12-23 (measured with `jest --json` and `pytest --collect-only`):** Node 632 = Domain 147 +
-Application 44 + HTTP integration 254 + the other 187, unchanged; Python 669 = 629 unit + 40 integration. Repo total
-632 + 669 = 1301. Rows of section 5 that changed are updated. The note below is the measurement before it.
+**Stage 13 spec 39, 2026-12-23 (measured with `jest --json` and `pytest --collect-only`):** Node 633 = Domain 147 +
+Application 44 + HTTP integration 255 + the other 187, unchanged; Python 669 = 629 unit + 40 integration. Repo total
+633 + 669 = 1302. Rows of section 5 that changed are updated. The note below is the measurement before it.
 
 **Close-out spec 37, 2026-12-16 (measured with `jest --json` and `pytest --collect-only`):** Node 585 = Domain 136 +
 Application 45 + HTTP integration 217 + HTTP adapter 15 + Persistence 30 + Messaging 41 + Broker startup 6 +

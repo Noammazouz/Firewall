@@ -77,7 +77,7 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | R10 | `PATCH /rules/status` | M | Complete | Ran | – |
 | R11 | Numeric IDs, active by default, JSON, request logging | M | Complete | Ran | – |
 | R12 | Input validation | M | Complete (spec 39) | [Domain.ts](../../node-service/src/domain/value-objects/Domain.ts) | Both services refuse IPv4-like and hyphen-edged domains; bad ports answer `INVALID_PORT` |
-| R13 | Status codes and error format | M | Needs Improvement | [schemas.ts:46](../../node-service/src/adapters/in/http/validation/schemas.ts#L46), [requestHelpers.ts:5](../../node-service/src/adapters/in/http/utils/requestHelpers.ts#L5) | Port 70000 returns `VALIDATION_ERROR`, not `INVALID_PORT`; `X-User-Id: 1.5` returns 500 on reads |
+| R13 | Status codes and error format | M | Needs Improvement | [requestHelpers.ts:5](../../node-service/src/adapters/in/http/utils/requestHelpers.ts#L5) | `X-User-Id: 1.5` returns 500 on reads |
 | R14 | Required folder structure | M | Complete | `domain`, `application`, `adapters`, `main` | – |
 | R15 | Validated `env.ts`, separate dev and prod databases | M | Complete | [env.ts](../../node-service/src/main/env.ts) | – |
 | R16 | Winston singleton, log levels, console override | M | Complete | [Logger.ts](../../node-service/src/main/Logger.ts) | – |
@@ -92,7 +92,7 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | R25 | Backend env files | M | Complete | `.env.example` tracked, real files ignored | – |
 | R26 | Postman test per endpoint | M | Complete | [Collection](../../docs/postman/firewall.postman_collection.json): 15 requests, all with tests (not run) | – |
 | R27 | `scripts/mock_data_population.ts`, 10 of each | M | Closed | Dropped by your decision | User decision 2026-12-21: dropped: Docker with real data |
-| R28 | Jest/supertest cases and fixtures | M | Complete (spec 39) | 632 tests pass; at least 4 success cases per endpoint, counted in spec 39's log entry | None |
+| R28 | Jest/supertest cases and fixtures | M | Complete (spec 39) | 633 tests pass; at least 4 success cases per endpoint, counted in spec 39's log entry | None |
 | R29 | One happy-flow system test | M | Complete | [happyFlow.test.ts](../../node-service/tests/system/happyFlow.test.ts); ran | – |
 | R30 | 100% statement coverage | M | Complete | Ran | – |
 
