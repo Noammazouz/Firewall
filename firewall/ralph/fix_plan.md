@@ -28,6 +28,11 @@ Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22) — includes ruling 18, which makes `1.2.3.4` an invalid domain
   - [ ] Implemented
   - [ ] Reviewed
+- **38a** — Close the gaps in the audit script (from Q2 and Q4) → `ralph/specs/38a-audit-script-gaps.md`
+Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before the stage branch is pushed
+  - [ ] Approved
+  - [ ] Implemented
+  - [ ] Reviewed
 - **40** — Front-end project → `ralph/specs/40-frontend-project.md`
 Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22) — includes the packages in ruling 16
@@ -70,7 +75,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | # | Step | Status |
 |---|---|---|
 | H1 | Stage branch exists, planning files committed | ✅ 2026-12-22, `feature/stage-13-front-end` from `dev/feature` |
-| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22 |
+| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a waits for approval |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ⏳ |
 | H5 | Manual checks M8–M11 | ⏳ |
@@ -102,16 +107,11 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 ## Questions
 
 - **Q1 — answered by the user 2026-12-22: A.** "build the filter logs in stage 19". Until then the "Logs & Testing" tab says that no log source is connected.
-- **Q2 (spec 38).** `audit-g6.sh` follows the spec's exit rule: audit findings, and also an audit that could not run (printed as
-  `NO RESULT`), leave the exit code at 0. Should `NO RESULT` fail the script?
-  Reviewer: yes, and a missing `.env.dev` too. In the review `pip-audit` failed and the script still ended in `RESULT: OK`, exit 0 (C2).
-- **Q3 (spec 38), interpretations.** (a) The category rows read the diff of the whole combined repo, `kernel/` included.
-  (b) The three exclusions apply to the category rows only; the secret count reads the whole diff. (c) The XSS pattern
-  counts every response write, `res.json` included, because the API has no `res.send` that a control could match.
-- **Q4 (review of spec 38), for the user.** The spec lets `audit-g6.sh` miss some things: a secret committed and removed again before the audit
-  (C1, Medium: the repo is public and a push sends both commits), the broker password without its URL or in a UTF-16 file (C3, Low), and typical
-  Next.js code such as `formData.get`, `searchParams`, `NEXT_PUBLIC_` (C4, Low). May the script be extended, as a small spec 38a before
-  spec 40? C1 must be closed before the stage branch is pushed.
+- **Q2 — answered by the user 2026-12-23: yes** ("yes to Q2, Q3, Q4"). An audit that did not run, and a missing `.env.dev`, must fail `audit-g6.sh`. Spec 38a.
+- **Q3 — answered by the user 2026-12-23: yes,** all three interpretations stand. (a) The category rows read the diff of the whole combined repo,
+  `kernel/` included. (b) The three exclusions apply to the category rows only; the secret count reads the whole diff. (c) The XSS pattern
+  counts every response write, `res.json` included.
+- **Q4 — answered by the user 2026-12-23: yes,** extend `audit-g6.sh` to close C1, C3 and C4. Spec 38a, after spec 39 and before spec 40.
 
 ## Notes for the next iteration
 

@@ -125,6 +125,7 @@ WebSockets; mock data. If a spec seems to need one of these, write a Question.
 |---|---|---|---|
 | **38** | Working environment, measured baseline, `scripts/audit-g6.sh` | — | — |
 | **39** | API input fixes: `INVALID_PORT`, domain rule, `direction`; at least 4 success tests per endpoint | R12, R28, T9, T10, T11 | — |
+| **38a** | Gaps in `audit-g6.sh` found by the review of 38 (Q2, Q4); runs after 39 | — | — |
 | **40** | Front-end project: `env.ts`, `Logger.ts`, `instrumentation.ts`, env files, tests | R59, R60, R65 | — |
 | **41** | Front-end image and both compose files | R21, R24, T28 | M8 |
 | **42** | Layout: Navbar, TabsBar, MainView, Footer, pages | R61 | M9 |

@@ -28548,3 +28548,16 @@ None: the plan's table and REVIEW.md §7 list no manual check for spec 38. The f
 ---------- §8 VERDICT: PASS ----------
 WHAT: environment, measured baseline and a working audit script. WHY: later specs compare with these numbers. BEST PRACTICE: partial; patterns
 prove themselves with a control, but C1-C4 limit what an OK means. Open: Q2 and Q4 in fix_plan.md, for the user.
+
+====================================================================================================
+SESSION - 2026-12-23 - Q2-Q4 ANSWERED, SPEC 38a WRITTEN (Opus 5.6)
+====================================================================================================
+USER: "what are all the open Q? explain them to me." Then: "does spec 39 fix those problem? if not then yes to Q2, Q3, Q4"
+
+ASSISTANT: spec 39 does not: it changes only the port, domain and direction checks of the API. So Q2, Q3 and Q4 are answered yes. Wrote
+ralph/specs/38a-audit-script-gaps.md (waits for approval), added it to fix_plan.md after spec 39 and before spec 40, and to the plan's table.
+WHY: audit-g6.sh can end in OK although an audit did not run or a secret is in an earlier commit. Placed after 39 so that 39 can start now.
+CHECKED FIRST: the search method (git log -p -m --text, NUL bytes removed) finds an invented value that was committed and removed, also in a
+UTF-16 file; the net diff finds 0. The same search over the whole history of this repo, all branches: broker URL 0, broker password alone 0,
+database password 0 (dev) and placeholder (prod). So nothing has leaked.
+SECURITY AUDIT: documents only; no code, dependency or setting changed.
