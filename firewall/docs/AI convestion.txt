@@ -29002,7 +29002,7 @@ Against the Baseline: no new warning; branch coverage 94.97 -> 94.83 (noted by t
 
 ---------- §3 HUNT ----------
   Weakened tests        none outside the permitted and approved list
-  Tests that cannot fail  17 own mutations. Red: direction null accepted; direction check missing on /domains only; digits test on the first label
+  Tests that cannot fail  16 more mutations, 15 not tried before (the duplicate lookup was). Red: direction null accepted; direction check missing on /domains only; digits test on the first label
                         (both services); dot not required (both); 64-character label (both); only first and last label checked; DELETE first id
                         only; port range back in the schema; match instead of fullmatch; duplicate lookup always DOMAIN; mode always blacklist
                         for /ips and for /domains. NOT red: mode always blacklist for /ports, "200 passed, 200 total": finding 1. A copy
