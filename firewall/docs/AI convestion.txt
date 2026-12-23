@@ -29058,3 +29058,384 @@ None: the plan's table and REVIEW.md §7 list no manual check for spec 39. The f
 1 Medium: no whitelist success test for POST /ports. 2 Low: README.md:402. 3 Low: R13. 4 Low: commands missing for criteria 7, 8, 9 and 14.
 WHAT: the port, domain and direction rules work and agree in both services. WHY BACK: 1-3 are asked for by the spec or G8, 4 by PROMPT.md.
 BEST PRACTICE: the code yes; the evidence partly. No product code has to change.
+
+====================================================================================================
+SESSION - 2026-12-23 - SPEC 39 IMPLEMENTATION, pass 3: the 4 review findings (Sonnet 5.6, ralph loop, iteration 1)
+====================================================================================================
+USER: started /ralph-loop with "Read ralph/PROMPT.md and follow it exactly.", promise API-INPUT-COMPLETE, 15 iterations.
+
+<base> = 80f3809e0c08d8a54b86e0e54614188169f9d6fd (start of spec 39). This pass started at 15de172.
+
+WHAT: (1) successCases.test.ts: "POST /ports - several ports, whitelist"; (2) README "it is 585 now" -> 633 and every current test
+count 632 -> 633, 1301 -> 1302, HTTP integration 254 -> 255; (3) R13 now names only X-User-Id: 1.5; (4) the commands for criteria
+7, 8, 9 and 14 are below in full. No product code changed.
+WHY: the spec 39 review sent these back. BEST PRACTICE: yes - the new test is red when the port mode is ignored.
+COMMITS: 18e2fea test(api), 56e6d74 docs.
+
+---------- FINDINGS ----------
+1. POST /ports whitelist success test.                                                                           DONE
+   Mutation: PortController.ts, execute(values, mode as RuleMode, userId) -> execute(values, "blacklist" as RuleMode, userId),
+   then "npx jest tests/integration/adapters/in/http", then "git checkout -- <file>", then the same command again:
+     MUTATED   ● success cases per endpoint (R28) › POST /ports › several ports, whitelist -> 202 and the values as sent
+               Test Suites: 1 failed, 13 passed, 14 total / Tests: 1 failed, 254 passed, 255 total
+     RESTORED  Test Suites: 14 passed, 14 total / Tests: 255 passed, 255 total
+2. README.md count and the grep for 585 / 613 / 653 / 1238: only dated records are left (output under c11).        DONE
+3. R13 row (output under c11); status stays "Needs Improvement".                                                  DONE
+4. Commands for criteria 7, 8, 9 and 14: below.                                                                   DONE
+
+---------- CRITERIA, all run this pass ----------
+1 pass (c1) | 2-6 pass (c2) | 7 pass (c7) | 8 pass (c8) | 9 and 14 pass (c9c14) | 10 pass (below) | 11 and 12 pass (c11) |
+13 pass (table below) | 15 pass (gates below).
+In c9c14 "POST /ips publishes only the first value" turns 8 tests red; passes 1 and 2 logged 3 and did not record their edit.
+10: since the review, git diff 15de172..HEAD -- '*test*' adds one test in successCases.test.ts and changes the two count comments
+    in each of scripts/test-all.sh and test-all.ps1. No existing test line changed. The rest is as listed in passes 1 and 2.
+13: R28 table of pass 1 with one change:
+    | Endpoint     | Before | After | Counted tests |
+    | POST /ports  | 4      | 5     | the four of pass 1 + sc: "several ports, whitelist -> 202 and the values as sent" |
+    The others are unchanged: POST /ips 6, POST /domains 6, DELETE /rules 5, PATCH /rules/status 6, GET /rules 7.
+
+----- script (criteria 1), run as: bash <this text>, from firewall/ -----
+# criterion 1 - run from firewall/: the new contract cases against the old domain code, then the new
+F='node-service/src/domain/value-objects/Domain.ts python-rule-service/src/domain/value_objects/domain.py'
+run() {
+  (cd node-service && npx jest tests/unit/domain 2>&1 | grep -E '^Tests:')
+  (cd python-rule-service && venv/Scripts/python -m pytest tests/unit/test_value_object_contract.py -q 2>&1 | tail -1)
+}
+for f in $F; do git show "80f3809:firewall/$f" > "$f"; done
+echo "old code:"; run
+git checkout -q -- $F
+echo "new code:"; run
+echo "source left over: $(git status --short -- $F | wc -l)"
+----- output -----
+old code:
+Tests:       7 failed, 140 passed, 147 total
+7 failed, 86 passed in 0.48s
+new code:
+Tests:       147 passed, 147 total
+93 passed in 0.32s
+source left over: 0
+
+----- script (criteria 2-6), run as: bash <this text>, from firewall/ -----
+(cd node-service && npx jest inputRules ipDirection successCases 2>&1 | grep -E '^Tests:|^Test Suites:')
+(cd python-rule-service && set -a && . ../.env.dev && . ./.env.dev && set +a && venv/Scripts/python -m pytest tests/unit/test_rabbitmq_handler.py -q -k invalid_domain 2>&1 | tail -1)
+----- output -----
+Test Suites: 3 passed, 3 total
+Tests:       52 passed, 52 total
+7 passed, 72 deselected in 1.22s
+
+----- script (criteria 7), run as: bash <this text>, from firewall/ -----
+# criterion 7 - run from firewall/ with the dev db container up. Creates, uses and drops the database s13_probe.
+set -eu
+dc() { docker compose --env-file .env.dev -f docker-compose.dev.yml "$@"; }
+psql_() { dc exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$0" -tAc "$1"' "$@"; }
+rules_dev() { psql_ "$POSTGRES_DB_DEV" "select count(*), md5(coalesce(string_agg(r::text, ',' order by id), '')) from rules r"; }
+set -a; . ./.env.dev; . python-rule-service/.env.dev; set +a
+echo "dev rules before: $(rules_dev)"
+psql_ postgres "CREATE DATABASE s13_probe" >/dev/null; echo "created s13_probe"
+trap 'psql_ postgres "DROP DATABASE s13_probe WITH (FORCE)" >/dev/null; echo "dropped s13_probe, remaining: $(psql_ postgres "select count(*) from pg_database where datname = '"'"'s13_probe'"'"'")"; echo "dev rules after:  $(rules_dev)"' EXIT
+DEV_DB=$POSTGRES_DB_DEV
+export POSTGRES_DB_DEV=s13_probe
+(cd python-rule-service && venv/Scripts/python -m alembic upgrade head >/dev/null 2>&1)
+psql_ s13_probe "insert into users (id, name, password) values (1, 'probe', '!'); insert into rules (user_id, type, mode, value) values (1, 'domain', 'blacklist', '1.2.3.4')" >/dev/null
+echo "stored: $(psql_ s13_probe 'select id, type, value, active from rules')"
+
+(cd node-service && node node_modules/ts-node/dist/bin.js -P tsconfig.scripts.json -e "
+import { config } from './src/main/env';
+import { Database } from './src/adapters/database/db';
+import { PostgresRuleRepository } from './src/adapters/out/persistence/PostgresRuleRepository';
+async function main(): Promise<void> {
+  process.stdout.write('probe database selected: ' + config.DATABASE_URI.endsWith('/s13_probe') + '\n');
+  await Database.init(config.DATABASE_URI, false);
+  process.stdout.write('listed: ' + JSON.stringify(await new PostgresRuleRepository().findAll(1)) + '\n');
+  process.exit(0);
+}
+void main();
+" 2>&1 | grep -E '^(probe|listed)')
+
+(cd python-rule-service && PYTHONPATH=src venv/Scripts/python - <<'PY'
+import asyncio, json
+from uuid import uuid4
+from sqlalchemy import text
+from structlog.testing import capture_logs
+from adapters.inbound.rabbitmq.handler import handle_message
+from domain.enums import CommandType
+from main.app import bootstrap
+
+class Message:
+    def __init__(self, body, key):
+        self.body, self.routing_key, self.redelivered, self.settled = body, key, False, []
+    async def ack(self): self.settled.append("ack")
+    async def nack(self, multiple=False, requeue=True): self.settled.append("nack")
+
+app = bootstrap()
+assert app.settings.DATABASE_URI_REDACTED.endswith("/s13_probe")
+
+def rows():
+    with app.session_factory() as session:
+        return [tuple(r) for r in session.execute(text("select id, type, value, active from rules"))]
+
+rule_id = rows()[0][0]
+for label, kind, extra in [("switch off", CommandType.SET_RULE_STATUS, {"active": False}),
+                           ("delete", CommandType.DELETE_RULES, {})]:
+    body = json.dumps({"operation_id": str(uuid4()), "command_type": kind.value,
+                       "payload": {"ids": [rule_id], "user_id": 1, **extra}}).encode()
+    message = Message(body, app.settings.routing_key_for(kind))
+    with capture_logs():
+        outcome = asyncio.run(handle_message(message, app.session_factory, app.command_use_cases(), app.settings.routing_key_for))
+    print(f"python {label}: outcome={outcome.name} settled={message.settled} rows={rows()}")
+PY
+)
+export POSTGRES_DB_DEV=$DEV_DB
+----- output -----
+dev rules before: 1|bc5deaca5c632804927613b4620f8615
+created s13_probe
+stored: 1|domain|1.2.3.4|t
+probe database selected: true
+listed: [{"id":1,"userId":1,"type":"domain","mode":"blacklist","direction":"any","value":"1.2.3.4","active":true,"expiresAt":null}]
+2026-12-23T11:19:29.055140Z [info     ] database.connect               uri=postgresql+psycopg://postgres:****@localhost:5433/s13_probe
+python switch off: outcome=APPLIED settled=['ack'] rows=[(1, 'domain', '1.2.3.4', False)]
+python delete: outcome=APPLIED settled=['ack'] rows=[]
+dropped s13_probe, remaining: 0
+dev rules after:  1|bc5deaca5c632804927613b4620f8615
+
+----- script (criteria 8), run as: bash <this text>, from firewall/ -----
+# criterion 8 - run from firewall/
+(cd node-service && node node_modules/ts-node/dist/bin.js -P tsconfig.scripts.json -e "
+import { performance } from 'perf_hooks';
+import { Domain } from './src/domain/value-objects/Domain';
+const inputs: [string, string][] = [['all a', 'a'.repeat(100000)], ['all -', '-'.repeat(100000)],
+  ['a. repeated', 'a.'.repeat(50000)], ['digits and dots', '1.'.repeat(50000)]];
+for (const [name, text] of inputs) {
+  const start = performance.now();
+  const valid = Domain.isValid(text);
+  process.stdout.write('node ' + name + ': ' + (performance.now() - start).toFixed(2) + ' ms valid=' + valid + '\n');
+}
+")
+(cd python-rule-service && PYTHONPATH=src venv/Scripts/python - <<'PY'
+import time
+
+from domain.value_objects.domain import Domain
+
+inputs = [("all a", "a" * 100_000), ("all -", "-" * 100_000),
+          ("a. repeated", "a." * 50_000), ("digits and dots", "1." * 50_000)]
+for name, text in inputs:
+    start = time.perf_counter()
+    ok = Domain.parse(text).is_ok
+    print(f"python {name}: {(time.perf_counter() - start) * 1000:.2f} ms valid={ok}")
+PY
+)
+----- output -----
+node all a: 0.23 ms valid=false
+node all -: 0.06 ms valid=false
+node a. repeated: 4.57 ms valid=false
+node digits and dots: 3.24 ms valid=false
+python all a: 0.44 ms valid=False
+python all -: 0.47 ms valid=False
+python a. repeated: 25.75 ms valid=False
+python digits and dots: 23.45 ms valid=False
+
+----- script (criteria 9 and 14), run as: bash <this text>, from firewall/ -----
+# criteria 9 and 14 - run from firewall/ with the source files unmodified
+mutate() {  # name, directory, file, sed expression, test command
+  echo "--- $1"
+  (cd "$2" && sed -i "$4" "$3" && git diff --numstat -- "$3" | cut -f1,2 &&
+   { eval "$5" 2>&1 | grep -E '^Tests:|passed|failed' | tail -1; git checkout -q -- "$3"; })
+  echo "left over: $(git status --short -- "$2/$3" | wc -l)"
+}
+PY='venv/Scripts/python -m pytest tests/unit/test_value_object_contract.py -q'
+mutate '9 node, digits rule removed' node-service src/domain/value-objects/Domain.ts \
+  's/!Domain\.DIGITS_ONLY\.test(labels\[labels\.length - 1\])/true/' 'npx jest tests/unit/domain'
+mutate '9 node, hyphen rule removed' node-service src/domain/value-objects/Domain.ts \
+  's#LABEL = .*;#LABEL = /^[a-zA-Z0-9-]{1,63}$/;#' 'npx jest tests/unit/domain'
+mutate '9 node, direction check removed' node-service src/adapters/in/http/validation/schemas.ts \
+  's/^const noDirection = .*;/const noDirection = z.unknown().optional();/' 'npx jest tests/integration/adapters/in/http'
+mutate '9 python, digits rule removed' python-rule-service src/domain/value_objects/domain.py \
+  '/and not _DIGITS_ONLY_PATTERN/d' "$PY"
+mutate '9 python, hyphen rule removed' python-rule-service src/domain/value_objects/domain.py \
+  's/^_LABEL_PATTERN = .*/_LABEL_PATTERN = re.compile(r"[a-zA-Z0-9-]{1,63}")/' "$PY"
+mutate '14 PATCH always publishes active true' node-service src/adapters/in/http/controllers/RulesController.ts \
+  's/publishSetRuleStatus\.execute(ids, active, userId)/publishSetRuleStatus.execute(ids, true, userId)/' 'npx jest tests/integration/adapters/in/http'
+mutate '14 POST /ips publishes only the first value' node-service src/adapters/in/http/controllers/IpController.ts \
+  '/publishIpRules\.execute(/{n;s/values,/values.slice(0, 1),/}' 'npx jest tests/integration/adapters/in/http'
+----- output -----
+(the second column line of each block is git's added / removed line count, proof that the mutation applied)
+--- 9 node, digits rule removed
+1	1
+Tests:       3 failed, 144 passed, 147 total
+left over: 0
+--- 9 node, hyphen rule removed
+1	1
+Tests:       8 failed, 139 passed, 147 total
+left over: 0
+--- 9 node, direction check removed
+1	1
+Tests:       8 failed, 247 passed, 255 total
+left over: 0
+--- 9 python, digits rule removed
+0	1
+3 failed, 90 passed in 0.78s
+left over: 0
+--- 9 python, hyphen rule removed
+1	1
+6 failed, 87 passed in 0.58s
+left over: 0
+--- 14 PATCH always publishes active true
+1	1
+Tests:       3 failed, 252 passed, 255 total
+left over: 0
+--- 14 POST /ips publishes only the first value
+1	1
+Tests:       8 failed, 247 passed, 255 total
+left over: 0
+
+----- script (criteria 11, 12 and findings 2, 3), run as: bash <this text>, from firewall/ -----
+grep -c "value-object-cases\|domain" ../kernel/firewall-agent/tests/test_rules.c
+node -e "console.log(Object.keys(require('../kernel/firewall-agent/tests/fixtures/value-object-cases.json')).join(', '))"
+echo "kernel/ changed lines: $(git diff 80f3809 --stat -- ../kernel | wc -l)"
+echo "C12: $(grep -rnE 'ipv4_looking|is ignored\.|not .INVALID_PORT|Must have extension' README.md docs/*.md docs/postman AGENT.md | grep -v project9-migration | wc -l)"
+echo "finding 2:"; git ls-files '*.md' 'scripts/*' | xargs grep -n -E '\b(585|613|653|1238)\b' | grep -v -E '^(ralph/|docs/AI convestion)' | cut -c1-150
+echo "finding 3:"; grep -E '^\| R13' docs/plans/project-review-stages-13-20.md
+----- output -----
+27
+_source, _comment, ipv4, port
+kernel/ changed lines: 0
+C12: 0
+finding 2:
+README.md:814:  ... (measured 2026-12-16: 584/585, 580/584, 584/585 - every failing
+docs/TESTING.md:230:  Close-out spec 37, 2026-12-16 ... Node 585 = Domain 136 +
+docs/TESTING.md:234:  ... Python 653 =
+docs/TESTING.md:235:  613 unit + 40 integration; ... Repo total 585 + 653 = 1238.
+docs/plans/project-review-stages-13-20.md:41:  ... 585/585 tests in 41 suites  (the review's observation on its date)
+docs/plans/project-review-stages-13-20.md:42:  ... 613/613   (the same)
+docs/plans/project9-ralph-plan.md:420:  ... (584/585, 580/584, 584/585)  (Project 9 record)
+finding 3:
+| R13 | Status codes and error format | M | Needs Improvement | [requestHelpers.ts:5](../../node-service/src/adapters/in/http/utils/requestHelpers.ts#L5) | `X-User-Id: 1.5` returns 500 on reads |
+The agent does not use the domain cases: its fixture has no "domain" key.
+
+---------- Full gates (Node and Python at the same time) ----------
+$ npx tsc --noEmit
+exit 0
+$ npx tsc -p tsconfig.scripts.json
+exit 0
+$ npm run lint
+✖ 10 problems (0 errors, 10 warnings)
+$ npm test
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+$ npx jest --coverage
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Tests:       633 passed, 633 total
+$ venv/Scripts/python -m mypy src
+Success: no issues found in 45 source files
+$ venv/Scripts/python -m pytest tests/unit -q -rw
+........................................................................ [ 80%]
+........................................................................ [ 91%]
+.....................................................                    [100%]
+629 passed in 8.76s
+$ venv/Scripts/python -m pytest -q -rw
+........................................................................ [ 86%]
+........................................................................ [ 96%]
+.....................                                                    [100%]
+669 passed in 17.87s
+$ venv/Scripts/python -m alembic current
+2026-12-23 13:21:21 [info     ] database.connect               uri=postgresql+psycopg://postgres:****@localhost:5433/firewall_dev
+0003_rule_direction (head)
+
+---------- GATES ----------
+G1 read this session: AGENT.md (npm test needs no broker); FIREWALL_RULES.md (Security Audit is its own step); preflight.mdc
+   (counts are measured, never copied); CLAUDE.local.md (GET /rules changes must keep the kernel agent working); PROMPT.md (only
+   the named test replacements). The spec does not touch frontend/.
+G2 every criterion and finding run: above.   G3 all suites green: above.   G4 nothing stubbed or mocked past a real failure.
+G5 no test weakened: see criterion 10.
+G6 security audit, script output below. Judgement per category (nothing but one test and documents changed since the review):
+   Input Validation: tighter than <base>; the value object owns ranges, direction refused on two routes.
+   ReDoS: the label and digits patterns are anchored and bounded; timed in c8.
+   Error Leakage: fixed message text only.   Injection: none.   Path Traversal: none.
+   XSS: known Low - errors repeat the sent domain, as JSON; the page (spec 44) must show it as text.
+   Sensitive Data: real secrets 0.   Rate Limiting: unchanged.   CORS: the 1 line is README text.
+   Dependencies: no package added; 19 moderate, dev only (baseline); --omit=dev 0; pip-audit none.
+   Authentication: the 8 lines are X-User-Id headers in tests; T14 stays carried to stage 15.
+   Logging: nothing added.
+G7 layers: no product code changed; types: no any; errors: none swallowed; enums: RuleMode in the new test; naming and
+   duplication: the new test follows the file's other describe blocks.
+G8 docs: AGENT.md, README, QUICK_START, TESTING, review file, both test-all scripts. Measured: Node 633 (43 suites), Python
+   629 + 40 = 669, total 1302. 147 + 44 + 255 + 187 = 633.
+G9 no new interpretation.   G10 Conventional Commits on feature/stage-13-front-end, nothing pushed.
+
+---------- scripts/audit-g6.sh 80f3809 ----------
+Security audit (G6), diff base 80f3809e0c08d8a54b86e0e54614188169f9d6fd
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate
+  added lines: 1
+  control: 10 in node-service/src python-rule-service/src
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 4
+  control: 7 in node-service/src python-rule-service/src
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str\((e|err|error|exc)\)
+  added lines: 0
+  control: 25 in node-service/src python-rule-service/src
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+
+[XSS]
+  pattern: dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY
+  added lines: 0
+  control: 2 in .env.example
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 1
+  control: 21 in node-service/src
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"[\^~]?[0-9]+\.|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 8
+  control: 74 in node-service/src python-rule-service/src
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+
+== Secrets (lines containing the real value; the value is never printed) ==
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every control matched, no secret found)
