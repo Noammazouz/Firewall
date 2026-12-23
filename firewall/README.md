@@ -27,7 +27,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (585 Node + 653 Python = 1238 tests; 100% Jest statement coverage, enforced)
+- ✅ Comprehensive test suite (632 Node + 669 Python = 1301 tests; 100% Jest statement coverage, enforced)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ⚠️ Production-shaped compose stack (`docker-compose.prod.yml`), but **not deployable yet** - see the warning at the top
 
@@ -210,7 +210,7 @@ Choices this repo makes where the course briefs or the original plan left room, 
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
-    tests/                     # unit/ (613, no db, no broker) + integration/ (40, real Postgres) + fixtures/
+    tests/                     # unit/ (629, no db, no broker) + integration/ (40, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
@@ -468,7 +468,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 653 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 669 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
@@ -595,7 +595,7 @@ Queue IPv4 addresses for the blacklist or whitelist. The request is validated, p
 }
 ```
 
-`direction` (optional, IP rules only) is `"src"`, `"dst"` or `"any"` and defaults to `"any"`; anything else is **400** before anything is published. Domain and port rules have no direction. `GET /rules` returns `direction` on every rule.
+`direction` (optional, IP rules only) is `"src"`, `"dst"` or `"any"` and defaults to `"any"`; anything else is **400** before anything is published. Domain and port rules have no direction: a `direction` sent to `/domains` or `/ports`, whatever its value, is **400** `VALIDATION_ERROR`. `GET /rules` returns `direction` on every rule.
 
 **Response (202 Accepted):**
 
@@ -745,7 +745,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 - **mode**: Must be `"blacklist"` or `"whitelist"`
 - **values**: Non-empty array of at most **100** items, counted as sent (duplicates count)
 - **IPs**: Valid IPv4 format (e.g., `192.168.1.1`)
-- **Domains**: Must have extension, no protocol/path/port (e.g., `example.com`)
+- **Domains**: Two or more labels separated by dots, each 1-63 letters, digits or hyphens and not starting or ending with a hyphen; the last label is not only digits, so `1.2.3.4` is refused; no protocol/path/port (e.g., `example.com`)
 - **Ports**: Integer between 1 and 65535
 - **ids**: Non-empty array of at most **100** integers, each in 1..2 147 483 647 (`rules.id` is a Postgres `serial`)
 - **active**: Boolean (`true` or `false`)
@@ -785,13 +785,13 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **585 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 653 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **632 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 **System test (needs the live stack, not part of `npm test`):** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `cd node-service && npm run test:system`. It creates, deactivates and deletes one IP rule (`203.0.113.110`) through the real gateway, the CloudAMQP broker, `python-rule-service` and the database, polling `GET /rules` for each result (30 s per step). A step that times out names the step and its 202 `operation_id`, with a hint per step: `self-heal` / `create` ask whether `python-rule-service` is running and bound to the queue; `deactivate` / `delete` say the consumer already applied the create, so the command was published or applied wrongly - look for that `operation_id` in the `python-rule-service` logs (the backend logs the request line, not the id). Every request has a 10 s timeout (`REQUEST_TIMEOUT_MS`): a gateway that accepts the connection and never answers fails with "the gateway did not answer within 10 s", not jest's bare timeout. Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`, the seeded user). It consumes real queue messages.
 
-- **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
-- **Application layer**: 45 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)
-- **Integration/E2E API tests**: 217 tests (full request/response cycle; a malformed or oversized body -> 400 `INVALID_JSON` / 413 `PAYLOAD_TOO_LARGE`, an unknown route -> 404 `ROUTE_NOT_FOUND`, never echoing input; every write route: 202 + `operation_id`, 400 + nothing published for each malformed case, the 100-item bound incl. the five `*_too_many*.json` contract files, 503 on a failed publish, and the routing key per command family through the real publisher; `GET /rules` rejecting an unknown `?type=` or a missing identity with 400; a foreign `Origin` -> 403 `CORS_ORIGIN_DENIED` on every method incl. the `OPTIONS` preflight, no CORS header, nothing published, logged at `warn` without the origin)
+- **Domain layer**: 147 tests (value objects validation, incl. the 93-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
+- **Application layer**: 44 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)
+- **Integration/E2E API tests**: 254 tests (full request/response cycle; a malformed or oversized body -> 400 `INVALID_JSON` / 413 `PAYLOAD_TOO_LARGE`, an unknown route -> 404 `ROUTE_NOT_FOUND`, never echoing input; every write route: 202 + `operation_id`, 400 + nothing published for each malformed case, the 100-item bound incl. the five `*_too_many*.json` contract files, 503 on a failed publish, and the routing key per command family through the real publisher; `GET /rules` rejecting an unknown `?type=` or a missing identity with 400; a foreign `Origin` -> 403 `CORS_ORIGIN_DENIED` on every method incl. the `OPTIONS` preflight, no CORS header, nothing published, logged at `warn` without the origin)
 - **HTTP adapter**: 15 tests (`isBodyParserError` - accepts only the two body-parser error types it answers; `CorsOriginDeniedError` - fixed code and message)
 - **Persistence**: 30 tests (`PostgresRuleRepository` row-to-rule mapping incl. `direction`; the `Database` singleton guard and `init()` idempotence; the connection retry loop - fixed and exponential waits, giving up after `DB_MAX_RETRIES` - and non-empty connection-failure messages; `QueryLogger` logging no parameter values; the Drizzle `rules` foreign key and unique index)
 - **Messaging adapter**: 41 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, a failed attempt closes the connection it opened, `error`/`close` events, connect timeout, `mandatory` + `messageId`, an unroutable `basic.return` -> 503 matched by `messageId`, one routing key per command type; a late event from a replaced channel is ignored, a stale connection that will not close is only warned about)
@@ -810,7 +810,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm ru
 ```
 
 **The test gate is the host run** - `cd node-service && npm test`, or `./scripts/test-all.sh` / `.\scripts\test-all.ps1`
-for both services. The containerised `run --rm test` runs the same 585 Node tests, but on Windows bind mounts it
+for both services. The containerised `run --rm test` runs the same 632 Node tests, but on Windows bind mounts it
 can show a few wall-clock timeouts under load (measured 2026-12-16: 584/585, 580/584, 584/585 - every failing
 suite passes alone; carried, user ruling Q26). Treat a red container run as "re-run on the host", not as a failure.
 

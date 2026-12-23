@@ -16,7 +16,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 1238 (585 Node + 653 Python). Starts the dev database if it is not already
+One command for all 1301 (632 Node + 669 Python). Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
 fails.
 
@@ -42,12 +42,14 @@ cd node-service
 npm ci                  # dev tools too - the suites cannot run on a production-only install
 npx tsc --noEmit       # typecheck — must be clean
 npx tsc -p tsconfig.scripts.json   # typecheck src/ + scripts/ (seed, test-connection) — must be clean
-npm test               # jest — expect 585/585 across 41 suites  (incl. tests/unit/docs/postmanCollection.test.ts, spec 36: docs/postman/ structure)
+npm test               # jest — expect 632/632 across 43 suites  (incl. tests/unit/docs/postmanCollection.test.ts, spec 36: docs/postman/ structure)
 npm run test:system    # live-stack happy flow (spec 35): needs `up -d --build` first, uses the real broker; not part of `npm test` or test-all
 npx jest --coverage    # must read `All files | 100 |` in % Stmts - jest.config.js `coverageThreshold` fails below it (spec 34)
 npm run lint           # 0 errors; 10 `no-console` warnings in scripts/ (stage 13 baseline)
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
+
+**Spec 39, one Python test is red until `ralph/fix_plan.md` Q5 is answered:** `test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4` builds the domain `1.2.3.4`, which is no longer valid.
 
 **Rate limits (spec 30):** two independent per-IP counters, 15-minute window - writes (POST / PATCH / DELETE and any other
 method) **100**, reads (GET / HEAD, incl. `/health` and unknown GET paths) **1000** (`CONSTANTS.RATE_LIMIT.WRITE` / `.READ`
@@ -69,8 +71,8 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 cd python-rule-service
 python -m venv venv      # once
 venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt pip-audit   # Windows; venv/bin/python elsewhere (mypy is in requirements-dev)
-python -m pytest tests/unit -v     # 613 tests; MUST pass with no database or broker running
-python -m pytest -v                # 653; needs the dev database up (see below)
+python -m pytest tests/unit -v     # 629 tests; MUST pass with no database or broker running
+python -m pytest -v                # 669; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
 python -m mypy src                 # strict type gate (Project 9, spec 19) - expect "Success: no issues found"
 python -m alembic current          # schema gate - expect 0003_rule_direction (head)
@@ -99,8 +101,8 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 | Suite | Docker |
 |---|---|
-| Node, all 585 | not needed (nor a broker) |
-| Python unit, 613 | not needed (nor a broker, nor any env var) |
+| Node, all 632 | not needed (nor a broker) |
+| Python unit, 629 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
 
 ⚠️ With the database down, the *full* Python suite does **not** hang (the engine has a 5 s
@@ -113,7 +115,7 @@ connects), i.e. several minutes in total (measured 2026-11-04, when there were 1
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build python-rule-service
 docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule-service
-docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 653 tests
+docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 669 tests
 ```
 
 The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue

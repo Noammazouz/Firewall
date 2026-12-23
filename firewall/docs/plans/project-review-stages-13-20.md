@@ -76,7 +76,7 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | R9 | `GET /rules` with `?type=ip\|domain\|port` | M | Complete | Ran | – |
 | R10 | `PATCH /rules/status` | M | Complete | Ran | – |
 | R11 | Numeric IDs, active by default, JSON, request logging | M | Complete | Ran | – |
-| R12 | Input validation | M | Needs Improvement | [Domain.ts](../../node-service/src/domain/value-objects/Domain.ts) | Accepts `999.999.999.999` and `a.-bad-` as domains |
+| R12 | Input validation | M | Complete (spec 39) | [Domain.ts](../../node-service/src/domain/value-objects/Domain.ts) | Both services refuse IPv4-like and hyphen-edged domains; bad ports answer `INVALID_PORT` |
 | R13 | Status codes and error format | M | Needs Improvement | [schemas.ts:46](../../node-service/src/adapters/in/http/validation/schemas.ts#L46), [requestHelpers.ts:5](../../node-service/src/adapters/in/http/utils/requestHelpers.ts#L5) | Port 70000 returns `VALIDATION_ERROR`, not `INVALID_PORT`; `X-User-Id: 1.5` returns 500 on reads |
 | R14 | Required folder structure | M | Complete | `domain`, `application`, `adapters`, `main` | – |
 | R15 | Validated `env.ts`, separate dev and prod databases | M | Complete | [env.ts](../../node-service/src/main/env.ts) | – |
@@ -92,7 +92,7 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | R25 | Backend env files | M | Complete | `.env.example` tracked, real files ignored | – |
 | R26 | Postman test per endpoint | M | Complete | [Collection](../../docs/postman/firewall.postman_collection.json): 15 requests, all with tests (not run) | – |
 | R27 | `scripts/mock_data_population.ts`, 10 of each | M | Closed | Dropped by your decision | User decision 2026-12-21: dropped: Docker with real data |
-| R28 | Jest/supertest cases and fixtures | M | Partially Complete | 585 tests pass, including edge cases and duplicates | I did not count 3–4 success cases per endpoint |
+| R28 | Jest/supertest cases and fixtures | M | Complete (spec 39) | 632 tests pass; at least 4 success cases per endpoint, counted in spec 39's log entry | None |
 | R29 | One happy-flow system test | M | Complete | [happyFlow.test.ts](../../node-service/tests/system/happyFlow.test.ts); ran | – |
 | R30 | 100% statement coverage | M | Complete | Ran | – |
 
@@ -199,9 +199,9 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | T6 (A) | Source ports and separate port sets | R87, R88, R90 | Protocol v3, module, `rules.c`, both services, one migration | Source-port rule drops; control port passes | 19 |
 | T7 (A) | Enforce whitelists. Let a whitelist match win over a blacklist match; that needs no connection tracking | R92 | Same files as T6 | Whitelisted IP passes on a blocked port | 19 (brief: 20) |
 | T8 (A) | Accept `ips`, `urls`, `ports` as aliases | R83 | [RulesController.ts:42](../../node-service/src/adapters/in/http/controllers/RulesController.ts#L42) | Both spellings return 200 | 17 |
-| T9 (A) | Return `INVALID_PORT` with the brief's message | R13 | `schemas.ts`, error mapping | Post port 70000 | 13 |
-| T10 (A) | Reject IPv4-like domains and hyphen-edged labels in both services | R12 | `Domain.ts`, `domain.py`, shared contract cases | `999.999.999.999` returns 400 | 13 |
-| T11 (S) | `direction` on a port rule is dropped silently and still returns 202 | – | Strict objects in `schemas.ts` | Returns 400 until T6 lands | 13 |
+| T9 (A) | Return `INVALID_PORT` with the brief's message — **done in spec 39** | R13 | `schemas.ts`, error mapping | Post port 70000 | 13 |
+| T10 (A) | Reject IPv4-like domains and hyphen-edged labels in both services — **done in spec 39** | R12 | `Domain.ts`, `domain.py`, shared contract cases | `999.999.999.999` returns 400 | 13 |
+| T11 (S) | `direction` on a port rule is dropped silently and still returns 202 — **done in spec 39** | – | Strict objects in `schemas.ts` | Returns 400 until T6 lands | 13 |
 
 ### Architecture and code quality
 | ID | Task and why | Where | Verify by | Stage |
