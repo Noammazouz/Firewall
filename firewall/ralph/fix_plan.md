@@ -26,8 +26,19 @@ Promise: `<promise>BASELINE-COMPLETE</promise>` · max iterations 10
 - **39** — API input fixes and success tests (R28) → `ralph/specs/39-api-input-fixes.md`
 Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22) — includes ruling 18, which makes `1.2.3.4` an invalid domain
-  - [x] Implemented
-  - [ ] Reviewed
+  - [ ] Implemented
+  - [ ] Reviewed (2026-12-23: sent back, 4 findings; the product code is right, tests and documents are not complete)
+  - **Review findings** (evidence in the log, "SPEC 39 REVIEW: sent back"):
+    1. **`POST /ports` has no whitelist success test** (Medium). Part E.3 asks to vary "both modes"; all four counted tests send `blacklist`.
+       With `PortController` always passing `'blacklist'`, the six HTTP test files stay green (200 passed); the same change for IPs or
+       domains is red. *Done when:* an HTTP test sends a port with `mode: "whitelist"` and checks the published payload, that mutation turns
+       it red (output pasted), the R28 table has the row, and every document with a test count is measured and updated.
+    2. **`README.md:402` still says "it is 585 now"** (Low). G8 asks for a grep of every changed number. *Done when:* it has the measured
+       number, and a grep for `585`, `613`, `653` and `1238` over `git ls-files '*.md' 'scripts/*'` shows only dated records.
+    3. **R13 in the review file is no longer true** (Low): it says port 70000 returns `VALIDATION_ERROR`. *Done when:* R13 names only what is
+       open (`X-User-Id: 1.5` answers 500 on reads); its status stays "Needs Improvement".
+    4. **Criteria 7, 8, 9 and 14 have results but no commands** (Low). The log speaks of "a driver script" that nobody else has; PROMPT.md asks for
+       commands "exactly as you ran them, in full". *Done when:* the next entry has the commands or scripts for these four.
 - **38a** — Close the gaps in the audit script (from Q2 and Q4) → `ralph/specs/38a-audit-script-gaps.md`
 Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before the stage branch is pushed
   - [x] Approved (user, 2026-12-23)
@@ -133,3 +144,5 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 39: R13 in the review file still lists port 70000; T9 is done, the `X-User-Id: 1.5` half of R13 is not.
 - Spec 39: branch coverage is now 94.83 (baseline 94.97); statements stay 100.
 - Spec 39: the dev `backend` and `python-rule-service` containers were not restarted; restart them before a manual check of the new rules.
+- Review of spec 39: the new per-label domain check is linear but about 1.25 times slower in Python (the 50 ms test measures 23 ms alone, 18 ms before), so that test fails a little sooner on a busy machine. Run it alone before calling it red.
+- Review of spec 39, for spec 44: the API's `INVALID_DOMAIN` text ("Must not include protocol, path, or port") does not explain why `1.2.3.4` is refused. The form needs its own text (M10 step 2). API error messages repeat the sent domain, so the page must show them as text, never as HTML.
