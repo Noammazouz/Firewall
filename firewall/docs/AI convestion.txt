@@ -28561,3 +28561,7 @@ CHECKED FIRST: the search method (git log -p -m --text, NUL bytes removed) finds
 UTF-16 file; the net diff finds 0. The same search over the whole history of this repo, all branches: broker URL 0, broker password alone 0,
 database password 0 (dev) and placeholder (prod). So nothing has leaked.
 SECURITY AUDIT: documents only; no code, dependency or setting changed.
+
+USER: "approve 38a"
+
+ASSISTANT: ticked Approved for spec 38a in ralph/fix_plan.md. Documents only. SECURITY AUDIT: no code, dependency or setting changed.
