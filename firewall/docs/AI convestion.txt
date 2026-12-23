@@ -28461,3 +28461,90 @@ G10 (checked right after the commit, then this block was added with git commit -
     git status --short                                  -> empty
     git diff 46e8f12 -- 'docs/AI convestion.txt'        -> 1 hunk (@@ count 1), 0 removed lines, at the end of the file
     bash scripts/audit-g6.sh 46e8f12 (all committed)    -> secret counts all 0, RESULT: OK
+
+====================================================================================================
+SESSION - 2026-12-23 - SPEC 38 REVIEW: pass (Opus 5.6)
+====================================================================================================
+USER: "Review spec 38 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT (read with the Read tool this session) ----------
+AGENT.md (source both env files before anything that loads main.settings) | FIREWALL_RULES.md (the Security Audit is its own step) |
+preflight.mdc (counts are measured, never copied) | CLAUDE.local.md and tutor.mdc (tutor mode; suspended for this loop by ruling 20, confirmed
+in H2) | ralph/PROMPT.md (a red test is an alarm) | ralph/REVIEW.md (valid only with §0-§8) | stages13-20-ralph-plan.md (rulings 20-23) |
+spec 38 (a control that finds nothing fails the script). frontend/AGENTS.md does not exist yet.
+
+---------- §1 ORIENT ----------
+<base> = 46e8f12, HEAD = 6b16842, one commit. Full diff read: AGENT.md, the AI log, fix_plan.md, audit-g6.sh (new), test-all.sh and .ps1.
+
+---------- §2 RUN AGAIN ----------
+Criteria: 1 npm ci exit 0, venv install exit 0, git status empty | 2 gates below, test-all.sh exit 0 | 3 every Baseline number measured again and
+equal | 4 audit-g6.sh HEAD~1: 3 audits, 12 rows, RESULT: OK, exit 0 (HEAD~1 is now <base>, so this is also the §4 run) | 5 no argument, nosuchref
+and also --all: exit 2 | 6 CORS pattern broken: exit 1, RESULT: FAIL (in a clone) | 7 real dev password in a scratch file: tracked 1, diff 1,
+exit 1, value in the output 0 times (done with `git add -N` and a separate index, so no blob with the value is left in .git; file deleted) |
+8 real 0m45.495s, alone | 9 one line, AGENT.md:54, the status code 429 | 10 present.
+Full gates (Node and Python at the same time):
+  npx tsc --noEmit / -p tsconfig.scripts.json -> exit 0 / exit 0
+  npm run lint            -> 10 problems (0 errors, 10 warnings)
+  npm test                -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total
+  npx jest --coverage     -> All files | 100 | 94.97 | 99.42 | 100
+  mypy src                -> Success: no issues found in 45 source files
+  pytest tests/unit       -> under load: 1 failed, 612 passed. Alone: 613 passed
+  pytest                  -> under load: 1 failed, 652 passed. Alone (inside test-all.sh): 653 passed
+  alembic current         -> 0003_rule_direction (head)
+The failure was test_the_domain_pattern_is_fast_on_hostile_input both times: a wall-clock limit of 50 ms, measured 69.48 and 50.22 ms while
+Jest ran. Green alone, code unchanged: a load effect, not a finding. No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+  Weakened tests        none: '*test*' matches only comment lines in test-all.sh and .ps1 (0 non-comment lines changed)
+  Tests that cannot fail  own mutation: `failed=1` in the secret section changed to 0, a planted secret then gives RESULT: OK, exit 0; restored, it
+                        gives exit 1. The line carries the check
+  Changed behaviour     0 files changed in node-service, python-rule-service, kernel or the compose files, so GET /rules is unchanged
+  Hostile input         tried on the script in clones with invented credentials. Found: a secret under ralph/, a secret in a binary file (tracked
+                        count). NOT found: carried items C1-C4
+  Two versions of one rule, browser leaks, server/browser split, untrue pages, accessibility: no such code in this spec
+  Errors                a failed audit prints the last line of its output only; no env value seen
+  Secrets               0 in tracked files, diff and log
+  Scope                 nothing from the scope fence, no package added
+  Stale docs            585 + 653 = 1238 and 613 + 40 = 653 agree in every doc; TESTING.md:237 is a dated record
+  Prose requirements    AGENT.md documents the script; test-all comments corrected; both done
+  Spec defects          the spec looks for secrets in tracked files and `git diff <base>` only: C1, Q4
+
+---------- §4 SECURITY AUDIT ----------
+1. The implementer's entry has the whole output and 12 judgements. 2. Own run: 19 moderate / 0 with --omit=dev / pip-audit none; 12 controls
+matched, all added-line counts 0; real secrets 0. Own findings:
+  1  Input Validation  none. <base> must resolve to a commit, otherwise exit 2
+  2  ReDoS             none. The patterns run on repo text in grep
+  3  Error Leakage     none. No response code changed
+  4  Injection         none. <base> is quoted and used only as the resolved hash; no eval
+  5  Path Traversal    none. Fixed paths and a mktemp directory
+  6  XSS               none. No output to a browser
+  7  Sensitive Data    Medium, carried: C1 and C3. No secret is exposed today
+  8  Rate Limiting     none, unchanged
+  9  CORS              none, unchanged
+  10 Dependencies      Low, known: 19 moderate, dev only (glob, minimatch), out of scope here. Low, carried: C2
+  11 Authentication    unchanged. T14 (X-User-Id without proof, High) stays carried to stage 15; no port was published, so it is no worse
+  12 Logging           none. The script prints counts, never a value
+Carried, not sent back: the script does what the approved spec says, and each point goes beyond that text.
+  C1 Medium  a secret committed and removed again before the audit is not found (clone: two commits, exit 0). The repo is public and a push sends
+             both commits. Must be closed before the stage branch is pushed
+  C2 Low     an audit that fails still ends in RESULT: OK, exit 0. Seen for real: pip-audit failed in 3 parallel runs (NO RESULT), one of them exit 0.
+             A missing .env.dev also ends in "no secret found", although nothing was checked
+  C3 Low     the broker password without the rest of its URL, and a value in a UTF-16 file, are not found
+  C4 Low     no match for formData.get, searchParams, String(error), exec(, db.execute(, "next": "latest", NEXT_PUBLIC_. Specs 40-44 bring
+             such code, so a 0 in a row proves little there
+
+---------- §5 RULES ----------
+Layers and import table: no source file changed. Types: none added. Errors: grep exit codes handled on purpose, comment says why. Naming and
+duplication: snake_case, one helper each. Packages: none in the repo. Ambiguity: Q2, Q3 written down. Docs in the same commit. Conventional
+Commit on feature/stage-13-front-end; no remote branch contains it. AI log: one hunk, 285 added, 0 removed. G1-G10 present.
+
+---------- §6 AGAINST THE BRIEF ----------
+  Requirement | Status | Evidence
+  none        | -      | the plan's table lists no R or T number for spec 38; the review file needs no change
+
+---------- §7 MANUAL ----------
+None: the plan's table and REVIEW.md §7 list no manual check for spec 38. The first one is M8 (spec 41).
+
+---------- §8 VERDICT: PASS ----------
+WHAT: environment, measured baseline and a working audit script. WHY: later specs compare with these numbers. BEST PRACTICE: partial; patterns
+prove themselves with a control, but C1-C4 limit what an OK means. Open: Q2 and Q4 in fix_plan.md, for the user.

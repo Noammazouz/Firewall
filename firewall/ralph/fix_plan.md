@@ -22,7 +22,7 @@ Review spec NN per ralph/REVIEW.md.
 Promise: `<promise>BASELINE-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22)
   - [x] Implemented
-  - [ ] Reviewed
+  - [x] Reviewed (2026-12-23, pass; C1-C4 carried, see Q2 and Q4)
 - **39** — API input fixes and success tests (R28) → `ralph/specs/39-api-input-fixes.md`
 Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22) — includes ruling 18, which makes `1.2.3.4` an invalid domain
@@ -104,9 +104,14 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q1 — answered by the user 2026-12-22: A.** "build the filter logs in stage 19". Until then the "Logs & Testing" tab says that no log source is connected.
 - **Q2 (spec 38).** `audit-g6.sh` follows the spec's exit rule: audit findings, and also an audit that could not run (printed as
   `NO RESULT`), leave the exit code at 0. Should `NO RESULT` fail the script?
+  Reviewer: yes, and a missing `.env.dev` too. In the review `pip-audit` failed and the script still ended in `RESULT: OK`, exit 0 (C2).
 - **Q3 (spec 38), interpretations.** (a) The category rows read the diff of the whole combined repo, `kernel/` included.
   (b) The three exclusions apply to the category rows only; the secret count reads the whole diff. (c) The XSS pattern
   counts every response write, `res.json` included, because the API has no `res.send` that a control could match.
+- **Q4 (review of spec 38), for the user.** The spec lets `audit-g6.sh` miss some things: a secret committed and removed again before the audit
+  (C1, Medium: the repo is public and a push sends both commits), the broker password without its URL or in a UTF-16 file (C3, Low), and typical
+  Next.js code such as `formData.get`, `searchParams`, `NEXT_PUBLIC_` (C4, Low). May the script be extended, as a small spec 38a before
+  spec 40? C1 must be closed before the stage branch is pushed.
 
 ## Notes for the next iteration
 
@@ -115,3 +120,4 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 38: `mypy` comes from `requirements-dev.txt`, so the venv needs both requirement files.
 - Spec 38: `npm test` passes but prints "A worker process has failed to exit gracefully". Present on the untouched code; not fixed here.
 - Spec 38: the dev `db`, `backend` and `python-rule-service` containers were already running and were left running.
+- Review of spec 38: `test_the_domain_pattern_is_fast_on_hostile_input` (limit 50 ms) fails while Jest runs beside it and passes alone. Run the Python suites again alone before calling it red.
