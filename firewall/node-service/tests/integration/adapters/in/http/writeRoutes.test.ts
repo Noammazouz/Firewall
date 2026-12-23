@@ -257,8 +257,8 @@ describe('write routes publish commands (spec 22)', () => {
       // POST /ports
       ['POST /ports', 'missing values', { mode: 'blacklist' }, 'VALIDATION_ERROR'],
       ['POST /ports', 'empty values', { values: [], mode: 'blacklist' }, 'VALIDATION_ERROR'],
-      ['POST /ports', 'port 0', { values: [0], mode: 'blacklist' }, 'VALIDATION_ERROR'],
-      ['POST /ports', 'port 65536', { values: [65536], mode: 'blacklist' }, 'VALIDATION_ERROR'],
+      ['POST /ports', 'port 0', { values: [0], mode: 'blacklist' }, 'INVALID_PORT'],
+      ['POST /ports', 'port 65536', { values: [65536], mode: 'blacklist' }, 'INVALID_PORT'],
       [
         'POST /ports',
         'a port as a string',
@@ -269,7 +269,7 @@ describe('write routes publish commands (spec 22)', () => {
         'POST /ports',
         'a fractional port',
         { values: [80.5], mode: 'blacklist' },
-        'VALIDATION_ERROR',
+        'INVALID_PORT',
       ],
       ['POST /ports', 'missing mode', { values: [80] }, 'VALIDATION_ERROR'],
       // DELETE /rules

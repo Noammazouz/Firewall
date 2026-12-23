@@ -42,8 +42,10 @@ export const addDomainSchema = z.object({
 });
 
 export const addPortSchema = z.object({
+  // Numbers only: the range and integer rules belong to the Port value object, which answers
+  // INVALID_PORT (plan ruling 17).
   values: z
-    .array(z.number().int().min(1).max(65535))
+    .array(z.number())
     .min(1, 'values must contain at least one port')
     .max(MAX_ITEMS_PER_COMMAND, TOO_MANY_VALUES_MESSAGE),
   mode: z.enum(['blacklist', 'whitelist']),
