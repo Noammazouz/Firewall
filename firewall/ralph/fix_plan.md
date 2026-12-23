@@ -21,7 +21,7 @@ Review spec NN per ralph/REVIEW.md.
 - **38** — Environment, baseline, audit script → `ralph/specs/38-baseline-and-audit-script.md`
 Promise: `<promise>BASELINE-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22)
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Reviewed
 - **39** — API input fixes and success tests (R28) → `ralph/specs/39-api-input-fixes.md`
 Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
@@ -78,7 +78,22 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 
 ## Baseline
 
-*(Measured in spec 38. Numbers from the review of 2026-12-21 are in the review file and are not a substitute.)*
+Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows host, dev database in Docker).
+
+| Measure | Value |
+|---|---|
+| `node --version` / `python --version` (venv) | v22.21.0 / 3.14.10 |
+| Node `tsc --noEmit`, `tsc -p tsconfig.scripts.json` | both exit 0 |
+| Node `npm run lint` | 0 errors, 10 warnings (`no-console`, in `scripts/`) |
+| Node `npm test` | 41 suites, 585 tests passed |
+| Node `jest --coverage` | statements 100, branches 94.97, functions 99.42, lines 100 |
+| Python `mypy src` | no issues, 45 source files |
+| Python `pytest tests/unit` / full `pytest` | 613 passed / 653 passed (40 integration), no warnings summary |
+| `alembic current` | `0003_rule_direction` (head) |
+| `npm audit` (node-service) | 19 moderate, all in dev dependencies (advisories in `glob` and `minimatch`) |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| `pip-audit -r requirements.txt` | no known vulnerabilities |
+| frontend | does not exist yet |
 
 ## Blocked
 
@@ -87,7 +102,16 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 ## Questions
 
 - **Q1 — answered by the user 2026-12-22: A.** "build the filter logs in stage 19". Until then the "Logs & Testing" tab says that no log source is connected.
+- **Q2 (spec 38).** `audit-g6.sh` follows the spec's exit rule: audit findings, and also an audit that could not run (printed as
+  `NO RESULT`), leave the exit code at 0. Should `NO RESULT` fail the script?
+- **Q3 (spec 38), interpretations.** (a) The category rows read the diff of the whole combined repo, `kernel/` included.
+  (b) The three exclusions apply to the category rows only; the secret count reads the whole diff. (c) The XSS pattern
+  counts every response write, `res.json` included, because the API has no `res.send` that a control could match.
 
 ## Notes for the next iteration
 
 - The repo is public. Nothing under `ralph/` or in the AI log may contain an env value, a private address beyond the documented `192.168.56.1`, or personal data.
+- Spec 38: `.claude/ralph-loop.local.md` at the repo root is excluded in the local `.git/info/exclude` (the root `.gitignore` does not cover it), so `git status` stays clean during a loop.
+- Spec 38: `mypy` comes from `requirements-dev.txt`, so the venv needs both requirement files.
+- Spec 38: `npm test` passes but prints "A worker process has failed to exit gracefully". Present on the untouched code; not fixed here.
+- Spec 38: the dev `db`, `backend` and `python-rule-service` containers were already running and were left running.

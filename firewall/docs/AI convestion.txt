@@ -28176,3 +28176,288 @@ memmory"
 
 ASSISTANT: plan ruling 25; REVIEW.md section 7 has the steps ("Full stage run"); spec 45 and its fix_plan item require it. Documents only. SECURITY AUDIT: no code,
 dependency or setting changed.
+
+====================================================================================================
+SESSION - 2026-12-23 - SPEC 38: ENVIRONMENT, BASELINE, AUDIT SCRIPT (Sonnet 5.6, ralph loop, iteration 1)
+====================================================================================================
+USER: "Read ralph/PROMPT.md and follow it exactly."
+
+BASE: 46e8f12 (last commit before this spec). Branch feature/stage-13-front-end. Ruling 20 is confirmed in H2.
+
+WHAT: installed both toolchains; measured the baseline (table in ralph/fix_plan.md); added scripts/audit-g6.sh; documented it in AGENT.md;
+corrected there the install commands, the Python version and the old integration-test counts, and "29" -> "40" in the comments of
+scripts/test-all.sh and .ps1. No product code, test or dependency file changed.
+WHY: no suite could run in the combined checkout, later specs compare against measured numbers, and hand-written audit tables were the
+usual reason a spec was sent back.
+BEST PRACTICE: partial. The audit is now reproducible and checks its own patterns; a pattern count is a pointer for a reader, not a proof.
+
+PROBLEMS SOLVED WHILE BUILDING THE SCRIPT
+  - First run: the XSS control matched 0, so the script failed as designed. The API only replies with res.json; the pattern now counts every
+    response write.
+  - First run took 1m32 (pip-audit alone 1m01). The rows and the secret counts now run while the audits do; the output order is unchanged.
+
+---------- SPEC 38 ACCEPTANCE CRITERIA ----------
+
+[x] 1. npm ci and the venv install exit 0; git status shows neither folder.
+    npm ci          -> added 552 packages, and audited 553 packages in 43s ... exit 0
+    python -m venv venv && venv/Scripts/python -m pip install -q -r requirements.txt -r requirements-dev.txt pip-audit -> exit 0
+    git status --short --untracked-files=all (after both) -> ?? .claude/ralph-loop.local.md only (the loop's state file, now in .git/info/exclude)
+
+[x] 2. All full gates pass (summary lines under "FULL GATES"); ./scripts/test-all.sh exits 0.
+    "C:/Program Files/Git/bin/bash.exe" scripts/test-all.sh
+    Test Suites: 41 passed, 41 total
+    Tests:       585 passed, 585 total
+    Success: no issues found in 45 source files
+    653 passed in 17.53s
+      node-service          PASS
+      python-rule-service   PASS
+    All suites passed.      exit 0
+
+[x] 3. Baseline table is in ralph/fix_plan.md, every number from this pass.
+
+[x] 4. bash scripts/audit-g6.sh HEAD~1 -> audits and 12 rows, exit 0. Output whole:
+    Security audit (G6), diff base 9fd0033be13baf00dd8e331bcdea195f0665505b
+    
+    == Dependency audits ==
+    node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+    node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+    
+    == Security checklist: added lines in git diff <base> ==
+    
+    [Input Validation]
+      pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate
+      added lines: 0
+      control: 10 in node-service/src python-rule-service/src
+    
+    [ReDoS]
+      pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+      added lines: 0
+      control: 5 in node-service/src python-rule-service/src
+    
+    [Error Leakage]
+      pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str\((e|err|error|exc)\)
+      added lines: 0
+      control: 25 in node-service/src python-rule-service/src
+    
+    [Injection]
+      pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(
+      added lines: 0
+      control: 4 in node-service/scripts python-rule-service/src
+    
+    [Path Traversal]
+      pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+      added lines: 0
+      control: 17 in node-service/tests python-rule-service/scripts
+    
+    [XSS]
+      pattern: dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+      added lines: 0
+      control: 11 in node-service/src
+    
+    [Sensitive Data]
+      pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY
+      added lines: 0
+      control: 2 in .env.example
+    
+    [Rate Limiting]
+      pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+      added lines: 0
+      control: 29 in node-service/src
+    
+    [CORS]
+      pattern: cors|Access-Control-|allowedOrigins|origin:
+      added lines: 0
+      control: 21 in node-service/src
+    
+    [Dependencies]
+      pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"[\^~]?[0-9]+\.|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+      added lines: 0
+      control: 37 in node-service/package.json python-rule-service/requirements.txt
+    
+    [Authentication]
+      pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+      added lines: 0
+      control: 74 in node-service/src python-rule-service/src
+    
+    [Logging]
+      pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+      added lines: 0
+      control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+    
+    == Secrets (lines containing the real value; the value is never printed) ==
+    .env.dev CLOUDAMQP_URL: tracked files 0, diff 0
+    .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0
+    .env.prod CLOUDAMQP_URL: tracked files 0, diff 0
+    .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+    
+    RESULT: OK (every control matched, no secret found)
+
+[x] 5. Usage errors.
+    bash scripts/audit-g6.sh             -> usage: bash scripts/audit-g6.sh <base-commit>   exit 2
+    bash scripts/audit-g6.sh nosuchref   -> usage: bash scripts/audit-g6.sh <base-commit>   exit 2
+
+[x] 6. Mutation (the script's only guards are the control check and the secret check; this is the first).
+    sed -i "s/'cors|Access-Control-|allowedOrigins|origin:'/'zz-broken-pattern'/" scripts/audit-g6.sh
+    git diff --stat -> firewall/scripts/audit-g6.sh | 2 +-
+    bash scripts/audit-g6.sh HEAD~1 ->
+      [CORS]  pattern: zz-broken-pattern  added lines: 0  control: 0 in node-service/src
+      FAIL: the control matched nothing, so the pattern proves nothing
+      RESULT: FAIL     exit 1
+    Restored with the reverse sed; git diff --stat -> empty; rerun: control: 21 in node-service/src, RESULT: OK, exit 0.
+
+[x] 7. Secret check, without printing a value. scripts/zz-secret-probe.txt = one line holding the dev POSTGRES_PASSWORD, written through a
+    shell variable, staged, never committed.
+    bash scripts/audit-g6.sh HEAD~1 > <file outside the repo> -> exit 1
+      .env.dev CLOUDAMQP_URL: tracked files 0, diff 0
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1
+        FAIL: a real secret is in the repository or in the diff
+      RESULT: FAIL
+    grep -cF -f <(printf '%s\n' "$value") <that output> -> 0
+    git reset -q -- scripts/zz-secret-probe.txt; rm -f scripts/zz-secret-probe.txt -> rerun exit 0, all counts 0.
+    Note: `git add` left one unreferenced blob with that line in the local .git; it is in no commit and a push does not send it.
+
+[x] 8. About a minute.
+    time bash scripts/audit-g6.sh HEAD~1 -> real 1m5.773s   user 0m4.787s   sys 0m7.761s
+
+[x] 9. No outdated test count.
+    grep -rn "29 " scripts/test-all.sh scripts/test-all.ps1 AGENT.md
+    -> one line, AGENT.md:54, which is "429 `RATE_LIMIT_EXCEEDED`" (a status code, not a count)
+
+[x] 10. G1-G10 below.
+
+---------- FULL GATES (before the doc edits; test-all above ran after them) ----------
+  node-service
+    npx tsc --noEmit                    -> exit 0
+    npx tsc -p tsconfig.scripts.json    -> exit 0
+    npm run lint                        -> 10 problems (0 errors, 10 warnings), exit 0
+    npm test                            -> Test Suites: 41 passed, 41 total / Tests: 585 passed, 585 total
+    npx jest --coverage                 -> All files | 100 | 94.97 | 99.42 | 100 | ; 585 passed
+    npm audit                           -> 19 moderate severity vulnerabilities (exit 1; dev dependencies only)
+    npm audit --omit=dev                -> found 0 vulnerabilities
+  python-rule-service (env sourced)
+    venv/Scripts/python -m mypy src              -> Success: no issues found in 45 source files
+    venv/Scripts/python -m pytest tests/unit -q -rw -> 613 passed in 14.77s
+    venv/Scripts/python -m pytest -q -rw         -> 653 passed in 21.91s
+    venv/Scripts/python -m alembic current       -> 0003_rule_direction (head)
+    venv/Scripts/pip-audit -r requirements.txt   -> No known vulnerabilities found
+  frontend: does not exist yet (spec 40).
+
+---------- GATE TABLE ----------
+  G1  Read this iteration: AGENT.md (source both env files before anything that loads main.settings); FIREWALL_RULES.md (the Security Audit
+      is its own step, 12 categories); preflight.mdc (verify by executing); CLAUDE.local.md (tutor mode, suspended here by ruling 20).
+  G2  Every criterion run this pass, above. No review findings are open for spec 38.
+  G3  All suites green: see FULL GATES.
+  G4  Nothing stubbed or mocked; nothing Blocked.
+  G5  git diff 46e8f12 -- '*test*' matches only scripts/test-all.sh and .ps1. No test file changed. Changed lines, all comments:
+      test-all.sh two lines "29" -> "40"; test-all.ps1 two lines "29" -> "40" (the measured number of integration tests, 653 - 613).
+  G6  Security Audit, below.
+  G7  Layer boundaries: no source file changed. Types: none added. No `any`: none added. Swallowed errors: none; an audit that cannot run
+      prints NO RESULT (it does not change the exit code, Q2). Enums over strings: n/a (shell). Naming: snake_case functions as in
+      test-all.sh. Duplication: one `row` and one `env_value` helper, no copied blocks.
+  G8  git grep -nE '29 (of the )?Python|29 integration|3\.14\.2' over *.md and scripts/* (log, ralph/ and docs/plans left out): one line,
+      docs/TESTING.md:237, a dated record of spec 21 that was true then. Subtotals: 585 + 653 = 1238; 613 + 40 = 653.
+  G9  Interpretations are Q2 and Q3 in ralph/fix_plan.md.
+  G10 See the end of this entry.
+
+---------- G6: SECURITY AUDIT ----------
+bash scripts/audit-g6.sh 46e8f12   (everything staged), output whole:
+    Security audit (G6), diff base 46e8f121acf4849d3b3216fba45dc9ba01546c0d
+    
+    == Dependency audits ==
+    node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+    node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+    
+    == Security checklist: added lines in git diff <base> ==
+    
+    [Input Validation]
+      pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate
+      added lines: 0
+      control: 10 in node-service/src python-rule-service/src
+    
+    [ReDoS]
+      pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+      added lines: 0
+      control: 5 in node-service/src python-rule-service/src
+    
+    [Error Leakage]
+      pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str\((e|err|error|exc)\)
+      added lines: 0
+      control: 25 in node-service/src python-rule-service/src
+    
+    [Injection]
+      pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(
+      added lines: 0
+      control: 4 in node-service/scripts python-rule-service/src
+    
+    [Path Traversal]
+      pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+      added lines: 0
+      control: 17 in node-service/tests python-rule-service/scripts
+    
+    [XSS]
+      pattern: dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+      added lines: 0
+      control: 11 in node-service/src
+    
+    [Sensitive Data]
+      pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY
+      added lines: 0
+      control: 2 in .env.example
+    
+    [Rate Limiting]
+      pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+      added lines: 0
+      control: 29 in node-service/src
+    
+    [CORS]
+      pattern: cors|Access-Control-|allowedOrigins|origin:
+      added lines: 0
+      control: 21 in node-service/src
+    
+    [Dependencies]
+      pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"[\^~]?[0-9]+\.|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+      added lines: 0
+      control: 37 in node-service/package.json python-rule-service/requirements.txt
+    
+    [Authentication]
+      pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+      added lines: 0
+      control: 74 in node-service/src python-rule-service/src
+    
+    [Logging]
+      pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+      added lines: 0
+      control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+    
+    == Secrets (lines containing the real value; the value is never printed) ==
+    .env.dev CLOUDAMQP_URL: tracked files 0, diff 0
+    .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0
+    .env.prod CLOUDAMQP_URL: tracked files 0, diff 0
+    .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+    
+    RESULT: OK (every control matched, no secret found)
+
+Judgement per category (the diff is one new local script, comment edits, documentation):
+  1  Input Validation  the one new input is the <base> argument; it must resolve to a commit (git rev-parse) or the script exits 2.
+  2  ReDoS             no application regex added; the script's own patterns run on repo text only.
+  3  Error Leakage     nothing client-facing changed.
+  4  Injection         <base> reaches git only as the resolved hash, always quoted; no eval.
+  5  Path Traversal    no path comes from input; temporary files are in a mktemp directory.
+  6  XSS               no response code changed.
+  7  Sensitive Data    real secrets: 0 in tracked files and diff; the script prints counts and passes values to grep through a pipe.
+  8  Rate Limiting     unchanged.
+  9  CORS              unchanged.
+  10 Dependencies      none added to the repo (pip-audit was installed in the venv). Production: 0 and 0. Dev: 19 moderate in glob and
+                       minimatch, present before this spec, left open (fixing findings is out of scope).
+  11 Authentication    unchanged.
+  12 Logging           no application logging changed; the script prints no env value.
+
+QUESTIONS / NOTES: Q2, Q3 and four notes in ralph/fix_plan.md.
+
+G10 (checked right after the commit, then this block was added with git commit --amend):
+    commit: chore: add a reproducible security audit script and measure the stage 13 baseline (feature/stage-13-front-end)
+    git status --short                                  -> empty
+    git diff 46e8f12 -- 'docs/AI convestion.txt'        -> 1 hunk (@@ count 1), 0 removed lines, at the end of the file
+    bash scripts/audit-g6.sh 46e8f12 (all committed)    -> secret counts all 0, RESULT: OK

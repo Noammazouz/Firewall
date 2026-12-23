@@ -39,13 +39,13 @@ make npm a prerequisite for running Python tests.
 
 ```bash
 cd node-service
-npm install
+npm ci                  # dev tools too - the suites cannot run on a production-only install
 npx tsc --noEmit       # typecheck — must be clean
 npx tsc -p tsconfig.scripts.json   # typecheck src/ + scripts/ (seed, test-connection) — must be clean
 npm test               # jest — expect 585/585 across 41 suites  (incl. tests/unit/docs/postmanCollection.test.ts, spec 36: docs/postman/ structure)
 npm run test:system    # live-stack happy flow (spec 35): needs `up -d --build` first, uses the real broker; not part of `npm test` or test-all
 npx jest --coverage    # must read `All files | 100 |` in % Stmts - jest.config.js `coverageThreshold` fails below it (spec 34)
-npm run lint
+npm run lint           # 0 errors; 10 `no-console` warnings in scripts/ (stage 13 baseline)
 npm audit              # required by the Security Audit section of FIREWALL_RULES.md
 ```
 
@@ -67,7 +67,8 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 
 ```bash
 cd python-rule-service
-venv/Scripts/python -m pip install -r requirements.txt   # Windows; venv/bin/python elsewhere
+python -m venv venv      # once
+venv/Scripts/python -m pip install -r requirements.txt -r requirements-dev.txt pip-audit   # Windows; venv/bin/python elsewhere (mypy is in requirements-dev)
 python -m pytest tests/unit -v     # 613 tests; MUST pass with no database or broker running
 python -m pytest -v                # 653; needs the dev database up (see below)
 pip-audit -r requirements.txt      # required by the Security Audit section
@@ -104,7 +105,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 ⚠️ With the database down, the *full* Python suite does **not** hang (the engine has a 5 s
 connect timeout) - it fails: 18 of the 19 integration tests fail at ~10 s each (the other one never
-connects), i.e. several minutes in total (measured 2026-11-04, see `docs/TESTING.md`). Run
+connects), i.e. several minutes in total (measured 2026-11-04, when there were 19 integration tests; see `docs/TESTING.md`). Run
 `pytest tests/unit` when the db is down.
 
 ### In a container
@@ -120,7 +121,7 @@ named by `RABBITMQ_QUEUE` - **it needs real broker credentials and will consume 
 a malformed message is nacked and dropped (`requeue=False`); a temporary database failure is requeued and the consumer pauses until `SELECT 1` succeeds; an unexpected error is requeued once, then dropped.
 `docker compose ... stop python-rule-service` exits 0 in ~2 s. `src/` is bind-mounted in dev, so edits take effect on restart without a rebuild. **That holds for `src/` only:** a change to `requirements.txt` needs `up -d --build python-rule-service` - spec 23's stale image crash-looped on `ModuleNotFoundError: option` until it was rebuilt.
 
-Python 3.14.2 in `python-rule-service/venv/`. Effective floor is 3.11 (`StrEnum`, `X | None`).
+Python 3.14.10 in `python-rule-service/venv/` (stage 13 baseline), Node 22.21.0 on the host. Effective floor is 3.11 (`StrEnum`, `X | None`).
 
 Modules import bare `domain.x`, `application.x`, `adapters.x`, `main.x`, so **`src/` must be on
 `sys.path`** and `src` is deliberately *not* a package.
@@ -149,6 +150,21 @@ To exercise the whole path: start the consumer, then
 `message.persisted` log lines. The 202 means *published, confirmed and routed to the queue*, not *written*.
 The other four write routes (`POST /domains`, `POST /ports`, `DELETE /rules`, `PATCH /rules/status`) answer the
 same way since spec 22; each command is published under its own routing key (`<prefix>.rule.create|delete|status`).
+
+## Security audit script (gate G6)
+
+```bash
+bash scripts/audit-g6.sh <base>   # <base> = the last commit before the work to audit; about a minute
+```
+
+Runs `npm audit` and `npm audit --omit=dev` (`node-service/`, and `frontend/` once it exists) and `pip-audit -r
+requirements.txt` at the same time, then prints one row for each of the 12 categories of the Security Checklist (the
+pattern, the matching **added** lines in `git diff <base>`, and a control that proves the pattern still matches), then
+how often the real `CLOUDAMQP_URL` and `POSTGRES_PASSWORD` of `.env.dev` / `.env.prod` appear in tracked files and in
+the diff - counts only, never a value. Exit 0: every control matched and no secret was found; 1: otherwise; 2: missing or
+unknown `<base>`. Audit findings and category matches do not change the exit code: the reader judges them.
+`git diff` does not see untracked files, so `git add` new files before running it. On Windows use
+`C:\Program Files\Git\bin\bash.exe`.
 
 ## Database
 

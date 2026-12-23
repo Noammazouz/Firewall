@@ -9,7 +9,7 @@
 # orchestrates two independent toolchains plus Postgres, so requiring npm to invoke it
 # would make a Node package manager a prerequisite for running Python tests.
 #
-# Starts the dev database if it is not already up, because 29 of the Python tests are
+# Starts the dev database if it is not already up, because 40 of the Python tests are
 # integration tests against real Postgres by design (Project 6 Task 5). The container is
 # left running afterwards - stopping something the caller may have started themselves
 # would be a surprise, and starting it is cheap to undo.
@@ -33,7 +33,7 @@ banner() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
 banner "node-service (Jest)"
 ( cd node-service && npm test ) || node_status=$?
 
-# ---- Database: required by the 29 Python integration tests ----------------------------
+# ---- Database: required by the 40 Python integration tests ----------------------------
 banner "dev database"
 if "${COMPOSE[@]}" ps --status running --format '{{.Service}}' 2>/dev/null | grep -qx db; then
   echo "already running"
