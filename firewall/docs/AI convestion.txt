@@ -30323,3 +30323,450 @@ Findings 1-6 are closed. Carried: C1 (Low) to spec 45, see the Notes in fix_plan
 above the tables says they do not list every file; no reader is told something false about the product.
 WHAT: ports answer INVALID_PORT, both services refuse IPv4-like and hyphen-edged domains, direction on a domain or port is refused.
 WHY: the form of spec 44 can only be honest if the API is. BEST PRACTICE: yes - the rule lives in the value objects and one contract file tests both.
+
+====================================================================================================
+SESSION - 2026-12-24 - SPEC 38a IMPLEMENTATION, pass 1: audit script gaps closed (Opus 5.6, ralph loop, iteration 1)
+====================================================================================================
+USER: started the Ralph loop ("Read ralph/PROMPT.md and follow it exactly.", promise AUDIT-GAPS-COMPLETE, max 10).
+<base> = d646127. This pass ran on Opus 5.6, not on Sonnet as ruling 21 says; the review has to be a fresh chat to stay independent.
+
+---------- WHAT / WHY / BEST PRACTICE ----------
+WHAT: scripts/audit-g6.sh
+  A  each value is counted in tracked files, the diff and every commit of <base>..HEAD (git log -p -m --text, messages included). NUL bytes are
+     removed first in all three. New value: the password part of CLOUDAMQP_URL, also with its % codes decoded.
+  B  an audit without a result, a missing .env.dev, a missing or empty value, a URL without a password and a search that could not run
+     each give exit 1. The last line gives the number of values searched for and names every value that was not.
+  C  new alternatives in five patterns; every one of the 12 categories has sample lines that must or must not match.
+  D  AGENT.md and the script's header: exit rules and the check before every push.
+WHY: the script could say OK when it should not (Q2, Q4, C1-C4 of the spec 38 review). The repo is public.
+BEST PRACTICE: yes - it fails closed, and each guard was shown to matter by removing it. Known gaps: `cp.exec(cmd)` cannot be told from a regex
+  `.exec(` (the child_process import is matched instead); `"next": ">=16"` and git URLs are not matched by Dependencies; a secret in base64 is not found.
+Beyond the spec's text, small: failure of git itself (diff, log, ls-files) or of grep also fails the script. Before, it would have counted as 0.
+
+---------- CRITERIA, all run this pass ----------
+1 DONE  2 DONE  3 DONE  4 DONE  5 DONE  6 DONE  7 DONE  8 DONE  9 DONE  10 DONE (46 s)  11 DONE (gates below)
+
+----- criteria 1-7, script, run from firewall/ as: bash cases.sh (about 15 minutes; 6 cases at a time) -----
+# Criteria 1-7 of spec 38a. Run from firewall/ as: bash cases.sh
+# Every case gets its own clone in one temp directory outside the repo, with invented, random credentials.
+REPO="$(git rev-parse --show-toplevel)"; T="$(mktemp -d)"
+export PATH="$REPO/firewall/python-rule-service/venv/Scripts:$PATH"     # pip-audit; a clone has no venv
+r="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+RAW="pw${r}%2Fx%21y"; DEC="pw${r}/x!y"; URL="amqps://inv${r}:${RAW}@broker.example.test/vh"; PG="pg${r}"
+printf 'CLOUDAMQP_URL=%s\nPOSTGRES_PASSWORD=%s\n' "$URL" "$PG" >"$T/dev"
+printf 'CLOUDAMQP_URL=amqps://prod%s:prodpw%s@broker.example.test/vh\nPOSTGRES_PASSWORD=prodpg%s\n' $r $r $r >"$T/prod"
+SCRIPT=scripts/audit-g6.sh
+
+git clone -q "$REPO" "$T/template" && cd "$T/template/firewall" || exit 1
+cp "$REPO/firewall/$SCRIPT" $SCRIPT; cp "$T/dev" .env.dev; cp "$T/prod" .env.prod
+git config user.name t; git config user.email t@example.test
+git add $SCRIPT; git commit -q --allow-empty -m "script under test"
+
+c() { git add -A . && git commit -q -m "${1:-test}"; }                  # commit everything; env files are ignored
+s_clean() { :; }
+s_removed() { echo "x $PG" >leak.txt; c; git rm -q leak.txt; c; }
+s_message() { git commit -q --allow-empty -m "note" -m "the value is $PG"; }
+s_merge() { git checkout -q -b side; echo s >side.txt; c; git checkout -q -; echo m >main.txt; c
+            git merge -q --no-commit --no-ff side; echo "$PG" >evil.txt; c merge; git rm -q evil.txt; c; }
+s_password() { echo "x $RAW" >leak.txt; c; }
+s_decoded() { echo "x $DEC" >leak.txt; c; }
+s_utf16() { printf 'a\nx %s\n' "$PG" | iconv -t UTF-16 >leak.txt; c; }
+s_utf16_removed() { s_utf16; git rm -q leak.txt; c; }
+s_nodev() { rm .env.dev; }
+s_emptypg() { sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=/' .env.dev; }
+s_noprod() { rm .env.prod; }
+s_emptyprod() { sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=/' .env.prod; }
+s_nopassword() { sed -i 's#^CLOUDAMQP_URL=.*#CLOUDAMQP_URL=amqps://broker.example.test/vh#' .env.dev; }
+s_npmdown() { export npm_config_registry=http://127.0.0.1:1 npm_config_fetch_retries=0; }
+s_pipdown() { export PIP_INDEX_URL=http://127.0.0.1:1/simple; printf '#!/bin/sh\necho cannot start; exit 1\n' >"../../bin-$1"; mkdir "../../path-$1"
+              mv "../../bin-$1" "../../path-$1/pip-audit"; export PATH="$(cd "../../path-$1" && pwd):$PATH"; }
+
+# run <name> <wanted exit> <setup> [<sed expression that breaks the script>]
+run() (
+  git clone -q "$T/template" "$T/$1" 2>/dev/null; cd "$T/$1/firewall" || exit
+  git config user.name t; git config user.email t@example.test
+  cp "$T/dev" .env.dev; cp "$T/prod" .env.prod
+  if [ -n "$4" ]; then sed -i "$4" $SCRIPT; c mutation; fi
+  mutated="$(git diff --numstat HEAD~1 -- $SCRIPT | cut -f1,2 | tr '\t' '/')"
+  base="$(git rev-parse HEAD)"; "$3" "$1"
+  bash $SCRIPT "$base" >"$T/$1.out" 2>&1; got=$?
+  { [ $got = "$2" ] && printf 'as wanted ' || printf 'WRONG     '
+    echo "$1: exit $got (wanted $2)${4:+, script lines changed +/-: $mutated}"
+    grep -hE 'FAIL:|: tracked files [^,]*, diff [^,]*, history .*[1-9]|tracked files [1-9]|NO RESULT|^RESULT' "$T/$1.out" | sed 's/^ */      /' | cut -c1-230
+  } >"$T/$1.sum" )
+ORDER=(); go() { ORDER+=("$1"); run "$@" & while [ "$(jobs -rp | wc -l)" -ge 6 ]; do wait -n; done; }
+
+go 5-clean 0 s_clean
+go 1-removed 1 s_removed;          go 1-message 1 s_message;       go 1-merge-only 1 s_merge
+go 2-password 1 s_password;        go 2-decoded 1 s_decoded
+go 2-utf16 1 s_utf16;              go 2-utf16-removed 1 s_utf16_removed
+go 4-npm-cannot-run 1 s_npmdown;   go 4-pip-cannot-run 1 s_pipdown
+go 4-env-dev-missing 1 s_nodev;    go 4-postgres-empty 1 s_emptypg
+go 4-env-prod-missing 0 s_noprod;  go 4-env-prod-empty 1 s_emptyprod; go 4-url-without-password 1 s_nopassword
+go 6-formData 1 s_clean 's/|formData[^|]*(All)?\\(//'
+go 6-searchParams 1 s_clean "/model_validate|/s/|searchParams//"
+go 6-String 1 s_clean 's/str(ing)?/str/'
+go 6-exec 1 s_clean 's/|(^|\[^a-z0-9_\.\])exec\\(//'
+go 6-exec-too-wide 1 s_clean 's/|(^|\[^a-z0-9_\.\])exec\\(/|exec\\(/'
+go 6-spawn 1 s_clean 's/(execFile|spawn)/(execFile)/'
+go 6-db-execute 1 s_clean 's/|db\\\.execute\\(//'
+go 6-latest 1 s_clean 's/|latest"|/|/'
+go 6-star 1 s_clean "s/|\\\\\\*\")|/)|/"
+go 6-NEXT_PUBLIC 1 s_clean "s/|NEXT_PUBLIC_'/'/"
+# 7: the guard is gone, so exit 0 here is the wrong OK that criterion 7 asks for
+go 7-no-history-removed 0 s_removed 's/^collect commit_history$/: >"$WORK\/commit_history"/'
+go 7-no-history-message 0 s_message 's/^collect commit_history$/: >"$WORK\/commit_history"/'
+go 7-no-nul-removal 0 s_utf16 "s/| tr -d '.000' >/>/"
+go 7-no-noresult-rule 0 s_pipdown 's/^ *fail "this audit did not run"$/    :/'
+wait
+for name in "${ORDER[@]}"; do cat "$T/$name.sum"; done
+echo "wrong: $(cat "$T"/*.sum | grep -c '^WRONG'), as wanted: $(cat "$T"/*.sum | grep -c '^as wanted'), cases: ${#ORDER[@]}"
+echo "criterion 3, lines containing a value over all $(ls "$T"/*.out | wc -l) outputs:"
+for v in URL RAW DEC PG; do echo "  $v: $(cat "$T"/*.out | grep -cF -- "${!v}") (control, in the env file or its decoded form: $(printf '%s\n%s\n' "$(cat "$T/dev")" "$DEC" | grep -cF -- "${!v}"))"; done
+echo "  prod values: $(cat "$T"/*.out | grep -cE "prod(pw|pg)?$r")"
+cp "$T/5-clean.out" "${KEEP:-/dev/null}" 2>/dev/null
+cd "$REPO/firewall" && python -I -c "import os,shutil,stat,sys; shutil.rmtree(sys.argv[1], onexc=lambda f,p,e:(os.chmod(p,stat.S_IWRITE),f(p)))" "$(cygpath -w "$T")"
+[ -e "$T" ] && echo "clones still there: $T" || echo "clones deleted"
+----- criteria 1-7, output (the user's home path in two npm lines is replaced by <home>) -----
+Automatic merge went well; stopped before committing as requested
+as wanted 5-clean: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted 1-removed: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 2
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 1-message: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 1-merge-only: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 3
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 2-password: exit 1 (wanted 1)
+      .env.dev CLOUDAMQP_URL (password only): tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 2-decoded: exit 1 (wanted 1)
+      .env.dev CLOUDAMQP_URL (password only): tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 2-utf16: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 2-utf16-removed: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 2
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 4-npm-cannot-run: exit 1 (wanted 1)
+      node-service: npm audit -> NO RESULT: npm error A complete log of this run can be found in: <home>\AppData\Local\npm-cache\_logs\2026-12-24T09_27_49_573Z-debug-0.log (exit 1)
+      FAIL: this audit did not run
+      node-service: npm audit --omit=dev -> NO RESULT: npm error A complete log of this run can be found in: <home>\AppData\Local\npm-cache\_logs\2026-12-24T09_27_50_020Z-debug-0.log (exit 1)
+      FAIL: this audit did not run
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 4-pip-cannot-run: exit 1 (wanted 1)
+      python-rule-service: pip-audit -> NO RESULT: cannot start (exit 1)
+      FAIL: this audit did not run
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 4-env-dev-missing: exit 1 (wanted 1)
+      FAIL: without .env.dev no real value can be searched for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev (file not found))
+as wanted 4-postgres-empty: exit 1 (wanted 1)
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing or empty))
+as wanted 4-env-prod-missing: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 4-env-prod-empty: exit 1 (wanted 1)
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod POSTGRES_PASSWORD (missing or empty))
+as wanted 4-url-without-password: exit 1 (wanted 1)
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev CLOUDAMQP_URL (password only) (missing or empty))
+as wanted 6-formData: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Input Validation] wrong result for the sample: const value = formData.get('value');
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-searchParams: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Input Validation] wrong result for the sample: const { tab } = await searchParams;
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-String: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Error Leakage] wrong result for the sample: const text = String(error); | const text = String(err); | const text = String(e);
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-exec: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Injection] wrong result for the sample: exec(cmd)
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-exec-too-wide: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Injection] wrong result for the sample: pattern.exec(text) | const match = LABEL.exec(value);
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-spawn: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Injection] wrong result for the sample: spawn(cmd) | childProcess.spawnSync(cmd)
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-db-execute: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Injection] wrong result for the sample: await db.execute(query);
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-latest: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Dependencies] wrong result for the sample:     "next": "latest",
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-star: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Dependencies] wrong result for the sample:     "next": "*"
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-NEXT_PUBLIC: exit 1 (wanted 1), script lines changed +/-: 1/1
+      FAIL: [Sensitive Data] wrong result for the sample: const api = process.env.NEXT_PUBLIC_API_URL;
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 7-no-history-removed: exit 0 (wanted 0), script lines changed +/-: 1/1
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted 7-no-history-message: exit 0 (wanted 0), script lines changed +/-: 1/1
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted 7-no-nul-removal: exit 0 (wanted 0), script lines changed +/-: 1/1
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted 7-no-noresult-rule: exit 0 (wanted 0), script lines changed +/-: 1/1
+      python-rule-service: pip-audit -> NO RESULT: cannot start (exit 1)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+wrong: 0, as wanted: 29, cases: 29
+criterion 3, lines containing a value over all 29 outputs:
+  URL: 0 (control, in the env file or its decoded form: 1)
+  RAW: 0 (control, in the env file or its decoded form: 1)
+  DEC: 0 (control, in the env file or its decoded form: 1)
+  PG: 0 (control, in the env file or its decoded form: 1)
+  prod values: 0
+clones deleted
+
+real	14m48.564s
+user	5m10.829s
+sys	11m3.979s
+
+[exited with code 0]
+In the "7-" cases exit 0 is the wrong OK that criterion 7 asks for: the same setups give exit 1 with the guard in place (1-removed, 1-message,
+2-utf16, 4-pip-cannot-run). The mutations of 6 are restored by construction: each ran in its own clone, and 5-clean is the unchanged script.
+
+----- criterion 8: bash scripts/audit-g6.sh d646127 (HEAD = 23443c1) -> exit 0, whole output under GATES, G6 -----
+----- criterion 8: bash scripts/audit-g6.sh "$(git merge-base HEAD main)" -> exit 0 -----
+Security audit (G6), diff base 539c93d8cb907bf3146bdde11ecb59304071ac6d
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 2
+  control: 10 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 4
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 11 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 5 as expected
+
+[XSS]
+  pattern: dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 4 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 1
+  control: 29 in node-service/src
+  samples: 3 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 2
+  control: 21 in node-service/src
+  samples: 3 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 27
+  control: 74 in node-service/src python-rule-service/src
+  samples: 3 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 33 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+real	0m42.342s
+user	0m6.205s
+sys	0m10.654s
+----- criterion 9 -----
+$ bash scripts/audit-g6.sh; echo "exit $?"
+usage: bash scripts/audit-g6.sh <base-commit>
+exit 2
+$ bash scripts/audit-g6.sh nosuchref; echo "exit $?"
+usage: bash scripts/audit-g6.sh <base-commit>
+exit 2
+----- criterion 10: time bash scripts/audit-g6.sh d646127, alone -> real 0m46.271s (the old script: 0m57.821s) -----
+
+---------- Full gates (Node and Python at the same time; summary lines) ----------
+(node-service)
+$ npx tsc --noEmit                       -> exit 0
+$ npx tsc -p tsconfig.scripts.json       -> exit 0
+$ npm run lint                           -> 10 problems (0 errors, 10 warnings)
+$ npm test                               -> Test Suites: 43 passed, 43 total / Tests: 633 passed, 633 total
+$ npx jest --coverage                    -> All files | 100 | 94.83 | 99.42 | 100
+(python-rule-service, env sourced: set -a; source ../.env.dev; source .env.dev; set +a)
+$ venv/Scripts/python -m mypy src                    -> Success: no issues found in 45 source files
+$ venv/Scripts/python -m pytest tests/unit -q -rw    -> 629 passed in 10.80s
+$ venv/Scripts/python -m pytest -q -rw               -> 669 passed in 18.76s
+$ venv/Scripts/python -m alembic current             -> 0003_rule_direction (head)
+frontend: does not exist yet.
+
+---------- GATES ----------
+G1 read this iteration: AGENT.md (git add new files before the audit); FIREWALL_RULES.md (Security Audit is its own step); preflight.mdc
+   (verify by executing); CLAUDE.local.md (G6 on every pass); PROMPT.md (every new guard gets a mutation run).
+G2 every criterion run: above. There are no review findings.   G3 all suites green: above.
+G4 nothing stubbed past a real failure. The failing pip-audit of criterion 4 is the case being tested; the npm case uses a dead address.
+G5 git diff d646127..HEAD --stat -- '*test*' is empty: no test touched.
+G6 security audit, output below. The category rows are 0 because this pass changed only AGENT.md and the script, which is excluded. Judgement:
+   Input Validation: no product input changed; the script takes one argument, resolved by git rev-parse.   ReDoS: grep only, no backtracking.
+   Error Leakage: a failed audit prints the last line of its own output, on the developer's terminal only.
+   Injection: every variable is quoted, no eval; percent_decode escapes backslashes before printf %b.   Path Traversal: writes only in mktemp -d.
+   XSS: none.   Sensitive Data: values go to grep through a pipe, only counts are printed; 0 in 29 outputs. Real values: 0 everywhere, 33 commits.
+   Rate Limiting: unchanged.   CORS: unchanged.   Dependencies: none added; 19 moderate, dev only (baseline); --omit=dev 0; pip-audit none.
+   Authentication: unchanged, T14 stays carried to stage 15.   Logging: none added.
+G7 layers, types, any: no product code changed. Errors: none swallowed, that is the point of part B. Enums, naming: fine.
+   Duplication: one check_value for all values, one fail for all failures.
+G8 docs: git grep for the old exit rule and the old last line over '*.md' and 'scripts/*' finds only spec 38, a dated record. No test count changed.
+G9 three interpretations, Q7 in fix_plan.md.
+G10 Conventional Commits on feature/stage-13-front-end, nothing pushed. The CHANGELOG is written in spec 45 (ruling 24).
+
+---------- scripts/audit-g6.sh d646127 ----------
+Security audit (G6), diff base d64612704eeec50db620a3185f984d27826fed43
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 0
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 11 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 5 as expected
+
+[XSS]
+  pattern: dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 4 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 3 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 3 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 0
+  control: 74 in node-service/src python-rule-service/src
+  samples: 3 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 1 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
