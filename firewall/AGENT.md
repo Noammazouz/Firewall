@@ -158,11 +158,30 @@ bash scripts/audit-g6.sh <base>   # <base> = the last commit before the work to 
 ```
 
 Runs `npm audit` and `npm audit --omit=dev` (`node-service/`, and `frontend/` once it exists) and `pip-audit -r
-requirements.txt` at the same time, then prints one row for each of the 12 categories of the Security Checklist (the
-pattern, the matching **added** lines in `git diff <base>`, and a control that proves the pattern still matches), then
-how often the real `CLOUDAMQP_URL` and `POSTGRES_PASSWORD` of `.env.dev` / `.env.prod` appear in tracked files and in
-the diff - counts only, never a value. Exit 0: every control matched and no secret was found; 1: otherwise; 2: missing or
-unknown `<base>`. Audit findings and category matches do not change the exit code: the reader judges them.
+requirements.txt` at the same time, then prints one row for each of the 12 categories of the Security Checklist: the
+pattern, the matching **added** lines in `git diff <base>`, a control that proves the pattern still matches, and sample lines
+it must or must not match. Last comes how often the real `CLOUDAMQP_URL`, its password alone (also with `%` codes decoded)
+and `POSTGRES_PASSWORD` of `.env.dev` / `.env.prod` appear in tracked files, in the diff and in **every commit of
+`<base>..HEAD`**, messages included - counts only, never a value. UTF-16 and binary files are searched too.
+
+| Exit | When |
+|---|---|
+| 0 | none of the below. Audit findings and category matches do not change the exit code: the reader judges them |
+| 1 | an audit gave no result; a control or a sample failed; a real secret was found; a search could not run; `.env.dev` is missing; a value is missing or empty in `.env.dev`, or in `.env.prod` if that file exists; no password can be read from a `CLOUDAMQP_URL` |
+| 2 | missing or unknown `<base>` |
+
+A missing `.env.prod` and a value that is still the `.env.example` placeholder do not fail. The last line names them as
+`NOT CHECKED`, so an OK never covers a value that was not searched for.
+
+**Before every push**, run it from the point where the branch left the branch it will be merged into, so that every commit
+about to be published is searched - the repo is public, and a secret that a later commit removed is published too:
+
+```bash
+bash scripts/audit-g6.sh "$(git merge-base HEAD main)"   # main = the branch it will be merged into
+```
+
+A secret found in a commit has to be replaced at its source; removing it in a new commit is not enough.
+
 `git diff` does not see untracked files, so `git add` new files before running it. On Windows use
 `C:\Program Files\Git\bin\bash.exe`.
 

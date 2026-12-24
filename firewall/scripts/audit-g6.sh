@@ -4,16 +4,29 @@
 #
 #   bash scripts/audit-g6.sh <base>        # <base>: the last commit before the work to audit
 #
+# Before every push, so that every commit about to be published is searched:
+#
+#   bash scripts/audit-g6.sh "$(git merge-base HEAD <branch it will be merged into>)"
+#
 # Prints, in this order:
 #   1. one summary line per dependency audit (the audits run at the same time)
 #   2. one row per category of the "Security Checklist" in .cursor/rules/FIREWALL_RULES.md: the pattern,
-#      the number of ADDED lines in `git diff <base>` that match it, and a control - the same pattern run
-#      over tracked files where it must match. A control of 0 means the pattern is broken: the script fails.
-#   3. how often the real secrets appear in tracked files and in the diff (counts only, never a value)
+#      the number of ADDED lines in `git diff <base>` that match it, a control - the same pattern run
+#      over tracked files where it must match - and samples: lines the pattern must or must not match.
+#      The control proves that one alternative of the pattern works, the samples prove the others.
+#   3. how often the real secrets appear in tracked files, in the diff and in every commit of <base>..HEAD,
+#      messages included (counts only, never a value). NUL bytes are removed first, so UTF-16 is found too.
 #
-# The script counts; it does not judge. A match in a category row is something for the reader to look at.
+# The script counts; it does not judge. A match in a category row, or a vulnerability an audit reports, is
+# something for the reader to look at and does not change the exit code.
 #
-# Exit: 0 every control matched and no secret was found; 1 otherwise; 2 missing or unknown <base>.
+# Exit: 0 nothing below happened; 2 missing or unknown <base>; 1 if any of these did:
+#   - an audit gave no result
+#   - a control matched nothing, or a sample gave the wrong result
+#   - a real secret was found
+#   - .env.dev is missing, or a value is missing or empty in .env.dev or in an existing .env.prod
+#   - a search could not run
+# A missing .env.prod is not a failure. The last line names every value that was not searched for.
 
 set -uo pipefail   # not -e: `grep -c` exits 1 on zero matches, and every section has to report
 
@@ -32,6 +45,12 @@ PREFIX="$(git rev-parse --show-prefix)"                   # "firewall/"
 BASE="$(git rev-parse --verify --quiet "$1^{commit}")" || usage
 
 failed=0
+
+# fail <reason> : reports it and makes the script exit 1
+fail() {
+  echo "  FAIL: $1"
+  failed=1
+}
 
 # ---- 1. Dependency audits --------------------------------------------------------------------------
 
@@ -74,12 +93,22 @@ added_lines() {
     awk '/^diff --git /{hunk=0; next} /^@@/{hunk=1; next} hunk && /^\+/{print substr($0, 2)}'
 }
 
-ADDED="$(added_lines)"
+ADDED="$(added_lines)" || fail "git diff did not run, so the counts of added lines are wrong"
 
-# row <category> <pattern> <control path...> : patterns are extended regexes, matched ignoring case
+# wrong_samples <pattern> <samples> : prints each sample line that did not give the wanted result
+wrong_samples() {
+  sed -n 's/^+ //p' <<<"$2" | grep -viE -e "$1"   # had to match
+  sed -n 's/^- //p' <<<"$2" | grep -iE -e "$1"    # had to stay unmatched
+  grep -vE '^[+-] .' <<<"$2"                      # neither kind: a typing error in the list
+}
+
+# row <category> <pattern> <control path...> : patterns are extended regexes, matched ignoring case.
+# Samples come on stdin, one a line: "+ text" must match, "- text" must not.
 row() {
-  local category="$1" pattern="$2" added control
+  local category="$1" pattern="$2" added control samples wrong
   shift 2
+  samples="$(cat)"
+  wrong="$(wrong_samples "$pattern" "$samples")"
   added="$(printf '%s\n' "$ADDED" | grep -ciE -e "$pattern")"
   control="$(git ls-files -z -- "$@" | xargs -0 -r cat | grep -ciE -e "$pattern")"
   echo
@@ -88,8 +117,14 @@ row() {
   echo "  added lines: $added"
   echo "  control: $control in $*"
   if [[ "$control" -eq 0 ]]; then
-    echo "  FAIL: the control matched nothing, so the pattern proves nothing"
-    failed=1
+    fail "[$category] the control matched nothing, so the pattern proves nothing"
+  fi
+  if [[ -n "$wrong" ]]; then
+    fail "[$category] wrong result for the sample: ${wrong//$'\n'/ | }"
+  elif [[ "$samples" != *"+ "* ]]; then
+    fail "[$category] no sample that must match"
+  else
+    echo "  samples: $(wc -l <<<"$samples") as expected"
   fi
 }
 
@@ -97,41 +132,116 @@ echo
 echo "== Security checklist: added lines in git diff <base> =="
 
 row "Input Validation" \
-  'req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate' \
-  node-service/src python-rule-service/src
+  'req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams' \
+  node-service/src python-rule-service/src <<'SAMPLES'
++ const ids = req.body.ids;
++ const parsed = AddRulesSchema.safeParse(input);
++ command = CreateRules.model_validate(payload)
++ const value = formData.get('value');
++ const { tab } = await searchParams;
+- const total = rules.length;
+SAMPLES
 row "ReDoS" \
   'new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]' \
-  node-service/src python-rule-service/src
+  node-service/src python-rule-service/src <<'SAMPLES'
++ const pattern = new RegExp(source);
++ LABEL = re.compile(text)
++ value: z.string().regex(LABEL),
++ const LABEL = /^[a-z]+$/;
++ (a+)+
+- const ratio = total / count;
+SAMPLES
 row "Error Leakage" \
-  '\.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str\((e|err|error|exc)\)' \
-  node-service/src python-rule-service/src
+  '\.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)' \
+  node-service/src python-rule-service/src <<'SAMPLES'
++ res.json({ detail: error.stack });
++ return { message: err.message };
++ detail = str(exc)
++ const text = String(error);
++ const text = String(err);
++ const text = String(e);
+- const text = String(port);
+SAMPLES
 row "Injection" \
-  'eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(' \
-  node-service/scripts python-rule-service/src
+  'eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(' \
+  node-service/scripts python-rule-service/src <<'SAMPLES'
++ eval(source)
++ import { exec } from 'node:child_process';
++ session.execute(text(query))
++ exec(cmd)
++ spawn(cmd)
++ childProcess.spawnSync(cmd)
++ execFile(cmd)
++ await db.execute(query);
+- pattern.exec(text)
+- const match = LABEL.exec(value);
+- await addIpRules.execute(input);
+SAMPLES
 row "Path Traversal" \
   'readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(' \
-  node-service/tests python-rule-service/scripts
+  node-service/tests python-rule-service/scripts <<'SAMPLES'
++ const raw = await readFile(name);
++ const file = path.join(root, name);
++ with open(name) as handle:
++ source = Path(name)
+- await connection.reopen(name);
+SAMPLES
 row "XSS" \
   'dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html' \
-  node-service/src
+  node-service/src <<'SAMPLES'
++ <div dangerouslySetInnerHTML={{ __html: value }} />
++ element.innerHTML = value;
++ res.status(200).json(body);
+- return <td>{rule.value}</td>;
+SAMPLES
 row "Sensitive Data" \
-  '(password|passwd|secret|token|api_?key)[a-z_]*["'\'']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY' \
-  .env.example
+  '(password|passwd|secret|token|api_?key)[a-z_]*["'\'']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_' \
+  .env.example <<'SAMPLES'
++ POSTGRES_PASSWORD=invented
++ const url = 'amqps://user:invented@host/vhost';
++ -----BEGIN RSA PRIVATE KEY-----
++ const api = process.env.NEXT_PUBLIC_API_URL;
+- const api = env.API_URL;
+SAMPLES
 row "Rate Limiting" \
   'rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(' \
-  node-service/src
+  node-service/src <<'SAMPLES'
++ const limiter = rateLimit(options);
++ router.post('/ips', handler);
+- const rules = await getRules();
+SAMPLES
 row "CORS" \
   'cors|Access-Control-|allowedOrigins|origin:' \
-  node-service/src
+  node-service/src <<'SAMPLES'
++ app.use(cors(options));
++ res.setHeader('Access-Control-Allow-Origin', value);
+- const source = rule.direction;
+SAMPLES
 row "Dependencies" \
-  '^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"[\^~]?[0-9]+\.|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]' \
-  node-service/package.json python-rule-service/requirements.txt
+  '^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]' \
+  node-service/package.json python-rule-service/requirements.txt <<'SAMPLES'
++     "zod": "^4.1.0",
++     "@types/node": "22.0.0",
++     "next": "latest",
++     "next": "*"
++ pydantic-settings==2.0.0
+-     "private": true,
+SAMPLES
 row "Authentication" \
   'x-user-id|authorization|bearer|jwt|cookie|session|authenticat' \
-  node-service/src python-rule-service/src
+  node-service/src python-rule-service/src <<'SAMPLES'
++ const user = req.header('X-User-Id');
++ const store = await cookies();
+- const rule = rules[0];
+SAMPLES
 row "Logging" \
   'console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(' \
-  node-service/src python-rule-service/src python-rule-service/scripts
+  node-service/src python-rule-service/src python-rule-service/scripts <<'SAMPLES'
++ console.error(error);
++ logger.info('ready');
++ print(value)
+- const dialog = openDialog();
+SAMPLES
 
 # ---- 3. The real secrets ---------------------------------------------------------------------------
 
@@ -145,34 +255,112 @@ env_value() {
   printf '%s' "$value"
 }
 
+# url_password <url> : the password between "user:" and "@host", or nothing if there is none
+url_password() {
+  local authority="${1#*://}"
+  authority="${authority%%[/?#]*}"
+  if [[ "$1" == *://* && "$authority" == *:*@* ]]; then
+    authority="${authority%@*}"
+    printf '%s' "${authority#*:}"
+  fi
+}
+
+# percent_decode <text> : turns every %XX into its byte
+percent_decode() {
+  printf '%b' "$(printf '%s' "$1" | sed -E 's/\\/\\\\/g; s/%([0-9A-Fa-f]{2})/\\x\1/g')"
+}
+
+# The three places to search. Nothing is excluded: a secret is a leak wherever it is, also in the log or
+# under ralph/. The history includes what a later commit removed again, because a push sends both commits.
+tracked_files() {
+  local file
+  git -C "$TOP" ls-files -z |
+    while IFS= read -r -d '' file; do
+      if [[ -f "$TOP/$file" ]]; then printf '%s\0' "$TOP/$file"; fi   # not one deleted but still tracked
+    done |
+    xargs -0 -r cat
+}
+whole_diff() {
+  git -C "$TOP" diff --no-color --no-ext-diff --no-textconv --text "$BASE"
+}
+commit_history() {
+  git -C "$TOP" -c log.diffMerges=separate -c log.showRoot=true log -p -m --text --format=raw \
+    --no-color --no-ext-diff --no-textconv "$BASE..HEAD"
+}
+
+# collect <function> : its output without NUL bytes (that makes UTF-16 text searchable), in $WORK/<function>
+collect() {
+  "$1" | tr -d '\000' >"$WORK/$1" || fail "$1: could not be read, so the counts below prove nothing"
+}
+
+# count_lines <place> <value...> : how many lines contain one of the values; "error" if grep did not run.
+# The values reach grep through a pipe, so they are in no argument list and in no file.
+count_lines() {
+  local place="$1" count
+  shift
+  count="$(LC_ALL=C grep -acF -f <(printf '%s\n' "$@") "$WORK/$place")"
+  if [[ $? -gt 1 ]]; then count="error"; fi
+  printf '%s' "$count"
+}
+
+searched=0        # how many values were searched for
+NOT_CHECKED=()    # what was not, and why
+
+# check_value <label> <value> <placeholder> [<other form of the value>...]
+check_value() {
+  local label="$1" value="$2" placeholder="$3" tracked in_diff in_history
+  shift 3
+  if [[ -z "$value" ]]; then
+    echo "$label: missing or empty - not checked"
+    fail "there is no value to search for"
+    NOT_CHECKED+=("$label (missing or empty)")
+    return
+  fi
+  if [[ "$value" == "$placeholder" ]]; then
+    echo "$label: placeholder (same as .env.example) - not counted"
+    NOT_CHECKED+=("$label (placeholder)")
+    return
+  fi
+  tracked="$(count_lines tracked_files "$value" "$@")"
+  in_diff="$(count_lines whole_diff "$value" "$@")"
+  in_history="$(count_lines commit_history "$value" "$@")"
+  searched=$((searched + 1))
+  echo "$label: tracked files $tracked, diff $in_diff, history $in_history"
+  if [[ "$tracked $in_diff $in_history" == *error* ]]; then
+    fail "a search did not run"
+  elif [[ "$tracked $in_diff $in_history" != "0 0 0" ]]; then
+    fail "a real secret is in the repository, in the diff or in a commit since <base>"
+  fi
+}
+
 echo
 echo "== Secrets (lines containing the real value; the value is never printed) =="
 
-# The whole diff, nothing excluded: a secret is a leak wherever it is, also in the log or under ralph/.
-# The value reaches grep through a pipe, so it is in no argument list and in no file.
+collect tracked_files
+collect whole_diff
+collect commit_history
+echo "history: $(git rev-list --count "$BASE..HEAD") commits in <base>..HEAD, messages included"
+
+example_url="" example_postgres=""
+if [[ -f .env.example ]]; then
+  example_url="$(env_value .env.example CLOUDAMQP_URL)"
+  example_postgres="$(env_value .env.example POSTGRES_PASSWORD)"
+fi
+
 for env_file in .env.dev .env.prod; do
-  for name in CLOUDAMQP_URL POSTGRES_PASSWORD; do
-    if [[ ! -f "$env_file" ]]; then
-      echo "$env_file $name: file not found - not checked"
-      continue
-    fi
-    value="$(env_value "$env_file" "$name")"
-    if [[ -z "$value" ]]; then
-      echo "$env_file $name: not set - not checked"
-      continue
-    fi
-    if [[ -f .env.example && "$value" == "$(env_value .env.example "$name")" ]]; then
-      echo "$env_file $name: placeholder (same as .env.example) - not counted"
-      continue
-    fi
-    tracked="$(cd "$TOP" && git ls-files -z | xargs -0 -r cat 2>/dev/null | grep -cF -f <(printf '%s\n' "$value"))"
-    in_diff="$(git -C "$TOP" diff --no-color --no-ext-diff "$BASE" | grep -cF -f <(printf '%s\n' "$value"))"
-    echo "$env_file $name: tracked files $tracked, diff $in_diff"
-    if [[ "$tracked" -ne 0 || "$in_diff" -ne 0 ]]; then
-      echo "  FAIL: a real secret is in the repository or in the diff"
-      failed=1
-    fi
-  done
+  if [[ ! -f "$env_file" ]]; then
+    echo "$env_file: file not found - not checked"
+    NOT_CHECKED+=("$env_file (file not found)")
+    # Not every machine needs the production file.
+    [[ "$env_file" == .env.prod ]] || fail "without $env_file no real value can be searched for"
+    continue
+  fi
+  url="$(env_value "$env_file" CLOUDAMQP_URL)"
+  password="$(url_password "$url")"
+  check_value "$env_file CLOUDAMQP_URL" "$url" "$example_url"
+  check_value "$env_file CLOUDAMQP_URL (password only)" "$password" "$(url_password "$example_url")" \
+    "$(percent_decode "$password")"
+  check_value "$env_file POSTGRES_PASSWORD" "$(env_value "$env_file" POSTGRES_PASSWORD)" "$example_postgres"
 done
 
 } >"$WORK/report"
@@ -184,14 +372,24 @@ echo "== Dependency audits =="
 for index in "${!AUDIT_LABELS[@]}"; do
   summary="$(grep -E '^(found )?[0-9]+ .*vulnerabilit|^No known vulnerabilities|^Found [0-9]+ known' \
     "$WORK/$index.out" | tail -n 1)"
-  [[ -n "$summary" ]] || summary="NO RESULT - the audit did not run: $(tail -n 1 "$WORK/$index.out")"
-  echo "${AUDIT_LABELS[$index]} -> ${summary} (exit $(cat "$WORK/$index.status"))"
+  if [[ -n "$summary" ]]; then
+    echo "${AUDIT_LABELS[$index]} -> ${summary} (exit $(cat "$WORK/$index.status"))"
+  else
+    echo "${AUDIT_LABELS[$index]} -> NO RESULT: $(tail -n 1 "$WORK/$index.out") (exit $(cat "$WORK/$index.status"))"
+    fail "this audit did not run"
+  fi
 done
 cat "$WORK/report"
 
+not_checked=""
+if [[ ${#NOT_CHECKED[@]} -gt 0 ]]; then
+  not_checked="$(printf ', %s' "${NOT_CHECKED[@]}")"
+  not_checked="; NOT CHECKED: ${not_checked:2}"
+fi
+
 echo
 if [[ $failed -ne 0 ]]; then
-  echo "RESULT: FAIL"
+  echo "RESULT: FAIL (see the FAIL lines above${not_checked})"
   exit 1
 fi
-echo "RESULT: OK (every control matched, no secret found)"
+echo "RESULT: OK (every audit ran, every control and sample matched, none of the $searched values searched for was found${not_checked})"
