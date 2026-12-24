@@ -27,7 +27,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (633 Node + 669 Python = 1302 tests; 100% Jest statement coverage, enforced)
+- ✅ Comprehensive test suite (633 Node + 100 front end + 669 Python = 1402 tests; 100% Jest statement coverage in both npm projects, enforced)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ⚠️ Production-shaped compose stack (`docker-compose.prod.yml`), but **not deployable yet** - see the warning at the top
 
@@ -105,7 +105,7 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md), the Postman collection in [`docs/postman/`](docs/postman/)
    ([Postman](#postman)), and the tests ([Testing](#testing)). To run every test on the host:
    `./scripts/test-all.sh` (Git Bash / Linux) or `.\scripts\test-all.ps1` (Windows PowerShell). Both need the
-   host tools from step 1 - Node.js 24 with `npm install` run in `node-service/`, and the Python venv in
+   host tools from step 1 - Node.js 24 with `npm install` run in `node-service/` and `frontend/`, and the Python venv in
    `python-rule-service/venv` with `pip install -r requirements.txt` (see
    [Running locally](#running-locally-faster-iteration)); they start the dev `db` themselves if it is down.
 
@@ -196,7 +196,14 @@ Choices this repo makes where the course briefs or the original plan left room, 
       unit/                   # Domain & application tests
       integration/            # API integration tests
       fixtures/                # Test helpers & data
-  scripts/                     # test-all.sh / test-all.ps1 - run both services' suites
+  scripts/                     # test-all.sh / test-all.ps1 - run every suite (node-service, frontend, python-rule-service)
+  frontend/                    # Next.js 16 web front end, port 3001 (stage 13, in progress: only a placeholder page, not in Docker yet)
+    .env.dev / .env.prod / .env.example   # its own four settings, never the shared credentials
+    scripts/                   # launchers behind `npm run dev` and `npm start`
+    src/server/                # server-only code: env.ts, Logger.ts
+    src/config/                # texts for the browser, and the port rule the launcher shares with env.ts
+    src/app/                   # pages
+    tests/                     # Jest (100)
   python-rule-service/         # Python rule-processing service (Phase 6+) - its own container
     Dockerfile                 # Multi-stage build (builder -> production), non-root
     .dockerignore
@@ -302,6 +309,7 @@ Each service manages its own config - copy each `.env.example` to `.env.dev` (an
 | `.env.example` / `node-service/.env.example` / `python-rule-service/.env.example` | Document every variable with placeholder values, for onboarding                                                                                                                                                                                       | ✅ committed  |
 | `.env.dev`                                                               | **Shared** credentials and broker settings - `POSTGRES_USER`/`POSTGRES_PASSWORD` plus both database names `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD`, and `CLOUDAMQP_URL` (a credential) with `RABBITMQ_EXCHANGE`/`RABBITMQ_QUEUE`/`RABBITMQ_ROUTING_PREFIX`, read by the `db` container and by **both** services' config modules. Dev and production use different queues and prefixes. The single copy of each secret in the repo | ❌ gitignored |
 | `node-service/.env.dev`                                                  | This service's **own** config - `PORT`, retry settings, and its `DB_HOST`/`DB_PORT`                                                                                                                                                                   | ❌ gitignored |
+| `frontend/.env.dev`                                                      | The front end's four settings, explained in `frontend/.env.example`. It never receives the shared credentials; no compose file reads it yet | ❌ gitignored |
 | `python-rule-service/.env.dev`                                           | Same idea for the Python service - `LOG_LEVEL` and its own `DB_HOST`/`DB_PORT`                                                                                                                                                                        | ❌ gitignored |
 | `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists                                                                                                | ❌ gitignored |
 
@@ -387,6 +395,13 @@ The application can also run directly on the host, against the containerised dat
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db   # database only
 cd node-service && npm run dev                                          # app on the host
+```
+
+The front end runs on the host only, until it joins the compose files:
+
+```bash
+cd frontend && npm ci && cp .env.example .env.dev   # once
+npm run dev                                         # http://127.0.0.1:3001
 ```
 
 The Python consumer can run on the host the same way (Git Bash; `venv/bin/python` outside Windows). `PYTHONPATH=src` is required here - pytest gets it from `pyproject.toml` and the Dockerfile sets it, but a bare `python -m main` does not:
@@ -785,7 +800,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **633 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **633 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 100 in `frontend/` and 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 **System test (needs the live stack, not part of `npm test`):** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `cd node-service && npm run test:system`. It creates, deactivates and deletes one IP rule (`203.0.113.110`) through the real gateway, the CloudAMQP broker, `python-rule-service` and the database, polling `GET /rules` for each result (30 s per step). A step that times out names the step and its 202 `operation_id`, with a hint per step: `self-heal` / `create` ask whether `python-rule-service` is running and bound to the queue; `deactivate` / `delete` say the consumer already applied the create, so the command was published or applied wrongly - look for that `operation_id` in the `python-rule-service` logs (the backend logs the request line, not the id). Every request has a 10 s timeout (`REQUEST_TIMEOUT_MS`): a gateway that accepts the connection and never answers fails with "the gateway did not answer within 10 s", not jest's bare timeout. Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`, the seeded user). It consumes real queue messages.
 
@@ -810,7 +825,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm ru
 ```
 
 **The test gate is the host run** - `cd node-service && npm test`, or `./scripts/test-all.sh` / `.\scripts\test-all.ps1`
-for both services. The containerised `run --rm test` runs the same 633 Node tests, but on Windows bind mounts it
+for all projects. The containerised `run --rm test` runs the same 633 Node tests, but on Windows bind mounts it
 can show a few wall-clock timeouts under load (measured 2026-12-16: 584/585, 580/584, 584/585 - every failing
 suite passes alone; carried, user ruling Q26). Treat a red container run as "re-run on the host", not as a failure.
 

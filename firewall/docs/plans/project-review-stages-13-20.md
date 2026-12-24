@@ -7,19 +7,19 @@ change its status here in the same commit.
 
 ## 1. Summary
 
-Stages 1–12 are strong and mostly verified. The front end, authentication and packet-capture (PCAP) analysis do
-not exist yet, and the kernel side still needs source ports and whitelists.
+Stages 1–12 are strong and mostly verified. The front end has only its foundation (spec 40); authentication and
+packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
 
 | Status | Mandatory (76) | Optional (9) |
 |---|---|---|
-| Complete | 46 | 1 |
-| Partially Complete | 6 | 0 |
-| Needs Improvement | 2 | 0 |
-| Missing | 22 | 7 |
+| Complete | 51 | 1 |
+| Partially Complete | 5 | 0 |
+| Needs Improvement | 1 | 0 |
+| Missing | 19 | 7 |
 | Not Verified | 0 | 1 |
 
 The review counted 84 mandatory requirements. Eight are closed by the decisions below, and R4 (GitHub Flow) is
-now complete because this repo has merged PRs. The 22 missing ones are the front end (12), authentication (4),
+now complete because this repo has merged PRs. The 19 missing ones are the front end (9), authentication (4),
 PCAP analysis (4), the `?type=` names (R83) and separate source and destination port sets (R88).
 
 ### Decisions (user, 2026-12-21)
@@ -135,13 +135,13 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 ### Stages 13–14: front end
 | # | Requirement | M/O | Status | Evidence | What is missing |
 |---|---|---|---|---|---|
-| R59 | Next.js project with zod `env.ts` | M | Missing | No front-end code | All |
-| R60 | Winston logger through `instrumentation.ts` | M | Missing | – | All |
+| R59 | Next.js project with zod `env.ts` | M | Complete (spec 40) | [env.ts](../../frontend/src/server/env.ts) | A wrong setting stops `npm run dev` and `npm start` with exit code 1 |
+| R60 | Winston logger through `instrumentation.ts` | M | Complete (spec 40) | [Logger.ts](../../frontend/src/server/Logger.ts), [instrumentation.ts](../../frontend/src/instrumentation.ts) | None |
 | R61 | Navbar, footer, tabs, main view | M | Missing | – | All |
 | R62 | Add-rule component | M | Missing | – | All |
 | R63 | Rules list with toggle and delete | M | Missing | – | All |
 | R64 | Logs & Testing tab showing filter logs | M | Missing | Drops exist only in `dmesg` | The tab and a log source |
-| R65 | Front-end env files | M | Missing | – | All |
+| R65 | Front-end env files | M | Complete (spec 40) | [.env.example](../../frontend/.env.example) | None; `.env.dev` and `.env.prod` are ignored by git |
 | R66 | Tailwind and shadcn | M | Missing | – | All |
 | R67 | `/profile` | M | Missing | – | All |
 | R68 | `/settings` with SettingsMenu | M | Missing | – | All |

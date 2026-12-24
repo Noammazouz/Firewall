@@ -1,7 +1,7 @@
 # AGENT.md — build, test and verify commands
 
 Command reference for automated agents working in this repo, so a fresh context can verify work
-without rediscovering the toolchain. Two independent services; each has its own dependencies.
+without rediscovering the toolchain. Three independent projects; each has its own dependencies.
 
 ## Layout
 
@@ -9,6 +9,7 @@ without rediscovering the toolchain. Two independent services; each has its own 
 |---|---|
 | `node-service/` | TypeScript / Express — the public HTTP gateway |
 | `python-rule-service/` | Python — the rule-processing engine (Project 6+) |
+| `frontend/` | Next.js 16 / TypeScript — the web front end, port 3001 (stage 13+). Read `frontend/AGENTS.md` before changing it |
 | `docs/` | Documentation, incl. the mandatory `AI convestion.txt` log |
 | `docs/plans/` | Compliance and execution plans |
 | `instraction/` | The four course brief PDFs — the source of truth for requirements |
@@ -16,9 +17,9 @@ without rediscovering the toolchain. Two independent services; each has its own 
 
 ## Run every test in the repo
 
-One command for all 1302 (633 Node + 669 Python). Starts the dev database if it is not already
-up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if either suite
-fails.
+One command for all 1402 (633 Node + 100 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
+up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if any suite
+fails. Needs `npm ci` done in `node-service/` and `frontend/`.
 
 ```bash
 ./scripts/test-all.sh            # Git Bash / Linux / CI
@@ -32,7 +33,7 @@ no `docker`: run the `.sh` with `C:\Program Files\Git\bin\bash.exe`, or just use
 
 Both are kept in step deliberately rather than one shelling out to the other, so neither requires
 the other's shell to be installed. They live at the repo root, not in `node-service/package.json`,
-for the same reason as decision log #8 — orchestrating two toolchains plus Postgres should not
+for the same reason as decision log #8 — orchestrating several toolchains plus Postgres should not
 make npm a prerequisite for running Python tests.
 
 ## Node service
@@ -62,6 +63,32 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 `tsconfig.scripts.json` (base config + `scripts/**/*`, `rootDir: "."`, `noEmit`), which `npm run db:seed` /
 `test:connection` run under (`ts-node -P tsconfig.scripts.json`) and `npm run lint` parses with (spec 33, Q15) —
 `npm run build` and `dist/` are unchanged.
+
+## Front end
+
+```bash
+cd frontend
+npm ci
+npm run typecheck      # tsc --noEmit over src/, tests/ and scripts/ - must be clean, also before the first build
+npm run lint           # 0 problems; `no-console` and explicit return types are errors in src/
+npm run format:check   # Prettier, same settings as node-service
+npm test               # jest - expect 100/100 across 6 suites; needs no API, database or env file
+npm run test:coverage  # must read `All files | 100 |` in % Stmts - `coverageThreshold` in jest.config.ts fails below it
+npm run build          # works with no environment variables set
+npm run dev            # http://127.0.0.1:3001, settings from frontend/.env.dev
+npm start              # the production build, settings from the environment (no file is loaded)
+npm audit --omit=dev   # 0; the full audit reports only dev tools (the Jest tree)
+```
+
+- **Settings:** `ENV`, `PORT`, `SERVER_URL`, `FIREWALL_USER_ID`, all required, explained in `frontend/.env.example`. Copy it to
+  `.env.dev` / `.env.prod`. `src/server/env.ts` validates them; `src/instrumentation.ts` does it at start-up, and a wrong one
+  stops the server with exit code 1 and a message with names and rules, never values. A variable set in the shell wins over the file.
+- **`npm run dev` and `npm start` go through `scripts/launchNext.mjs`**, which checks `PORT` before Next.js starts: with a port over
+  65535, `next dev` 16.5.3 hangs and `next start` ends with exit code 0, both before our start-up code runs. The rule itself is in
+  `src/config/wholeNumber.mjs`, shared with `env.ts`. Do not call `next dev` directly: it also listens on every network interface.
+- **Logging:** `src/server/Logger.ts` (winston, stdout) takes over `console.*`. Text from `debug` with `ENV=dev`, JSON from `info` with
+  `ENV=production`.
+- Everything in `src/server/` starts with `import 'server-only'`; texts for the browser are in `src/config/ui.ts`.
 
 ## Python service
 
@@ -100,6 +127,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 633 | not needed (nor a broker) |
+| Front end, all 100 | not needed (nor the API, nor any env var) |
 | Python unit, 629 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
 
@@ -157,7 +185,7 @@ same way since spec 22; each command is published under its own routing key (`<p
 bash scripts/audit-g6.sh <base>   # <base> = the last commit before the work to audit; about a minute
 ```
 
-Runs `npm audit` and `npm audit --omit=dev` (`node-service/`, and `frontend/` once it exists) and `pip-audit -r
+Runs `npm audit` and `npm audit --omit=dev` (`node-service/` and `frontend/`) and `pip-audit -r
 requirements.txt` at the same time, then prints one row for each of the 12 categories of the Security Checklist: the
 pattern, the matching **added** lines in `git diff <base>`, a control that proves the pattern still matches, and sample lines
 it must or must not match. Last comes how often the real `CLOUDAMQP_URL`, its password alone (also with `%` codes decoded)

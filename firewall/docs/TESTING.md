@@ -2,12 +2,13 @@
 
 ## Test Coverage
 
-**1302 tests across two services.** They are separate toolchains with different rules about
+**1402 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `frontend/` | **100** across 6 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -20,8 +21,8 @@ what they need to run — the split matters more than the total.
 .\scripts\test-all.ps1     # Windows PowerShell 5.1
 ```
 
-Either one runs both suites, starts the dev database if it is down, waits for `pg_isready`
-rather than sleeping a guessed interval, and exits non-zero if either suite fails. They live
+Either one runs all the suites and the front end's type check, starts the dev database if it is down, waits for `pg_isready`
+rather than sleeping a guessed interval, and exits non-zero if any suite fails. They live
 at the repo root rather than in `package.json` so that running Python tests does not require
 npm.
 
@@ -135,6 +136,19 @@ cd node-service && npm run test:system
 
 ---
 
+## Front end — 100 tests, 6 suites
+
+Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` fails below 100% statement coverage of `src/`.
+
+| File in `frontend/tests/unit/` | Tests | What it pins |
+|---|---|---|
+| `server/env.test.ts` | 52 | Each variable valid, missing, of the wrong type and at both limits; every wrong name in one message, no value in it; the API paths equal the routes `node-service` registers |
+| `server/Logger.test.ts` | 12 | Format and level for dev and production, the `console.*` takeover, one instance when the module loads twice, stacks, circular objects, no endless loop |
+| `instrumentation.test.ts` | 7 | The start line, `exit(1)` on wrong settings, a failed request logged without headers or query string |
+| `config/wholeNumber.test.ts` | 17 | The number rule shared by `env.ts` and the launcher |
+| `scripts/launcher.test.ts` | 9 | `npm run dev` / `npm start` as real processes: a missing `.env.dev`, a wrong `PORT`, the exit code of Next.js |
+| `app/pages.test.tsx` | 3 | The placeholder home page and the root layout |
+
 ## Python service — 669 tests
 
 ```
@@ -222,6 +236,9 @@ Note only **one** test guards that property, against five on the Node side — t
 brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
+
+**Stage 13 spec 40, 2026-12-24 (measured with `jest --json`):** the front end adds 100; Node and Python are unchanged. Repo total
+633 + 100 + 669 = 1402. The note below is the measurement before it.
 
 **Stage 13 spec 39, 2026-12-23 (measured with `jest --json` and `pytest --collect-only`):** Node 633 = Domain 147 +
 Application 44 + HTTP integration 255 + the other 187, unchanged; Python 669 = 629 unit + 40 integration. Repo total

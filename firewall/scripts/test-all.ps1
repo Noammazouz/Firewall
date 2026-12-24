@@ -1,4 +1,4 @@
-# Runs every test in the repo: node-service (Jest) + python-rule-service (pytest).
+# Runs every test in the repo: node-service (Jest) + frontend (type check, Jest) + python-rule-service (pytest).
 #
 #   .\scripts\test-all.ps1
 #
@@ -23,7 +23,7 @@
 # no `exit` happens before that restore.
 
 $ErrorActionPreference = 'Continue'   # a failing suite must not abort the run before the
-                                      # other one reports; status is accumulated instead
+                                      # others report; status is accumulated instead
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $ComposeArgs = @('compose', '--env-file', '.env.dev', '-f', 'docker-compose.dev.yml')
@@ -111,6 +111,17 @@ function Invoke-AllSuites {
     $NodeStatus = $LASTEXITCODE
     Pop-Location
 
+    # ---- Front end: type check, then 100 tests; needs no database and no API ----------
+    Write-Banner 'frontend (tsc, Jest)'
+    Push-Location (Join-Path $RepoRoot 'frontend')
+    npm run typecheck
+    $FrontendStatus = $LASTEXITCODE
+    if ($FrontendStatus -eq 0) {
+        npm test
+        $FrontendStatus = $LASTEXITCODE
+    }
+    Pop-Location
+
     # ---- Database: required by the 40 Python integration tests ------------------------
     Write-Banner 'dev database'
     $Running = & docker @ComposeArgs ps --status running --format '{{.Service}}'
@@ -169,6 +180,11 @@ function Invoke-AllSuites {
     } else {
         Write-Host "  node-service          FAIL (exit $NodeStatus)" -ForegroundColor Red
     }
+    if ($FrontendStatus -eq 0) {
+        Write-Host '  frontend              PASS' -ForegroundColor Green
+    } else {
+        Write-Host "  frontend              FAIL (exit $FrontendStatus)" -ForegroundColor Red
+    }
     if ($PythonStatus -eq 0) {
         Write-Host '  python-rule-service   PASS' -ForegroundColor Green
     } else {
@@ -176,7 +192,7 @@ function Invoke-AllSuites {
     }
 
     Write-Host ''
-    if ($NodeStatus -ne 0 -or $PythonStatus -ne 0) {
+    if ($NodeStatus -ne 0 -or $FrontendStatus -ne 0 -or $PythonStatus -ne 0) {
         Write-Host 'One or more suites failed.' -ForegroundColor Red
         return
     }

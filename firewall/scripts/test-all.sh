@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# Runs every test in the repo: node-service (Jest) + python-rule-service (pytest).
+# Runs every test in the repo: node-service (Jest) + frontend (type check, Jest) + python-rule-service (pytest).
 #
 #   ./scripts/test-all.sh
 #
 # Lives at the repo root rather than in node-service/package.json deliberately - the
 # same reasoning as decision log #8 in docs/plans/pdf-compliance-plan.md: this
-# orchestrates two independent toolchains plus Postgres, so requiring npm to invoke it
+# orchestrates independent toolchains plus Postgres, so requiring npm to invoke it
 # would make a Node package manager a prerequisite for running Python tests.
 #
 # Starts the dev database if it is not already up, because 40 of the Python tests are
@@ -15,7 +15,7 @@
 # would be a surprise, and starting it is cheap to undo.
 
 set -uo pipefail   # deliberately NOT -e: a failing suite must not abort the run before
-                   # the other one gets to report. Exit status is accumulated instead.
+                   # the others get to report. Exit status is accumulated instead.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -25,6 +25,7 @@ PYTHON="python-rule-service/venv/Scripts/python.exe"
 [[ -x "$PYTHON" ]] || PYTHON="python-rule-service/venv/bin/python"   # non-Windows layout
 
 node_status=0
+frontend_status=0
 python_status=0
 
 banner() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
@@ -32,6 +33,10 @@ banner() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
 # ---- Node: 633 tests, needs no database ----------------------------------------------
 banner "node-service (Jest)"
 ( cd node-service && npm test ) || node_status=$?
+
+# ---- Front end: type check, then 100 tests; needs no database and no API ----------------
+banner "frontend (tsc, Jest)"
+( cd frontend && npm run typecheck && npm test ) || frontend_status=$?
 
 # ---- Database: required by the 40 Python integration tests ----------------------------
 banner "dev database"
@@ -79,9 +84,10 @@ banner "python-rule-service (pytest)"
 # ---- Summary -------------------------------------------------------------------------
 banner "summary"
 [[ $node_status -eq 0 ]]   && echo "  node-service          PASS" || echo "  node-service          FAIL (exit $node_status)"
+[[ $frontend_status -eq 0 ]] && echo "  frontend              PASS" || echo "  frontend              FAIL (exit $frontend_status)"
 [[ $python_status -eq 0 ]] && echo "  python-rule-service   PASS" || echo "  python-rule-service   FAIL (exit $python_status)"
 
-if [[ $node_status -ne 0 || $python_status -ne 0 ]]; then
+if [[ $node_status -ne 0 || $frontend_status -ne 0 || $python_status -ne 0 ]]; then
   echo
   echo "One or more suites failed."
   exit 1
