@@ -29550,3 +29550,260 @@ None: the plan's table and REVIEW.md §7 list no manual check for spec 39. The f
 5 Low: README.md:794 says 254 integration tests, measured 255.
 WHAT: code, tests and evidence are right; one number in the README is not. WHY BACK: finding 1 asked for every document with a test count, and
 the pass 3 entry says all were updated. BEST PRACTICE: yes for the code and the tests.
+
+====================================================================================================
+SESSION - 2026-12-24 - SPEC 39 IMPLEMENTATION, pass 4: review finding 5 (Sonnet 5.6, ralph loop, iteration 1)
+====================================================================================================
+USER: started /ralph-loop with "Read ralph/PROMPT.md and follow it exactly.", promise API-INPUT-COMPLETE, 15 iterations.
+
+<base> = 80f3809e0c08d8a54b86e0e54614188169f9d6fd (start of spec 39). This pass started at ceb1c89.
+
+WHAT: README.md, "Integration/E2E API tests: 254 tests" -> 255 (commit f55517e). No code and no test changed.
+WHY: review finding 5. BEST PRACTICE: yes - the number is measured, and the rows now add up to the headline.
+
+---------- FINDING 5 ----------                                                                                   DONE
+----- script, run as: bash <this text>, from firewall/ -----
+# finding 5 - run from firewall/
+(cd node-service && npx jest tests/integration --json 2>/dev/null | node -e "const r=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log('measured tests/integration:', r.numTotalTests)")
+sed -n '/^## Testing/,/^```bash/p' README.md | grep -oE '^- \*\*[^*]+\*\*: [0-9]+' | awk '{n=$NF; s+=n; printf "%s%s", (NR>1?" + ":""), n} END {print " = " s}'
+echo "grep 254/632/1301:"; git ls-files '*.md' 'scripts/*' | grep -v -E '(^|/)ralph/|AI convestion' | xargs grep -n -w -E '254|632|1301' | cut -c1-160
+echo "(end of grep)"
+----- output -----
+measured tests/integration: 255
+147 + 44 + 255 + 15 + 30 + 41 + 6 + 47 + 19 + 3 + 6 + 11 + 9 = 633
+grep 254/632/1301:
+(end of grep)
+
+---------- CRITERIA, all run this pass ----------
+1 pass | 2-6 pass | 7 pass | 8 pass | 9 and 14 pass | 10-13 pass | 15 pass (gates below).
+The scripts for 1, 2-6, 7, 8, 9/14 and 11/12 are the ones printed in the pass 3 entry above, cut out of this file and run unchanged
+from firewall/, in this order: 1, 9/14 (they edit source files, so alone), then 2-6, 7, 8, 11/12.
+
+----- criterion 1, output -----
+old code:
+Tests:       7 failed, 140 passed, 147 total
+7 failed, 86 passed in 0.51s
+new code:
+Tests:       147 passed, 147 total
+93 passed in 0.32s
+source left over: 0
+----- criteria 2-6, output -----
+Test Suites: 3 passed, 3 total
+Tests:       52 passed, 52 total
+7 passed, 72 deselected in 1.95s
+----- criterion 7, output -----
+dev rules before: 1|bc5deaca5c632804927613b4620f8615
+created s13_probe
+stored: 1|domain|1.2.3.4|t
+probe database selected: true
+listed: [{"id":1,"userId":1,"type":"domain","mode":"blacklist","direction":"any","value":"1.2.3.4","active":true,"expiresAt":null}]
+2026-12-24T07:12:23.869783Z [info     ] database.connect               uri=postgresql+psycopg://postgres:****@localhost:5433/s13_probe
+python switch off: outcome=APPLIED settled=['ack'] rows=[(1, 'domain', '1.2.3.4', False)]
+python delete: outcome=APPLIED settled=['ack'] rows=[]
+dropped s13_probe, remaining: 0
+dev rules after:  1|bc5deaca5c632804927613b4620f8615
+----- criterion 8, output -----
+node all a: 0.12 ms valid=false
+node all -: 0.04 ms valid=false
+node a. repeated: 4.72 ms valid=false
+node digits and dots: 4.34 ms valid=false
+python all a: 0.66 ms valid=False
+python all -: 0.65 ms valid=False
+python a. repeated: 29.32 ms valid=False
+python digits and dots: 24.42 ms valid=False
+----- criteria 9 and 14, output -----
+--- 9 node, digits rule removed
+1	1
+Tests:       3 failed, 144 passed, 147 total
+left over: 0
+--- 9 node, hyphen rule removed
+1	1
+Tests:       8 failed, 139 passed, 147 total
+left over: 0
+--- 9 node, direction check removed
+1	1
+Tests:       8 failed, 247 passed, 255 total
+left over: 0
+--- 9 python, digits rule removed
+0	1
+3 failed, 90 passed in 0.59s
+left over: 0
+--- 9 python, hyphen rule removed
+1	1
+6 failed, 87 passed in 0.81s
+left over: 0
+--- 14 PATCH always publishes active true
+1	1
+Tests:       3 failed, 252 passed, 255 total
+left over: 0
+--- 14 POST /ips publishes only the first value
+1	1
+Tests:       8 failed, 247 passed, 255 total
+left over: 0
+----- criteria 11 and 12, output -----
+27
+_source, _comment, ipv4, port
+kernel/ changed lines: 0
+C12: 0
+finding 2:
+README.md:814:can show a few wall-clock timeouts under load (measured 2026-12-16: 584/585, 580/584, 584/585 - every failing
+docs/TESTING.md:230:**Close-out spec 37, 2026-12-16 (measured with `jest --json` and `pytest --collect-only`):** Node 585 = Domain 136 +
+docs/TESTING.md:234:(449) and list only the files that existed then**; the files the close-out added are in the tree above. Python 653 =
+docs/TESTING.md:235:613 unit + 40 integration; section 5's table is current (rows re-added: 649 + 3 + 1 = 653). Repo total 585 + 653 = 1238.
+docs/plans/project-review-stages-13-20.md:41:| Node type-check, lint, tests | Pass; 0 lint errors, 10 warnings; 585/585 tests in 41 suites; 100% state
+docs/plans/project-review-stages-13-20.md:42:| Python unit tests, mypy | 613/613; no type errors |
+docs/plans/project9-ralph-plan.md:420:| 29 | Other | The containerised Node suite (`docker compose … run --rm test`) shows wall-clock timeouts on Wi
+finding 3:
+| R13 | Status codes and error format | M | Needs Improvement | [requestHelpers.ts:5](../../node-service/src/adapters/in/http/utils/requestHelpers.ts#L5) | `X-User-Id: 1.5` returns 500 on reads |
+The agent does not use the domain cases: its fixture has no "domain" key. R12, T9, T10, T11 and R28 in the review file are as
+pass 3 left them.
+
+----- criterion 10: git diff --numstat 80f3809..HEAD -- '*test*' -----
+1	1	firewall/node-service/tests/integration/adapters/in/http/api.test.ts
+107	0	firewall/node-service/tests/integration/adapters/in/http/inputRules.test.ts
+13	17	firewall/node-service/tests/integration/adapters/in/http/ipDirection.test.ts
+159	0	firewall/node-service/tests/integration/adapters/in/http/successCases.test.ts
+3	3	firewall/node-service/tests/integration/adapters/in/http/writeRoutes.test.ts
+1	2	firewall/node-service/tests/unit/application/use-cases/PublishWriteUseCases.test.ts
+9	7	firewall/python-rule-service/tests/unit/test_command_bounds_and_log_pins.py
+1	1	firewall/python-rule-service/tests/unit/test_handler_outcome_table.py
+17	2	firewall/python-rule-service/tests/unit/test_rabbitmq_handler.py
+2	2	firewall/scripts/test-all.ps1
+2	2	firewall/scripts/test-all.sh
+git diff ceb1c89..HEAD --numstat shows only firewall/README.md (1 1): no test line changed in this pass. The changed and removed
+lines are the replacements PROMPT.md names and the one the user approved in Q5, listed with their reasons in passes 1 and 2;
+the two test-all scripts change count comments only.
+
+Criterion 13, R28 table (unchanged from pass 3): POST /ips 6, POST /domains 6, POST /ports 5, DELETE /rules 5,
+PATCH /rules/status 6, GET /rules 7.
+
+---------- Full gates (Node and Python at the same time; summary lines) ----------
+(node-service)
+$ npx tsc --noEmit
+exit 0
+$ npx tsc -p tsconfig.scripts.json
+exit 0
+$ npm run lint
+✖ 10 problems (0 errors, 10 warnings)
+exit 0
+$ npm test
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+exit 0
+$ npx jest --coverage
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+exit 0
+(python-rule-service, env sourced: set -a && . ../.env.dev && . ./.env.dev && set +a)
+$ venv/Scripts/python -m mypy src
+Success: no issues found in 45 source files
+exit 0
+$ venv/Scripts/python -m pytest tests/unit -q -rw
+629 passed in 8.66s
+exit 0
+$ venv/Scripts/python -m pytest -q -rw
+669 passed in 17.09s
+exit 0
+$ venv/Scripts/python -m alembic current
+0003_rule_direction (head)
+exit 0
+
+---------- GATES ----------
+G1 read this iteration: AGENT.md (npm test needs no broker); FIREWALL_RULES.md (Security Audit is its own step); preflight.mdc
+   (counts are measured, never copied); CLAUDE.local.md (GET /rules changes must keep the kernel agent working); PROMPT.md (only
+   the named test replacements). The spec does not touch frontend/.
+G2 every criterion and the open finding run: above.   G3 all suites green: above.   G4 nothing stubbed or mocked past a real failure.
+G5 no test weakened: see criterion 10.
+G6 security audit, script output below. Judgement per category (this pass changed one number in the README):
+   Input Validation: tighter than <base>; the value object owns ranges, direction refused on two routes.
+   ReDoS: the label and digits patterns are anchored and bounded; timed in criterion 8.
+   Error Leakage: fixed message text only.   Injection: none.   Path Traversal: none.
+   XSS: known Low - errors repeat the sent domain, as JSON; the page (spec 44) must show it as text.
+   Sensitive Data: real secrets 0.   Rate Limiting: unchanged.   CORS: the 1 line is README text.
+   Dependencies: no package added; 19 moderate, dev only (baseline); --omit=dev 0; pip-audit none.
+   Authentication: the 8 lines are X-User-Id headers in tests; T14 stays carried to stage 15.
+   Logging: nothing added.
+G7 layer boundaries: no product code changed. Types: unchanged. No any: unchanged. Errors: none swallowed. Enums: unchanged.
+   Naming: unchanged. Duplication: none added.
+G8 docs: 147 + 44 + 255 + 15 + 30 + 41 + 6 + 47 + 19 + 3 + 6 + 11 + 9 = 633; Python 629 + 40 = 669; total 1302. The grep for
+   254 / 632 / 1301 is empty outside ralph/ and this log.
+G9 no new interpretation.   G10 Conventional Commits on feature/stage-13-front-end, nothing pushed.
+
+---------- scripts/audit-g6.sh 80f3809 ----------
+Security audit (G6), diff base 80f3809e0c08d8a54b86e0e54614188169f9d6fd
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate
+  added lines: 1
+  control: 10 in node-service/src python-rule-service/src
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 4
+  control: 7 in node-service/src python-rule-service/src
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str\((e|err|error|exc)\)
+  added lines: 0
+  control: 25 in node-service/src python-rule-service/src
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+
+[XSS]
+  pattern: dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY
+  added lines: 0
+  control: 2 in .env.example
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 1
+  control: 21 in node-service/src
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"[\^~]?[0-9]+\.|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 8
+  control: 74 in node-service/src python-rule-service/src
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+
+== Secrets (lines containing the real value; the value is never printed) ==
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every control matched, no secret found)

@@ -26,7 +26,7 @@ Promise: `<promise>BASELINE-COMPLETE</promise>` · max iterations 10
 - **39** — API input fixes and success tests (R28) → `ralph/specs/39-api-input-fixes.md`
 Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22) — includes ruling 18, which makes `1.2.3.4` an invalid domain
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Reviewed (2026-12-23: sent back, 4 findings; 2026-12-24: findings 2-4 closed, 1 closed except one count, sent back with finding 5)
   - **Review findings** (evidence in the log, "SPEC 39 REVIEW: sent back" and "SPEC 39 RE-REVIEW: sent back"). **Open: 5 only.**
     1. *Closed, the rest is finding 5.* **`POST /ports` has no whitelist success test** (Medium). Part E.3 asks to vary "both modes"; all four counted tests send `blacklist`.
