@@ -27,8 +27,8 @@ Promise: `<promise>BASELINE-COMPLETE</promise>` · max iterations 10
 Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22) — includes ruling 18, which makes `1.2.3.4` an invalid domain
   - [x] Implemented
-  - [ ] Reviewed (2026-12-23: sent back, 4 findings; 2026-12-24: findings 2-4 closed, 1 closed except one count, sent back with finding 5; third review: 5 closed, sent back with finding 6)
-  - **Review findings** (evidence in the log, "SPEC 39 REVIEW: sent back" and "SPEC 39 RE-REVIEW: sent back" and "SPEC 39 RE-REVIEW 2: sent back"). **Open: 6 only.**
+  - [x] Reviewed (2026-12-24, pass in the fourth review; findings 1-6 closed; C1 carried to spec 45, see Notes)
+  - **Review findings** (evidence in the log, "SPEC 39 REVIEW: sent back" and "SPEC 39 RE-REVIEW: sent back" and "SPEC 39 RE-REVIEW 2: sent back"). **All closed.**
     1. *Closed, the rest is finding 5.* **`POST /ports` has no whitelist success test** (Medium). Part E.3 asks to vary "both modes"; all four counted tests send `blacklist`.
        With `PortController` always passing `'blacklist'`, the six HTTP test files stay green (200 passed); the same change for IPs or
        domains is red. *Done when:* an HTTP test sends a port with `mode: "whitelist"` and checks the published payload, that mutation turns
@@ -42,7 +42,7 @@ Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
     5. *Closed.* **`README.md:794` says "Integration/E2E API tests: 254 tests"** (Low). Measured with `jest --json`: 255. The rows of that list add up to
        632, the headline above them says 633. *Done when:* the row has the measured number, the rows add up to the headline (sum pasted), and a
        grep for `254`, `632` and `1301` over `git ls-files '*.md' 'scripts/*'`, without `ralph/` and the AI log, gives no current count.
-    6. **`docs/ARCHITECTURE.md` still describes the old port check** (Low; the earlier reviews missed it). Line 226 says Zod checks "port outside
+    6. *Closed.* **`docs/ARCHITECTURE.md` still describes the old port check** (Low; the earlier reviews missed it). Line 226 says Zod checks "port outside
        1..65535 — **checked first**". Since part A the `Port` value object does that, after the `X-User-Id` check: `{"values":[70000]}` without
        the header now answers "User ID is required" (before: "Too big: …"). Line 228 lists the value-object errors without `INVALID_PORT`.
        Lines 121 and 226 cite the schemas at `:24-65` and `:22-65`; they are now at `:31-76` and `:22-76`. *Done when:* row 226 no longer has the
@@ -156,3 +156,4 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 39: the dev `backend` and `python-rule-service` containers were not restarted; restart them before a manual check of the new rules.
 - Review of spec 39: the new per-label domain check is linear but about 1.25 times slower in Python (the 50 ms test measures 23 ms alone, 18 ms before), so that test fails a little sooner on a busy machine. Run it alone before calling it red.
 - Review of spec 39, for spec 44: the API's `INVALID_DOMAIN` text ("Must not include protocol, path, or port") does not explain why `1.2.3.4` is refused. The form needs its own text (M10 step 2). API error messages repeat the sent domain, so the page must show them as text, never as HTML.
+- Review of spec 39, C1 (Low), for spec 45: `docs/TESTING.md` section 2 is headed "44 tests", its rows add up to 43; `CreateRulesPayload.types.test.ts` (1) has no row. Sections 3 and 4 still list only the files of Project 9 spec 22, as the note above them says.

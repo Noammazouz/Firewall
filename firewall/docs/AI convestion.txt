@@ -30222,3 +30222,104 @@ python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
 .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
 
 RESULT: OK (every control matched, no secret found)
+
+====================================================================================================
+SESSION - 2026-12-24 - SPEC 39 REVIEW: pass (fourth review, Opus 5.6)
+====================================================================================================
+USER: "Review spec 39 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT (read with the Read tool this session) ----------
+AGENT.md (done only when Reviewed is ticked) | FIREWALL_RULES.md (domain imports nothing from application or adapters) | preflight.mdc (counts are
+measured, never copied) | CLAUDE.local.md (GET /rules must keep the kernel agent working) | tutor.mdc (no project code from me; suspended by
+ruling 20, confirmed in H2) | ralph/PROMPT.md (only the named test replacements) | ralph/REVIEW.md (valid only with §0-§8) |
+stages13-20-ralph-plan.md (rulings 17-19) | spec 39 (tests are added only, except the named replacements). frontend/AGENTS.md does not exist yet.
+
+---------- §1 ORIENT ----------
+<base> = 80f3809, HEAD = 179bf48, 20 commits. Full diff outside the log and ralph/, the pass 3 and pass 5 entries, the last review and all six
+findings read. Since the last review (ca98dd4): docs/ARCHITECTURE.md (5 lines), the log, one tick in fix_plan.md. No code and no test.
+Pass 5 ran on Opus, not Sonnet as ruling 21 says; its entry states that. This review was a fresh chat, so the check stays independent.
+
+---------- §2 RUN AGAIN ----------
+The scripts were cut out of the pass 3 and pass 5 entries and run unchanged; the two that edit source files ran in a clone outside the repo.
+  1      old code 7 failed / 140 passed (Node), 7 failed / 86 passed (Python); new code 147 and 93 passed. Reproduced
+  2-6    52 passed; 7 passed, 72 deselected. Reproduced
+  7      stored 1.2.3.4 is listed by Node; switch off and delete APPLIED; probe dropped; dev rules same count and hash. Reproduced
+  8      Node at most 3.16 ms, Python at most 17.08 ms. Reproduced
+  9, 14  3 / 8 / 8 failed (Node), 3 / 6 failed (Python), 3 and 8 failed (14). The same numbers as logged
+  10     same numstat as logged; every changed test line read: the PROMPT.md replacements, the one approved in Q5, additions, count comments
+  11, 12 27; no "domain" key in the agent's fixture; kernel/ unchanged; C12 0; R12, R13, R28, T9-T11 in the review file agree
+  13     table of pass 1 and pass 3 compared with the test titles from jest --json: at least 4 per endpoint
+  Finding 6: rows 121, 226, 227 and 228 read; lines 22, 31 and 76 of schemas.ts match; the six probe rows give the logged answers. DONE
+Full gates (Node and Python at the same time):
+  npx tsc --noEmit / -p tsconfig.scripts.json -> exit 0 / exit 0
+  npm run lint            -> 10 problems (0 errors, 10 warnings)
+  npm test                -> Test Suites: 43 passed, 43 total / Tests: 633 passed, 633 total
+  npx jest --coverage     -> All files | 100 | 94.83 | 99.42 | 100
+  mypy src                -> Success: no issues found in 45 source files
+  pytest tests/unit       -> 629 passed
+  pytest                  -> 669 passed
+  alembic current         -> 0003_rule_direction (head)
+Against the Baseline: no new warning.
+
+---------- §3 HUNT ----------
+  Weakened tests        none
+  Tests that cannot fail  11 mutations, all red. Node (control 446 passed): one label accepted 3 failed, 64-character label 1, every -> some 32,
+                        digits check on the first label 5, port 0 accepted 11, direction null accepted 2, port code VALIDATION_ERROR 14, DELETE
+                        publishes only the first id 5. Python (control 229 passed): one label 2, 64-character label 1, match for fullmatch 17
+  Changed behaviour     109 requests through buildTestApp to <base> and HEAD: 35 differ, all named in the spec (9 INVALID_PORT, 8 INVALID_DOMAIN, 18
+                        direction). Nothing newly accepted. GET /rules (all, ip, domain, port, urls, __proto__) is identical, with a stored
+                        domain 1.2.3.4 in the data
+  Hostile input         1e400, 1e308, -0, 2^53+1, nested lists, objects, __proto__, constructor, HTML, SQL, full-width digits, U+0000, U+200B, 10 000
+                        characters: no 5xx, and no 400 that published
+  Two versions of one rule  both services pass all 93 contract cases; 60 000 random strings: 177 valid, 0 disagreements
+  Browser leaks, server/browser split, untrue pages, accessibility: there is no front end yet
+  Errors                no stack or internal address in the 109 answers
+  Secrets               0 in tracked files and in the diff; no env file in the diff
+  Scope                 nothing from the scope fence; no manifest, compose file or Dockerfile changed
+  Stale docs            every count in README, AGENT.md, QUICK_START and TESTING section 5 agrees with jest --json and pytest --collect-only. References to
+                        schemas.ts, the old pattern and the port range searched again: only dated records describe the old behaviour. One Low, C1:
+                        docs/TESTING.md section 2 is headed "44 tests" and its rows add up to 43. 44 is the measured number; the missing row is
+                        CreateRulesPayload.types.test.ts (1). Before this spec heading and rows were both 43
+  Prose requirements    parts A-E done
+  Spec defects          none
+
+---------- §4 SECURITY AUDIT ----------
+1. The pass 5 entry has the whole script output and 12 judgements.
+2. Own run of scripts/audit-g6.sh 80f3809: 19 moderate / 0 with --omit=dev / pip-audit none; 12 controls matched; real secrets 0; RESULT: OK, exit 0.
+   Own findings:
+  1  Input Validation  better: stricter for domains and direction, nothing newly accepted in 109 requests
+  2  ReDoS             none. Anchored, bounded patterns per label; 100 000 characters in at most 17.08 ms
+  3  Error Leakage     none. Fixed direction text; the port message holds only the number sent
+  4  Injection         none. No query changed; an SQL-like domain answers 400
+  5  Path Traversal    none. No file access in the diff
+  6  XSS               Low, known: errors repeat the sent domain, as JSON. Carried to spec 44 (Note)
+  7  Sensitive Data    none. The gaps of the audit script stay open until spec 38a
+  8  Rate Limiting     unchanged
+  9  CORS              unchanged. The one matching line is README text
+  10 Dependencies      Low, known: 19 moderate, dev only (baseline). No manifest changed
+  11 Authentication    T14 (High) stays carried to stage 15 and is no worse: no port or address newly published. The format check still runs before
+                       X-User-Id, as before
+  12 Logging           none. No log call added
+3. No open Critical or High from this spec.
+
+---------- §5 RULES ----------
+Layers and import table: no import added in either src/; Domain.ts uses only the domain error. Types: no any, return types explicit, RuleMode in the
+new tests. Errors: nothing swallowed. Naming: LABEL / DIGITS_ONLY alike in both. Duplication: one noDirection schema for two routes.
+Packages: none. Ambiguity: Q5 and Q6 answered by the user. Docs committed with the spec. Conventional Commits on feature/stage-13-front-end;
+nothing on main; not pushed (25 ahead of origin). AI log: one hunk, 1657 added, 0 removed before this entry. G1-G10 present.
+
+---------- §6 AGAINST THE BRIEF ----------
+  Requirement                                              | Status | Evidence
+  R12 input validation                                     | ✅ | both services refuse all B2 cases; review file agrees
+  R13 (T9 part) INVALID_PORT for a bad port                | ✅ | 9 probe requests; review file names only X-User-Id: 1.5 as open (stage 15)
+  R28 "Successful input - at least 3-4 tests with different parameters" | ✅ | 6 / 6 / 5 / 5 / 6 / 7; review file agrees
+  T10, T11                                                 | ✅ | 400 and nothing published; marked done
+
+---------- §7 MANUAL ----------
+None: the plan's table and REVIEW.md §7 list no manual check for spec 39. The first one is M8 (spec 41).
+
+---------- §8 VERDICT: PASS ----------
+Findings 1-6 are closed. Carried: C1 (Low) to spec 45, see the Notes in fix_plan.md. It is not sent back because the number is right and the note
+above the tables says they do not list every file; no reader is told something false about the product.
+WHAT: ports answer INVALID_PORT, both services refuse IPv4-like and hyphen-edged domains, direction on a domain or port is refused.
+WHY: the form of spec 44 can only be honest if the API is. BEST PRACTICE: yes - the rule lives in the value objects and one contract file tests both.
