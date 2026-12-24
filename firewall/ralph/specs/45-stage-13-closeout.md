@@ -37,6 +37,17 @@ final state for this stage.
 6. Review file: every R and T of this stage has its final status; the summary table is added up again.
 7. Plan: "How the loop actually went" for stage 13: specs, passes, findings, what to change for stage 14.
 8. `fix_plan.md`: every open Note sorted into "stage NN", "close-out" or "dropped, because …".
+9. `scripts/audit-g6.sh`: close the two Low gaps from the review of spec 38a (user, 2026-12-24). Do this first, in its own commit. The rule: each
+   secret is defined once, on a plain `NAME=value` line, quoted if it has special characters; the script refuses anything else.
+   - **C1, a name defined twice.** Count the definitions of `CLOUDAMQP_URL` and `POSTGRES_PASSWORD` in every form Compose accepts: `NAME=`, `NAME =`, `NAME:`,
+     each also with spaces or `export` before the name. A line that starts with `#` is not a definition. More than one in `.env.dev` or in an existing
+     `.env.prod` → exit 1, also when the values are equal. The message names the file, the name and the number, never a value, and the last line
+     lists it under `NOT CHECKED`. Do not work out which value wins.
+   - **C2, shell characters without quotes.** An unquoted value with `&`, `;`, `|`, `<`, `>`, `(` or `)`, or with a `~` at its start or after a `:`, is "not
+     readable" → exit 1: `source` reads it differently from Compose. The same value in single or double quotes is accepted and searched for.
+   - The comment of `env_value`, the script's header and `AGENT.md` say exactly this, and advise single quotes for a value with special characters.
+   - Not `docker compose config --environment` as the parser: it prints the secrets, needs Docker, and a variable set in the shell replaces the
+     value of the file.
 
 ## Acceptance criteria
 
@@ -44,12 +55,21 @@ final state for this stage.
 2. ☐ Every command in the README's start section was run in this pass, in order, on the existing volume.
 3. ☐ Stale-doc greps over `git ls-files '*.md' 'scripts/*'` in both halves of the repo: old test counts, "no front end", old service lists. Before and after.
 4. ☐ The review file's summary table equals a count of its rows by a pasted command.
-5. ☐ No code change apart from the tab's text and the version numbers (`git diff --stat`).
+5. ☐ No code change apart from the tab's text, the version numbers and `scripts/audit-g6.sh` (`git diff --stat`).
 6. ☐ Every relative link in the changed documents points to an existing file; checked by a pasted command.
 7. ☐ The README's folder table and flow diagram come before its first setup step (line numbers pasted), and every folder in the table exists.
-8. ☐ G1–G10.
+8. ☐ C1, with invented credentials in clones outside the repo, deleted afterwards: `NAME=old` followed by the new value as `NAME=`, `export NAME=`, `  NAME=`,
+   `NAME =` and `NAME:`, in turn, with the new value committed → exit 1 each, and the message gives the number. The same value twice → exit 1. One
+   definition plus a `# NAME=…` comment line → exit 0.
+9. ☐ C2, the same way: each listed character without quotes → exit 1 and "not readable". The same values in single quotes: committed → exit 1 with a count
+   above 0; not committed → exit 0.
+10. ☐ No output of 8 and 9 contains a value (`grep -cF` → 0).
+11. ☐ Mutations: without the C1 rule, the `export NAME=` case wrongly exits 0; without the C2 rule, an unquoted `&` that is not committed wrongly exits 0.
+12. ☐ The 50 cases in the log entry "SPEC 38a IMPLEMENTATION, pass 2" still give the wanted result (about 25 minutes, in the background).
+13. ☐ In this repo, after the change: `bash scripts/audit-g6.sh "$(git merge-base HEAD main)"` exits 0. Output pasted whole.
+14. ☐ G1–G10.
 
-**Commit:** `docs: close stage 13`
+**Commits:** `fix: refuse ambiguous env lines in the security audit script`, then `docs: close stage 13`
 
 **Manual — not a loop criterion:** M11, which includes the full stage run (plan ruling 25). It needs the VM.
 

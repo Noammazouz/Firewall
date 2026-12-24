@@ -31646,3 +31646,10 @@ run. WHY: the repo is public and a push publishes every commit. BEST PRACTICE: y
 SESSION - 2026-12-24 - Q8 ANSWERED
 USER: "yes to Q8". All three interpretations of spec 38a stand: an unclear env line is refused; npm settings that hide results are overruled; "each
 alternative" means the top-level ones. Recorded in fix_plan.md.
+
+SESSION - 2026-12-24 - SPEC 45 EXTENDED: the two Low gaps of the audit script
+USER: "what are the best practice fixes for the low gaps? search the web", then "yes, write both fixes into spec 45".
+WHAT: spec 45 has part 9 and criteria 8-13: a name defined more than once is refused, and so is an unquoted value with a shell character. Criterion 5
+now allows scripts/audit-g6.sh. WHY: a double definition could give a wrong OK (C1); the text promised more than the script does (C2). BEST PRACTICE: yes -
+refuse what is ambiguous instead of guessing. Checked against the Docker docs on .env syntax and, with invented values, Compose v5.8.1: it takes the last
+definition, also after "export", and reads 'a&b;c(d~' in single quotes like `source`. The real files have 0 lines the new rules refuse. No script change yet.

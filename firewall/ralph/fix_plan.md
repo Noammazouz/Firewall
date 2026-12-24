@@ -96,7 +96,7 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
   - [ ] Reviewed
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
-  - [x] Approved (user, 2026-12-22)
+  - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24)
   - [ ] Implemented
   - [ ] Manual M11 observed (user) — with the full stage run; needs the VM
   - [ ] Reviewed
@@ -177,5 +177,5 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Review of spec 39, for spec 44: the API's `INVALID_DOMAIN` text ("Must not include protocol, path, or port") does not explain why `1.2.3.4` is refused. The form needs its own text (M10 step 2). API error messages repeat the sent domain, so the page must show them as text, never as HTML.
 - Review of spec 39, C1 (Low), for spec 45: `docs/TESTING.md` section 2 is headed "44 tests", its rows add up to 43; `CreateRulesPayload.types.test.ts` (1) has no row. Sections 3 and 4 still list only the files of Project 9 spec 22, as the note above them says.
 - Spec 38a: the script for criteria 1-7 is in the log. With the cases for the findings (pass 2) it takes about 25 minutes (50 clones, real audits), longer than a 10-minute foreground limit: run it in the background.
-- Review of spec 38a, C1 (Low), for spec 45, before the push: if an env file defines a name twice and the last line is not a plain `NAME=` (`export NAME=`, spaces before it, `NAME =`, `NAME:`), Compose uses the last one, but `audit-g6.sh` searches for the plain one and can say OK. The real files define each name once (2026-12-24). Fix: refuse a name with more than one definition in any form, with a case and a mutation.
-- Review of spec 38a, C2 (Low), for spec 45: the comment of `env_value` and AGENT.md say that a line Compose and `source` read differently is refused. An unquoted `&`, `;`, `(` or a value `~` is not refused; the script searches for what Compose reads. Correct the text or refuse those lines too.
+- *Now in spec 45, part 9 and criteria 8-13.* Review of spec 38a, C1 (Low), before the push: if an env file defines a name twice and the last line is not a plain `NAME=` (`export NAME=`, spaces before it, `NAME =`, `NAME:`), Compose uses the last one, but `audit-g6.sh` searches for the plain one and can say OK. The real files define each name once (2026-12-24). Fix: refuse a name with more than one definition in any form, with a case and a mutation.
+- *Now in spec 45, part 9 and criteria 8-13.* Review of spec 38a, C2 (Low): the comment of `env_value` and AGENT.md say that a line Compose and `source` read differently is refused. An unquoted `&`, `;`, `(` or a value `~` is not refused; the script searches for what Compose reads. Decided: refuse those lines too.
