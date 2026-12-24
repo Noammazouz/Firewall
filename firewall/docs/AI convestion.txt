@@ -29807,3 +29807,107 @@ python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
 .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
 
 RESULT: OK (every control matched, no secret found)
+
+====================================================================================================
+SESSION - 2026-12-24 - SPEC 39 RE-REVIEW 2: sent back, 1 finding (Opus 5.6)
+====================================================================================================
+USER: "Review spec 39 per ralph/REVIEW.md"
+
+---------- §0 PREFLIGHT (read with the Read tool this session) ----------
+AGENT.md (done only when Reviewed is ticked) | FIREWALL_RULES.md (Security Audit is its own step, 12 categories) | preflight.mdc (a tick is a
+claim, output is evidence) | CLAUDE.local.md (GET /rules must keep the kernel agent working) | tutor.mdc (no project code from me; suspended by
+ruling 20, confirmed in H2) | ralph/PROMPT.md (only the named test replacements) | ralph/REVIEW.md (valid only with §0-§8) |
+stages13-20-ralph-plan.md (rulings 17-19) | spec 39 (stored rules are not touched). frontend/AGENTS.md does not exist yet.
+
+---------- §1 ORIENT ----------
+<base> = 80f3809, HEAD = 6fa20fb, 17 commits. Full diff, the four implementer entries and the five earlier findings read.
+Since the last review (ceb1c89): one number in README.md, the log and fix_plan.md. No code and no test.
+
+---------- §2 RUN AGAIN ----------
+The scripts were cut out of the pass 3 and pass 4 entries and run unchanged. The two that edit source files (1 and 9/14) ran in a clone outside
+the repo, so the working tree was never changed.
+  1      old code 7 failed / 140 passed (Node), 7 failed / 86 passed (Python); new code 147 and 93 passed. Reproduced
+  2-6    52 passed; 7 passed, 72 deselected. Reproduced
+  7      stored 1.2.3.4 is listed by Node; switch off and delete APPLIED; probe dropped; dev rules same count and hash. Reproduced
+  8      Node at most 3.45 ms, Python at most 20.76 ms. Reproduced
+  9, 14  3 / 8 / 8 failed (Node), 3 / 6 failed (Python), 3 and 8 failed (14). The same numbers as logged
+  10     same numstat as logged; the test diff read: the PROMPT.md replacements, the one approved in Q5, and additions
+  11, 12 27; no "domain" key in the agent's fixture; kernel/ unchanged; C12 0; R13 correct. Part D is not complete: finding 6
+  13     6 / 6 / 5 / 5 / 6 / 7 as logged
+  15     not met: G8 (finding 6)
+  Finding 5: measured 255; the README rows add up to 633; the grep for 254 / 632 / 1301 is empty. DONE
+Full gates (Node and Python at the same time):
+  npx tsc --noEmit / -p tsconfig.scripts.json -> exit 0 / exit 0
+  npm run lint            -> 10 problems (0 errors, 10 warnings)
+  npm test                -> Test Suites: 43 passed, 43 total / Tests: 633 passed, 633 total
+  npx jest --coverage     -> All files | 100 | 94.83 | 99.42 | 100
+  mypy src                -> Success: no issues found in 45 source files
+  pytest tests/unit       -> 629 passed
+  pytest                  -> 669 passed
+  alembic current         -> 0003_rule_direction (head)
+Against the Baseline: no new warning.
+
+---------- §3 HUNT ----------
+  Weakened tests        none
+  Tests that cannot fail  8 mutations not tried before, all red: label of at most 62 characters (Node 1, Python 1 failed), one-character label refused
+                        (5), port maximum 65534 (9), port integer check removed (8), /domains publishes only the first value (5), schema turns "80"
+                        into 80 (4), Python checks only the last label (17). Unmutated control: Node 402 passed, Python 150 passed
+  Changed behaviour     138 requests through buildTestApp to <base> and HEAD: 38 differ. 36 are the changes the spec names (9 INVALID_PORT, 9
+                        INVALID_DOMAIN, 18 direction). 2 are requests without X-User-Id, where the order of the checks shows: port 70000 was
+                        "Too big: ...", now "User ID is required"; a direction on /ports was "User ID is required", now the direction message.
+                        Both follow from parts A and C and match how IPs behave. Nothing newly accepted. GET /rules (all, ip, domain, port,
+                        urls, __proto__) is identical
+  Hostile input         1e400, -0, 1e308, 2^53+1, strings, objects, nested lists, __proto__, constructor, a repeated direction key, HTML, SQL,
+                        full-width and Arabic digits, U+0000, U+200B, 5000 characters: no 5xx, and no 400 that published
+  Two versions of one rule  both services pass all 93 contract cases; neither domain file changed since the 150 000-domain comparison
+  Browser leaks, server/browser split, untrue pages, accessibility: there is no front end yet
+  Errors                no stack or internal address
+  Secrets               0 in tracked files and in the diff; no env file in the diff
+  Scope                 nothing from the scope fence; no manifest or compose file changed
+  Stale docs            docs/ARCHITECTURE.md:226 says Zod checks "port outside 1..65535 - checked first"; :228 lists the value-object errors without
+                        INVALID_PORT; :121 and :226 give the old schema lines (24-65 and 22-65; now 31-76 and 22-76): finding 6.
+                        This was already so in the first two reviews and both missed it: they looked for changed numbers, not for this sentence.
+                        This time every tracked file was searched for the port range, direction, the hyphen and label rule, the contract counts
+                        and references to schemas.ts. Apart from finding 6, only dated records and snapshots still describe the old behaviour
+  Prose requirements    part D (documents) is incomplete: finding 6
+  Spec defects          none
+
+---------- §4 SECURITY AUDIT ----------
+1. The pass 4 entry has the whole script output and 12 judgements.
+2. Own run of scripts/audit-g6.sh 80f3809: 19 moderate / 0 with --omit=dev / pip-audit none; 12 controls matched; real secrets 0; RESULT: OK, exit 0.
+   Own findings:
+  1  Input Validation  better: nothing newly accepted in 138 requests; the schema checks the type, the value object the range
+  2  ReDoS             none. Anchored, bounded patterns per label; 100 000 characters in at most 20.76 ms
+  3  Error Leakage     none. The direction message is fixed; the port message has only the number sent
+  4  Injection         none. No query changed; SQL-like domains answer 400
+  5  Path Traversal    none. No file access
+  6  XSS               Low, known: errors repeat the sent domain, as JSON. Carried to spec 44 (Note)
+  7  Sensitive Data    none. The gaps of the audit script stay open until spec 38a
+  8  Rate Limiting     unchanged
+  9  CORS              unchanged. The one matching line is README text
+  10 Dependencies      Low, known: 19 moderate, dev only. No manifest changed
+  11 Authentication    T14 (High) stays carried to stage 15. No port or address newly published, so it is no worse. A caller without the header now
+                       learns less about ports (range) and more about direction (fixed text); neither is sensitive
+  12 Logging           none. No log call added
+3. No open Critical or High from this spec.
+
+---------- §5 RULES ----------
+Layers and import table: Domain.ts imports only the domain error, domain.py only domain modules and option. Types: no any, return types
+explicit, RuleMode in the new tests. Errors: nothing swallowed. Naming: LABEL / DIGITS_ONLY alike in both. Duplication: one noDirection schema.
+Packages: none. Ambiguity: Q5 and Q6 answered by the user. Docs committed with the spec. Conventional Commits on feature/stage-13-front-end;
+nothing on main; not pushed (22 ahead of origin). AI log: one hunk, 1242 added, 0 removed. G1-G10 present; G8 not complete (finding 6).
+
+---------- §6 AGAINST THE BRIEF ----------
+  Requirement                                              | Status | Evidence
+  R12 input validation                                     | ✅ | both services refuse all B2 cases; review file agrees
+  R13 (T9 part) INVALID_PORT for a bad port                | ✅ | 9 probe requests; review file names only X-User-Id: 1.5 as open
+  R28 "Successful input - at least 3-4 tests with different parameters" | ✅ | 6 / 6 / 5 / 5 / 6 / 7; review file agrees
+  T10, T11                                                 | ✅ | 400 and nothing published; marked done
+
+---------- §7 MANUAL ----------
+None: the plan's table and REVIEW.md §7 list no manual check for spec 39. The first one is M8 (spec 41).
+
+---------- §8 VERDICT: SENT BACK (1 finding) ----------
+6 Low: docs/ARCHITECTURE.md describes the port check as it was before this spec.
+WHAT: code, tests and evidence are right; finding 5 is closed; one document contradicts the code. WHY BACK: part D and G8 ask for documents that
+match the new behaviour, and this file is the maintained description of it. BEST PRACTICE: yes for the code and the tests. No code has to change.
