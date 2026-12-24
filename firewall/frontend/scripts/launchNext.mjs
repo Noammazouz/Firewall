@@ -22,7 +22,7 @@ export function launchNext(command) {
   const args = [nextBin, command, '-H', '127.0.0.1', ...process.argv.slice(2)];
   const child = spawn(process.execPath, args, { stdio: 'inherit' });
 
-  for (const signal of ['SIGINT', 'SIGTERM']) {
+  for (const signal of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {
     process.on(signal, () => {
       // On Windows the console already sent Ctrl+C to the child, and kill() would end it without a clean stop.
       if (process.platform !== 'win32') child.kill(signal);
@@ -34,6 +34,7 @@ export function launchNext(command) {
     process.exitCode = 1;
   });
   child.on('exit', (code, signal) => {
-    process.exitCode = code ?? 128 + constants.signals[signal];
+    // A child ended by a signal has no exit code of its own; 128 + the signal's number is what a shell reports.
+    process.exitCode = signal === null ? (code ?? 1) : 128 + constants.signals[signal];
   });
 }

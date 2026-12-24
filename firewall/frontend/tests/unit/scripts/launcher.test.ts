@@ -7,6 +7,16 @@ import path from 'node:path';
 const SCRIPTS = path.resolve(__dirname, '../../../scripts');
 const UNKNOWN_OPTION = '--no-such-option';
 
+/** Loaded into every Node process of a launcher: names the address a server would listen on, then stops. */
+const REPORT_LISTEN_FILE = './reportListen.cjs';
+const REPORT_LISTEN = `
+  const { writeSync } = require('node:fs');
+  require('node:net').Server.prototype.listen = (port, host) => {
+    writeSync(1, 'LISTEN ' + host + ' ' + port + require('node:os').EOL);
+    process.exit(0);
+  };
+`;
+
 /** The launchers run as real processes. An unknown option makes Next.js itself stop at once. */
 describe('launchers', () => {
   let directory = '';
@@ -66,5 +76,17 @@ describe('launchers', () => {
     const result = run('dev.mjs', undefined, UNKNOWN_OPTION);
     expect(result.stderr).toContain(`unknown option '${UNKNOWN_OPTION}'`);
     expect(result.status).toBe(1);
+  });
+
+  // There is no login yet, so the page must not be reachable from the network. Next.js itself decides what it listens
+  // on, so this asks the real Next.js, not only the launcher's argument list.
+  it.each(['dev.mjs', 'start.mjs'])('%s listens on 127.0.0.1 only', script => {
+    fs.writeFileSync(path.join(directory, '.env.dev'), '');
+    fs.writeFileSync(path.join(directory, REPORT_LISTEN_FILE), REPORT_LISTEN);
+    const env = { ...process.env, NODE_OPTIONS: `--require ${REPORT_LISTEN_FILE}` };
+    const replaced = jest.replaceProperty(process, 'env', env);
+    const result = run(script, '3001');
+    replaced.restore();
+    expect(result.stdout.match(/LISTEN .+/g)).toEqual(['LISTEN 127.0.0.1 3001']);
   });
 });
