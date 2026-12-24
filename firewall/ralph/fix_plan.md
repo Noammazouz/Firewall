@@ -152,10 +152,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   `test_a_stored_domain_that_looks_like_an_ipv4_does_not_block_the_same_ip`. An extra permitted replacement for spec 39 only.
 - **Q6 (spec 39) — answered by the user 2026-12-24: yes,** the interpretation stands. "Moves to `invalid/`, content unchanged": files there are `{message, rejected_by, expected_code}` and
   the contract tests read those keys, so the command message is unchanged and now sits inside that wrapper.
-- **Q7 (spec 38a) — open, does not block.** Three interpretations: (a) a value whose line is missing from an existing `.env.prod` fails like an empty one;
+- **Q7 (spec 38a) — answered by the user 2026-12-24: yes** ("yes to Q7"), all three interpretations stand: (a) a value whose line is missing from an existing `.env.prod` fails like an empty one;
   (b) a value that is still the `.env.example` placeholder is named in the last line as `NOT CHECKED`, exit 0 (today: `.env.prod POSTGRES_PASSWORD`);
   (c) AGENT.md's before-push example uses `main` as the branch to merge into. It covers `dev/feature` too, whose merge base is later.
-  Reviewer 2026-12-24: all three fit the spec; advice: confirm them.
 - **Q8 (spec 38a, findings) — open, does not block.** (a) An env line that Compose and `source` could read differently is refused (exit 1), not guessed.
   (b) Finding 2 names only `offline`; `NODE_ENV=production` and `omit=dev` gave the same false "found 0", so the script overrules them too.
   (c) "Each alternative" is read as the 66 top-level ones the finding counts. `dangerouslySetInnerHTML` was removed as an alternative, because `innerHTML`
