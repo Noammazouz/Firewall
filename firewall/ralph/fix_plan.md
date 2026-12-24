@@ -53,17 +53,17 @@ Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
 Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before the stage branch is pushed
   - [x] Approved (user, 2026-12-23)
   - [x] Implemented
-  - [ ] Reviewed
-  - **Review findings** (evidence in the log, "SPEC 38a REVIEW: sent back"). Criteria 1-11 all reproduced; these are gaps beside them.
-    1. **A leaked secret can still end in `RESULT: OK`** (Medium; part B.3). `env_value` takes everything after `=`. Compose and `source` drop a comment
+  - [x] Reviewed (2026-12-24, pass in the second review; findings 1-3 closed; C1 and C2 carried to spec 45, see Notes)
+  - **Review findings** (evidence in the log, "SPEC 38a REVIEW: sent back"). Criteria 1-11 all reproduced; these are gaps beside them. **All closed.**
+    1. *Closed.* **A leaked secret can still end in `RESULT: OK`** (Medium; part B.3). `env_value` takes everything after `=`. Compose and `source` drop a comment
        and spaces after the value; the script searches for them too. `POSTGRES_PASSWORD=x # local`, `x` with spaces after it, and `"x" # local`, each with `x`
        committed: exit 0, "none … was found". The real env files have no such line today (counts 0). The row of
        `CLOUDAMQP_URL` misses it too, but its password row still catches the leak. *Done when:* these three cases exit 1 for `POSTGRES_PASSWORD`, and the
        `CLOUDAMQP_URL` row itself no longer says 0 for them (find the value, or refuse the line); a `#` with no space before it stays part of the value (case pasted); a mutation of the new guard makes one case wrongly exit 0; the 29 cases of the log still give the wanted result.
-    2. **An npm audit that did not run can look clean** (Low; C2). With npm's `offline=true` (here `npm_config_offline=true`), `npm audit` contacts nobody,
+    2. *Closed.* **An npm audit that did not run can look clean** (Low; C2). With npm's `offline=true` (here `npm_config_offline=true`), `npm audit` contacts nobody,
        prints "found 0 vulnerabilities" and exits 0; 19 are known. *Done when:* with that setting the script reports the real number or exits 1
        (output pasted).
-    3. **The header claims more than the samples do** (Low). `audit-g6.sh:16`: "The control proves that one alternative of the pattern works, the samples
+    3. *Closed.* **The header claims more than the samples do** (Low). `audit-g6.sh:16`: "The control proves that one alternative of the pattern works, the samples
        prove the others." 26 of the 66 top-level alternatives can be removed and no sample notices, for example `os\.system`, `sql\.raw`, `document\.write`,
        `jwt`. *Done when:* each alternative has a sample (removing each in turn is red, output pasted), or the comment says which ones are not proved.
 - **40** — Front-end project → `ralph/specs/40-frontend-project.md`
@@ -177,3 +177,5 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Review of spec 39, for spec 44: the API's `INVALID_DOMAIN` text ("Must not include protocol, path, or port") does not explain why `1.2.3.4` is refused. The form needs its own text (M10 step 2). API error messages repeat the sent domain, so the page must show them as text, never as HTML.
 - Review of spec 39, C1 (Low), for spec 45: `docs/TESTING.md` section 2 is headed "44 tests", its rows add up to 43; `CreateRulesPayload.types.test.ts` (1) has no row. Sections 3 and 4 still list only the files of Project 9 spec 22, as the note above them says.
 - Spec 38a: the script for criteria 1-7 is in the log. With the cases for the findings (pass 2) it takes about 25 minutes (50 clones, real audits), longer than a 10-minute foreground limit: run it in the background.
+- Review of spec 38a, C1 (Low), for spec 45, before the push: if an env file defines a name twice and the last line is not a plain `NAME=` (`export NAME=`, spaces before it, `NAME =`, `NAME:`), Compose uses the last one, but `audit-g6.sh` searches for the plain one and can say OK. The real files define each name once (2026-12-24). Fix: refuse a name with more than one definition in any form, with a case and a mutation.
+- Review of spec 38a, C2 (Low), for spec 45: the comment of `env_value` and AGENT.md say that a line Compose and `source` read differently is refused. An unquoted `&`, `;`, `(` or a value `~` is not refused; the script searches for what Compose reads. Correct the text or refuse those lines too.

@@ -31553,3 +31553,92 @@ sys	0m16.407s
 SESSION - 2026-12-24 - Q7 ANSWERED
 USER: "yes to Q7". All three interpretations of spec 38a stand: a value missing from an existing .env.prod fails; a placeholder value is named as
 NOT CHECKED and does not fail; the before-push example compares with main. Recorded in fix_plan.md. Findings 1-3 of 38a: fixed by the implementer in dcb2baf, waiting for the re-review.
+
+====================================================================================================
+SESSION - 2026-12-24 - SPEC 38a REVIEW: pass (second review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 38a per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (the audit is a separate step); FIREWALL_RULES.md (Critical and High at once, Medium and Low logged); preflight.mdc
+(counts are measured); CLAUDE.local.md (12 categories and pip-audit on every pass); tutor.mdc (suspended for this loop, H2); PROMPT.md (every guard gets a
+mutation run); REVIEW.md (§0-§8 all present); stages13-20-ralph-plan.md (ruling 22: never push); spec 38a (invented credentials, clones outside the
+repo). frontend/AGENTS.md does not exist yet.
+
+---------- §1 ORIENT ----------
+<base> = d646127. Code: 23443c1 and dcb2baf (AGENT.md, scripts/audit-g6.sh); the other commits change the log and fix_plan.md. Script, AGENT.md, fix_plan.md,
+both implementation entries and the first review read in full.
+
+---------- §2 RUN AGAIN ----------
+Criteria 1-7, findings 1 and 2: the script from the entry of pass 2, unchanged -> "wrong: 0, as wanted: 50, cases: 50"; values in the 50 outputs: 0, each control 1.
+  Compared with the logged output by diff: the npm lines the log says it left out, and 4-url-without-password counts its invented URL in 2 lines
+  of tracked files instead of 1, because the log now holds the case script twice. Nothing else.
+Finding 3: alternatives.py from the entry -> rows: 12, alternatives: 65, not proved: 0.
+Criterion 8: audit-g6.sh d646127 -> exit 0, 7 commits; audit-g6.sh "$(git merge-base HEAD main)" -> exit 0, 39 commits. Every secret count 0.
+Criterion 9: no argument -> exit 2; nosuchref -> exit 2.   Criterion 10: alone, real 1m4.6s.
+Gates (Node and Python at the same time): tsc 0; tsc scripts 0; lint 0 errors, 10 warnings; npm test 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100;
+mypy no issues, 45 files; pytest unit 629 passed; full pytest 669 passed; alembic 0003_rule_direction (head). No new warning against the Baseline.
+The three findings: 1 closed (three cases exit 1, the URL row counts too, # inside a value stays, mutations give the wrong OK); 2 closed (offline -> 19);
+3 closed (each alternative red when removed; the header says what is not proved).
+
+---------- §3 HUNT ----------
+Weakened tests: git diff d646127..HEAD --stat -- '*test*' is empty.   Changed behaviour: no service or kernel file changed, so GET /rules is identical.
+Own cases: the real script in clones, invented values, npm and pip-audit replaced by stubs because only the secret search was under test:
+  exit 1 as wanted: two plain lines for one name, leak of the last one; only "export NAME=" (reported as not readable); CRLF and a comment; a BOM
+  before the name; a value with "&", with ".*[", starting with "#"; a value that exists only inside two merge commits.
+  WRONG, exit 0: NAME=old and then "export NAME=new", or "  NAME=new" with spaces before it, with new committed -> C1 below.
+Mutations the implementer did not try, both wrongly exit 0 (unchanged script: 1): "-m" and log.diffMerges removed, with the two merge commits; "tail -n 1"
+changed to "head -n 1", with two plain lines. The logged case 1-merge-only cannot notice a missing -m by itself, since a normal commit removes its value.
+npm settings, full audit with the script's options: production, only=prod, audit=false, dry_run, package_lock=false, prefer_offline, audit_level=critical,
+workspaces=false, silent, loglevel=silent -> 19 each. json and global -> no summary line, which the script fails as NO RESULT.
+pip-audit: PIP_AUDIT_FORMAT=json -> normal summary; PIP_NO_INDEX=1 and PIP_AUDIT_VULNERABILITY_SERVICE=osv -> no summary line here, so NO RESULT as well.
+C1 (Low): one name defined twice, the last time not as a plain NAME= line. docker compose uses the last one ("export N=", "  N=", "N =", "N: "); the script
+  searches for the plain one and says OK, although B.3 forbids that. The implementer named two of the four forms as a known gap. Real files, counts only: each
+  of the 4 names has 1 definition in any form, so today's OK is true.
+C2 (Low): the script's comment and AGENT.md say a line that Compose and `source` read differently is refused. An unquoted &, ;, ( or a value ~ is read
+  differently by `source` and is not refused. The script searches for what Compose reads, so this gives no wrong OK; only the text is wrong.
+Two versions of one rule, browser leaks, server/browser split, untrue pages, accessibility: no front end and no product code in this spec.
+Errors: a failed audit prints the last line of its own output, on the developer's terminal only.   Secrets: 0 in files, diff and 39 commits; no env file.
+Scope: nothing outside the spec, no package.   Stale docs: git grep for audit-g6, "missing or empty", "control matched" over *.md and scripts/*: only
+specs and dated records have old text.   Prose requirements: A, B, C, D done, B.3 except C1.   Spec defects: none.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, d646127: npm audit 19 moderate (baseline, dev only),
+--omit=dev 0, pip-audit none; 12 rows: added lines 0, controls 10 7 26 4 17 11 2 29 21 37 74 107, samples as expected; RESULT: OK, exit 0. The script is
+excluded from its own rows, so I judged it by reading:
+  Input Validation: one argument, resolved by git rev-parse; env lines matched against three fixed forms. No finding.
+  ReDoS: three anchored patterns without nested repeats, on the developer's own file. No finding.
+  Error Leakage: local terminal only. No finding.
+  Injection: no eval, env files are never sourced, variables quoted, backslashes escaped before printf %b. No finding.
+  Path Traversal: writes only in its mktemp directory. No finding.
+  XSS: no HTML; innerHTML still matches dangerouslySetInnerHTML. No finding.
+  Sensitive Data: values go to grep through a pipe and were in none of the outputs. C1, Low: a leak can be missed with a double definition.
+  Rate Limiting: unchanged. No finding.
+  CORS: unchanged. No finding.
+  Dependencies: none added; npm settings no longer hide results. No finding beyond the 19 of the baseline.
+  Authentication: unchanged. T14 (High) stays carried to stage 15 and is no worse: no port is published on more addresses.
+  Logging: none added; once there is a login, nothing here logs it. No finding.
+Cross-site requests and visitors without login: nothing new, no server actions exist.
+Critical 0, High 0, Medium 0, Low 2 (carried).
+
+---------- §5 RULES ----------
+Layers and import table: no product code changed.   Types, any, fixed lists: none.   Errors: git, grep and audit failures fail the script.   Naming: clear.
+Duplication: one check_value, one fail.   Packages: none.   Ambiguity: Q7 answered, Q8 written down and open.   Docs: AGENT.md in the code commits, the log
+in the same session.   Commits: Conventional, on feature/stage-13-front-end; main untouched; not pushed (33 ahead of origin).   AI log: one added
+hunk at the end, no line removed.   G1-G10: all present in pass 2.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| none: spec 38a quotes no R number; it answers Q2 and Q4 | - | the review file needs no change |
+| C1 of spec 38: removed or message-only secret | ✅ | criteria 1 and 7, two-merge case |
+| C2 of spec 38: no false OK | ⚠️ | criterion 4, findings 1 and 2; the double definition is carried |
+| C3 of spec 38: password alone, decoded, UTF-16 | ✅ | criterion 2 |
+| C4 of spec 38: Next.js patterns | ✅ | criterion 6, 65 of 65 alternatives |
+
+---------- §7 MANUAL CHECKS ----------
+Spec 38a has none, and it is not the last spec of the stage.
+
+---------- §8 VERDICT: PASS ----------
+C1 and C2 are carried to spec 45, before the push. Reason: C1 needs an env file that defines one name twice in two different forms, no real file does, and
+C2 is only text. WHAT: the audit script searches history, UTF-16 and the password alone, reads env values as Compose does, and fails when a check did not
+run. WHY: the repo is public and a push publishes every commit. BEST PRACTICE: yes - it fails closed, except for C1.
