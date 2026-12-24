@@ -52,8 +52,20 @@ Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
 - **38a** — Close the gaps in the audit script (from Q2 and Q4) → `ralph/specs/38a-audit-script-gaps.md`
 Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before the stage branch is pushed
   - [x] Approved (user, 2026-12-23)
-  - [x] Implemented
+  - [ ] Implemented
   - [ ] Reviewed
+  - **Review findings** (evidence in the log, "SPEC 38a REVIEW: sent back"). Criteria 1-11 all reproduced; these are gaps beside them.
+    1. **A leaked secret can still end in `RESULT: OK`** (Medium; part B.3). `env_value` takes everything after `=`. Compose and `source` drop a comment
+       and spaces after the value; the script searches for them too. `POSTGRES_PASSWORD=x # local`, `x` with spaces after it, and `"x" # local`, each with `x`
+       committed: exit 0, "none … was found". The real env files have no such line today (counts 0). The row of
+       `CLOUDAMQP_URL` misses it too, but its password row still catches the leak. *Done when:* these three cases exit 1 for `POSTGRES_PASSWORD`, and the
+       `CLOUDAMQP_URL` row itself no longer says 0 for them (find the value, or refuse the line); a `#` with no space before it stays part of the value (case pasted); a mutation of the new guard makes one case wrongly exit 0; the 29 cases of the log still give the wanted result.
+    2. **An npm audit that did not run can look clean** (Low; C2). With npm's `offline=true` (here `npm_config_offline=true`), `npm audit` contacts nobody,
+       prints "found 0 vulnerabilities" and exits 0; 19 are known. *Done when:* with that setting the script reports the real number or exits 1
+       (output pasted).
+    3. **The header claims more than the samples do** (Low). `audit-g6.sh:16`: "The control proves that one alternative of the pattern works, the samples
+       prove the others." 26 of the 66 top-level alternatives can be removed and no sample notices, for example `os\.system`, `sql\.raw`, `document\.write`,
+       `jwt`. *Done when:* each alternative has a sample (removing each in turn is red, output pasted), or the comment says which ones are not proved.
 - **40** — Front-end project → `ralph/specs/40-frontend-project.md`
 Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22) — includes the packages in ruling 16
@@ -143,6 +155,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q7 (spec 38a) — open, does not block.** Three interpretations: (a) a value whose line is missing from an existing `.env.prod` fails like an empty one;
   (b) a value that is still the `.env.example` placeholder is named in the last line as `NOT CHECKED`, exit 0 (today: `.env.prod POSTGRES_PASSWORD`);
   (c) AGENT.md's before-push example uses `main` as the branch to merge into. It covers `dev/feature` too, whose merge base is later.
+  Reviewer 2026-12-24: all three fit the spec; advice: confirm them.
 
 ## Notes for the next iteration
 

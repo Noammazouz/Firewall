@@ -30770,3 +30770,92 @@ history: 1 commits in <base>..HEAD, messages included
 .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
 
 RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+====================================================================================================
+SESSION - 2026-12-24 - SPEC 38a REVIEW: sent back (3 findings) (Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 38a per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (git add new files before the audit); FIREWALL_RULES.md (Security Audit is its own step); preflight.mdc (verify by
+executing); CLAUDE.local.md (all 12 categories on every pass); tutor.mdc (suspended for this loop, H2); PROMPT.md (never print a secret);
+REVIEW.md (the reviewer does not implement); stages13-20-ralph-plan.md (ruling 21: review in a fresh chat); spec 38a (B.3: the last line names what was
+not checked). frontend/AGENTS.md does not exist yet.
+
+---------- §1 ORIENT ----------
+<base> = d646127. Commits: 23443c1 (AGENT.md, scripts/audit-g6.sh), e88875c (log, fix_plan.md). Full diff and the implementer's entry read.
+The implementer ran on Opus instead of Sonnet and said so. This review is a separate chat, so it is independent.
+
+---------- §2 RUN AGAIN ----------
+Criteria 1-7: the script from the entry, unchanged, run from firewall/ -> "wrong: 0, as wanted: 29, cases: 29"; values in the outputs: 0 (URL, RAW, DEC, PG,
+prod), every control 1; "clones deleted". Same counts per case as logged.
+Criterion 8: audit-g6.sh d646127 -> exit 0; audit-g6.sh "$(git merge-base HEAD main)" -> exit 0, 34 commits (33 when logged, plus e88875c).
+Criterion 9: no argument -> exit 2; nosuchref -> exit 2.   Criterion 10: alone, real 0m37.7s.
+Gates: tsc 0, tsc scripts 0, lint 0 errors 10 warnings, npm test 43 suites 633 passed, coverage 100 / 94.83 / 99.42 / 100, mypy 45 files clean,
+pytest unit 629 passed, alembic 0003_rule_direction (head).
+Full pytest: 1 failed, 668 passed while Jest and the clones ran beside it (my filter did not keep the test's name); repeated alone: 669 passed in 17.46s.
+Against the Baseline: no new warning.
+
+---------- §3 HUNT ----------
+Weakened tests: git diff d646127..HEAD --stat -- '*test*' is empty.
+Changed behaviour: no file of either service or of kernel/ changed, so GET /rules is identical.
+Tests that cannot fail, two mutations the implementer did not try, in clones with invented values:
+  - "log -p -m --text" without --text, leak in a file marked binary in .gitattributes and removed again -> wrongly exit 0 (unchanged script: exit 1)
+  - no percent_decode, leak of the decoded password -> wrongly exit 0 (unchanged script: exit 1)
+Hostile input, invented values, wanted exit 1 each:
+  found, exit 1: secret in kernel/; in a binary-marked file, removed; in a file NAME, removed; in an uncommitted change; with color.ui=always,
+  diff.noprefix and log.showSignature set; .env.dev line with a leading space; "export NAME=" (reported as missing).
+  NOT found, exit 0: .env.dev line with a comment after the value; with spaces after it; quoted value and then a comment -> finding 1.
+  npm with offline=true: "found 0 vulnerabilities", exit 0, although 19 are known -> finding 2.
+  Value in any of these outputs: 0.
+Finding 1, that the parsers do strip it (invented file: P1=invented1 # note / P2=invented2 with 3 spaces / P3="invented3" # note):
+  docker compose config -> [invented1] [invented2] [invented3]; bash source -> the same. So the services use the bare value, the script searches the whole line.
+  CLOUDAMQP_URL with the same three endings: the URL is read with its ending, so its own row would say 0, but url_password still returns the bare password,
+  so a leaked URL still fails through the password row. Only POSTGRES_PASSWORD gives a wrong OK.
+  The three real env files, counts only: 0 lines with a comment, 0 with surrounding space. Today's OK is therefore true; this is a gap, not a leak.
+Samples: each top-level alternative removed in turn, then the samples run: 26 of 66 can go unnoticed -> finding 3.
+Two versions of one rule, browser leaks, server/browser split, untrue pages, accessibility: no front end and no product code in this spec.
+Errors: a failed audit prints the last line of its own output, on the developer's terminal only.
+Secrets: 0 in tracked files, diff and 34 commits. No env file and no compose output in the diff.   Scope: nothing outside the spec, no package.
+Stale docs: git grep for audit-g6, "control matched", "no secret" over *.md and scripts/*: only spec 38, a dated record, has the old exit rule.
+Prose requirements: A.1-4, C.1-2, D done. B.3 is broken by finding 1.   Spec defects: none.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, d646127: npm audit 19 moderate (baseline, dev only),
+--omit=dev 0, pip-audit none; all 12 rows: added lines 0, controls 10 7 26 4 17 11 2 29 21 37 74 107, samples as expected; secrets 0/0/0 for 5 values,
+.env.prod POSTGRES_PASSWORD is a placeholder; RESULT: OK, exit 0. The rows cannot see the script itself (excluded), so I read it:
+  Input Validation: one argument, resolved by git rev-parse; a bad one gives exit 2. No finding.
+  ReDoS: grep -E, no backtracking. No finding.
+  Error Leakage: local terminal only. No finding.
+  Injection: no eval, variables quoted; percent_decode escapes backslashes before printf %b; labels are constants. No finding.
+  Path Traversal: writes only in its mktemp directory and removes it on exit. No finding.
+  XSS: no HTML. No finding.
+  Sensitive Data: values reach grep through a pipe and are never printed. Finding 1: Medium, a real leak can be reported as OK.
+  Rate Limiting: unchanged.   CORS: unchanged.
+  Dependencies: none added. Finding 2: Low, an audit that did not run can look clean.
+  Authentication: unchanged. T14 (High) stays carried to stage 15 and is no worse: no port is published on more addresses.
+  Logging: none added; once there is a login, nothing here logs it.
+Cross-site requests and visitors without login: nothing new, no server actions exist.
+Critical 0, High 0, Medium 1, Low 2.
+
+---------- §5 RULES ----------
+Layers and import table: no product code changed.   Types, any: none.   Errors: git and grep failures now fail the script.   Naming: clear verbs, fine.
+Duplication: one check_value, one fail.   Packages: none.   Ambiguity: Q7 written down, not decided silently.   Docs: AGENT.md in the code's commit, the log
+in the next one, same session.   Commits: Conventional, on the stage branch; main untouched; not pushed (28 ahead of origin).   AI log: one added hunk
+at the end.   G1-G10: all present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| none: spec 38a quotes no R number; it answers Q2 and Q4 | - | the review file needs no change |
+| C1 removed or message-only secret is found | met | criteria 1 and 7 |
+| C2 no false OK | partial | findings 1 and 2 |
+| C3 password alone, decoded, UTF-16 | met | criterion 2 |
+| C4 Next.js patterns | met | criterion 6; finding 3 is about the comment, not the patterns asked for |
+
+---------- §7 MANUAL CHECKS ----------
+Spec 38a has none, and it is not the last spec of the stage.
+
+---------- §8 VERDICT: SENT BACK ----------
+Three findings, in fix_plan.md under 38a. Finding 1 is not carried although it is only Medium: the spec exists so that OK can be trusted.
+WHAT: the audit script now searches history, UTF-16 and the password alone, and fails when a check did not run. WHY: the repo is public and a push publishes
+every commit. BEST PRACTICE: mostly - it fails closed, except where the env line is read differently from how Compose reads it.
