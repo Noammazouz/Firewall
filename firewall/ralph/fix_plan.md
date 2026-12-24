@@ -69,8 +69,17 @@ Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before
 - **40** — Front-end project → `ralph/specs/40-frontend-project.md`
 Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22) — includes the packages in ruling 16
-  - [x] Implemented
+  - [ ] Implemented
   - [ ] Reviewed
+  - **Review findings** (evidence in the log, "SPEC 40 REVIEW: sent back"). All 14 criteria reproduced; these are gaps beside them.
+    1. **No test notices when the front end listens on every network interface** (Low). `scripts/launchNext.mjs` passes `-H 127.0.0.1` because there is no login
+       yet (ruling 12). Without it all 100 tests pass and the server listens on `0.0.0.0:3001` and `[::]:3001`. PROMPT.md asks for a mutation run for
+       every new guard. *Done when:* a test covers both `dev` and `start`; removing `'-H', '127.0.0.1'` turns it red (output pasted), restored it is green;
+       every document with a test count is measured and updated.
+    2. **AGENT.md:72 promises a check that does not happen** (Low). It says the type check covers `scripts/`. `npx tsc --noEmit --listFilesOnly` lists no file of
+       `scripts/`, and `src/config/wholeNumber.mjs` is loaded without checking its types. A wrong type in both files and an undefined name in `launchNext.mjs`
+       leave `npm run typecheck` and `npm run lint` at exit 0. *Done when:* `npm run typecheck` exits non-zero for a wrong type in `scripts/launchNext.mjs` and in
+       `src/config/wholeNumber.mjs`, and for an undefined name in `launchNext.mjs` (three outputs pasted, files restored), and AGENT.md:72 is true.
 - **41** — Image and compose → `ralph/specs/41-frontend-docker.md`
 Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · needs H3, H4
   - [x] Approved (user, 2026-12-22)
@@ -194,3 +203,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 40, for spec 43: `onRequestError` logs the error's message, so messages must not contain user input. In dev, Next.js prints each request line with its query string.
 - Spec 40: `CONSTANTS` in `frontend/src/server/env.ts` is not used before spec 43; a test compares its paths with the routes of `node-service`.
 - Spec 40: `.cursor/rules/FIREWALL_RULES.md` still says it governs two services and names `npm audit` only for `node-service/`. The loop may not edit it.
+- Review of spec 40, C1 (Low now), for spec 44: the front end answers 200 to `Host: evil.test` and sends neither `X-Frame-Options` nor a `Content-Security-Policy`. Once
+  it can write rules without a login, a foreign page could frame it (clickjacking) or reach it through DNS rebinding. Spec 44 should refuse unknown hosts and framing; it does not say so yet.
+- Review of spec 40: after a page is deleted or renamed, `npm run typecheck` (and so `test-all`) fails on the old `.next/types/validator.ts` until the next `npm run build`.
+- Review of spec 40: the domain timing test failed once inside `test-all.sh` (0.062 s against 0.05) and passed on the repeat. Known, see the notes above.
