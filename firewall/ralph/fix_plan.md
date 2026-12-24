@@ -168,7 +168,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (b) Finding 2 names only `offline`; `NODE_ENV=production` and `omit=dev` gave the same false "found 0", so the script overrules them too.
   (c) "Each alternative" is read as the 66 top-level ones the finding counts. `dangerouslySetInnerHTML` was removed as an alternative, because `innerHTML`
   matches it already; its sample stays.
-- **Q9 (spec 40) — open, nothing is blocked by it.** Do these four interpretations stand?
+- **Q9 (spec 40) — answered by the user 2026-12-24: yes** ("yes to Q9"), all four interpretations stand:
   (a) Next.js opens the port before our start-up code runs. With `PORT=70000`, `next dev` hangs and `next start` ends with exit code 0. So `npm run dev`
   **and** `npm start` go through `scripts/launchNext.mjs`, which checks `PORT` first. That adds `scripts/start.mjs` and a `process.env` read outside `src/`, which the
   PROMPT table does not list. Both use the rule in `src/config/wholeNumber.mjs`, so there is one version of it.

@@ -32102,3 +32102,8 @@ WHAT: a Next.js project whose settings are checked before it serves, one logger 
 R65. BEST PRACTICE: yes; the finding about the port that Next.js opens first is good work. Sent back because the only thing that keeps a page without login
 off the network has no test, and AGENT.md promises a check that does not happen. C1 is carried to spec 44. Q9 is still open for the user.
 My probe page, mutations and servers are removed; nothing but this entry and fix_plan.md changed.
+
+SESSION - 2026-12-24 - Q9 ANSWERED
+USER: "yes to Q9". All four interpretations of spec 40 stand: both start scripts check PORT first through scripts/launchNext.mjs, which may read
+process.env.PORT; criterion 8 is a Jest test of the hook plus a live check; the demo fonts and dark-mode CSS stay out; `npm start` binds 127.0.0.1 and loads
+no env file. Recorded in fix_plan.md. The two review findings of spec 40 are still open.
