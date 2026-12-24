@@ -128,7 +128,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   an IP rule, which ruling 18 now refuses. My first note ("the case can no longer happen", remove the test) was wrong for the other
   direction: a domain `1.2.3.4` stored earlier stays, and the same IP must still be added. The new test pins that:
   `test_a_stored_domain_that_looks_like_an_ipv4_does_not_block_the_same_ip`. An extra permitted replacement for spec 39 only.
-- **Q6 (spec 39, interpretation).** "Moves to `invalid/`, content unchanged": files there are `{message, rejected_by, expected_code}` and
+- **Q6 (spec 39) — answered by the user 2026-12-24: yes,** the interpretation stands. "Moves to `invalid/`, content unchanged": files there are `{message, rejected_by, expected_code}` and
   the contract tests read those keys, so the command message is unchanged and now sits inside that wrapper.
 
 ## Notes for the next iteration

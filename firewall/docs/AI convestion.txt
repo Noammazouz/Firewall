@@ -29439,3 +29439,9 @@ python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
 .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
 
 RESULT: OK (every control matched, no secret found)
+
+====================================================================================================
+SESSION - 2026-12-24 - Q6 ANSWERED (Sonnet 5.6)
+====================================================================================================
+USER: "yes to Q6". The moved contract file keeps its message unchanged inside the invalid/ wrapper. Recorded in ralph/fix_plan.md;
+no code or test changed, so no suite or audit was run.
