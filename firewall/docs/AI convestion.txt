@@ -32107,3 +32107,385 @@ SESSION - 2026-12-24 - Q9 ANSWERED
 USER: "yes to Q9". All four interpretations of spec 40 stand: both start scripts check PORT first through scripts/launchNext.mjs, which may read
 process.env.PORT; criterion 8 is a Jest test of the hook plus a live check; the demo fonts and dark-mode CSS stay out; `npm start` binds 127.0.0.1 and loads
 no env file. Recorded in fix_plan.md. The two review findings of spec 40 are still open.
+
+SESSION - 2026-12-24 - SPEC 40 IMPLEMENTATION, pass 2: the 2 review findings (Opus 5.6, ralph loop, iteration 1)
+====================================================================================================
+USER: "/ralph-loop:ralph-loop Read ralph/PROMPT.md and follow it exactly." (promise FRONTEND-PROJECT-COMPLETE, max 20). The loop started in the repo root
+again, where ralph/PROMPT.md does not exist; the branch and the promise point to firewall/ralph/PROMPT.md. PROMPT.md names Sonnet; this session ran on Opus 5.6.
+<base> = 76b0fee. Commit of this pass: 42f600a (tests, type check, docs), then this entry.
+
+WHAT: (1) tests/unit/scripts/launcher.test.ts runs dev.mjs and start.mjs with the real Next.js and checks the address it listens on. (2) tsconfig.json has
+checkJs and includes **/*.mjs, so `npm run typecheck` (and test-all) checks scripts/ and wholeNumber.mjs. That showed two type errors in launchNext.mjs: the
+signal names were plain strings, and the exit code used a signal that can be null. Both fixed; the exit codes are the same as before (G2, end).
+WHY: findings 1 and 2 of the review. There is no login yet, so the listen address is the only thing that keeps the page off the network.
+BEST PRACTICE: yes. The test replaces net.Server.listen inside the launched processes: it prints the address and stops, so no port is opened and a free port
+3001 is not needed. It asks Next.js, not our argument list, so it also notices if a later Next.js reads -H differently.
+
+---------- G1 RULES READ THIS ITERATION ----------
+AGENT.md: the Security Audit is its own step. FIREWALL_RULES.md: not done before this log has its entry. preflight.mdc: counts are measured. CLAUDE.local.md:
+audit on every pass; tutor mode is suspended by ruling 20 (H2). ralph/PROMPT.md: every new guard gets a mutation run. frontend/AGENTS.md: bundled docs first.
+Next.js docs used (frontend/node_modules/next/dist/docs/app/api-reference/): cli/next.md (-H, default 0.0.0.0) and config/typescript.md (`include`).
+
+---------- G2 THE TWO FINDINGS AND CRITERION 9: MUTATIONS (in frontend/) ----------
+Each case changes one place, runs the command and restores the file. `git diff` before and after was identical ("nothing left over").
+F1 [x] dev and start covered, red without -H, green restored.   F2 [x] three type checks exit non-zero, restored exit 0; AGENT.md:72 is now true.
+--- F1 launcher without -H 127.0.0.1
+    npx jest -> exit 1
+    ● launchers › dev.mjs listens on 127.0.0.1 only
+    -   "LISTEN 127.0.0.1 3001",
+    +   "LISTEN undefined 3001",
+    ● launchers › start.mjs listens on 127.0.0.1 only
+    Tests:       2 failed, 100 passed, 102 total
+--- F2 wrong type in launchNext.mjs
+    npm run typecheck -> exit 2
+    scripts/launchNext.mjs(15,14): error TS2322: Type 'string' is not assignable to type 'number'.
+    scripts/launchNext.mjs(16,28): error TS7006: Parameter 'command' implicitly has an 'any' type.
+    npm run lint -> exit 0
+--- F2 wrong type in wholeNumber.mjs
+    npm run typecheck -> exit 2
+    src/config/wholeNumber.mjs(5,14): error TS2322: Type 'string' is not assignable to type 'number'.
+    npm run lint -> exit 0
+--- F2 undefined name in launchNext.mjs
+    npm run typecheck -> exit 2
+    scripts/launchNext.mjs(20,3): error TS2304: Cannot find name 'noSuchName'.
+    npm run lint -> exit 0
+--- C9 drop the exit call
+    npx jest -> exit 1
+    ● instrumentation › writes the names and rules to standard error and exits with 1 on wrong settings
+    Tests:       1 failed, 101 passed, 102 total
+--- C9 drop the globalThis guard
+    npx jest -> exit 1
+    ● Logger › is one instance, also when the module is loaded twice
+    Tests:       1 failed, 101 passed, 102 total
+--- C9 production logs at debug
+    npx jest -> exit 1
+    ● Logger › writes one JSON object per line from info in production
+    ● Logger › hides console.debug in production
+    Tests:       2 failed, 100 passed, 102 total
+--- launcher does not check PORT
+    npx jest -> exit 1
+    ● launchers › start refuses PORT="0" with exit code 1
+    ● launchers › start refuses PORT="65536" with exit code 1
+    ● launchers › start refuses PORT="70000" with exit code 1
+    ● launchers › start refuses PORT="abc" with exit code 1
+    ● launchers › start refuses PORT="" with exit code 1
+    ● launchers › dev refuses a wrong PORT from .env.dev
+    Tests:       6 failed, 96 passed, 102 total
+--- restored
+    npx jest -> exit 0
+    Tests:       102 passed, 102 total
+--- restored
+    npm run typecheck -> exit 0
+   mutate.py, run as `PYTHONUTF8=1 python mutate.py`:
+import re, subprocess, sys
+def run(cmd):
+    p = subprocess.run(cmd, shell=True, capture_output=True, encoding='utf8', errors='replace')
+    return p.returncode, re.sub(r'\x1b\[[0-9;?]*[a-zA-Z]', '', p.stdout + p.stderr)
+def report(name, cmd, wanted):
+    code, out = run(cmd)
+    print(f'--- {name}\n    {cmd} -> exit {code}')
+    seen = []
+    for l in out.splitlines():
+        if re.search(wanted, l) and l.strip() not in seen: seen.append(l.strip()); print('    ' + l.strip())
+JEST, TYPES = 'npx jest', 'npm run typecheck'
+L, W = 'scripts/launchNext.mjs', 'src/config/wholeNumber.mjs'
+G, I = 'src/server/Logger.ts', 'src/instrumentation-node.ts'
+CASES = [
+ ('F1 launcher without -H 127.0.0.1', JEST, L, "command, '-H', '127.0.0.1', ", 'command, '),
+ ('F2 wrong type in launchNext.mjs', TYPES, L, 'export function launchNext', "/** @type {number} */\nexport const probe = 'text';\nexport function launchNext"),
+ ('F2 wrong type in wholeNumber.mjs', TYPES, W, 'export const MAX_PORT', "/** @type {number} */\nexport const probe = 'text';\nexport const MAX_PORT"),
+ ('F2 undefined name in launchNext.mjs', TYPES, L, "  const nextBin =", "  noSuchName();\n  const nextBin ="),
+ ('C9 drop the exit call', JEST, I, '    process.exit(1);\n', ''),
+ ('C9 drop the globalThis guard', JEST, G, '(globalStore[INSTANCE_KEY] ??= new Logger())', '(globalStore[INSTANCE_KEY] = new Logger())'),
+ ('C9 production logs at debug', JEST, G, "isDevelopment ? 'debug' : 'info'", "'debug'"),
+ ('launcher does not check PORT', JEST, L, 'if (!isWholeNumberUpTo(process.env.PORT, MAX_PORT))', 'if (false)'),
+]
+for name, cmd, path, old, new in CASES:
+    before = open(path, 'rb').read()
+    assert before.count(old.encode()) == 1, name
+    try:
+        open(path, 'wb').write(before.replace(old.encode(), new.encode()))
+        report(name, cmd, r'^\s+● .* › |^Tests:|error TS|"LISTEN')
+        if cmd == TYPES: print('    npm run lint -> exit', run('npm run lint')[0])
+    finally:
+        open(path, 'wb').write(before)
+report('restored', JEST, '^Tests:'); report('restored', TYPES, 'error TS')
+
+---------- G2 THE 14 CRITERIA, run again this pass ----------
+1. [x] typecheck, lint, format:check, build without the four variables: see G3. The type check also passes with .next/ and next-env.d.ts moved away.
+2. [x] npm run test:coverage -> "All files | 100 | 100 | 100 | 100"; threshold 100, only *.d.ts excluded.
+3. [x] tests/unit/server/env.test.ts, 52 tests, unchanged, all passed.
+4. [x] 5. [x] 6. [x] 7. [x] Live, with run.py and the probe page of pass 1, both unchanged, and the six commands listed there. go.py this time in full:
+# go.py <name> <command>: runs run.py in its own console window, so that Ctrl+C reaches only that run
+import os, subprocess, sys
+S = os.environ['S']; name = sys.argv[1]; log = os.path.join(S, name + '.log')
+subprocess.run([sys.executable, os.path.join(S, 'run.py'), *sys.argv[1:]], creationflags=subprocess.CREATE_NEW_CONSOLE, timeout=150)
+print(open(log + '.sum').read().strip()); print(open(log, encoding='utf8', errors='replace').read())
+
+dev-good: GET / -> 200 | GET /zz-probe -> 200 | stopped by Ctrl+C after 0.2 s | exit code 0; afterwards GET / -> no answer
+▲ Next.js 16.5.3 (Turbopack)
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 1507ms
+✓ Running next.config.ts took 97ms
+2026-12-24 18:18:06 [info] : Front end starting {"ENV":"dev","PORT":3001}
+2026-12-24 18:18:06 [info] : - Cache Components enabled
+2026-12-24 18:18:06 [info] : - Partial Prefetching enabled
+2026-12-24 18:18:06 [info] : 
+ GET / 200 in 745ms (next.js: 436ms, application-code: 308ms)
+2026-12-24 18:18:10 [info] : x
+2026-12-24 18:18:10 [debug] : debug-line
+2026-12-24 18:18:10 [warn] : loop <ref *1> { a: 1, self: [Circular *1] }
+2026-12-24 18:18:10 [error] : ⨯ Error: probe failure
+    at Probe (frontend\.next\dev\server\chunks\ssr\[root-of-the-server]__1l3r5nbrjb21m._.js:37:11)
+    at runNextTicks (node:internal/process/task_queues:65:5)
+    at listOnTimeout (node:internal/timers:549:9)
+    at process.processTimers (node:internal/timers:523:7)
+2026-12-24 18:18:10 [error] : Request failed {"error":"probe failure","digest":"4235535740","method":"GET","path":"/zz-probe"}
+ GET /zz-probe?q=SECRET-QUERY 200 in 240ms (next.js: 66ms, application-code: 174ms)
+
+prod-good: GET / -> 200 | GET /zz-probe -> 200 | stopped by Ctrl+C after 0.0 s | exit code 130; afterwards GET / -> no answer
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 612ms
+✓ Running next.config.ts took 79ms
+{"ENV":"production","PORT":3001,"level":"info","message":"Front end starting","timestamp":"2026-12-24 18:18:17"}
+{"level":"info","message":"x","timestamp":"2026-12-24 18:18:18"}
+{"level":"warn","message":"loop <ref *1> { a: 1, self: [Circular *1] }","timestamp":"2026-12-24 18:18:18"}
+{"level":"error","message":"⨯ Error: probe failure\n    at e (frontend\\.next\\server\\chunks\\ssr\\_169e7ryck5u_r._.js:59:17728)\n    at runNextTicks (node:internal/process/task_queues:65:5)\n    at listOnTimeout (node:internal/timers:549:9)\n    at process.processTimers (node:internal/timers:523:7)","timestamp":"2026-12-24 18:18:18"}
+{"digest":"3818000479","error":"probe failure","level":"error","message":"Request failed","method":"GET","path":"/zz-probe","timestamp":"2026-12-24 18:18:18"}
+
+dev-port70000: GET / -> no answer | exit code 1; afterwards GET / -> no answer
+> frontend@0.1.0 dev
+> node scripts/dev.mjs
+
+Invalid front-end settings:
+  - PORT must be a whole number from 1 to 65535
+
+prod-port70000: GET / -> no answer | exit code 1; afterwards GET / -> no answer
+> frontend@0.1.0 start
+> node scripts/start.mjs
+
+Invalid front-end settings:
+  - PORT must be a whole number from 1 to 65535
+
+dev-two-wrong: GET / -> no answer | exit code 1; afterwards GET / -> no answer
+> frontend@0.1.0 dev
+> node scripts/dev.mjs
+
+▲ Next.js 16.5.3 (Turbopack)
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 1610ms
+✓ Running next.config.ts took 91ms
+InvalidSettingsError: Invalid front-end settings:
+  - ENV must be "dev" or "production"
+  - FIREWALL_USER_ID must be a whole number from 1 to 2147483647
+
+prod-two-wrong: GET / -> no answer | exit code 1; afterwards GET / -> no answer
+> frontend@0.1.0 start
+> node scripts/start.mjs
+
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 582ms
+✓ Running next.config.ts took 72ms
+InvalidSettingsError: Invalid front-end settings:
+  - ENV must be "dev" or "production"
+  - SERVER_URL must start with http:// or https://, followed by a host and an optional port only (no user name, password, path, query or fragment)
+
+8. [x] tests/unit/instrumentation.test.ts passed. Live: `grep -c -E 'SECRET-COOKIE|hunter2'` gives 0 in all six logs above. The probe page is deleted.
+9. [x] Above: 1, 1 and 2 tests red.
+10. [x] git ls-files frontend | grep -c "\.env" -> 1, frontend/.env.example
+11. [x] npm audit --omit=dev -> found 0 vulnerabilities. Full: 22 (18 moderate, 4 high) from glob, minimatch and parse5, as in pass 1, all in the Jest tree.
+12. [x] grep -rn "process.env" frontend/src frontend/next.config.ts -> src/instrumentation.ts:8 and :18, src/server/env.ts:94 (comment) and :98.
+13. [x] scripts/test-all.sh -> exit 0: 633, 102 and 669 passed. With `level: 1` changed to `level: 2` in pages.test.tsx -> exit 1, "frontend FAIL (exit 1)",
+   the other two PASS; restored. scripts/test-all.ps1 -> exit 0, same numbers.
+14. [x] Docs pages under G1. R59, R60 and R65 are "Complete (spec 40)" and stay true.
+
+The changed exit-code line on Linux: scripts/start.mjs with a stub instead of Next.js (it ends with 7 on SIGINT, 8 on SIGTERM, or kills itself with SIGKILL), in
+`docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm --no-deps -T -v <temporary directory>:/fe --entrypoint sh backend /fe/check.sh`:
+child start -H 127.0.0.1
+child got SIGINT
+launcher after SIGINT: exit code 7 signal null
+child start -H 127.0.0.1
+child got SIGTERM
+launcher after SIGTERM: exit code 8 signal null
+child start -H 127.0.0.1
+launcher after the child's SIGKILL: exit code 137
+   The stub (node_modules/next/dist/bin/next, beside copies of scripts/ and src/config/) and check.sh:
+process.on('SIGINT', () => { console.log('child got SIGINT'); process.exit(7); });
+process.on('SIGTERM', () => { console.log('child got SIGTERM'); process.exit(8); });
+setInterval(() => {}, 1000); console.log('child', process.argv.slice(2).join(' '));
+if (process.env.DIE) process.kill(process.pid, 'SIGKILL');
+cd /fe; export PORT=3001
+for s in INT TERM; do node -e "
+const c=require('child_process').spawn('node',['scripts/start.mjs'],{stdio:'inherit'});
+setTimeout(()=>c.kill('SIG$s'),1500); c.on('exit',(code,sig)=>console.log('launcher after SIG$s: exit code',code,'signal',sig))"; done
+DIE=1 node scripts/start.mjs; echo "launcher after the child's SIGKILL: exit code $?"
+
+---------- G3 FULL GATES (three services at the same time) ----------
+tsc 0
+tsc scripts 0
+✖ 10 problems (0 errors, 10 warnings)
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Tests:       633 passed, 633 total
+
+Success: no issues found in 45 source files
+........................................................................ [ 91%]
+.....................................................                    [100%]
+629 passed in 10.91s
+........................................................................ [ 86%]
+........................................................................ [ 96%]
+.....................                                                    [100%]
+669 passed in 20.24s
+
+typecheck 0
+lint 0
+Checking formatting...
+All matched files use Prettier code style!
+All files                 |     100 |      100 |     100 |     100 |                   
+Test Suites: 6 passed, 6 total
+Tests:       102 passed, 102 total
+build 0
+17 config\wholeNumber.test.ts
+52 server\env.test.ts
+12 server\Logger.test.ts
+3 app\pages.test.tsx
+7 instrumentation.test.ts
+11 scripts\launcher.test.ts
+
+---------- G4-G5 ----------
+G4: nothing stubbed past a real failure. The listen test starts the real Next.js and only replaces the opening of the port; criterion 6 opens it for real.
+G5: git diff 76b0fee..HEAD -- '*test*' read. No existing test changed or removed: launcher.test.ts only has added lines, test-all.* one comment with the count.
+node-service/, python-rule-service/, contracts/ and ../kernel/ have no diff.
+
+---------- G6 SECURITY AUDIT: bash scripts/audit-g6.sh 76b0fee ----------
+Security audit (G6), diff base 76b0feedb28e64e6de902c7e7938d2d3506c083b
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 7
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 6
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 9
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 5
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 10
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 8
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 2567
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 13
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 38
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 7 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+Judgement:
+Input Validation: four settings, checked with zod and digits-only rules; no visitor input is used yet. No finding.
+ReDoS: the patterns in src/ are linear; the new one, /LISTEN .+/, is in a test. No finding.
+Error Leakage: settings errors name rules, never values; stacks go to stdout only. No finding.
+Injection: spawn with an argument list and no shell; the listen test preloads a file it wrote itself. No finding.
+Path Traversal: 2 more matches than in pass 1, both fixed names in the test's own temporary directory. No finding.
+XSS: React text only. No finding.
+Sensitive Data: no real secret in files, diff or history. .next/static has localhost:3000, FIREWALL_USER_ID, X-User-Id or SERVER_URL in 0 files (control
+  "react": 4). No finding.
+Rate Limiting: the front end calls nothing yet. No finding.
+CORS: unchanged. The review's C1 (unknown Host, framing; Low now) stays carried to spec 44.
+Dependencies: 0 in production, no package added. The 22 are test tools; Low, carried to spec 45.
+Authentication: none until stage 15. 127.0.0.1 only, and now a test keeps it so. The review's finding 1 is fixed.
+Logging: no headers, no query string in our lines. No finding.
+Critical 0, High 0 outside dev tools, Medium 0, Low 2 (both carried).
+
+---------- G7 RULES ----------
+Layers: unchanged, no new import.   Types: scripts/ is now checked in strict mode; explicit types in the tests.   any: none.   Swallowed errors: none.
+Fixed lists: the two signals are a const tuple.   Naming: clear.   Duplication: none.
+
+---------- G8 DOCS ----------
+Updated: AGENT.md, README.md, docs/TESTING.md, docs/QUICK_START.md and the comment in scripts/test-all.*. Rows, measured with jest --json:
+52 + 12 + 7 + 17 + 11 + 3 = 102; 633 + 102 + 669 = 1404.
+git grep -nE '\b1402\b|\b100 (front|tests)|100/100' -- '*.md' 'scripts/*' -> only ralph/fix_plan.md:76, the text of the finding. README.md:206 "Jest (100)" was
+missed by the first grep and is fixed too. The CHANGELOG is written in spec 45 (ruling 24).
+
+---------- G9-G10 ----------
+G9: nothing to interpret, no new Question. checkJs also covers eslint.config.mjs, which is more than the finding asks for.
+G10: Conventional Commits on feature/stage-13-front-end, nothing pushed; this entry is one added hunk at the end.
+MANUAL CHECKS: spec 40 has none. The review of this pass is open.

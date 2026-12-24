@@ -69,7 +69,7 @@ Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before
 - **40** — Front-end project → `ralph/specs/40-frontend-project.md`
 Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22) — includes the packages in ruling 16
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Reviewed
   - **Review findings** (evidence in the log, "SPEC 40 REVIEW: sent back"). All 14 criteria reproduced; these are gaps beside them.
     1. **No test notices when the front end listens on every network interface** (Low). `scripts/launchNext.mjs` passes `-H 127.0.0.1` because there is no login
@@ -207,3 +207,5 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   it can write rules without a login, a foreign page could frame it (clickjacking) or reach it through DNS rebinding. Spec 44 should refuse unknown hosts and framing; it does not say so yet.
 - Review of spec 40: after a page is deleted or renamed, `npm run typecheck` (and so `test-all`) fails on the old `.next/types/validator.ts` until the next `npm run build`.
 - Review of spec 40: the domain timing test failed once inside `test-all.sh` (0.062 s against 0.05) and passed on the repeat. Known, see the notes above.
+- Spec 40, pass 2, for spec 41: `launcher.test.ts` pins that `npm run dev` and `npm start` listen on `127.0.0.1`. The container needs another address: give it there, not by
+  changing the launcher's default.
