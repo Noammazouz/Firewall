@@ -52,7 +52,7 @@ Promise: `<promise>API-INPUT-COMPLETE</promise>` · max iterations 15
 - **38a** — Close the gaps in the audit script (from Q2 and Q4) → `ralph/specs/38a-audit-script-gaps.md`
 Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before the stage branch is pushed
   - [x] Approved (user, 2026-12-23)
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Reviewed
   - **Review findings** (evidence in the log, "SPEC 38a REVIEW: sent back"). Criteria 1-11 all reproduced; these are gaps beside them.
     1. **A leaked secret can still end in `RESULT: OK`** (Medium; part B.3). `env_value` takes everything after `=`. Compose and `source` drop a comment
@@ -156,6 +156,10 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (b) a value that is still the `.env.example` placeholder is named in the last line as `NOT CHECKED`, exit 0 (today: `.env.prod POSTGRES_PASSWORD`);
   (c) AGENT.md's before-push example uses `main` as the branch to merge into. It covers `dev/feature` too, whose merge base is later.
   Reviewer 2026-12-24: all three fit the spec; advice: confirm them.
+- **Q8 (spec 38a, findings) — open, does not block.** (a) An env line that Compose and `source` could read differently is refused (exit 1), not guessed.
+  (b) Finding 2 names only `offline`; `NODE_ENV=production` and `omit=dev` gave the same false "found 0", so the script overrules them too.
+  (c) "Each alternative" is read as the 66 top-level ones the finding counts. `dangerouslySetInnerHTML` was removed as an alternative, because `innerHTML`
+  matches it already; its sample stays.
 
 ## Notes for the next iteration
 
@@ -173,4 +177,4 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Review of spec 39: the new per-label domain check is linear but about 1.25 times slower in Python (the 50 ms test measures 23 ms alone, 18 ms before), so that test fails a little sooner on a busy machine. Run it alone before calling it red.
 - Review of spec 39, for spec 44: the API's `INVALID_DOMAIN` text ("Must not include protocol, path, or port") does not explain why `1.2.3.4` is refused. The form needs its own text (M10 step 2). API error messages repeat the sent domain, so the page must show them as text, never as HTML.
 - Review of spec 39, C1 (Low), for spec 45: `docs/TESTING.md` section 2 is headed "44 tests", its rows add up to 43; `CreateRulesPayload.types.test.ts` (1) has no row. Sections 3 and 4 still list only the files of Project 9 spec 22, as the note above them says.
-- Spec 38a: the script for criteria 1-7 is in the log. It takes about 15 minutes (29 clones, real audits), longer than a 10-minute foreground limit: run it in the background.
+- Spec 38a: the script for criteria 1-7 is in the log. With the cases for the findings (pass 2) it takes about 25 minutes (50 clones, real audits), longer than a 10-minute foreground limit: run it in the background.
