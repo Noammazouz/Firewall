@@ -155,7 +155,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q7 (spec 38a) — answered by the user 2026-12-24: yes** ("yes to Q7"), all three interpretations stand: (a) a value whose line is missing from an existing `.env.prod` fails like an empty one;
   (b) a value that is still the `.env.example` placeholder is named in the last line as `NOT CHECKED`, exit 0 (today: `.env.prod POSTGRES_PASSWORD`);
   (c) AGENT.md's before-push example uses `main` as the branch to merge into. It covers `dev/feature` too, whose merge base is later.
-- **Q8 (spec 38a, findings) — open, does not block.** (a) An env line that Compose and `source` could read differently is refused (exit 1), not guessed.
+- **Q8 (spec 38a, findings) — answered by the user 2026-12-24: yes** ("yes to Q8"), all three interpretations stand: (a) An env line that Compose and `source` could read differently is refused (exit 1), not guessed.
   (b) Finding 2 names only `offline`; `NODE_ENV=production` and `omit=dev` gave the same false "found 0", so the script overrules them too.
   (c) "Each alternative" is read as the 66 top-level ones the finding counts. `dangerouslySetInnerHTML` was removed as an alternative, because `innerHTML`
   matches it already; its sample stays.

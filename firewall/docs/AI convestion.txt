@@ -31642,3 +31642,7 @@ Spec 38a has none, and it is not the last spec of the stage.
 C1 and C2 are carried to spec 45, before the push. Reason: C1 needs an env file that defines one name twice in two different forms, no real file does, and
 C2 is only text. WHAT: the audit script searches history, UTF-16 and the password alone, reads env values as Compose does, and fails when a check did not
 run. WHY: the repo is public and a push publishes every commit. BEST PRACTICE: yes - it fails closed, except for C1.
+
+SESSION - 2026-12-24 - Q8 ANSWERED
+USER: "yes to Q8". All three interpretations of spec 38a stand: an unclear env line is refused; npm settings that hide results are overruled; "each
+alternative" means the top-level ones. Recorded in fix_plan.md.
