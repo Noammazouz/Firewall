@@ -69,7 +69,7 @@ Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before
 - **40** — Front-end project → `ralph/specs/40-frontend-project.md`
 Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22) — includes the packages in ruling 16
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Reviewed
 - **41** — Image and compose → `ralph/specs/41-frontend-docker.md`
 Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · needs H3, H4
@@ -159,6 +159,14 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (b) Finding 2 names only `offline`; `NODE_ENV=production` and `omit=dev` gave the same false "found 0", so the script overrules them too.
   (c) "Each alternative" is read as the 66 top-level ones the finding counts. `dangerouslySetInnerHTML` was removed as an alternative, because `innerHTML`
   matches it already; its sample stays.
+- **Q9 (spec 40) — open, nothing is blocked by it.** Do these four interpretations stand?
+  (a) Next.js opens the port before our start-up code runs. With `PORT=70000`, `next dev` hangs and `next start` ends with exit code 0. So `npm run dev`
+  **and** `npm start` go through `scripts/launchNext.mjs`, which checks `PORT` first. That adds `scripts/start.mjs` and a `process.env` read outside `src/`, which the
+  PROMPT table does not list. Both use the rule in `src/config/wholeNumber.mjs`, so there is one version of it.
+  (b) Criterion 8: the Jest test calls `onRequestError` with the error of a server component; the way through a real Next.js server was checked live with a temporary page.
+  (c) The generated Google fonts and dark-mode CSS were removed as demo content: the fonts were not used and are downloaded during a build, and dark mode is
+  outside the scope fence.
+  (d) `npm start` also binds `127.0.0.1` (ruling 12) and loads no env file: its settings come from the environment.
 
 ## Notes for the next iteration
 
@@ -179,3 +187,10 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 38a: the script for criteria 1-7 is in the log. With the cases for the findings (pass 2) it takes about 25 minutes (50 clones, real audits), longer than a 10-minute foreground limit: run it in the background.
 - *Now in spec 45, part 9 and criteria 8-13.* Review of spec 38a, C1 (Low), before the push: if an env file defines a name twice and the last line is not a plain `NAME=` (`export NAME=`, spaces before it, `NAME =`, `NAME:`), Compose uses the last one, but `audit-g6.sh` searches for the plain one and can say OK. The real files define each name once (2026-12-24). Fix: refuse a name with more than one definition in any form, with a case and a mutation.
 - *Now in spec 45, part 9 and criteria 8-13.* Review of spec 38a, C2 (Low): the comment of `env_value` and AGENT.md say that a line Compose and `source` read differently is refused. An unquoted `&`, `;`, `(` or a value `~` is not refused; the script searches for what Compose reads. Decided: refuse those lines too.
+- Spec 40: the full `npm audit` of `frontend/` has 22 findings, all in the Jest tree: 18 moderate (`glob`, `minimatch`) and 4 high (`parse5`, through jsdom). The plan expected
+  moderate only. `--omit=dev` is 0. npm's fix is a downgrade of Jest; look again in spec 45 for a new Jest release.
+- Spec 40, for spec 41: `next start` and `next dev` were tested with `PORT=70000`, the standalone `node server.js` was not. It does not use `launchNext.mjs`: test it (criterion 3 there). `next dev`
+  in the container needs another `-H` than the `127.0.0.1` the launcher sets; passing a later `-H` after it was not tested. There is no `public/` folder yet.
+- Spec 40, for spec 43: `onRequestError` logs the error's message, so messages must not contain user input. In dev, Next.js prints each request line with its query string.
+- Spec 40: `CONSTANTS` in `frontend/src/server/env.ts` is not used before spec 43; a test compares its paths with the routes of `node-service`.
+- Spec 40: `.cursor/rules/FIREWALL_RULES.md` still says it governs two services and names `npm audit` only for `node-service/`. The loop may not edit it.

@@ -85,7 +85,7 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | R18 | Postgres through Drizzle | M | Complete | `PostgresRuleRepository.ts` | – |
 | R19 | Stop-and-wait reconnect | M | Complete | [connectWithRetry.ts](../../node-service/src/adapters/database/connectWithRetry.ts) | – |
 | R20 | Exponential backoff | O | Complete | Same file | – |
-| R21 | Front-end Dockerfile and `.dockerignore` | M | Missing | No front-end folder | All of it |
+| R21 | Front-end Dockerfile and `.dockerignore` | M | Missing | `frontend/` has neither yet | All of it |
 | R22 | Backend Dockerfile | M | Complete | [Dockerfile](../../node-service/Dockerfile) | – |
 | R23 | Dev and prod compose for backend and database | M | Complete | [docker-compose.prod.yml](../../docker-compose.prod.yml); config validates | – |
 | R24 | Front end in both compose files | M | Missing | No such service | All of it |

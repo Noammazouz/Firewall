@@ -31653,3 +31653,353 @@ WHAT: spec 45 has part 9 and criteria 8-13: a name defined more than once is ref
 now allows scripts/audit-g6.sh. WHY: a double definition could give a wrong OK (C1); the text promised more than the script does (C2). BEST PRACTICE: yes -
 refuse what is ambiguous instead of guessing. Checked against the Docker docs on .env syntax and, with invented values, Compose v5.8.1: it takes the last
 definition, also after "export", and reads 'a&b;c(d~' in single quotes like `source`. The real files have 0 lines the new rules refuse. No script change yet.
+
+SESSION - 2026-12-24 - SPEC 40 IMPLEMENTATION, pass 1: front-end project, settings, logger, start-up (Opus 5.6, ralph loop, iteration 1)
+USER: "/ralph-loop:ralph-loop Read ralph/PROMPT.md and follow it exactly." (promise FRONTEND-PROJECT-COMPLETE, max 20). PROMPT.md names Sonnet as the
+implementer; this session ran on Opus 5.6. The loop started in the repo root, so the prompt was found at firewall/ralph/PROMPT.md.
+<base> = 76b0fee. Commits: 510f347 (project), c997b24 (settings, launcher), e40ca00 (logger, start-up, scripts, docs), then this entry.
+
+WHAT: `frontend/` with Next.js 16.5.3. `src/server/env.ts` validates ENV, PORT, SERVER_URL and FIREWALL_USER_ID; `src/server/Logger.ts` (winston) takes over
+the console; `src/instrumentation.ts` + `instrumentation-node.ts` load both when the server starts and log failed requests; `.env.example`; launchers for
+`npm run dev` and `npm start`; 100 tests; `scripts/test-all.*` runs the front end too.
+WHY: R59, R60, R65 (stage 13, tasks 3, 4 and 6 of the brief).
+BEST PRACTICE: yes. Settings fail fast and all at once, no value is printed, the logger is one instance, headers are never logged.
+
+FOUND WHILE TESTING, NOT IN THE SPEC: with PORT=70000 our start-up code never runs, because Next.js opens the port first. The first live runs gave:
+  npm run dev -> "Unhandled Rejection: RangeError: options.port should be >= 0 and < 65536" and the process HUNG (stopped by hand)
+  npm start   -> the same line, then exit code 0
+So both scripts now go through scripts/launchNext.mjs, which checks PORT before Next.js starts. The rule itself is in src/config/wholeNumber.mjs and env.ts
+uses the same function, so there are not two versions of it. scripts/start.mjs is a file the spec does not name (Q9 a).
+
+---------- G1 RULES READ THIS ITERATION ----------
+AGENT.md: the Security Audit is its own step. FIREWALL_RULES.md: explicit return types, no any, no swallowed errors. preflight.mdc: verify by executing.
+CLAUDE.local.md: tutor mode, suspended by ruling 20 (H2). ralph/PROMPT.md: no push, only ruling 16 packages. frontend/AGENTS.md: read the bundled docs first.
+Next.js docs used (frontend/node_modules/next/dist/docs/app/): api-reference/file-conventions/instrumentation.md, guides/instrumentation.md,
+api-reference/config/next-config-js/cacheComponents.md and partialPrefetching.md, guides/testing/jest.md.
+
+---------- G2 CRITERIA, run this pass (in frontend/ unless a path says otherwise) ----------
+1. [x] npm run typecheck; npm run lint; npm run format:check; env -u ENV -u PORT -u SERVER_URL -u FIREWALL_USER_ID npm run build
+   See "Full gates": all exit 0. The type check also passes with .next/ and next-env.d.ts moved away, as in a fresh clone.
+2. [x] npm run test:coverage -> "All files | 100 | 100 | 100 | 100", 6 suites, 100 tests. Threshold: coverageThreshold.global.statements = 100.
+   collectCoverageFrom: ['src/**/*.{ts,tsx,mjs}', '!src/**/*.d.ts'].
+3. [x] tests/unit/server/env.test.ts, 52 tests: every variable valid, missing, empty, wrong type and both sides of each limit; SERVER_URL also ftp://x,
+   http://u:p@x, http://x/api, the trailing slash, a query, a fragment, "http:x", a backslash, a space and port 65536.
+4. [x] Test "names every wrong variable with its rule, and no value", and live (both servers, two wrong variables each, second one with a fake password):
+
+> frontend@0.1.0 dev
+> node scripts/dev.mjs
+
+▲ Next.js 16.5.3 (Turbopack)
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 1678ms
+✓ Running next.config.ts took 87ms
+InvalidSettingsError: Invalid front-end settings:
+  - ENV must be "dev" or "production"
+  - FIREWALL_USER_ID must be a whole number from 1 to 2147483647
+
+   -> exit code 1, no answer on the port
+
+> frontend@0.1.0 start
+> node scripts/start.mjs
+
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 1018ms
+✓ Running next.config.ts took 152ms
+InvalidSettingsError: Invalid front-end settings:
+  - ENV must be "dev" or "production"
+  - SERVER_URL must start with http:// or https://, followed by a host and an optional port only (no user name, password, path, query or fragment)
+   -> exit code 1, no answer on the port
+5. [x] dev-port70000: GET / -> no answer | exit code 1; afterwards GET / -> no answer
+
+> frontend@0.1.0 dev
+> node scripts/dev.mjs
+
+Invalid front-end settings:
+  - PORT must be a whole number from 1 to 65535
+   prod-port70000: GET / -> no answer | exit code 1; afterwards GET / -> no answer
+
+> frontend@0.1.0 start
+> node scripts/start.mjs
+
+Invalid front-end settings:
+  - PORT must be a whole number from 1 to 65535
+6. [x] and 7. [x] A temporary page src/app/zz-probe/page.tsx (deleted before the commit) logged and threw:
+import { connection } from 'next/server';
+import { Suspense } from 'react';
+import type { ReactElement } from 'react';
+async function Probe(): Promise<ReactElement> {
+  await connection();
+  console.log('x');
+  console.debug('debug-line');
+  const loop: Record<string, unknown> = { a: 1 };
+  loop.self = loop;
+  console.warn('loop', loop);
+  throw new Error('probe failure');
+}
+export default function Page(): ReactElement {
+  return (
+    <Suspense fallback="...">
+      <Probe />
+    </Suspense>
+  );
+}
+   dev-good: GET / -> 200 | GET /zz-probe -> 200 | stopped by Ctrl+C after 0.2 s | exit code 0; afterwards GET / -> no answer
+▲ Next.js 16.5.3 (Turbopack)
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 1616ms
+✓ Running next.config.ts took 93ms
+2026-12-24 17:02:08 [info] : Front end starting {"ENV":"dev","PORT":3001}
+2026-12-24 17:02:08 [info] : - Cache Components enabled
+2026-12-24 17:02:08 [info] : - Partial Prefetching enabled
+2026-12-24 17:02:08 [info] : 
+ GET / 200 in 786ms (next.js: 441ms, application-code: 345ms)
+2026-12-24 17:02:13 [info] : x
+2026-12-24 17:02:13 [debug] : debug-line
+2026-12-24 17:02:13 [warn] : loop <ref *1> { a: 1, self: [Circular *1] }
+2026-12-24 17:02:13 [error] : ⨯ Error: probe failure
+    at Probe (frontend\.next\dev\server\chunks\ssr\[root-of-the-server]__1l3r5nbrjb21m._.js:37:11)
+    at runNextTicks (node:internal/process/task_queues:65:5)
+    at listOnTimeout (node:internal/timers:549:9)
+    at process.processTimers (node:internal/timers:523:7)
+2026-12-24 17:02:13 [error] : Request failed {"error":"probe failure","digest":"4235535740","method":"GET","path":"/zz-probe"}
+ GET /zz-probe?q=SECRET-QUERY 200 in 222ms (next.js: 68ms, application-code: 154ms)
+
+   prod-good: GET / -> 200 | GET /zz-probe -> 200 | stopped by Ctrl+C after 0.0 s | exit code 130; afterwards GET / -> no answer
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 595ms
+✓ Running next.config.ts took 72ms
+{"ENV":"production","PORT":3001,"level":"info","message":"Front end starting","timestamp":"2026-12-24 17:02:20"}
+{"level":"info","message":"x","timestamp":"2026-12-24 17:02:21"}
+{"level":"warn","message":"loop <ref *1> { a: 1, self: [Circular *1] }","timestamp":"2026-12-24 17:02:21"}
+{"level":"error","message":"⨯ Error: probe failure\n    at e (frontend\\.next\\server\\chunks\\ssr\\_169e7ryck5u_r._.js:59:17728)\n    at runNextTicks (node:internal/process/task_queues:65:5)\n    at listOnTimeout (node:internal/timers:549:9)\n    at process.processTimers (node:internal/timers:523:7)","timestamp":"2026-12-24 17:02:21"}
+{"digest":"3818000479","error":"probe failure","level":"error","message":"Request failed","method":"GET","path":"/zz-probe","timestamp":"2026-12-24 17:02:21"}
+   "x" is there once in each. "debug-line" is only in dev. The lines without a time are written by Next.js itself, directly to stdout.
+   Commands for 4-7: `npm run build`, then
+     python go.py dev-good "node scripts/dev.mjs"
+     ENV=production PORT=3001 SERVER_URL=http://localhost:3000 FIREWALL_USER_ID=1 python go.py prod-good "node scripts/start.mjs"
+     PORT=70000 python go.py dev-port70000 "cmd /c npm run dev"
+     ENV=production PORT=70000 SERVER_URL=http://localhost:3000 FIREWALL_USER_ID=1 python go.py prod-port70000 "cmd /c npm start"
+     ENV=nope FIREWALL_USER_ID=0 python go.py dev-two-wrong "cmd /c npm run dev"
+     ENV=nope PORT=3001 SERVER_URL=ftp://u:hunter2@x FIREWALL_USER_ID=1 python go.py prod-two-wrong "cmd /c npm start"
+   go.py starts run.py in its own console window, so that Ctrl+C reaches only that run, and prints its files. S = a temporary directory. run.py:
+import traceback
+# run.py <name> <command>: starts a server from frontend/, requests it, sends a real Ctrl+C to its console, prints all
+import subprocess,sys,time,urllib.request,urllib.error,ctypes,signal,os
+name,cmd=sys.argv[1],sys.argv[2]
+log=os.path.join(os.environ['S'],name+'.log')
+def get(path,**h):
+    try: return urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:3001'+path,headers=h),timeout=30).status
+    except urllib.error.HTTPError as e: return e.code
+    except OSError: return None
+sys.excepthook=lambda *a: open(log+'.sum','w').write('HARNESS ERROR '+''.join(traceback.format_exception(*a)))
+ctypes.windll.kernel32.SetConsoleCtrlHandler(None,False)  # the child must not inherit "ignore Ctrl+C"
+with open(log,'w') as f:
+    p=subprocess.Popen(cmd,stdout=f,stderr=subprocess.STDOUT)
+    status=None; end=time.time()+45
+    while time.time()<end and p.poll() is None and status is None:
+        status=get('/'); time.sleep(.5)
+    out=[f'GET / -> {status or "no answer"}']
+    if status:
+        out.append(f"GET /zz-probe -> {get('/zz-probe?q=SECRET-QUERY',Cookie='session=SECRET-COOKIE')}")
+        time.sleep(2)
+        signal.signal(signal.SIGINT,signal.SIG_IGN)
+        t=time.time(); ctypes.windll.kernel32.GenerateConsoleCtrlEvent(0,0)
+        try: p.wait(20); out.append(f'stopped by Ctrl+C after {time.time()-t:.1f} s')
+        except subprocess.TimeoutExpired: out.append('DID NOT STOP')
+    try: p.wait(5)
+    except subprocess.TimeoutExpired:
+        out.append('HANGS'); subprocess.run(['taskkill','/F','/T','/PID',str(p.pid)],capture_output=True)
+    out.append(f'exit code {p.returncode}; afterwards GET / -> {get("/") or "no answer"}')
+open(log+'.sum','w').write(f'{name}: '+' | '.join(out)+'\n')
+   Ctrl+C on Linux (stub instead of Next.js, node:24-alpine, throwaway container, `node scripts/start.mjs & kill -INT/-TERM`): the child got each signal and
+   the launcher returned the child's codes 7 and 8; a child ended by SIGKILL gave 137.
+8. [x] tests/unit/instrumentation.test.ts, "logs message, digest, method and path of a failed request, never headers or query": an async server component
+   throws and its error goes through onRequestError with Cookie and Authorization headers. Live, above: the probe page threw inside a real server, the request
+   had "Cookie: session=SECRET-COOKIE", and `grep -c SECRET-COOKIE` on both logs gave 0 and 0. (Q9 b)
+9. [x] Mutations: one line changed, `npx jest`, file restored. 1-3 are the spec's, 4-7 are extra:
+   drop the exit call                      1 failed, 99 passed   writes the names and rules to standard error and exits with 1 on wrong settings
+   drop the globalThis guard               1 failed, 99 passed   is one instance, also when the module is loaded twice
+   production logs at debug                2 failed, 98 passed   hides console.debug in production; writes one JSON object per line from info in production
+   no re-entry guard in the console        1 failed, 99 passed   does not call itself when printing an object logs again
+   the launcher does not check PORT        6 failed, 94 passed   the five start cases and "dev refuses a wrong PORT from .env.dev"
+   the logged path keeps its query         1 failed, 99 passed   logs message, digest, method and path of a failed request
+   the headers are logged                  1 failed, 99 passed   the same test
+   restored                                100 passed. `git status --short` was empty after the commits, so nothing is left over.
+10. [x] git ls-files frontend | grep -c "\.env" -> 1: frontend/.env.example
+11. [x] npm audit --omit=dev -> found 0 vulnerabilities. Full: 22 (18 moderate, 4 high), all under jest and jest-environment-jsdom, nothing outside dev tools:
+   high: parse5 7.0.0-8.1.0 (denial of service, GHSA-wp8c-jm64-5g84), through jsdom, @types/jsdom, jest-environment-jsdom
+   moderate: glob 9.0.0-14.0.5, minimatch 7.0.0-11.0.7, and because of them test-exclude, babel-plugin-istanbul, babel-jest, jest, jest-cli, jest-config,
+   jest-circus, jest-runner, jest-runtime, jest-snapshot, jest-resolve-dependencies, @jest/core, expect, globals, reporters, transform
+12. [x] grep -rn "process.env" frontend/src frontend/next.config.ts
+   src/instrumentation.ts:8 and :18 (NEXT_RUNTIME), src/server/env.ts:94 (comment) and :98. next.config.ts: none.
+13. [x] ./scripts/test-all.sh -> exit 0: Node 633, front end 100, Python 669 passed. With one front-end test broken by hand (heading level 1 -> 2): exit 1,
+   "frontend FAIL (exit 1)", the other two PASS; restored. scripts/test-all.ps1 -> exit 0 with the same three numbers.
+14. [x] Docs pages named under G1. R59, R60 and R65 are "Complete (spec 40)" in the review file. Its summary table was still at the state before spec 39; it now
+   has the numbers counted from the rows: 51 + 5 + 1 + 19 + 0 = 76 mandatory, front end 9 of the 19 missing.
+
+Requirements without a box: demo page, demo images and generated README deleted, AGENTS.md kept; Prettier settings copied; engines.node >=22; cacheComponents and
+partialPrefetching kept; server constants in env.ts, browser texts in src/config/ui.ts; .env.dev and .env.prod created on this machine. All done.
+
+---------- G3 FULL GATES (three services at the same time) ----------
+tsc 0
+tsc scripts 0
+
+✖ 10 problems (0 errors, 10 warnings)
+
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Tests:       633 passed, 633 total
+
+typecheck 0
+
+lint 0
+All matched files use Prettier code style!
+All files                 |     100 |      100 |     100 |     100 |                   
+Test Suites: 6 passed, 6 total
+Tests:       100 passed, 100 total
+build without settings 0
+
+Success: no issues found in 45 source files
+.....................................................                    [100%]
+629 passed in 12.02s
+.....................                                                    [100%]
+669 passed in 22.22s
+
+---------- G4-G5 ----------
+G4: nothing stubbed past a real failure. Real servers were started for criteria 4-8. The stub in the Linux signal check replaces Next.js, not our code.
+G5: git diff 76b0fee..HEAD -- '*test*': seven new files in frontend/tests/, and scripts/test-all.*. No existing test changed or removed; node-service/,
+python-rule-service/, contracts/ and ../kernel/ have no diff at all.
+
+---------- G6 SECURITY AUDIT: bash scripts/audit-g6.sh 76b0fee ----------
+Security audit (G6), diff base 76b0feedb28e64e6de902c7e7938d2d3506c083b
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 7
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 6
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 9
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 5
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 8
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 8
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 2567
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 13
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 38
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 3 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+Judgement:
+Input Validation: the four settings are checked with zod and digit-only rules. The front end takes no user input yet. No finding.
+ReDoS: three anchored patterns in src/, each one character class with one repeat, linear. No finding.
+Error Leakage: settings errors name rules, never values. Stacks go to stdout only, never to a page. No finding.
+Injection: launchNext.mjs starts Node with an argument list and no shell; the arguments come from the developer's own command line. No finding.
+Path Traversal: file paths only in tests and the fixed name .env.dev. No finding.
+XSS: React escapes; no raw HTML. No finding.
+Sensitive Data: the 8 matches are test values and comments. No env file is tracked. .next/static has none of localhost:3000, FIREWALL_USER_ID, X-User-Id,
+  SERVER_URL (0 files; the control "react" matches 4). No finding.
+Rate Limiting: the front end calls nothing yet. No finding.
+CORS: unchanged. No finding.
+Dependencies: 0 in production. 4 high (parse5) and 18 moderate in test tools, which see only our own components. Low; npm's only fix is an older Jest. See Notes.
+Authentication: none until stage 15 (T14, High, carried). No worse: both launchers bind 127.0.0.1, and nothing calls the API.
+Logging: onRequestError logs message, digest, method and path. An error message could hold input later: spec 43 must keep input out of its errors. In dev only,
+  Next.js itself prints each request line with its query string on the developer's terminal. Low.
+Critical 0, High 0 (outside dev tools), Medium 0, Low 2.
+
+---------- G7 RULES COMPLIANCE ----------
+Layers and import table: winston only in Logger.ts, both src/server/ files start with 'server-only', no client component. PORT is also read in
+  scripts/launchNext.mjs, outside src/ (Q9 a).   Types: explicit return types are an ESLint error in src/.   No any: ESLint error, 0 found.
+Errors: the one catch that does not rethrow ends the process; the other one prints the value another way.   Enums: Environment.   Naming: as node-service.
+Duplication: the number rule and the launcher exist once. The Logger resembles node-service's: two separate packages.
+
+---------- G8 DOCS ----------
+AGENT.md, README.md, QUICK_START.md, TESTING.md and the review file updated. 633 + 100 + 669 = 1402; 52 + 12 + 7 + 17 + 9 + 3 = 100.
+git grep -n -E "\b1302\b|both suites|two services|No front-end|no front end|once it exists" over *.md and scripts/*: left are dated records, the sentence about
+the broker between the two back-end services, and R21, now corrected. The CHANGELOG is written in spec 45 (ruling 24).
+
+---------- G9-G10 ----------
+G9: Q9 in fix_plan.md, four interpretations.   G10: Conventional Commits on feature/stage-13-front-end, nothing pushed; this entry is one added hunk at the end.
+MANUAL CHECKS: spec 40 has none. Spec 41 still needs M8. The review of spec 40 is open.
