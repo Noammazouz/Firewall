@@ -29445,3 +29445,108 @@ SESSION - 2026-12-24 - Q6 ANSWERED (Sonnet 5.6)
 ====================================================================================================
 USER: "yes to Q6". The moved contract file keeps its message unchanged inside the invalid/ wrapper. Recorded in ralph/fix_plan.md;
 no code or test changed, so no suite or audit was run.
+
+====================================================================================================
+SESSION - 2026-12-24 - SPEC 39 RE-REVIEW: sent back, 1 finding (Opus 5.6)
+====================================================================================================
+USER: "Review spec 39 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT (read with the Read tool this session) ----------
+AGENT.md (done only when Reviewed is ticked) | FIREWALL_RULES.md (Security Audit is its own step; Read tool: lines 1-40, the whole file was
+loaded into the session by the harness) | preflight.mdc (counts are measured, never copied) | CLAUDE.local.md (GET /rules must keep the kernel
+agent working) | tutor.mdc (no project code from me; suspended by ruling 20, confirmed in H2) | ralph/PROMPT.md (only the named test
+replacements) | ralph/REVIEW.md (valid only with §0-§8) | stages13-20-ralph-plan.md (rulings 17-19) | spec 39 (stored rules are not touched).
+frontend/AGENTS.md does not exist yet.
+
+---------- §1 ORIENT ----------
+<base> = 80f3809, HEAD = f231775, 14 commits. Full diff, the three implementer entries and the four earlier findings read.
+Since the last review (15de172): one new test, counts in documents and scripts, R13, the log, Q6. No product code.
+
+---------- §2 RUN AGAIN ----------
+The scripts were cut out of the pass 3 entry and run unchanged. Those that edit source files ran in clones outside the repo, the c9c14 script
+in two halves, so the working tree was never changed.
+  1      old code 7 failed / 140 passed (Node), 7 failed / 86 passed (Python); new code 147 and 93 passed. Reproduced
+  2-6    52 passed; 7 passed, 72 deselected. Reproduced
+  7      stored 1.2.3.4 is listed by Node; switch off and delete APPLIED; probe dropped; dev rules same count and hash. Reproduced
+  8      alone: Node at most 4.50 ms, Python at most 20.20 ms. Reproduced
+  9, 14  3 / 8 / 8 failed (Node), 3 / 6 failed (Python), 3 and 8 failed (14). The same numbers as logged
+  10     test diff read: the PROMPT.md replacements, the one approved in Q5, and additions
+  11, 12 27; no "domain" key in the agent's fixture; kernel/ unchanged; C12 0; R13 correct
+  13     POST /ports now has 5, one with whitelist
+  15     not met: G8 (finding 5)
+Full gates (Node and Python at the same time):
+  npx tsc --noEmit / -p tsconfig.scripts.json -> exit 0 / exit 0
+  npm run lint            -> 10 problems (0 errors, 10 warnings)
+  npm test                -> Test Suites: 43 passed, 43 total / Tests: 633 passed, 633 total
+  npx jest --coverage     -> All files | 100 | 94.83 | 99.42 | 100
+  mypy src                -> Success: no issues found in 45 source files
+  pytest tests/unit       -> 629 passed
+  pytest                  -> beside Jest: 1 failed, 668 passed (the known 50 ms timing test, 50.85 ms). Alone: 669 passed; that test 28.30 ms
+  alembic current         -> 0003_rule_direction (head)
+Against the Baseline: no new warning.
+
+Earlier findings:
+  1 whitelist test for /ports: test and mutation DONE (blacklist always -> "1 failed, 129 passed", the new test); "every document with a test
+    count is measured and updated" NOT done -> finding 5
+  2 README.md "it is 585 now" -> 633, only dated records left: DONE
+  3 R13: DONE
+  4 commands in the log: DONE; they run as pasted
+
+---------- §3 HUNT ----------
+  Weakened tests        none
+  Tests that cannot fail  mutations not tried before, all red: /ports always whitelist (1 failed), /ports publishes only the first value (3 failed),
+                        Python label may end with a hyphen (4 failed). Unmutated control: 130 passed
+  Changed behaviour     123 requests through buildTestApp to <base> and HEAD: 33 differ, all named in the spec (18 INVALID_PORT, 7 INVALID_DOMAIN,
+                        8 direction). GET /rules (all, ip, domain, port, urls, __proto__) is identical
+  Hostile input         1e400, -0, 1e308, 2^53+1, strings, objects, nested lists, __proto__, constructor, HTML, SQL, full-width and Arabic digits,
+                        U+0000, U+200B, 5000 characters: no 5xx
+  Two versions of one rule  both services pass all 93 contract cases; neither domain file changed since the 150 000-domain comparison
+  Browser leaks, server/browser split, untrue pages, accessibility: there is no front end yet
+  Errors                no stack or internal address
+  Secrets               0 in tracked files and in the diff; no env file in the diff
+  Scope                 nothing from the scope fence; no manifest or compose file changed
+  Stale docs            README.md:794 says 254 integration tests; jest --json counts 255. The README rows add up to 632, the headline says 633:
+                        finding 5. AGENT.md, QUICK_START, TESTING.md, the review file and both test-all scripts are right
+  Prose requirements    part E.3 is now complete
+  Spec defects          none. Q6 answered
+  My own two slips, both repeated correctly: the first probe shared a clone with the criterion 1 script, and the first /ports mutations used
+  an option Jest 30 no longer has, so no test ran. Only the second runs are reported above.
+
+---------- §4 SECURITY AUDIT ----------
+1. The pass 3 entry has the whole script output and 12 judgements.
+2. Own run of scripts/audit-g6.sh 80f3809: 19 moderate / 0 with --omit=dev / pip-audit none; 12 controls matched; real secrets 0; RESULT: OK, exit 0.
+   Own findings:
+  1  Input Validation  better: nothing newly accepted in 123 requests; the schema checks the type, the value object the range
+  2  ReDoS             none. Anchored, bounded patterns per label; 100 000 characters in at most 20.20 ms
+  3  Error Leakage     none. The direction message is fixed; the port message has only the number sent
+  4  Injection         none. No query changed; SQL-like domains answer 400
+  5  Path Traversal    none. No file access
+  6  XSS               Low, known: errors repeat the sent domain, as JSON. Carried to spec 44 (Note)
+  7  Sensitive Data    none. The gaps of the audit script stay open until spec 38a
+  8  Rate Limiting     unchanged
+  9  CORS              unchanged. The one matching line is README text
+  10 Dependencies      Low, known: 19 moderate, dev only. No manifest changed
+  11 Authentication    T14 (High) stays carried to stage 15. No port or address newly published, so it is no worse
+  12 Logging           none. No log call added
+3. No open Critical or High from this spec.
+
+---------- §5 RULES ----------
+Layers and import table: Domain.ts imports only the domain error, domain.py only domain modules and option. Types: no any, return types
+explicit, RuleMode in the new test. Errors: nothing swallowed. Naming: LABEL / DIGITS_ONLY alike in both. Duplication: one noDirection schema.
+Packages: none. Ambiguity: Q5 and Q6 answered by the user. Docs committed with the spec. Conventional Commits on feature/stage-13-front-end;
+nothing on main; not pushed (19 ahead of origin). AI log: one hunk, 880 added, 0 removed. G1-G10 present; G8 not complete (finding 5).
+
+---------- §6 AGAINST THE BRIEF ----------
+  Requirement                                              | Status | Evidence
+  R12 input validation                                     | ✅ | both services refuse all B2 cases; review file agrees
+  R13 (T9 part) INVALID_PORT for a bad port                | ✅ | 18 probe requests; review file names only X-User-Id: 1.5 as open
+  R28 "Successful input - at least 3-4 tests with different parameters" | ✅ | 6 / 6 / 5 / 5 / 6 / 7; both modes on /ports; review file agrees
+  T10, T11                                                 | ✅ | 400 and nothing published; marked done
+
+---------- §7 MANUAL ----------
+None: the plan's table and REVIEW.md §7 list no manual check for spec 39. The first one is M8 (spec 41).
+
+---------- §8 VERDICT: SENT BACK (1 finding) ----------
+5 Low: README.md:794 says 254 integration tests, measured 255.
+WHAT: code, tests and evidence are right; one number in the README is not. WHY BACK: finding 1 asked for every document with a test count, and
+the pass 3 entry says all were updated. BEST PRACTICE: yes for the code and the tests.
