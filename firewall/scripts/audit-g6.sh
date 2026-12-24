@@ -13,7 +13,9 @@
 #   2. one row per category of the "Security Checklist" in .cursor/rules/FIREWALL_RULES.md: the pattern,
 #      the number of ADDED lines in `git diff <base>` that match it, a control - the same pattern run
 #      over tracked files where it must match - and samples: lines the pattern must or must not match.
-#      The control proves that one alternative of the pattern works, the samples prove the others.
+#      The control proves that one alternative of the pattern works. The samples prove every top-level
+#      alternative: each has a line that nothing else in the pattern matches. The options inside a group,
+#      as in req\.(body|params|query|headers), are not proved one by one.
 #   3. how often the real secrets appear in tracked files, in the diff and in every commit of <base>..HEAD,
 #      messages included (counts only, never a value). NUL bytes are removed first, so UTF-16 is found too.
 #
@@ -24,7 +26,8 @@
 #   - an audit gave no result
 #   - a control matched nothing, or a sample gave the wrong result
 #   - a real secret was found
-#   - .env.dev is missing, or a value is missing or empty in .env.dev or in an existing .env.prod
+#   - .env.dev is missing, or a value is missing, empty or not readable (see env_value) in .env.dev or in
+#     an existing .env.prod
 #   - a search could not run
 # A missing .env.prod is not a failure. The last line names every value that was not searched for.
 
@@ -71,10 +74,13 @@ start_audit() {
   ( cd "$directory" && "$@" >"$WORK/$index.out" 2>&1; echo $? >"$WORK/$index.status" ) &
 }
 
+# The options overrule the user's npm settings. With offline=true npm asks nobody, and with omit=dev or
+# NODE_ENV=production the full audit skips packages; each then says "found 0 vulnerabilities".
 for service in node-service frontend; do
   [[ -f "$service/package.json" ]] || continue
-  start_audit "$service: npm audit" "$service" npm audit
-  start_audit "$service: npm audit --omit=dev" "$service" npm audit --omit=dev
+  start_audit "$service: npm audit" "$service" \
+    npm audit --offline=false --include=dev --include=optional --include=peer
+  start_audit "$service: npm audit --omit=dev" "$service" npm audit --offline=false --omit=dev
 done
 start_audit "python-rule-service: pip-audit" python-rule-service "$PIP_AUDIT" -r requirements.txt
 
@@ -137,6 +143,7 @@ row "Input Validation" \
 + const ids = req.body.ids;
 + const parsed = AddRulesSchema.safeParse(input);
 + command = CreateRules.model_validate(payload)
++ const body = JSON.parse(text);
 + const value = formData.get('value');
 + const { tab } = await searchParams;
 - const total = rules.length;
@@ -160,6 +167,9 @@ row "Error Leakage" \
 + const text = String(error);
 + const text = String(err);
 + const text = String(e);
++ log.error("failed", stack_info=True)
++ log.error("failed", exc_info=True)
++ import traceback
 - const text = String(port);
 SAMPLES
 row "Injection" \
@@ -173,6 +183,12 @@ row "Injection" \
 + childProcess.spawnSync(cmd)
 + execFile(cmd)
 + await db.execute(query);
++ const run = new Function(source);
++ execSync(cmd)
++ import subprocess
++ os.system(cmd)
++ sql.raw(source)
++ await db.run(sql`select ${value}`);
 - pattern.exec(text)
 - const match = LABEL.exec(value);
 - await addIpRules.execute(input);
@@ -182,15 +198,22 @@ row "Path Traversal" \
   node-service/tests python-rule-service/scripts <<'SAMPLES'
 + const raw = await readFile(name);
 + const file = path.join(root, name);
++ await writeFile(name, raw);
++ const stream = createReadStream(name);
++ res.sendFile(name);
++ app.use(express.static(root));
 + with open(name) as handle:
 + source = Path(name)
++ size = os.path.getsize(name)
 - await connection.reopen(name);
 SAMPLES
 row "XSS" \
-  'dangerouslySetInnerHTML|innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html' \
+  'innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html' \
   node-service/src <<'SAMPLES'
 + <div dangerouslySetInnerHTML={{ __html: value }} />
 + element.innerHTML = value;
++ document.write(value);
++ const type = 'text/html';
 + res.status(200).json(body);
 - return <td>{rule.value}</td>;
 SAMPLES
@@ -208,6 +231,7 @@ row "Rate Limiting" \
   node-service/src <<'SAMPLES'
 + const limiter = rateLimit(options);
 + router.post('/ips', handler);
++ const max = CONSTANTS.RATE_LIMIT.WRITE;
 - const rules = await getRules();
 SAMPLES
 row "CORS" \
@@ -215,6 +239,8 @@ row "CORS" \
   node-service/src <<'SAMPLES'
 + app.use(cors(options));
 + res.setHeader('Access-Control-Allow-Origin', value);
++ if (allowedOrigins.includes(value)) return;
++ origin: true,
 - const source = rule.direction;
 SAMPLES
 row "Dependencies" \
@@ -232,6 +258,11 @@ row "Authentication" \
   node-service/src python-rule-service/src <<'SAMPLES'
 + const user = req.header('X-User-Id');
 + const store = await cookies();
++ const header = req.headers.authorization;
++ const scheme = 'Bearer';
++ import jwt from 'jsonwebtoken';
++ const user = session.user;
++ if (!isAuthenticated(user)) return;
 - const rule = rules[0];
 SAMPLES
 row "Logging" \
@@ -245,14 +276,16 @@ SAMPLES
 
 # ---- 3. The real secrets ---------------------------------------------------------------------------
 
-# env_value <file> <name> : the value of the last NAME= line, without CR or one layer of quotes
+# env_value <file> <name> : the value of the last NAME= line, as Compose and `source` read it: without CR,
+# one layer of quotes, spaces after the value, or a comment (a # with a space before it). Prints nothing for a
+# line that needs guessing (escapes, $, quotes inside, tabs, text after a closing quote); check_value then fails.
 env_value() {
-  local value
-  value="$(sed -n "s/^$2=//p" "$1" | tail -n 1 | tr -d '\r')"
-  if [[ ${#value} -ge 2 && ( "$value" == \"*\" || "$value" == \'*\' ) ]]; then
-    value="${value:1:${#value}-2}"
+  local line end='( +#.*| *)$'
+  local bare="^([^[:space:]\"'\\\\\$\`]*)$end" double="^\"([^\"\\\\\$\`]*)\"$end" single="^'([^'\\\\]*)'$end"
+  line="$(sed -n "s/^$2=//p" "$1" | tail -n 1 | tr -d '\r')"
+  if [[ "$line" =~ $bare || "$line" =~ $double || "$line" =~ $single ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
   fi
-  printf '%s' "$value"
 }
 
 # url_password <url> : the password between "user:" and "@host", or nothing if there is none
@@ -311,9 +344,9 @@ check_value() {
   local label="$1" value="$2" placeholder="$3" tracked in_diff in_history
   shift 3
   if [[ -z "$value" ]]; then
-    echo "$label: missing or empty - not checked"
+    echo "$label: missing, empty or not readable - not checked"
     fail "there is no value to search for"
-    NOT_CHECKED+=("$label (missing or empty)")
+    NOT_CHECKED+=("$label (missing, empty or not readable)")
     return
   fi
   if [[ "$value" == "$placeholder" ]]; then

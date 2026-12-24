@@ -167,8 +167,12 @@ and `POSTGRES_PASSWORD` of `.env.dev` / `.env.prod` appear in tracked files, in 
 | Exit | When |
 |---|---|
 | 0 | none of the below. Audit findings and category matches do not change the exit code: the reader judges them |
-| 1 | an audit gave no result; a control or a sample failed; a real secret was found; a search could not run; `.env.dev` is missing; a value is missing or empty in `.env.dev`, or in `.env.prod` if that file exists; no password can be read from a `CLOUDAMQP_URL` |
+| 1 | an audit gave no result; a control or a sample failed; a real secret was found; a search could not run; `.env.dev` is missing; a value is missing, empty or not readable in `.env.dev`, or in `.env.prod` if that file exists; no password can be read from a `CLOUDAMQP_URL` |
 | 2 | missing or unknown `<base>` |
+
+A value is read as Compose and `source` read it: without quotes, a comment or spaces after it. A line they could read
+differently (a backslash, `$`, a tab, a quote inside the value, text after the closing quote) is "not readable". npm settings such
+as `offline` or `omit=dev` do not change the audits: the script overrules them.
 
 A missing `.env.prod` and a value that is still the `.env.example` placeholder do not fail. The last line names them as
 `NOT CHECKED`, so an OK never covers a value that was not searched for.
