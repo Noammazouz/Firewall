@@ -70,13 +70,13 @@ Promise: `<promise>AUDIT-GAPS-COMPLETE</promise>` · max iterations 10 · before
 Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22) — includes the packages in ruling 16
   - [x] Implemented
-  - [ ] Reviewed
-  - **Review findings** (evidence in the log, "SPEC 40 REVIEW: sent back"). All 14 criteria reproduced; these are gaps beside them.
-    1. **No test notices when the front end listens on every network interface** (Low). `scripts/launchNext.mjs` passes `-H 127.0.0.1` because there is no login
+  - [x] Reviewed (2026-12-24, pass in the second review; findings 1-2 closed; C1 and C2 carried to spec 44, see Notes)
+  - **Review findings** (evidence in the log, "SPEC 40 REVIEW: sent back"). All 14 criteria reproduced; these are gaps beside them. **All closed.**
+    1. *Closed.* **No test notices when the front end listens on every network interface** (Low). `scripts/launchNext.mjs` passes `-H 127.0.0.1` because there is no login
        yet (ruling 12). Without it all 100 tests pass and the server listens on `0.0.0.0:3001` and `[::]:3001`. PROMPT.md asks for a mutation run for
        every new guard. *Done when:* a test covers both `dev` and `start`; removing `'-H', '127.0.0.1'` turns it red (output pasted), restored it is green;
        every document with a test count is measured and updated.
-    2. **AGENT.md:72 promises a check that does not happen** (Low). It says the type check covers `scripts/`. `npx tsc --noEmit --listFilesOnly` lists no file of
+    2. *Closed.* **AGENT.md:72 promises a check that does not happen** (Low). It says the type check covers `scripts/`. `npx tsc --noEmit --listFilesOnly` lists no file of
        `scripts/`, and `src/config/wholeNumber.mjs` is loaded without checking its types. A wrong type in both files and an undefined name in `launchNext.mjs`
        leave `npm run typecheck` and `npm run lint` at exit 0. *Done when:* `npm run typecheck` exits non-zero for a wrong type in `scripts/launchNext.mjs` and in
        `src/config/wholeNumber.mjs`, and for an undefined name in `launchNext.mjs` (three outputs pasted, files restored), and AGENT.md:72 is true.
@@ -209,3 +209,5 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Review of spec 40: the domain timing test failed once inside `test-all.sh` (0.062 s against 0.05) and passed on the repeat. Known, see the notes above.
 - Spec 40, pass 2, for spec 41: `launcher.test.ts` pins that `npm run dev` and `npm start` listen on `127.0.0.1`. The container needs another address: give it there, not by
   changing the launcher's default.
+- Review of spec 40, C2 (Low), for spec 44: for a malformed `Next-Action` header Next.js itself logs a warning with the value it received and a stack, through our logger.
+  Not a credential, but it is raw visitor input in the log. Decide there whether to accept it; test the server actions with a malformed ID.

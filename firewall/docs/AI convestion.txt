@@ -32489,3 +32489,86 @@ missed by the first grep and is fixed too. The CHANGELOG is written in spec 45 (
 G9: nothing to interpret, no new Question. checkJs also covers eslint.config.mjs, which is more than the finding asks for.
 G10: Conventional Commits on feature/stage-13-front-end, nothing pushed; this entry is one added hunk at the end.
 MANUAL CHECKS: spec 40 has none. The review of this pass is open.
+
+SESSION - 2026-12-24 - SPEC 40 REVIEW: pass (second review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 40 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (the audit is a separate step); FIREWALL_RULES.md (explicit return types, no swallowed errors); preflight.mdc (verify by
+executing); CLAUDE.local.md (12 categories and pip-audit on every pass); tutor.mdc (suspended for this loop, H2); PROMPT.md (every new guard gets a mutation
+run); REVIEW.md (§0-§8 all present); stages13-20-ralph-plan.md (ruling 12: 127.0.0.1 only); spec 40 (names and rules, never values); frontend/AGENTS.md
+(the bundled Next.js docs come first).
+
+---------- §1 ORIENT ----------
+<base> = 76b0fee, 8 commits, the fixes are 42f600a. The diff was read in full except package-lock.json (judged by npm audit; package.json is unchanged since the
+first review). Both implementer entries and the first review with its two findings were read.
+
+---------- §2 RUN AGAIN (three services at the same time) ----------
+Node: tsc 0; tsc scripts 0; lint 0 errors, 10 warnings; npm test 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+Python: mypy no issues, 45 files; unit 629 passed; full 669 passed.
+Front end: typecheck 0; lint 0; format:check clean; coverage 100 / 100 / 100 / 100, 6 suites, 102 passed; build without the four variables 0.
+No new warning against the Baseline.
+FINDING 1 [closed]: without -H 127.0.0.1 both listen tests are red (2 failed, 100 passed), restored 102 passed. Every test count is measured and updated.
+FINDING 2 [closed]: a wrong type in launchNext.mjs, one in wholeNumber.mjs and an undefined name: typecheck exit 2 each time, restored 0. `tsc --listFilesOnly`
+  lists dev.mjs, start.mjs, launchNext.mjs and wholeNumber.mjs, so AGENT.md:72 is true.
+Criteria: 1, 2 above.   3 [ok] env.test.ts passed, 52 rows and cases as before.   4 [ok] two wrong settings in dev and production: both names, no value, exit 1.
+5 [ok] PORT=70000: npm run dev and npm start, no answer, exit 1.   6 [ok] GET / -> 200 and the start line.   7 [ok] "x" once in each, debug-line only in dev.
+8 [ok] Jest test; SECRET-COOKIE and hunter2 in 0 lines of the six logs.   9 [ok] 1, 1 and 2 tests red.   10 [ok] 1, .env.example.
+11 [ok] --omit=dev 0; full 22 (18 moderate, 4 high).   12 [ok] only instrumentation.ts and env.ts.
+13 [ok] test-all.sh exit 0; with a broken front-end test exit 1, "frontend FAIL"; test-all.ps1 exit 0.   14 [ok] docs, R59, R60, R65, G1-G10.
+The changed exit-code line on Linux, the implementer's stub and check.sh: 7 after SIGINT, 8 after SIGTERM, 137 after the child's SIGKILL.
+Commands: run.py, go.py, mutate.py and the probe page were cut out of the log with sed and run unchanged.
+
+---------- §3 HUNT ----------
+Weakened tests: none. Since the first review the only removed lines in '*test*' are the two count comments in scripts/test-all.*.
+Tests that cannot fail: 8 mutations the implementer did not try, all red: -H 0.0.0.0; -H localhost; -H only for dev; -H only for start; the child's exit code
+  dropped; dev.mjs with a wrong command name; start.mjs without its argument; env.ts passing a number to the port rule (the last three by the type check).
+Changed behaviour: node-service, python-rule-service, contracts, ../kernel and the compose files have no diff, so GET /rules is identical.
+Hostile input, live on `npm start`: /%00, /__proto__, /.env.dev, /%2e%2e/.env.dev -> 404; ?q=<script> -> 200 and not in the log; POST -> 405; a malformed
+  Next-Action -> 400 (C2 below).   Listen address: netstat shows 127.0.0.1:3001 only; the machine's own LAN address refuses the connection.
+Two versions of one rule: one port rule.   Browser leaks: localhost:3000, FIREWALL_USER_ID, X-User-Id, SERVER_URL, api/firewall, winston in 0 files of
+  .next/static; control "react": 4.   Server and browser split: no 'use client'.   Untrue pages: the product name only.
+Errors: stacks go to stdout only.   Accessibility: unchanged, one h1 in main, lang="en".   Secrets: only the .env.example files are tracked.
+Scope: no new package; checkJs also covers eslint.config.mjs, harmless.   Stale docs: no current 1302, 1402 or 100 is left; 52 + 12 + 7 + 17 + 11 + 3 = 102,
+  633 + 102 + 669 = 1404.   Prose requirements: done.   Spec defects: none beyond Q9, which the user answered.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, 76b0fee: npm audit 19 moderate (node-service), 22 (frontend),
+--omit=dev 0 and 0, pip-audit none; added lines 7 6 9 5 10 0 8 0 0 2567 13 38, as logged; every secret count 0; RESULT: OK, exit 0.
+  Input Validation: four settings, strict, all reported at once; nothing a visitor sends is used. No finding.
+  ReDoS: one character class with one repeat per pattern, on settings only. No finding.
+  Error Leakage: no message or stack in a page; settings errors have no values. No finding.
+  Injection: spawn with an argument list and no shell. The listen test preloads a file it wrote itself. No finding.
+  Path Traversal: fixed names; .env.dev is not served. No finding.
+  XSS: React text only. No finding.
+  Sensitive Data: nothing in files, diff, history or the browser bundle. No finding.
+  Rate Limiting: the front end calls nothing yet. No finding.
+  CORS: unchanged. C1 of the first review (unknown Host answered with 200, no framing protection) is still there: Low, carried to spec 44.
+  Dependencies: 0 in production; the 22 are in the Jest tree. Low, carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15 and is no worse: loopback only, and now a test keeps it so.
+  Logging: no headers and no query string in our own lines. C2, Low: for a malformed Next-Action header Next.js itself warns with the value it received and a
+    stack, and that goes through our logger. Not a credential, JSON-escaped in production, reachable from this machine only. Carried to spec 44.
+Cross-site requests: there are no server actions yet. A visitor without login sees only the product name. Once there is a login, its cookie is not logged.
+Critical 0, High 0 (outside dev tools), Medium 0, Low 4 (C1, C2, the dev tools, Next.js printing query strings in dev).
+
+---------- §5 RULES ----------
+Layers and import table: winston only in Logger.ts, no fetch, both src/server/ files start with 'server-only'; process.env as in the table plus Q9 a.
+Types: no any; scripts/ now strict too.   Fixed lists: Environment, LogLevel, the signal tuple.   Errors: none swallowed.   Naming: clear.   Duplication: none.
+Packages: none added.   Ambiguity: Q9 answered.   Docs: the counts are in 42f600a with the tests, the log in 873661d.
+Commits: Conventional, on feature/stage-13-front-end; the 8 commits are not pushed, main is untouched.   AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R59 env.ts with zod, "the server should error and halt" | ✅ | criteria 3, 4, 5: exit code 1 in dev and production |
+| R60 winston, console always, info in production, everything in dev, through instrumentation.ts, takes over console.log() | ✅ | criteria 6, 7 |
+| R65 .env.dev, .env.prod, .env.example | ✅ | criterion 10; both real files exist and are ignored |
+The review file says "Complete (spec 40)" for the three, which matches.
+
+---------- §7 MANUAL CHECKS ----------
+Spec 40 has none, and it is not the last spec of the stage.
+
+---------- §8 VERDICT: PASS ----------
+WHAT: the listen address is pinned by a test that asks the real Next.js, and the type check covers the launchers. WHY: there is no login, so the loopback
+address is the only thing that keeps the page off the network. BEST PRACTICE: yes. Open: C1 and C2 for spec 44, the dev-tool advisories for spec 45.
+My probe page, mutations, stub and servers are removed; only this entry and fix_plan.md changed.
