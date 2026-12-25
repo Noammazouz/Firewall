@@ -33590,3 +33590,258 @@ Q14 holds how the 404 answer was read: `/` without a tab must open Overview, so 
 
 ---------- §8 VERDICT ----------
 SENT BACK, 4 findings, in ralph/fix_plan.md: 1 and 2 are Low gaps, 3 and 4 are the user's change of item 2. M9 is observed; the next review repeats only the changed parts.
+
+
+SESSION - 2026-12-25 - SPEC 42, LAYOUT, PASS 2: the four review findings (Ralph loop, implementer; run by Opus 5.6, not Sonnet)
+====================================================================================================
+<base> = 74cdb3d. Commits: "feat(frontend): open Overview at / and answer 404 for a wrong tab", "test(frontend): pin that a wrong tab value is never printed".
+USER: started the loop.
+
+G1 - RULES READ THIS ITERATION
+AGENT.md (one command per gate) | FIREWALL_RULES.md (validate at the boundary; absent values are typed as absent) | preflight.mdc (a tick is a claim, output is evidence) |
+CLAUDE.local.md (the audit is its own step; tutor mode suspended by ruling 20, H2) | frontend/AGENTS.md (the bundled Next.js docs come first).
+Next.js pages used, in node_modules/next/dist/docs/app/api-reference/: file-conventions/{proxy,loading,not-found}.md, functions/not-found.md.
+
+WHAT
+- src/config/ui.ts: DEFAULT_TAB is Overview. src/config/navigation.ts: selectTab gives `undefined` for a wrong value; it is the only rule for a valid tab.
+- src/proxy.ts (new): for `/` with a wrong value, a rewrite to Next.js's own not-found address. src/app/page.tsx calls notFound() if a wrong value still gets there.
+- src/app/layout.tsx: the skip link's look. Tests: tabs bar, skip link target, proxy, 404.
+WHY: review findings 1-4 (Q14). BEST PRACTICE: yes. The Next.js docs name this check in the proxy as the way to get a real 404 with a page that is sent in parts.
+Known gap: the proxy now runs on every request for `/`. It only compares text with five keys.
+
+THE FINDINGS
+1 [ok] "home page > has the tabs bar" and "root layout > has a skip link whose target can take the focus". Mutations F1a and F1b below are red.
+2 [ok in the code; the look is for the user in the re-review, NOT seen in a browser by me] On focus the link is now a yellow box (amber-300) with dark bold text, on top of
+   the dark Navbar. It is `absolute`, 8 px from the top and left edge, as wide as its text, with z-index 10, so nothing covers it. The outline is yellow too (the general
+   rule uses the text's colour, dark on the dark Navbar would not be seen): 2 px wide, 2 px away, so it takes 4 of the 8 px and all four sides are in the window.
+   Height: 32 px + 8 px above + 4 px outline = 44 px, less than the Navbar's 56 px (calculated from the classes). The compiled CSS, in the order of the file:
+     :focus-visible{outline-offset:2px;outline:2px solid}   .focus\:not-sr-only:focus{...position:static;overflow:visible}   .focus\:absolute:focus{position:absolute}
+     .focus\:top-2:focus{top:calc(var(--spacing) * 2)}   .focus\:left-2:focus{left:calc(var(--spacing) * 2)}   .focus\:outline-amber-300:focus{outline-color:var(--color-amber-300)}
+   `absolute` comes after `static`, and the outline colour after the general rule, so both win.
+3 [ok] `/` shows Overview, marked in all three navigations; /rules leads to /?tab=rules. Output below. The logo and the home icon are links to `/`.
+4 [ok] 404 with the not-found page, Navbar and Footer on dev, `npm start` and the standalone server. Every tab, /profile and /settings answer 200. Mutations F4a-F4h are red.
+
+ACCEPTANCE CRITERIA
+1 [ok], 2 [ok] tests/unit/components/layout.test.tsx (13) and navigation.test.ts (21), unchanged lists and marks, in the 179 below.
+3 [ok] and 4 [ok] output below. 3 is read as in Q12.
+5 [ok] $ grep -rln "use client" src   -> src/components/layout/CurrentLinkList.tsx. Why: only the browser knows the current tab in the root layout.
+6 [ok] scratch edit { key: 'sixth', label: 'Sixth' }, npm run typecheck:
+   src/components/layout/MainView.tsx(11,7): error TS2741: Property 'sixth' is missing in type [...]   (also in tests/unit/components/layout.test.tsx). Restored: exit 0.
+7 [ok] G3.   8 [ok] R61 was already Complete and still is; no row changed.
+Manual M9: the changed parts (findings 2-4) are OPEN, for the user.
+
+THE LIVE SCRIPT, run as: MSYS_NO_PATHCONV=1 bash live.sh http://127.0.0.1:3001
+    B=$1; O=$(cygpath -m "$(mktemp)")
+    get(){ curl -s -g -o "$O" -w '%{http_code} %{redirect_url}' "$B$1"; }
+    h1(){ grep -oE '<h1[^>]*>[^<]*' "$O" | sed 's/.*>//' | paste -sd'|'; }
+    nav(){ grep -c 'aria-label="Main"' "$O"; }
+    marks(){ grep -oE 'aria-current="page"[^>]*href="[^"]*"' "$O" | sed 's/.*href=//' | paste -sd' '; }
+    echo "--- criterion 4: address | status | h1 | title | description | Navbar | footer | aria-current"
+    for p in "" "?tab=overview" "?tab=kernel" "?tab=rules" "?tab=api" "?tab=logs" profile settings rules nope "profile?tab=nope" "rules?tab=nope"; do
+      s=$(get "/$p"); echo "/$p | $s | $(h1) | $(grep -oE '<title>[^<]*' "$O" | sort -u | sed 's/<title>//' | paste -sd'|') | $(grep -c '<meta name="description"' "$O") | $(nav) | $(grep -c '<footer' "$O") | $(marks)"
+    done
+    echo "--- criterion 3: query | status | h1 | Navbar | footer | aria-current | value outside Next.js's own scripts | raw attack text anywhere"
+    for q in 'tab=' 'tab' 'tab=nope' 'tab=rules&tab=api' 'tab=<script>alert(1)</script>' 'tab=__proto__' \
+      'tab=</script><script>alert(1)</script>' 'tab="><img%20src=x%20onerror=alert(1)>' "tab=';alert(1)//" 'other=</script><script>alert(1)</script>'; do
+      s=$(get "/?$q")
+      out=$(sed -E 's/<script[^>]*>[^<]*<\/script>//g' "$O" | grep -oE 'nope|alert|__proto__|onerror|tab=rules&(amp;)?tab=api' | wc -l)
+      raw=$(grep -oF -e '<script>alert' -e '<img src=x' -e "';alert(1)" "$O" | wc -l)
+      echo "?$q | $s | $(h1) | $(nav) | $(grep -c '<footer' "$O") | $(marks) | $out | $raw"
+    done
+    echo "--- control: the same two counts on a page that does contain them"
+    printf '%s' '<p>nope</p><script>alert(1)</script>' > "$O"
+    echo "$(sed -E 's/<script[^>]*>[^<]*<\/script>//g' "$O" | grep -oE 'nope|alert' | wc -l) $(grep -oF '<script>alert' "$O" | wc -l)"
+    echo "--- a foreign Host header must not send the server elsewhere"
+    for h in evil.test example.com:80 localhost:3001; do echo "$h $(curl -s -o "$O" -w '%{http_code}' -H "Host: $h" "$B/?tab=nope") $(h1)"; done
+    rm "$O"
+
+ITS OUTPUT (dev stack, after `restart frontend`)
+    --- criterion 4: address | status | h1 | title | description | Navbar | footer | aria-current
+    / | 200  | Overview | Overview | FireWall | 1 | 1 | 1 | "/?tab=overview" "/?tab=overview" "/?tab=overview"
+    /?tab=overview | 200  | Overview | Overview | FireWall | 1 | 1 | 1 | "/?tab=overview" "/?tab=overview" "/?tab=overview"
+    /?tab=kernel | 200  | Kernel Modules | Kernel Modules | FireWall | 1 | 1 | 1 | "/?tab=kernel" "/?tab=kernel" "/?tab=kernel"
+    /?tab=rules | 200  | Firewall Rules | Firewall Rules | FireWall | 1 | 1 | 1 | "/?tab=rules" "/?tab=rules" "/?tab=rules"
+    /?tab=api | 200  | API Interface | API Interface | FireWall | 1 | 1 | 1 | "/?tab=api" "/?tab=api" "/?tab=api"
+    /?tab=logs | 200  | Logs &amp; Testing | Logs &amp; Testing | FireWall | 1 | 1 | 1 | "/?tab=logs" "/?tab=logs" "/?tab=logs"
+    /profile | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    /settings | 200  | Settings | Settings | FireWall | 1 | 1 | 1 | "/settings" "/settings"
+    /rules | 307 http://127.0.0.1:3001/?tab=rules |  |  | 0 | 0 | 0 |
+    /nope | 404  | Page not found | Page not found | FireWall | 1 | 1 | 1 |
+    /profile?tab=nope | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    /rules?tab=nope | 307 http://127.0.0.1:3001/?tab=rules |  |  | 0 | 0 | 0 |
+    --- criterion 3: query | status | h1 | Navbar | footer | aria-current | value outside Next.js's own scripts | raw attack text anywhere
+    ?tab= | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=nope | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=rules&tab=api | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=<script>alert(1)</script> | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=__proto__ | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=</script><script>alert(1)</script> | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab="><img%20src=x%20onerror=alert(1)> | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=';alert(1)// | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?other=</script><script>alert(1)</script> | 200  | Overview | 1 | 1 | "/?tab=overview" "/?tab=overview" "/?tab=overview" | 0 | 0
+    --- control: the same two counts on a page that does contain them
+    1 1
+    --- a foreign Host header must not send the server elsewhere
+    evil.test 404 Page not found
+    example.com:80 404 Page not found
+    localhost:3001 404 Page not found
+
+THE OTHER TWO SERVERS, on port 3009 (written as 3001 for the comparison), ENV=production SERVER_URL=http://localhost:3000 FIREWALL_USER_ID=1:
+  start: `node scripts/start.mjs` (= npm start)   standalone: `HOSTNAME=127.0.0.1 node --import ./src/config/checkPort.mjs .next/standalone/server.js`
+    ## diff dev / start
+    8,9c8,9
+    < /profile | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    < /settings | 200  | Settings | Settings | FireWall | 1 | 1 | 1 | "/settings" "/settings"
+    ---
+    > /profile | 200  | Profile | Profile | FireWall | 1 | 1 | 1 |
+    > /settings | 200  | Settings | Settings | FireWall | 1 | 1 | 1 |
+    12c12
+    < /profile?tab=nope | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    ---
+    > /profile?tab=nope | 200  | Profile | Profile | FireWall | 1 | 1 | 1 |
+    ## diff dev / standalone
+    8,9c8,9
+    < /profile | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    < /settings | 200  | Settings | Settings | FireWall | 1 | 1 | 1 | "/settings" "/settings"
+    ---
+    > /profile | 200  | Profile | Profile | FireWall | 1 | 1 | 1 |
+    > /settings | 200  | Settings | Settings | FireWall | 1 | 1 | 1 |
+    12c12
+    < /profile?tab=nope | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    ---
+    > /profile?tab=nope | 200  | Profile | Profile | FireWall | 1 | 1 | 1 |
+  The only difference: /profile and /settings are static in production, the browser sets their mark. Known from pass 1.
+Foreign Host header: checked because the rewrite's address is built from the request. The server answers its own page, it does not connect to that host.
+
+MUTATIONS, one each, run with: npx jest tests/unit/app tests/unit/components tests/unit/config/navigation.test.ts tests/unit/proxy.test.ts   (72 tests; F4h: tests/unit/app only)
+  F1a <TabsBar /> removed from the home page: 1 failed | F1b tabIndex removed from PageMain: 1 failed | F3 rules is the default again: 7 failed |
+  F4a proxy lets everything through: 7 failed | F4b proxy runs on /profile instead of /: 3 failed | F4c repeated value accepted: 5 failed |
+  F4d empty value is the default: 4 failed | F4e the page shows Overview for a wrong value: 5 failed | F4f a wrong value marks Overview: 1 failed |
+  F4g the rewrite keeps the query: 7 failed | F4h the page prints the raw value: 5 failed.   Restored: all passed, `git diff --stat` empty.
+
+G2 all criteria and findings run this pass, above.
+G3 FULL GATES, the three services at the same time, all exit 0 at the first run:
+  Node: tsc; tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy "no issues found in 45 source files"; "629 passed in 9.24s"; "669 passed in 19.10s".
+  Front end: typecheck, lint, format:check, build; 10 suites, 179 passed; coverage 100 / 100 / 100 / 100. Run again after the second commit's test change: the same.
+G4 nothing stubbed. In one test console.error is caught, and the test checks that it got exactly the 404 errors: without Next.js, React reports them there.
+G5 `git diff 74cdb3d..HEAD -- '*test*'` read. Removed or changed lines, all in the replacements the findings permit:
+  navigation.test.ts: the "wrong value" rows expect `undefined`, not the rules; "missing" has its own test (Overview); `currentHref` for no value and for `nope`.
+  pages.test.tsx: the "wrong value" rows expect the 404 error, no heading and the same HTML for every value; "missing" has its own test. Inputs unchanged.
+  Outside them: the next/navigation mock keeps the real `notFound`, which the page now calls; two count comments in scripts/test-all.*.
+G7 layers: nothing in proxy, app, components or config imports src/server/ | types: no `any`, explicit return types | errors: none swallowed | fixed lists: TabKey from TABS |
+   naming: by what each part is | duplication: one selectTab, used by the proxy, the page and the links.
+G8 `git grep -n -E '\b(158|1460)\b|9 suites' -- '*.md' 'scripts/*' ':!ralph'`: only the dated record in TESTING.md. No document or comment calls the rules the default any more.
+   52 + 12 + 7 + 17 + 8 + 11 + 21 + 19 + 13 + 19 = 179; 633 + 179 + 669 = 1481.
+G9 Q15 lists my interpretations.
+G10 Conventional Commits on feature/stage-13-front-end; nothing pushed.
+
+G6 - SECURITY AUDIT: bash scripts/audit-g6.sh 74cdb3d, after both commits, exit 0. Whole output:
+    Security audit (G6), diff base 74cdb3d5e910337f33357a8696814d0af8c3bb73
+
+    == Dependency audits ==
+    node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+    node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+    frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+    == Security checklist: added lines in git diff <base> ==
+
+    [Input Validation]
+      pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+      added lines: 11
+      control: 10 in node-service/src python-rule-service/src
+      samples: 7 as expected
+
+    [ReDoS]
+      pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+      added lines: 0
+      control: 7 in node-service/src python-rule-service/src
+      samples: 6 as expected
+
+    [Error Leakage]
+      pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+      added lines: 0
+      control: 26 in node-service/src python-rule-service/src
+      samples: 10 as expected
+
+    [Injection]
+      pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+      added lines: 0
+      control: 4 in node-service/scripts python-rule-service/src
+      samples: 17 as expected
+
+    [Path Traversal]
+      pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+      added lines: 0
+      control: 17 in node-service/tests python-rule-service/scripts
+      samples: 10 as expected
+
+    [XSS]
+      pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+      added lines: 0
+      control: 11 in node-service/src
+      samples: 6 as expected
+
+    [Sensitive Data]
+      pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+      added lines: 0
+      control: 2 in .env.example
+      samples: 5 as expected
+
+    [Rate Limiting]
+      pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+      added lines: 0
+      control: 29 in node-service/src
+      samples: 4 as expected
+
+    [CORS]
+      pattern: cors|Access-Control-|allowedOrigins|origin:
+      added lines: 0
+      control: 21 in node-service/src
+      samples: 5 as expected
+
+    [Dependencies]
+      pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+      added lines: 0
+      control: 37 in node-service/package.json python-rule-service/requirements.txt
+      samples: 6 as expected
+
+    [Authentication]
+      pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+      added lines: 0
+      control: 74 in node-service/src python-rule-service/src
+      samples: 8 as expected
+
+    [Logging]
+      pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+      added lines: 0
+      control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+      samples: 4 as expected
+
+    == Secrets (lines containing the real value; the value is never printed) ==
+    history: 2 commits in <base>..HEAD, messages included
+    .env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+    RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+Judgement:
+  Input Validation: `tab` is compared with a fixed list before the page starts; a wrong value is refused. No finding.
+  ReDoS: no pattern added. No finding.
+  Error Leakage: the 404 page shows a fixed sentence. No finding.
+  Injection: no command or query. No finding.
+  Path Traversal: the rewrite's path is a constant; the value is not part of it. No finding.
+  XSS: no raw attack text in nine attacks on three servers; our code never prints the value. No finding.
+  Sensitive Data: every secret count 0; no setting's name in .next/static (control "Kernel Modules": 1). No finding.
+  Rate Limiting: no API call yet. No finding.
+  CORS: unchanged. No finding.
+  Dependencies: none added; 0 in production. The findings are in the test tools, known and carried to spec 45.
+  Authentication: none yet (stage 15, T14); the pages hold no data and stay on 127.0.0.1. No worse.
+  Logging: no log line added. In dev, Next.js prints each address with its query, known since spec 40.
+Critical 0, High 0 outside dev tools, Medium 0, new Low 0.

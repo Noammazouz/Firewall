@@ -89,7 +89,7 @@ Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · n
 - **42** — Layout → `ralph/specs/42-layout.md`
 Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22; item 2 changed by the user 2026-12-25, Q14)
-  - [ ] Implemented
+  - [x] Implemented (pass 2, 2026-12-25: findings 1-4)
   - [x] Manual M9 observed (user, 2026-12-25, all five steps; the re-review repeats only what findings 2-4 change)
   - [ ] Reviewed
   - **Review findings** (evidence in the log, "SPEC 42 REVIEW: sent back"). All 8 criteria reproduced; 1 and 2 are gaps beside them, 3 and 4 are the user's new wishes.
@@ -210,11 +210,14 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q14 (spec 42) — answered by the user 2026-12-25 in M9 step 5:** "yes change it to overview. I think that missing or wrong ?tab= should give error 404 like any webpage no? and yes
   /rules should still open firewallrules". Read as: no `tab` at all opens Overview, because `/` itself has none; a wrong value (empty, unknown, repeated) answers 404. This replaces
   Q13 b (the start page) and "never an error" in item 2. Spec 42 is updated.
+- **Q15 (spec 42, findings) — open, for information.** My interpretations: (a) Only `/` has tabs, so only there a wrong `tab` is a 404; `/profile?tab=nope` still answers 200, and
+  `/rules?tab=nope` still leads to `/?tab=rules`. (b) `/?tab` without `=` is an empty value, so 404. (c) On such a 404 page no link is marked as the current one. (d) The focused
+  skip link is a yellow box over the Navbar, with an outline in the same yellow instead of the text colour the rest of the page uses.
 
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
-- Spec 42: 360 px, focus and clicks were not checked in a browser. That is M9, still open.
+- Spec 42, pass 2: how the focused skip link looks was calculated from the CSS, not seen in a browser. The user looks at it in the re-review (M9, findings 2-4).
 - Spec 42, for spec 43: a slow tab shows an empty `main` until it is ready (the `Suspense` fallback in `src/app/page.tsx`); put the loading text there.
 - *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
 - Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
