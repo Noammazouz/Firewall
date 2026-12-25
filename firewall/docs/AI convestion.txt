@@ -32818,3 +32818,359 @@ G8: git grep for "Three env files", "**three** long", "not in Docker yet", "no c
   No test count changed. The CHANGELOG is written in spec 45 (ruling 24).
 G9: Q10.   G10: commits on feature/stage-13-front-end, nothing pushed, this entry is one hunk at the end.
 MANUAL CHECK M8 is open: it is the user's. The prod stack was built, never started.
+
+
+SESSION - 2026-12-25 - SPEC 41, pass 2: PORT check in the production image, all gates again (implementer, Opus 5.6)
+====================================================================================================
+USER: "explain to me Q10", then: "yes to Q10, add the port check". So all five points of Q10 are answered yes, and (c) is fixed here.
+<base> = 5201375, the same as pass 1. The fix is one commit after 06a147a. RESULT: all criteria and gates pass.
+
+---------- G1 RULES READ ----------
+Read again: AGENT.md, front-end part (the suites need `npm ci`); FIREWALL_RULES.md (extract duplicated logic); preflight.mdc (counts are measured);
+CLAUDE.local.md (the audit on every pass); frontend/AGENTS.md (bundled docs first). Spec 41, PROMPT.md and the rulings: read in pass 1 of this session.
+
+---------- WHAT AND WHY ----------
+src/config/checkPort.mjs (new): importing it checks PORT and ends the process with exit code 1 and the rule, never the value.
+The production image loads it with `node --import ./start/checkPort.mjs server.js`. Without it Next.js takes 3000 for a missing PORT, 0 or a text, while Docker forwards
+  3001: a running container that nobody can reach. The image now also has start/ with checkPort.mjs and wholeNumber.mjs. This changes the spec's
+  "starts `node server.js`" and "contains only", as the user approved. node is still process 1, so it gets Docker's stop signal itself.
+scripts/launchNext.mjs imports the same file instead of its own copy of the check, so rule and message exist once. BEST PRACTICE: yes.
+
+---------- CRITERIA (G2) ----------
+Scripts crit.sh, live.sh, who.sh and mut.sh as printed in pass 1. In crit.sh the line for the bad PORT is now:
+for p in 70000 65536 0 abc "" MISSING; do E="-e PORT=$p"; [ "$p" = MISSING ] && E=""; docker run -d --name fw41-bad -e ENV=production $E -e SERVER_URL=http://backend:3000 -e FIREWALL_USER_ID=1 $IMG >/dev/null; sleep 4; echo "PORT=[$p] $(docker inspect fw41-bad --format '{{.State.Status}} exit {{.State.ExitCode}}') | $(docker logs fw41-bad 2>&1 | tr '\n' ' ')"; docker rm -f fw41-bad >/dev/null; done; docker ps -aq --filter name=fw41- | wc -l
+
+crit.sh:
+== 1
+dev build exit 0
+prod build exit 0
+== 2
+size=321032010 user=appuser
+321MB
+uid=100(appuser) gid=101(appgroup) groups=101(appgroup),101(appgroup)
+--- /app
+.next
+node_modules
+package.json
+public
+server.js
+start
+--- env, src, tests, scripts, configs outside node_modules
+0
+0
+@img
+@next
+@swc
+client-only
+detect-libc
+next
+react
+react-dom
+semver
+sharp
+styled-jsx
+== 3
+200
+{"ENV":"production","PORT":3001,"level":"info","message":"Front end starting","timestamp":"2026-12-25 10:39:08"}
+css 200
+real	0m0.963s
+fw41-ok
+PORT=[70000] exited exit 1 | Invalid front-end settings:   - PORT must be a whole number from 1 to 65535 
+PORT=[65536] exited exit 1 | Invalid front-end settings:   - PORT must be a whole number from 1 to 65535 
+PORT=[0] exited exit 1 | Invalid front-end settings:   - PORT must be a whole number from 1 to 65535 
+PORT=[abc] exited exit 1 | Invalid front-end settings:   - PORT must be a whole number from 1 to 65535 
+PORT=[] exited exit 1 | Invalid front-end settings:   - PORT must be a whole number from 1 to 65535 
+PORT=[MISSING] exited exit 1 | Invalid front-end settings:   - PORT must be a whole number from 1 to 65535 
+0
+== 5
+  backend <- db service_healthy
+  backend <- migrate service_completed_successfully
+  backend <- seed service_completed_successfully
+  frontend <- backend service_healthy
+  migrate <- db service_healthy
+  python-rule-service <- db service_healthy
+  python-rule-service <- migrate service_completed_successfully
+  seed <- db service_healthy
+  seed <- migrate service_completed_successfully
+
+  backend <- db service_healthy
+  backend <- migrate service_completed_successfully
+  frontend <- backend service_healthy
+  migrate <- db service_healthy
+  python-rule-service <- db service_healthy
+  python-rule-service <- migrate service_completed_successfully
+
+== 6
+0
+control SERVER_URL:
+1
+== 7
+{"status":"ok"}
+== 8
+127.0.0.1:3001
+0.0.0.0:3000
+  TCP    0.0.0.0:3000           0.0.0.0:0              LISTENING       32900
+  TCP    127.0.0.1:3001         0.0.0.0:0              LISTENING       32900
+  TCP    [::]:3000              [::]:0                 LISTENING       32900
+  TCP    [::1]:3000             [::]:0                 LISTENING       26852
+== 10
+RateLimit-Policy: 1000;w=900
+RateLimit-Limit: 1000
+RateLimit-Remaining: 943
+RateLimit-Reset: 339
+RateLimit-Policy: 1000;w=900
+RateLimit-Limit: 1000
+RateLimit-Remaining: 936
+RateLimit-Reset: 279
+from inside backend:
+  RateLimit-Policy: 1000;w=900
+  RateLimit-Limit: 1000
+  RateLimit-Remaining: 937
+  RateLimit-Reset: 278
+
+live.sh:
+2026-12-25T10:38:13.807047107Z
+== 9
+0
+PROBE-ONE visible after 1.7 s
+2026-12-25T10:38:13.807047107Z restarts=0
+after the revert: 0
+== live reload socket
+hmr http://127.0.0.1:3001 -> HTTP/1.1 101 Switching Protocols
+hmr http://evil.test -> 
+webpack-hmr http://127.0.0.1:3001 -> 
+webpack-hmr http://evil.test -> 
+== 11
+real	0m1.549s
+exit 0
+real	0m1.749s
+exit 0
+
+who.sh:
+host:  RateLimit-Policy: 1000;w=900 RateLimit-Limit: 1000 RateLimit-Remaining: 927 RateLimit-Reset: 205 
+host:  RateLimit-Policy: 1000;w=900 RateLimit-Limit: 1000 RateLimit-Remaining: 920 RateLimit-Reset: 145 
+      6 GET /api/firewall/rules ip:"<Docker gateway>"
+      6 GET /health ip:"::ffff:127.0.0.1"
+      2 GET /health ip:"<Docker gateway>"
+20 loopback requests inside the container, then the host again
+host:  RateLimit-Policy: 1000;w=900 RateLimit-Limit: 1000 RateLimit-Remaining: 919 RateLimit-Reset: 143
+
+Criterion by criterion: 1 [ok] both builds exit 0. 2 [ok] appuser, 0 and 0 forbidden files, 321 MB. 3 [ok] 200; all six bad values exit 1; 0 containers left.
+4 [ok] `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build` exit 0, queue before it: messages=0 consumers=1; ps: backend and db healthy, frontend
+  Up; curl 200. 5 [ok]. 6 [ok] 0. 7 [ok]. 8 [ok]. 9 [ok] 1.7 s, no restart, reverted. 10 [ok] 927 -> 920 = 6 polls of the kernel agent + 1 request; 20 loopback
+  requests then change the host's counter by 0 (920 -> 919 is the request itself). 11 [ok] 1.5 s and 1.7 s. 12 [ok] G8.
+
+mut.sh:
+2026-12-25T10:41:56.152027132Z
+== polling off
+0
+PROBE-TWO NOT visible after 40 s
+== allowedDevOrigins removed
+socket: []
+== backend never healthy
+ Container firewall-noammazouz-dev-backend-1 Error dependency backend failed to start
+dependency failed to start: container firewall-noammazouz-dev-backend-1 is unhealthy
+backend Up 42 seconds (unhealthy)
+frontend Created
+== restored
+ Container firewall-noammazouz-dev-frontend-1 Started 
+backend Up 30 seconds (healthy) 0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp, 127.0.0.1:9229->9229/tcp
+db Up 3 days (healthy) 0.0.0.0:5433->5432/tcp, [::]:5433->5432/tcp
+frontend Up 9 seconds 127.0.0.1:3001->3001/tcp
+migrate Exited (0) 45 seconds ago 
+python-rule-service Up About an hour 127.0.0.1:5678->5678/tcp
+seed Exited (0) 31 seconds ago 
+socket: [HTTP/1.1 101 Switching Protocols]
+0
+PROBE-THREE visible after 2.3 s
+ firewall/AGENT.md                            | 18 +++++++++---------
+ firewall/README.md                           |  6 +++---
+ firewall/docs/QUICK_START.md                 |  2 +-
+ firewall/docs/TESTING.md                     | 12 ++++++++----
+ firewall/frontend/Dockerfile                 |  6 ++++--
+ firewall/frontend/scripts/dev.mjs            |  2 +-
+ firewall/frontend/scripts/launchNext.mjs     | 12 ++++--------
+ firewall/frontend/scripts/start.mjs          |  2 +-
+ firewall/frontend/src/config/wholeNumber.mjs |  4 ++--
+ firewall/scripts/test-all.ps1                |  2 +-
+ firewall/scripts/test-all.sh                 |  2 +-
+ 11 files changed, 35 insertions(+), 33 deletions(-)
+
+portmut.sh, the new guard:
+cd frontend; export MSYS_NO_PATHCONV=1
+j(){ npx jest tests/unit/config/checkPort.test.ts tests/unit/scripts/launcher.test.ts 2>&1 | grep -E "^Tests:"; }
+cp src/config/checkPort.mjs "$S/cp.bak"; cp scripts/launchNext.mjs "$S/ln.bak"; cp Dockerfile "$S/df.bak"
+echo "exit(1) removed:"; sed -i '/process.exit(1)/d' src/config/checkPort.mjs; j; cp "$S/cp.bak" src/config/checkPort.mjs
+echo "launcher without the check:"; sed -i "/checkPort.mjs')/d" scripts/launchNext.mjs; j; cp "$S/ln.bak" scripts/launchNext.mjs
+echo "image without --import, PORT=abc:"; sed -i 's#"--import", "./start/checkPort.mjs", ##' Dockerfile; docker build -q --target production -t fw41-mut . >/dev/null 2>&1
+docker run -d --name fw41-mut -e ENV=production -e PORT=abc -e SERVER_URL=http://backend:3000 -e FIREWALL_USER_ID=1 fw41-mut >/dev/null; sleep 4; docker inspect fw41-mut --format '{{.State.Status}}'; docker logs fw41-mut 2>&1 | tail -1; docker rm -f fw41-mut >/dev/null; docker rmi fw41-mut >/dev/null; cp "$S/df.bak" Dockerfile
+echo "restored:"; j; git diff --stat -- Dockerfile scripts src
+
+exit(1) removed:
+Tests:       12 failed, 7 passed, 19 total
+launcher without the check:
+Tests:       6 failed, 13 passed, 19 total
+image without --import, PORT=abc:
+running
+{"ENV":"production","PORT":3000,"level":"info","message":"Front end starting","timestamp":"2026-12-25 10:49:30"}
+restored:
+Tests:       19 passed, 19 total
+ firewall/frontend/Dockerfile                 |  6 ++++--
+ firewall/frontend/scripts/dev.mjs            |  2 +-
+ firewall/frontend/scripts/launchNext.mjs     | 12 ++++--------
+ firewall/frontend/scripts/start.mjs          |  2 +-
+ firewall/frontend/src/config/wholeNumber.mjs |  4 ++--
+ 5 files changed, 12 insertions(+), 14 deletions(-)
+
+---------- G3 SUITES: PASSED, first run, three services at the same time ----------
+gates.sh:
+S="$S"
+r(){ n=$1; shift; "$@" > "$S/g.$n" 2>&1; echo "$n: exit $? | $*"; }
+( cd node-service; r n1 npx tsc --noEmit; r n2 npx tsc -p tsconfig.scripts.json; r n3 npm run lint; r n4 npm test; r n5 npx jest --coverage ) &
+( cd python-rule-service; set -a; . ../.env.dev; . .env.dev; set +a; r p1 venv/Scripts/python -m mypy src; r p2 venv/Scripts/python -m pytest tests/unit -q -rw; r p3 venv/Scripts/python -m pytest -q -rw ) &
+( cd frontend; r f1 npm run typecheck; r f2 npm run lint; r f3 npm run format:check; r f4 npm run test:coverage; r f5 npm run build ) &
+wait
+cd "$S"; grep -hE "^Tests:|^Test Suites:|All files|problems" g.n3 g.n4 g.n5 g.f2 g.f3 g.f4; for f in g.p1 g.p2 g.p3 g.f3; do tail -n 1 $f; done
+
+p1: exit 0 | venv/Scripts/python -m mypy src
+f1: exit 0 | npm run typecheck
+n1: exit 0 | npx tsc --noEmit
+p2: exit 0 | venv/Scripts/python -m pytest tests/unit -q -rw
+n2: exit 0 | npx tsc -p tsconfig.scripts.json
+f2: exit 0 | npm run lint
+f3: exit 0 | npm run format:check
+p3: exit 0 | venv/Scripts/python -m pytest -q -rw
+n3: exit 0 | npm run lint
+f4: exit 0 | npm run test:coverage
+f5: exit 0 | npm run build
+n4: exit 0 | npm test
+n5: exit 0 | npx jest --coverage
+✖ 10 problems (0 errors, 10 warnings)
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+All files                 |     100 |      100 |     100 |     100 |                   
+Test Suites: 7 passed, 7 total
+Tests:       110 passed, 110 total
+Success: no issues found in 45 source files
+629 passed in 12.54s
+669 passed in 23.44s
+All matched files use Prettier code style!
+
+The timing test that failed twice in pass 1 passed here in both Python runs. It can fail again on a busy machine; the user agreed that a later spec makes it
+independent of the load (Q10 e). It was not touched.
+
+---------- G4-G5 ----------
+G4: nothing stubbed past a failure. The in-process half of checkPort.test.ts replaces process.exit for coverage; the other half starts real processes.
+G5: `git diff 5201375 -- '*test*'`: one new file, 8 tests; the only removed lines are the count comments in scripts/test-all.sh and .ps1 (102 -> 110).
+
+---------- G6 SECURITY AUDIT ----------
+bash scripts/audit-g6.sh 5201375
+Security audit (G6), diff base 5201375ce042cbcdb3efed9ca4bf601bb8d4e510
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 0
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 3
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 1
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 2
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 2
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 3 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+  Input Validation: PORT is now checked in every way to start the server.   ReDoS: no new pattern.   Error Leakage: name and rule, never the value.
+  Injection: the 3 lines are the new test's spawnSync with an argument list, and the pattern printed in pass 1's log.   Path Traversal: 1 fixed path in the test.
+  XSS: none.   Sensitive Data: 0 everywhere.   Rate Limiting: the health check has its own counter.   CORS: the API is unchanged.
+  Dependencies: none added; 0 in production.   Authentication: still none until stage 15 (T14), loopback only.   Logging: one console.error before the logger exists.
+Critical 0, High 0 outside dev tools, Medium 0, Low 0 new.
+
+---------- G7-G10 ----------
+G7: explicit types, no any, no swallowed error, the PORT check has one copy. process.env is read in src/config/checkPort.mjs: the exception of Q9 a, moved from scripts/.
+G8: 633 + 110 + 669 = 1412; 52 + 12 + 7 + 17 + 8 + 11 + 3 = 110. git grep -nE '\b(102|1404)\b' over '*.md' 'scripts/*' without ralph/ and the AI log: only the dated record in
+  docs/TESTING.md. The greps of pass 1 still hold.
+G9: Q10 is answered; nothing new.   G10: Conventional Commits on feature/stage-13-front-end, nothing pushed, the entries are one hunk at the end.
+OPEN, not the loop's: manual check M8, the bindings of H4, the review. The prod stack was never started.

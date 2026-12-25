@@ -83,7 +83,7 @@ Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
 - **41** — Image and compose → `ralph/specs/41-frontend-docker.md`
 Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · needs H3, H4
   - [x] Approved (user, 2026-12-22)
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Manual M8 observed (user)
   - [ ] Reviewed
 - **42** — Layout → `ralph/specs/42-layout.md`
@@ -176,7 +176,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (c) The generated Google fonts and dark-mode CSS were removed as demo content: the fonts were not used and are downloaded during a build, and dark mode is
   outside the scope fence.
   (d) `npm start` also binds `127.0.0.1` (ruling 12) and loads no env file: its settings come from the environment.
-- **Q10 (spec 41) — open.** (a) `allowedDevOrigins: ['127.0.0.1']` is not in the spec; without it the browser does not update in the dev container. Keep it?
+- **Q10 (spec 41) — answered by the user 2026-12-25: yes** ("yes to Q10, add the port check"), all five; (c) is fixed with `src/config/checkPort.mjs`. (a) `allowedDevOrigins: ['127.0.0.1']` is not in the spec; without it the browser does not update in the dev container. Keep it?
   (b) `output: 'standalone'` makes Next.js warn at `npm start` on the host that this "does not work". It does work (200, 127.0.0.1 only). Accept the warning?
   (c) The production image with `PORT=0`, a text or no `PORT` starts on 3000 instead of stopping: Next.js replaces the value before `env.ts` sees it. The spec fixes the
   start command (`node server.js`) and the image's content, so I did not add a check. `PORT=70000` does exit 1. Accept, or add a small start script to the image?
@@ -186,7 +186,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 ## Notes for the next iteration
 
-- Spec 41, pass 1: criteria 1-11 pass and the work is committed. Open: gate G3, because the timing test of Q10 e failed twice. Run all gates again in a new pass.
+- Spec 41, for Opus: Q10 e needs a place in a later spec, with its permitted test replacement: `test_the_domain_pattern_is_fast_on_hostile_input` should not depend on the
+  machine's load. It failed twice in pass 1 (0.062 s against 0.05) and passed in pass 2. Idea: compare an input with one twice as long.
+- Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
 - Spec 41: the backend logs `GET /health` every 10 seconds now.
 - Spec 41: the kernel agent and all clients on the host share one read limit, because the API sees the Docker gateway's address for both. Not new.
 - The repo is public. Nothing under `ralph/` or in the AI log may contain an env value, a private address beyond the documented `192.168.56.1`, or personal data.
