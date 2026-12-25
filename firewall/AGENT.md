@@ -17,7 +17,7 @@ without rediscovering the toolchain. Three independent projects; each has its ow
 
 ## Run every test in the repo
 
-One command for all 1412 (633 Node + 110 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
+One command for all 1460 (633 Node + 158 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if any suite
 fails. Needs `npm ci` done in `node-service/` and `frontend/`.
 
@@ -72,7 +72,7 @@ npm ci
 npm run typecheck      # tsc --noEmit over src/, tests/ and scripts/, .mjs files included (checkJs) - must be clean, also before the first build
 npm run lint           # 0 problems; `no-console` and explicit return types are errors in src/
 npm run format:check   # Prettier, same settings as node-service
-npm test               # jest - expect 110/110 across 7 suites; needs no API, database or env file
+npm test               # jest - expect 158/158 across 9 suites; needs no API, database or env file
 npm run test:coverage  # must read `All files | 100 |` in % Stmts - `coverageThreshold` in jest.config.ts fails below it
 npm run build          # works with no environment variables set
 npm run dev            # http://127.0.0.1:3001, settings from frontend/.env.dev
@@ -96,6 +96,9 @@ npm audit --omit=dev   # 0; the full audit reports only dev tools (the Jest tree
 - **Port 3001 is taken while the `frontend` container runs:** `stop frontend` before `npm run dev` on the host.
 - **Logging:** `src/server/Logger.ts` (winston, stdout) takes over `console.*`. Text from `debug` with `ENV=dev`, JSON from `info` with
   `ENV=production`.
+- **Layout:** the tabs are listed once, `TABS` in `src/config/ui.ts`; the links, `?tab=` and `/rules` come from `src/config/navigation.ts`.
+  A new tab also needs a component in `src/components/layout/MainView.tsx`, or the type check fails. After a change to `next.config.ts`,
+  or a new folder in `src/app/` that answers 404: `restart frontend`.
 - Everything in `src/server/` starts with `import 'server-only'`; texts for the browser are in `src/config/ui.ts`.
 
 ## Python service
@@ -135,7 +138,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 633 | not needed (nor a broker) |
-| Front end, all 110 | not needed (nor the API, nor any env var) |
+| Front end, all 158 | not needed (nor the API, nor any env var) |
 | Python unit, 629 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
 

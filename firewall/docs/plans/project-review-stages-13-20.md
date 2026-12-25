@@ -7,19 +7,19 @@ change its status here in the same commit.
 
 ## 1. Summary
 
-Stages 1–12 are strong and mostly verified. The front end has only its foundation (specs 40 and 41); authentication and
+Stages 1–12 are strong and mostly verified. The front end has its foundation and layout (specs 40 to 42) but shows no data yet; authentication and
 packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
 
 | Status | Mandatory (76) | Optional (9) |
 |---|---|---|
-| Complete | 53 | 1 |
+| Complete | 54 | 1 |
 | Partially Complete | 5 | 0 |
 | Needs Improvement | 1 | 0 |
-| Missing | 17 | 7 |
+| Missing | 16 | 7 |
 | Not Verified | 0 | 1 |
 
 The review counted 84 mandatory requirements. Eight are closed by the decisions below, and R4 (GitHub Flow) is
-now complete because this repo has merged PRs. The 17 missing ones are the front end (7), authentication (4),
+now complete because this repo has merged PRs. The 16 missing ones are the front end (6), authentication (4),
 PCAP analysis (4), the `?type=` names (R83) and separate source and destination port sets (R88).
 
 ### Decisions (user, 2026-12-21)
@@ -137,7 +137,7 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 |---|---|---|---|---|---|
 | R59 | Next.js project with zod `env.ts` | M | Complete (spec 40) | [env.ts](../../frontend/src/server/env.ts) | A wrong setting stops `npm run dev` and `npm start` with exit code 1 |
 | R60 | Winston logger through `instrumentation.ts` | M | Complete (spec 40) | [Logger.ts](../../frontend/src/server/Logger.ts), [instrumentation.ts](../../frontend/src/instrumentation.ts) | None |
-| R61 | Navbar, footer, tabs, main view | M | Missing | – | All |
+| R61 | Navbar, footer, tabs, main view | M | Complete (spec 42) | [layout/](../../frontend/src/components/layout), [page.tsx](../../frontend/src/app/page.tsx) | The tabs get their content in specs 43 and 44 |
 | R62 | Add-rule component | M | Missing | – | All |
 | R63 | Rules list with toggle and delete | M | Missing | – | All |
 | R64 | Logs & Testing tab showing filter logs | M | Missing | Drops exist only in `dmesg` | The tab and a log source |

@@ -277,3 +277,27 @@ redeliver A's same bytes → `DUPLICATE`, the rule stays active).
 
 A rejected command (`RULES_NOT_FOUND`) rolls its ledger row back with it, so its `operation_id` is not
 recorded: nothing happened, so nothing is remembered (plan ruling 2).
+
+---
+
+## 7. Front end
+
+`frontend/` is a Next.js 16 server on port 3001, separate from the command flow above. So far it shows the layout only; it does not
+call the API yet (specs 43 and 44).
+
+| Folder in `frontend/src/` | What | Runs |
+|---|---|---|
+| `app/` | One folder per page, the root layout (skip link, Navbar, page, Footer) and the not-found page | Server |
+| `components/layout/` | `Navbar`, `TabsBar`, `MainView`, `Footer` and their parts | Server, except `CurrentLinkList.tsx` |
+| `components/tabs/` | One component per tab | Server |
+| `config/` | Tabs, links and texts. No secrets: the browser may import it | Both |
+| `server/` | Settings and logger, marked `server-only` | Server |
+
+- **Server by default.** The pages are mostly text and data. Rendering them on the server sends finished HTML, keeps the API address and
+  the user ID out of the browser, and needs little JavaScript.
+- **One client component, `CurrentLinkList`.** It marks the current page in the navigations. Navbar and Footer are in the root layout, and a
+  layout gets no search parameters and does not render again on navigation. Only the browser knows the new tab there.
+- **The tab is in the address** (`/?tab=rules`), so it can be linked and refreshed. `selectTab` in `config/navigation.ts` looks the value up in
+  the fixed list; anything else shows the rules, and the page never prints the value. Next.js puts its own encoded copy of the address into
+  its data script on every page.
+- **`Suspense` around what depends on the address:** the rest of the page is prepared at build time and sent at once.

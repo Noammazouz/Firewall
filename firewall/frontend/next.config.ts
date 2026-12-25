@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { tabHref } from './src/config/navigation';
 
 /**
  * File changes made on Windows do not reach a container as events, so docker-compose.dev.yml sets WATCH_POLLING.
@@ -14,6 +15,7 @@ const nextConfig: NextConfig = {
   // Used by `next dev` only. In the container the server listens on 0.0.0.0, and Next.js then refuses the live-reload
   // connection of a page that was opened as http://127.0.0.1:3001.
   allowedDevOrigins: ['127.0.0.1'],
+  redirects: async () => [{ source: '/rules', destination: tabHref('rules'), permanent: false }],
   ...(process.env.WATCH_POLLING === 'true' && {
     watchOptions: { pollIntervalMs: POLL_INTERVAL_MS },
   }),
