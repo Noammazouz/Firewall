@@ -16,7 +16,6 @@ describe('selectTab', () => {
   });
 
   it.each([
-    ['missing', []],
     ['empty', ['']],
     ['unknown', ['nope']],
     ['repeated with different values', ['overview', 'api']],
@@ -26,20 +25,24 @@ describe('selectTab', () => {
     ['another name every object has', ['constructor']],
     ['a key in capitals', ['API']],
     ['a key with a space', ['api ']],
-  ])('shows the rules when the value is %s', (_case, values) => {
-    expect(selectTab(values)).toBe(DEFAULT_TAB);
+  ])('finds no tab when the value is %s', (_case, values) => {
+    expect(selectTab(values)).toBeUndefined();
   });
 
-  it('has the rules as the default tab', () => {
-    expect(DEFAULT_TAB.key).toBe('rules');
+  it('is the overview when the value is missing', () => {
+    expect(selectTab([])).toBe(DEFAULT_TAB);
+    expect(DEFAULT_TAB.key).toBe('overview');
   });
 });
 
 describe('currentHref', () => {
   it('is the address of the shown tab on the home page', () => {
     expect(currentHref('/', ['api'])).toBe('/?tab=api');
-    expect(currentHref('/', [])).toBe('/?tab=rules');
-    expect(currentHref('/', ['nope'])).toBe('/?tab=rules');
+    expect(currentHref('/', [])).toBe('/?tab=overview');
+  });
+
+  it('is nothing on the home page with a wrong tab value', () => {
+    expect(currentHref('/', ['nope'])).toBeUndefined();
   });
 
   it('is the path on every other page, whatever the tab parameter says', () => {

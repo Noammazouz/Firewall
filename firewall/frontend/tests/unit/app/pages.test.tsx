@@ -9,7 +9,13 @@ import SettingsPage, { metadata as settingsMetadata } from '@/app/settings/page'
 import { PRODUCT_DESCRIPTION, PRODUCT_NAME, TABS } from '@/config/ui';
 import { renderOnServer } from '../../helpers/renderOnServer';
 
-jest.mock('next/navigation', () => ({ usePathname: jest.fn(), useSearchParams: jest.fn() }));
+jest.mock('next/navigation', () => ({
+  ...jest.requireActual<typeof import('next/navigation')>('next/navigation'),
+  usePathname: jest.fn(),
+  useSearchParams: jest.fn(),
+}));
+
+const NOT_FOUND_ERROR = expect.objectContaining({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
 
 beforeEach(() => {
   jest.mocked(usePathname).mockReturnValue('/');
@@ -35,18 +41,36 @@ describe('home page', () => {
     expect(page.querySelectorAll('main')).toHaveLength(1);
   });
 
+  it('has the tabs bar', async () => {
+    const page = parse(await renderOnServer(<Home searchParams={Promise.resolve({})} />));
+    expect(page.querySelectorAll('nav[aria-label="Tabs"]')).toHaveLength(1);
+  });
+
+  it('shows the overview when the value is missing', async () => {
+    const searchParams = Promise.resolve({ tab: undefined });
+    expect(texts(parse(await renderOnServer(<Home searchParams={searchParams} />)), 'h1')).toEqual([
+      'Overview',
+    ]);
+    await expect(generateMetadata({ searchParams })).resolves.toEqual({
+      title: 'Overview | FireWall',
+    });
+  });
+
   it.each([
-    ['missing', undefined],
     ['empty', ''],
     ['unknown', 'nope'],
     ['repeated', ['overview', 'api']],
     ['HTML', '<script>alert(1)</script>'],
     ['__proto__', '__proto__'],
-  ])('shows the rules, and never the value, when it is %s', async (_case, tab) => {
-    const withoutValue = await renderOnServer(<Home searchParams={Promise.resolve({})} />);
-    const html = await renderOnServer(<Home searchParams={Promise.resolve({ tab })} />);
-    expect(texts(parse(html), 'h1')).toEqual(['Firewall Rules']);
-    expect(html).toBe(withoutValue);
+  ])('asks for the not-found page, and shows no tab, when the value is %s', async (_case, tab) => {
+    const searchParams = Promise.resolve({ tab });
+    await expect(generateMetadata({ searchParams })).rejects.toEqual(NOT_FOUND_ERROR);
+    // No Next.js here to turn the error into the not-found page: React reports it and leaves the tab's place empty.
+    const reported = jest.spyOn(console, 'error').mockImplementation();
+    const html = await renderOnServer(<Home searchParams={searchParams} />);
+    expect(reported.mock.calls).toEqual([[NOT_FOUND_ERROR]]);
+    reported.mockRestore();
+    expect(texts(parse(html), 'h1')).toEqual([]);
   });
 
   it('names the selected tab in the browser tab', async () => {
@@ -89,6 +113,13 @@ describe('root layout', () => {
     const skipLink = page.body.children[0];
     expect(skipLink.textContent).toBe('Skip to content');
     expect(page.querySelector(skipLink.getAttribute('href') ?? '')?.tagName).toBe('MAIN');
+  });
+
+  it('has a skip link whose target can take the focus', () => {
+    render(<ProfilePage />);
+    const target = screen.getByRole('main');
+    target.focus();
+    expect(target).toHaveFocus();
   });
 
   it('names the product in the browser tab', () => {

@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**1460 tests across three projects.** They are separate toolchains with different rules about
+**1481 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `frontend/` | **158** across 9 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
+| `frontend/` | **179** across 10 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -136,7 +136,7 @@ cd node-service && npm run test:system
 
 ---
 
-## Front end — 158 tests, 9 suites
+## Front end — 179 tests, 10 suites
 
 Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` fails below 100% statement coverage of `src/`.
 
@@ -148,9 +148,10 @@ Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` 
 | `config/wholeNumber.test.ts` | 17 | The number rule shared by `env.ts` and `checkPort.mjs` |
 | `config/checkPort.test.ts` | 8 | A missing or wrong `PORT` ends the process with exit code 1 before the server starts, loaded with `node --import` as in the production image |
 | `scripts/launcher.test.ts` | 11 | `npm run dev` / `npm start` as real processes: a missing `.env.dev`, a wrong `PORT`, the exit code of Next.js, listening on `127.0.0.1` only |
-| `config/navigation.test.ts` | 21 | Which tab a value of `?tab=` selects (missing, repeated, unknown, hostile), the links, the `/rules` redirect |
+| `config/navigation.test.ts` | 21 | Which tab a value of `?tab=` selects: Overview when it is missing, none when it is empty, repeated, unknown or hostile; the links, the `/rules` redirect |
+| `proxy.test.ts` | 19 | A wrong `?tab=` becomes the not-found page, every tab goes through, and only `/` is checked |
 | `components/layout.test.tsx` | 13 | Navbar, TabsBar and Footer have every link; each tab is the only one shown and the only one marked in each navigation |
-| `app/pages.test.tsx` | 17 | Every page rendered on the server: one main heading, title, description, landmarks in order; the `tab` value is never printed |
+| `app/pages.test.tsx` | 19 | Every page rendered on the server: one main heading, title, description, landmarks in order, the tabs bar, the skip link's target takes the focus; no tab is shown for a wrong value |
 
 ## Python service — 669 tests
 
@@ -239,6 +240,9 @@ Note only **one** test guards that property, against five on the Node side — t
 brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
+
+**Stage 13 spec 42 after its review, 2026-12-25 (measured with `jest --json`):** the front end has 179 (+21: `proxy` 19, `pages` 17 -> 19); Node and
+Python are unchanged. Repo total 633 + 179 + 669 = 1481. The note below is the measurement before it.
 
 **Stage 13 spec 42, 2026-12-25 (measured with `jest --json`):** the front end has 158 (+48: `navigation` 21, `layout` 13, `pages` 3 -> 17); Node
 and Python are unchanged. Repo total 633 + 158 + 669 = 1460. The note below is the measurement before it.

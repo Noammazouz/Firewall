@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { Suspense, type ReactElement } from 'react';
 import { MainView } from '@/components/layout/MainView';
 import { PageMain } from '@/components/layout/PageMain';
@@ -11,8 +12,9 @@ interface HomeProps {
   readonly searchParams: Promise<Readonly<Record<string, string | string[] | undefined>>>;
 }
 
+/** `src/proxy.ts` has already answered 404 for a wrong value. If one gets here all the same, no tab is shown for it. */
 async function readTab(searchParams: HomeProps['searchParams']): Promise<Tab> {
-  return selectTab([(await searchParams)[TAB_PARAM] ?? []].flat());
+  return selectTab([(await searchParams)[TAB_PARAM] ?? []].flat()) ?? notFound();
 }
 
 export async function generateMetadata({ searchParams }: HomeProps): Promise<Metadata> {

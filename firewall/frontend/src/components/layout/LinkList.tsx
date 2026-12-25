@@ -4,7 +4,7 @@ import type { NavItem } from '@/config/navigation';
 
 export interface LinkListProps {
   readonly items: readonly NavItem[];
-  /** The `href` of the current page. Left out while it is not known yet. */
+  /** The `href` of the current page. Left out while it is not known yet, and on a page without an entry. */
   readonly current?: string;
   readonly className: string;
 }
