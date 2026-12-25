@@ -62,16 +62,23 @@ describe('home page', () => {
     ['repeated', ['overview', 'api']],
     ['HTML', '<script>alert(1)</script>'],
     ['__proto__', '__proto__'],
-  ])('asks for the not-found page, and shows no tab, when the value is %s', async (_case, tab) => {
-    const searchParams = Promise.resolve({ tab });
-    await expect(generateMetadata({ searchParams })).rejects.toEqual(NOT_FOUND_ERROR);
-    // No Next.js here to turn the error into the not-found page: React reports it and leaves the tab's place empty.
-    const reported = jest.spyOn(console, 'error').mockImplementation();
-    const html = await renderOnServer(<Home searchParams={searchParams} />);
-    expect(reported.mock.calls).toEqual([[NOT_FOUND_ERROR]]);
-    reported.mockRestore();
-    expect(texts(parse(html), 'h1')).toEqual([]);
-  });
+  ])(
+    'asks for the not-found page, and shows neither a tab nor the value, when it is %s',
+    async (_case, tab) => {
+      const searchParams = Promise.resolve({ tab });
+      await expect(generateMetadata({ searchParams })).rejects.toEqual(NOT_FOUND_ERROR);
+      // No Next.js here to turn the error into the not-found page: React reports it and leaves the tab's place empty.
+      const reported = jest.spyOn(console, 'error').mockImplementation();
+      const html = await renderOnServer(<Home searchParams={searchParams} />);
+      const otherValue = await renderOnServer(
+        <Home searchParams={Promise.resolve({ tab: 'other' })} />
+      );
+      expect(reported.mock.calls).toEqual([[NOT_FOUND_ERROR], [NOT_FOUND_ERROR]]);
+      reported.mockRestore();
+      expect(texts(parse(html), 'h1')).toEqual([]);
+      expect(html).toBe(otherValue);
+    }
+  );
 
   it('names the selected tab in the browser tab', async () => {
     await expect(

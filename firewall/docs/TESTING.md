@@ -151,7 +151,7 @@ Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` 
 | `config/navigation.test.ts` | 21 | Which tab a value of `?tab=` selects: Overview when it is missing, none when it is empty, repeated, unknown or hostile; the links, the `/rules` redirect |
 | `proxy.test.ts` | 19 | A wrong `?tab=` becomes the not-found page, every tab goes through, and only `/` is checked |
 | `components/layout.test.tsx` | 13 | Navbar, TabsBar and Footer have every link; each tab is the only one shown and the only one marked in each navigation |
-| `app/pages.test.tsx` | 19 | Every page rendered on the server: one main heading, title, description, landmarks in order, the tabs bar, the skip link's target takes the focus; no tab is shown for a wrong value |
+| `app/pages.test.tsx` | 19 | Every page rendered on the server: one main heading, title, description, landmarks in order, the tabs bar, the skip link's target takes the focus; a wrong value shows no tab and is never printed |
 
 ## Python service — 669 tests
 
