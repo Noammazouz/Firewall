@@ -112,14 +112,16 @@ describe('root layout', () => {
     const page = parse(html);
     expect(page.documentElement.lang).toBe('en');
     expect([...page.body.children].map(element => element.tagName)).toEqual([
-      'A',
+      'DIV',
       'HEADER',
       'MAIN',
       'FOOTER',
     ]);
-    const skipLink = page.body.children[0];
-    expect(skipLink.textContent).toBe('Skip to content');
-    expect(page.querySelector(skipLink.getAttribute('href') ?? '')?.tagName).toBe('MAIN');
+    // The first thing the Tab key reaches, and the only thing in the row above the Navbar.
+    const skipLink = page.querySelector('a, button, input, select, textarea, [tabindex]');
+    expect([...page.body.children[0].children]).toEqual([skipLink]);
+    expect(skipLink?.textContent).toBe('Skip to content');
+    expect(page.querySelector(skipLink?.getAttribute('href') ?? '')?.tagName).toBe('MAIN');
   });
 
   it('has a skip link whose target can take the focus', () => {

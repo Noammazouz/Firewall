@@ -16,13 +16,16 @@ export default function RootLayout({ children }: { readonly children: ReactNode 
   return (
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col bg-white text-slate-900">
-        {/* On focus: a bright box on top of the dark Navbar, 8 px from the window's edges, so its outline fits around it. */}
-        <a
-          href={`#${CONTENT_ID}`}
-          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10 focus:bg-amber-300 focus:px-3 focus:py-1 focus:font-semibold focus:text-slate-900 focus:outline-amber-300"
-        >
-          Skip to content
-        </a>
+        {/* A row above the Navbar, in its colour. It has no height until the link in it has the focus; then it pushes the
+            page down, so it covers nothing. Its 8 px of padding leave room for the link's white outline. */}
+        <div className="flex bg-slate-900 px-4 focus-within:py-2">
+          <a
+            href={`#${CONTENT_ID}`}
+            className="sr-only focus:not-sr-only focus:rounded-md focus:bg-white focus:px-3 focus:py-1 focus:font-semibold focus:text-slate-900 focus:outline-white"
+          >
+            Skip to content
+          </a>
+        </div>
         <Navbar />
         {children}
         <Footer />
