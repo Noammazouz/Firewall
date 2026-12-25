@@ -33174,3 +33174,97 @@ G8: 633 + 110 + 669 = 1412; 52 + 12 + 7 + 17 + 8 + 11 + 3 = 110. git grep -nE '\
   docs/TESTING.md. The greps of pass 1 still hold.
 G9: Q10 is answered; nothing new.   G10: Conventional Commits on feature/stage-13-front-end, nothing pushed, the entries are one hunk at the end.
 OPEN, not the loop's: manual check M8, the bindings of H4, the review. The prod stack was never started.
+
+
+SESSION - 2026-12-25 - SPEC 41 REVIEW: pass (first review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "review spec 41 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (the front end gets its own env file and nothing else); FIREWALL_RULES.md (extract duplicated logic); preflight.mdc (check the
+queue before the Python container starts); CLAUDE.local.md (the audit on every pass); tutor.mdc (suspended for this loop, H2); PROMPT.md (every new guard gets a
+mutation run); REVIEW.md (§7 is a stop); stages13-20-ralph-plan.md (rulings 11 and 12: own env file, 127.0.0.1 only); spec 41 (no .env*, src/ or tests in the
+image); frontend/AGENTS.md (the bundled Next.js docs come first).
+
+---------- §1 ORIENT ----------
+<base> = 5201375, HEAD = 2e0e9fe, 4 commits. The full diff, both implementer entries and Q10 with the user's answers were read. There are no earlier findings.
+
+---------- §2 RUN AGAIN ----------
+crit.sh, live.sh, who.sh, mut.sh and gates.sh were cut out of the log and run unchanged (crit.sh with the PORT line of pass 2). Queue before the start: messages=0.
+1 [ok] both builds exit 0.   2 [ok] appuser, uid 100, forbidden files 0 and 0, 321 MB.   3 [ok] 200, CSS 200; 70000, 65536, 0, abc, empty, missing: exit 1; 0 left.
+4 [ok] up -d --build exit 0; backend healthy, frontend up; 200.   5 [ok] the conditions as logged, both files.   6 [ok] 0, control 1.   7 [ok] {"status":"ok"}.
+8 [ok] 127.0.0.1:3001; 3000 unchanged.   9 [ok] 1.8 s, same StartedAt, restarts=0, reverted.
+10 [ok] 999 -> 998 and 997 -> 996, one per minute and not 7 as logged: the VM was off, so the agent did not poll. 20 loopback requests leave the host's counter
+   alone (996 -> 995 is the request itself).   11 [ok] 1.8 s and 1.8 s, exit 0.   12 [ok] greps and sums, see §3.
+Gates, three services at the same time, all exit 0 at the first run:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 629 passed; full 669 passed (the timing test of Q10 e passed in both).
+  Front end: typecheck, lint, format:check, build; coverage 100 / 100 / 100 / 100, 7 suites, 110 passed.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: none. The only removed lines in '*test*' are the two count comments in scripts/test-all.*.
+Tests that cannot fail: the logged mutations are red again (polling off: not visible after 40 s; allowedDevOrigins removed: no socket; backend unhealthy: frontend
+  stays Created; exit(1) removed: 12 failed; launcher without the check: 6 failed). My own, on a clone or restored:
+    development CMD without -H 0.0.0.0 -> no answer on the published port (with it 200)
+    .env lines removed from .dockerignore -> the dev image contains both env files (with them 0); the production image has none in either case
+    HOSTNAME=0.0.0.0 removed -> still 200 through the published port: harmless there, the spec asks for the line
+    `await` before the import of checkPort.mjs dropped -> 19 tests stay green. PORT=70000 still gives the message and exit 1 for dev and start, and no Next.js process
+      stays behind: no different behaviour seen, so no finding.
+Changed behaviour: node-service, python-rule-service, contracts, ../kernel and the front end's package files have no diff, so GET /rules is identical.
+Clean clone: the committed files alone build the production image, and it starts.
+Hostile input: PORT 3001.0, 0x10, 1e3, -1, +3001, " 3001" and 99999999999999999999 -> exit 1; 03001 starts on 3001. A missing SERVER_URL, one with a password and a text
+  as user ID -> exit 1, the value in 0 log lines.   Live: /.env.dev, /package.json, /start/checkPort.mjs -> 404; /_next/image with the backend's address -> 400.
+Two versions of one rule: the PORT rule and its message exist once.   Browser leaks: backend:3000, localhost:3000, X-User-Id, FIREWALL_USER_ID, SERVER_URL, 192.168.,
+  POSTGRES, CLOUDAMQP in 0 static files of the image; control "_next": 4. The host's .next/static: 0 too.   Server and browser split: no 'use client'.
+Untrue pages: the product name only.   Errors: name and rule only.   Accessibility: no component changed.   Secrets: every count 0; the config was never printed.
+Scope: no package, nothing from the fence. checkPort.mjs and allowedDevOrigins are in Q10, answered yes.
+Stale docs: 633 + 110 + 669 = 1412; 52 + 12 + 7 + 17 + 8 + 11 + 3 = 110; 53 + 5 + 1 + 17 = 76. No old service list or port is left.
+Prose requirements: done.   Spec defects: "starts node server.js" is replaced by Q10 c. The process.env table in PROMPT.md does not list
+  src/config/checkPort.mjs (the exception of Q9 a in a new place): a Note.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entries have the whole output and a judgement for each category. My own run, 5201375: npm audit 19 moderate (node-service), 22 (frontend: 18
+moderate, 4 high), --omit=dev 0 and 0, pip-audit none; added lines 0 0 0 3 1 0 0 0 0 0 2 2, as logged; every secret count 0; RESULT: OK, exit 0.
+  Input Validation: every way to start the server checks PORT; no visitor input is used. No finding.
+  ReDoS: no new pattern. No finding.
+  Error Leakage: a wrong setting shows its name and rule, never its value. No finding.
+  Injection: the health check is an argument list without a shell; the test's spawnSync too. No finding.
+  Path Traversal: env files and src/ are not in the production image; the dev container has them through the mount and answers 404. No finding.
+  XSS: no output changed. No finding.
+  Sensitive Data: the container gets four settings and, in dev, WATCH_POLLING; no database or broker variable. No finding.
+  Rate Limiting: the health check has the counter of the container's loopback address, 90 of 1000. No finding.
+  CORS: the API is unchanged; allowedDevOrigins concerns `next dev` only, and a foreign Origin gets no socket. No finding.
+  Dependencies: none added, 0 in production; the 22 are in the Jest tree. Low, carried to spec 45 as before.
+  Authentication: T14 (High) stays carried to stage 15 and is no worse: 3001 is on 127.0.0.1 in both files, 3000 is as before.
+  Logging: GET /health every 10 s; no headers, no secrets; the log size is limited (3 files of 10 MB). No finding.
+Cross-site requests: no server actions yet. A visitor without login sees the product name only. Inside the dev container the server runs as root, like the dev
+backend; production does not.
+Critical 0, High 0 (outside dev tools), Medium 0, new Low 0. C1 and C2 of the review of spec 40 stay with spec 44.
+
+---------- §5 RULES ----------
+Layers and import table: no src/server/ change; process.env in next.config.ts (in the table) and checkPort.mjs (see §3).   Types: no any, explicit return types.
+Fixed lists: none needed.   Errors: none swallowed.   Naming: clear.   Duplication: the PORT check has one copy now.   Packages: none.   Ambiguity: Q10, answered.
+Docs: README, AGENT.md, QUICK_START, TESTING, ARCHITECTURE and the review file changed with the code.   Commits: Conventional, on feature/stage-13-front-end; the 4
+commits are not pushed, main is untouched.   AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R21 "a front-end Dockerfile and .dockerignore" (spec 41, stage 4) | ✅ | criteria 1-3; the clean clone |
+| R24 "both compose files contain front end, backend and database, with the right start order, env files, ports and volumes" (spec 41) | ✅ | criteria 4-8; the
+  prod stack was built, not started |
+| T28 one command starts everything | ✅ | M8 |
+The review file says Complete for both, which matches.
+
+---------- §7 MANUAL CHECKS: M8, observed by the user on 2026-12-25 ----------
+(1) up -d --build: the user pasted the output (5 images built, backend and db Healthy, migrate and seed Exited). "I don't see any errors"
+(2) ps -a: pasted. backend "Up 8 minutes (healthy)", frontend "Up 7 minutes" on 127.0.0.1:3001, migrate and seed "Exited (0)".
+(3) http://127.0.0.1:3001: a screenshot of the page with "FireWall".
+(4) VM: `systemctl is-active firewall-agent` -> "active"; `sudo journalctl -u firewall-agent -n 20 --no-pager` -> "started: poll_interval=10s", then
+    "sync ok: sent=1 skipped_inactive=0 skipped_domain=0 skipped_whitelist=0" at every poll, no error. The backend's log shows the same requests every 10 s.
+Not observed: the queue's bindings in the CloudAMQP console (H4). They are needed for spec 44.
+
+---------- §8 VERDICT: PASS ----------
+WHAT: the front end is an image in both compose files and starts with the rest. WHY: the brief's stages 4 and 13 ask for it. BEST PRACTICE: yes: non-root, only the
+standalone output, own env file, loopback only, start order by health. Open: Q10 e (the timing test) still needs a place in a later spec.
+My clone, images, containers and mutations are removed; only this entry and fix_plan.md changed.

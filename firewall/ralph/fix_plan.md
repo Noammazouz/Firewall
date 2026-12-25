@@ -84,8 +84,8 @@ Promise: `<promise>FRONTEND-PROJECT-COMPLETE</promise>` · max iterations 20
 Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · needs H3, H4
   - [x] Approved (user, 2026-12-22)
   - [x] Implemented
-  - [ ] Manual M8 observed (user)
-  - [ ] Reviewed
+  - [x] Manual M8 observed (user, 2026-12-25, all four steps)
+  - [x] Reviewed (2026-12-25, pass in the first review; no findings)
 - **42** — Layout → `ralph/specs/42-layout.md`
 Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22)
@@ -189,6 +189,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 41, for Opus: Q10 e needs a place in a later spec, with its permitted test replacement: `test_the_domain_pattern_is_fast_on_hostile_input` should not depend on the
   machine's load. It failed twice in pass 1 (0.062 s against 0.05) and passed in pass 2. Idea: compare an input with one twice as long.
 - Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
+- Review of spec 41: the `process.env` table in PROMPT.md does not list `src/config/checkPort.mjs` (Q9 a and Q10 c allow it). Add it when PROMPT.md is next edited.
+- Review of spec 41, for spec 44: the queue's bindings (H4) were not looked at in the CloudAMQP console.
 - Spec 41: the backend logs `GET /health` every 10 seconds now.
 - Spec 41: the kernel agent and all clients on the host share one read limit, because the API sees the Docker gateway's address for both. Not new.
 - The repo is public. Nothing under `ralph/` or in the AI log may contain an env value, a private address beyond the documented `192.168.56.1`, or personal data.
