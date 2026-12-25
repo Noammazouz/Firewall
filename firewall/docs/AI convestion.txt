@@ -33845,3 +33845,95 @@ Judgement:
   Authentication: none yet (stage 15, T14); the pages hold no data and stay on 127.0.0.1. No worse.
   Logging: no log line added. In dev, Next.js prints each address with its query, known since spec 40.
 Critical 0, High 0 outside dev tools, Medium 0, new Low 0.
+
+
+SESSION - 2026-12-25 - SPEC 42 RE-REVIEW: sent back (1 finding; second review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 42 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (done only when Reviewed is ticked); FIREWALL_RULES.md (12 audit categories); preflight.mdc (verify by executing); CLAUDE.local.md
+(the audit is its own step); tutor.mdc (suspended for this loop, H2); PROMPT.md (only the named test replacements); REVIEW.md (§7 is a stop);
+stages13-20-ralph-plan.md (ruling 13: the tab lives in the URL); spec 42 (criterion 3: 404, the value is not in the HTML); frontend/AGENTS.md (the bundled Next.js docs come first).
+
+---------- §1 ORIENT ----------
+<base> = 7223805, HEAD = 9d362f7, 6 commits; pass 2 is 74cdb3d..HEAD. The full diff, both entries of the implementer, the first review and Q11-Q15 were read.
+
+---------- §2 RUN AGAIN ----------
+The live script was cut out of the pass 2 entry and run unchanged. Dev: `diff` with the logged output is empty. `node scripts/start.mjs` and the standalone server on port 3009:
+the only difference is the mark of /profile and /settings, as logged; the two servers give the same output.
+1, 2 [ok] in the 179 tests.   3, 4 [ok] on all three servers.   5 [ok] one file, CurrentLinkList.tsx; the reason holds.
+6 [ok] sixth tab: TS2741 in MainView.tsx(11,7), also in layout.test.tsx; restored, exit 0.
+7 [ok] below.   8 [ok] R61 Complete, row unchanged.
+Findings: 1 [closed] both mutations red, 1 failed each.   2 [closed] see Accessibility.   3 [closed], 4 [closed] by the live script, the mutations and M9.
+Gates, three services at the same time, all exit 0 at the first run:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 629 passed in 8.87s; full 669 passed in 19.06s.
+  Front end: typecheck, lint, format:check, build; 10 suites, 179 passed; coverage 100 / 100 / 100 / 100.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: `git diff 74cdb3d..HEAD -- '*test*'` read. Only the cases findings 3 and 4 permit, the next/navigation mock and two count comments.
+Tests that cannot fail: my mutations, 72 tests each, all restored (control 72 passed, git status empty):
+    proxy reads only the first value -> 2 failed | redirect instead of rewrite -> 7 | proxy on every path -> 3 | a prefix of a key is enough -> 4 |
+    rewrite to the home page -> 7 | page reads only the first value -> 1 | skip link to a wrong id -> 1 | skip link after the Navbar -> 1 | logo to the rules tab -> 1
+Changed behaviour: node-service, python-rule-service, contracts, compose files, frontend/package*.json and ../kernel have no diff, so GET /rules is identical.
+Hostile input, `npm start`: constructor, toString, API, "api ", api%00, %, a broken % code, a 20-digit number, api twice, api;tab=nope, 9000 characters, %74ab=nope, with
+  _rsc before or after -> 404. tab[]=api and Tab=nope are other parameters -> 200, Overview; %61pi -> api. POST, PUT, DELETE, HEAD, OPTIONS with a wrong tab -> 404.
+  /./, /index, /%2F -> 404; //?tab=nope -> 308 to /?tab=nope. A forged x-middleware-subrequest header does not skip the proxy: 404.
+  With the header `RSC: 1` (Next.js's own data request) the status is 200 and the content is the not-found page. No link of ours asks for such an address.
+Two versions of one rule: selectTab decides in the proxy, the page and the links.
+Browser leaks: localhost:3000, backend:3000, X-User-Id, FIREWALL_USER_ID, SERVER_URL, winston, /api/firewall in 0 files of .next/static; control "Kernel Modules": 1.
+Server and browser split: nothing in app, components, config or proxy.ts imports src/server/.
+Untrue pages: none.   Errors: the 404 page has fixed text, 0 errors in the logs of both production servers.
+  The dev container's log had older errors. "runtime data during prerendering" at 13:21 UTC names a component `Raw`, the implementer's mutation F4h. "two children with the
+  same key" at 13:13-13:14 UTC is from before the commit of 13:19 UTC, probably an unfinished edit, not proved. Fresh requests gave neither.
+Accessibility, in Chrome (1536 x 639): the focused skip link is at 8,8 to 143,40 in a Navbar of 56 px, all four sides of the outline visible, on top of the Navbar; Enter moves
+  the focus to main. In a 360 px frame the same, no sideways scroll, also on the 404 page. It covers the logo: FINDING 5, from the user.
+  Logo, Kernel Modules, home icon, Settings and "back" by click: heading, title and marks are right each time; no error in the console.
+Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: 633 + 179 + 669 = 1481; 52 + 12 + 7 + 17 + 8 + 11 + 21 + 19 + 13 + 19 = 179 (jest --json); 158 and 1460 only in the dated record.
+Prose requirements: done.   Spec defects: none.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run over the whole spec, audit-g6.sh 7223805: npm audit 19 moderate (node-service), 22
+(frontend: 18 moderate, 4 high), --omit=dev 0 and 0, pip-audit none; added lines 31 0 0 0 0 1 1 0 0 0 2 0; every secret count 0; RESULT: OK, exit 0.
+  Input Validation: `tab` is compared with a fixed list before the page starts. No finding.
+  ReDoS: no pattern. No finding.
+  Error Leakage: fixed text on the 404 page. No finding.
+  Injection: no command or query. No finding.
+  Path Traversal: the rewrite's path is a constant. No finding.
+  XSS: no raw attack text on three servers; the match is a test's DOMParser. No finding.
+  Sensitive Data: no setting in the browser files; every secret count 0. No finding.
+  Rate Limiting: no API call. No finding.
+  CORS: unchanged. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: Low, carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15 and is no worse: no new port, 3001 on 127.0.0.1.
+  Logging: no log line added. No finding.
+Cross-site requests: no server actions yet. The rewrite's address uses the request's Host, but a foreign Host gets our own 404 page; unknown hosts stay with C1 of the review of
+spec 40 (spec 44). A visitor without login sees fixed text only.
+Critical 0, High 0 (outside dev tools), Medium 0, new Low 0.
+
+---------- §5 RULES ----------
+Layers and import table: respected.   Types: no any, explicit return types; a wrong tab is `undefined`, not a special value.   Errors: none swallowed.   Naming: clear.
+Duplication: none.   Packages: none.   Ambiguity: Q15.   Docs: with the code.   Commits: Conventional, on feature/stage-13-front-end; main untouched, nothing pushed by this
+review.   AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R61 "a home page at / or /rules with a React component for each part: Navbar, TabsBar, MainView, Footer" (spec 42) | ✅ | criteria 1, 2, 4 |
+| R61 Navbar: logo, five tabs, settings, profile, home icon | ✅ | criterion 1, M9 |
+| R61 "each tab is its own component"; footer with credits and website map | ✅ | criteria 1, 2, 6 |
+| R61 a deliberate choice between client and server rendering | ✅ | criterion 5, ARCHITECTURE.md section 7 |
+The review file says Complete, which matches the brief; finding 5 is about the look.
+
+---------- §7 MANUAL CHECKS: M9, the changed parts, observed by the user on 2026-12-25 ----------
+(1) Skip link, with a screenshot: "yes I see it right away, with the whole outline, no I am not happy with it, it looks ugly and garnice I would perfer it more costum and better
+    looking and also that it will not cover the logo". I suggested a slim row above the Navbar, seen only on focus, with a white rounded button on the Navbar's dark blue.
+    Answer: "yes like you suggested"
+(2) Logo and home icon: "logo and home both lead to overview"
+(3) /rules opens Firewall Rules; /?tab=nope shows "Page not found" with Navbar and footer; a tab name there leads back to a normal page; anything else to change:
+    "yes to all three, and no nothing else to change"
+
+---------- §8 VERDICT ----------
+SENT BACK, 1 finding (5), in ralph/fix_plan.md: the look and place of the skip link. Findings 1-4 are closed. The next review repeats only M9 step 1.

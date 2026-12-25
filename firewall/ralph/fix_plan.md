@@ -89,22 +89,28 @@ Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · n
 - **42** — Layout → `ralph/specs/42-layout.md`
 Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22; item 2 changed by the user 2026-12-25, Q14)
-  - [x] Implemented (pass 2, 2026-12-25: findings 1-4)
-  - [x] Manual M9 observed (user, 2026-12-25, all five steps; the re-review repeats only what findings 2-4 change)
+  - [ ] Implemented (pass 2, 2026-12-25: findings 1-4; pass 3 open: finding 5)
+  - [x] Manual M9 observed (user, 2026-12-25, all five steps; the changed parts again in the re-review; the next one repeats only step 1, the skip link)
   - [ ] Reviewed
-  - **Review findings** (evidence in the log, "SPEC 42 REVIEW: sent back"). All 8 criteria reproduced; 1 and 2 are gaps beside them, 3 and 4 are the user's new wishes.
-    1. **No test notices when the home page loses its tabs bar** (Low). Without `<TabsBar />` in `src/app/page.tsx` all 51 layout tests pass. The same without `tabIndex={-1}` in
+  - **Review findings** (evidence in the log, "SPEC 42 REVIEW: sent back" and "SPEC 42 RE-REVIEW: sent back"). **1-4 closed, 5 open.** All 8 criteria reproduced; 1 and 2 are gaps beside them, 3 and 4 are the user's new wishes.
+    1. *Closed.* **No test notices when the home page loses its tabs bar** (Low). Without `<TabsBar />` in `src/app/page.tsx` all 51 layout tests pass. The same without `tabIndex={-1}` in
        `PageMain.tsx`, which its comment calls the way the skip link moves the focus. *Done when:* a test of the home page finds the "Tabs" navigation, a test pins that the
        skip link's target can take the focus, and each of the two mutations turns red (output pasted), restored green.
-    2. **"Skip to content" has no visible focus outline** (Low; item 7). The link is as wide as the window: three sides of the outline are off-screen, the Navbar covers the
+    2. *Closed, the look is finding 5.* **"Skip to content" has no visible focus outline** (Low; item 7). The link is as wide as the window: three sides of the outline are off-screen, the Navbar covers the
        fourth. The user missed the link at first in M9. *Done when:* all four sides of the outline are inside the window and not covered, the link is easy to notice, and
        the log says how that was achieved (seen by the user in the re-review).
-    3. **`/` opens Overview** (user, Q14). *Done when:* `/`, and so the logo and the home icon, shows Overview and marks it in all three navigations; `/rules` still leads to
+    3. *Closed.* **`/` opens Overview** (user, Q14). *Done when:* `/`, and so the logo and the home icon, shows Overview and marks it in all three navigations; `/rules` still leads to
        `/?tab=rules`; the live script shows it on dev and production; every document and comment that calls the rules the default is changed.
-    4. **A wrong `?tab=` answers 404** (user, Q14): empty, unknown or repeated, with the not-found page, Navbar and Footer. `notFound()` inside `Suspense` is too late, the status
+    4. *Closed.* **A wrong `?tab=` answers 404** (user, Q14): empty, unknown or repeated, with the not-found page, Navbar and Footer. `notFound()` inside `Suspense` is too late, the status
        stays 200 (Next.js docs: `file-conventions/loading.md`, "Status codes"); they name a check in `proxy.ts` before the page starts. *Done when:* the new criterion 3 passes
        on dev, `npm start` and the standalone server; every tab, `/profile` and `/settings` still answer 200; a mutation of the check turns a test red; one rule decides
        what a valid tab is; every document with a test count is measured and updated.
+    5. **The focused "Skip to content" link looks bad and covers the logo** (Low; user, M9: "it looks ugly", "not cover the logo"). The user chose: a slim row above the Navbar,
+       there only while the link has the focus, so it pushes the page down; in it a white rounded button with dark text on the Navbar's dark blue, with a thin white outline
+       and a small gap around it. *Done when:* on focus the row covers nothing and all four sides of the outline are visible, at full width and at 360 px, without sideways
+       scroll; without focus it takes no space; the link is still the first thing the Tab key reaches and Enter still moves the focus to `main`; the comment in `layout.tsx`
+       describes the new look; the log has the measured positions (link, row, Navbar), or says plainly that they were not measured in a browser.
+       Permitted test replacement: in the order test of `pages.test.tsx`, the first element of `body` may become the row, if the test still checks that the link in it comes first.
     Permitted test replacements for findings 3 and 4 only: the cases in `pages.test.tsx` and `navigation.test.ts` that expect the rules tab for a missing or wrong value. Inputs unchanged.
 - **43** — API client and read-only tabs → `ralph/specs/43-api-client-and-read-tabs.md`
 Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
@@ -217,7 +223,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
-- Spec 42, pass 2: how the focused skip link looks was calculated from the CSS, not seen in a browser. The user looks at it in the re-review (M9, findings 2-4).
+- Spec 42, pass 3: finding 5 replaces the yellow skip link of Q15 d. Its look needs a browser; the user looks at it in the next review (M9 step 1).
 - Spec 42, for spec 43: a slow tab shows an empty `main` until it is ready (the `Suspense` fallback in `src/app/page.tsx`); put the loading text there.
 - *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
 - Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
