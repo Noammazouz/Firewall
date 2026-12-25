@@ -33937,3 +33937,203 @@ The review file says Complete, which matches the brief; finding 5 is about the l
 
 ---------- §8 VERDICT ----------
 SENT BACK, 1 finding (5), in ralph/fix_plan.md: the look and place of the skip link. Findings 1-4 are closed. The next review repeats only M9 step 1.
+
+
+SESSION - 2026-12-25 - SPEC 42, LAYOUT, PASS 3: review finding 5, the skip link (Ralph loop, implementer; run by Opus 5.6, not Sonnet)
+====================================================================================================
+<base> = 7cc2726. Commit: 233fbaf "fix(frontend): show the skip link in its own row above the Navbar", then this entry.
+USER: started the loop.
+
+G1 - RULES READ THIS ITERATION
+AGENT.md (one command per gate) | FIREWALL_RULES.md (docs are part of done) | preflight.mdc (counts are measured, never copied) |
+CLAUDE.local.md (the audit is its own step; tutor mode suspended by ruling 20, H2) | frontend/AGENTS.md (the bundled Next.js docs come first).
+No Next.js page used: the change is HTML and CSS classes, no Next.js API.
+
+WHAT
+- src/app/layout.tsx: the skip link sits in a `div` above the Navbar, in the Navbar's dark blue. On focus it is a white rounded button with dark text and a white outline.
+- tests/unit/app/pages.test.tsx: the order test expects the row first and checks that the link in it is the first focusable element of the page.
+WHY: finding 5; the user found the yellow box ugly and it covered the logo. BEST PRACTICE: yes. A skip link that shows on focus is usual, and in the normal flow it cannot cover anything.
+Known gap, a result of pushing the page down: see Q16. Clicking with the mouse while the row is shown removes the row on mouse down and moves the page up.
+
+FINDING 5
+NOT MEASURED IN A BROWSER. The positions of link, row and Navbar are open for the re-review (M9 step 1). What I can say comes from the HTML, the compiled CSS and the tests.
+  Compiled CSS of the production build (.next/static/chunks/*.css), in the order of the file:
+    :focus-visible{outline-offset:2px;outline:2px solid}
+    .focus-within\:py-2:focus-within{padding-block:calc(var(--spacing) * 2)}
+    .focus\:not-sr-only:focus{clip-path:none;white-space:normal;width:auto;height:auto;margin:0;padding:0;position:static;overflow:visible}
+    .focus\:rounded-md:focus{border-radius:var(--radius-md)}   .focus\:bg-white:focus{background-color:var(--color-white)}
+    .focus\:px-3:focus{padding-inline:calc(var(--spacing) * 3)}   .focus\:py-1:focus{padding-block:var(--spacing)}
+    .focus\:text-slate-900:focus{color:var(--color-slate-900)}   .focus\:outline-white:focus{outline-color:var(--color-white)}
+  Covers nothing: on focus the link is `position:static`, so row, Navbar and page are stacked. No `absolute` or z-index is left on it, and no amber class in the build.
+  All four sides of the outline: it needs 2 + 2 = 4 px; the row has 8 px above and below, 16 px left. Calculated: row 0 to 48 px, link 8 to 40 px (24 text + 8), Navbar from 48 px.
+  360 px: the row is as wide as the window, the link only as wide as its text (135 px in the last review, same text and padding), so nothing should make the page scroll sideways.
+  No space without focus: the link is `sr-only` (absolute, 1 px) and the row has only side padding, so its height is 0.
+  First for the Tab key: pinned by the order test. Enter: the link still points to `main`, which can take the focus; both pinned by tests.
+  The comment in layout.tsx describes the new look.
+Mutations, run with `npx jest tests/unit/app` (19 tests), one each, restored after each:
+    M1 row after the Navbar: 1 failed | M2 another link before it in the row: 1 failed | M3 wrong target id: 1 failed | M4 a button before the row: 1 failed | restored: 19 passed
+No test pins the classes: jsdom does not load the CSS. That the row takes no space without focus is for the eye.
+
+ACCEPTANCE CRITERIA
+1 [ok], 2 [ok] tests/unit/components/layout.test.tsx and navigation.test.ts, unchanged, in the 179 below.
+3 [ok], 4 [ok] the live script of the pass 2 entry, cut out of this file and run unchanged: MSYS_NO_PATHCONV=1 bash live.sh http://127.0.0.1:3001
+    --- criterion 4: address | status | h1 | title | description | Navbar | footer | aria-current
+    / | 200  | Overview | Overview | FireWall | 1 | 1 | 1 | "/?tab=overview" "/?tab=overview" "/?tab=overview"
+    /?tab=overview | 200  | Overview | Overview | FireWall | 1 | 1 | 1 | "/?tab=overview" "/?tab=overview" "/?tab=overview"
+    /?tab=kernel | 200  | Kernel Modules | Kernel Modules | FireWall | 1 | 1 | 1 | "/?tab=kernel" "/?tab=kernel" "/?tab=kernel"
+    /?tab=rules | 200  | Firewall Rules | Firewall Rules | FireWall | 1 | 1 | 1 | "/?tab=rules" "/?tab=rules" "/?tab=rules"
+    /?tab=api | 200  | API Interface | API Interface | FireWall | 1 | 1 | 1 | "/?tab=api" "/?tab=api" "/?tab=api"
+    /?tab=logs | 200  | Logs &amp; Testing | Logs &amp; Testing | FireWall | 1 | 1 | 1 | "/?tab=logs" "/?tab=logs" "/?tab=logs"
+    /profile | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    /settings | 200  | Settings | Settings | FireWall | 1 | 1 | 1 | "/settings" "/settings"
+    /rules | 307 http://127.0.0.1:3001/?tab=rules |  |  | 0 | 0 | 0 |
+    /nope | 404  | Page not found | Page not found | FireWall | 1 | 1 | 1 |
+    /profile?tab=nope | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    /rules?tab=nope | 307 http://127.0.0.1:3001/?tab=rules |  |  | 0 | 0 | 0 |
+    --- criterion 3: query | status | h1 | Navbar | footer | aria-current | value outside Next.js's own scripts | raw attack text anywhere
+    ?tab= | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=nope | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=rules&tab=api | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=<script>alert(1)</script> | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=__proto__ | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=</script><script>alert(1)</script> | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab="><img%20src=x%20onerror=alert(1)> | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?tab=';alert(1)// | 404  | Page not found | 1 | 1 |  | 0 | 0
+    ?other=</script><script>alert(1)</script> | 200  | Overview | 1 | 1 | "/?tab=overview" "/?tab=overview" "/?tab=overview" | 0 | 0
+    --- control: the same two counts on a page that does contain them
+    1 1
+    --- a foreign Host header must not send the server elsewhere
+    evil.test 404 Page not found
+    example.com:80 404 Page not found
+    localhost:3001 404 Page not found
+  `diff` with the output logged in pass 2 is empty. `node scripts/start.mjs` and `HOSTNAME=127.0.0.1 node --import ./src/config/checkPort.mjs .next/standalone/server.js`, both with
+  ENV=production PORT=3009 SERVER_URL=http://localhost:3000 FIREWALL_USER_ID=1: the only difference is, as before, the missing mark of /profile and /settings (static pages).
+5 [ok] $ grep -rln "use client" src   -> src/components/layout/CurrentLinkList.tsx. Why: only the browser knows the current tab in the root layout.
+6 [ok] scratch edit { key: 'sixth', label: 'Sixth' }, npm run typecheck:
+   src/components/layout/MainView.tsx(11,7): error TS2741: Property 'sixth' is missing in type [...]   (also in tests/unit/components/layout.test.tsx). Restored: exit 0.
+7 [ok] G3.   8 [ok] R61 is Complete and still true; no row changed.
+Manual M9 step 1 (the skip link) is OPEN, for the user.
+
+G2 all criteria and the open finding run this pass, above.
+G3 FULL GATES, the three services at the same time, all exit 0 at the first run:
+  Node: tsc; tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy "no issues found in 45 source files"; "629 passed in 10.41s"; "669 passed in 19.53s".
+  Front end: typecheck, lint, format:check, build; 10 suites, 179 passed; coverage 100 / 100 / 100 / 100.
+G4 nothing stubbed or mocked.
+G5 `git diff 7cc2726..HEAD -- '*test*'` read. One test changed, "sets the language and shows the skip link, Navbar, page and footer in this order", as finding 5 permits: the first
+  element of `body` is `DIV`, not `A`. The three lines about the link now look for the page's first focusable element and check that it is all the row holds: stricter than before.
+G7 layers: no import changed | types: no `any` | errors: none handled here | fixed lists: none | naming: no new name | duplication: none.
+G8 `git grep -n -i 'amber\|yellow' -- frontend docs ':!docs/AI convestion.txt' README.md`: nothing. No count changed (179, 1481). ARCHITECTURE.md:290 and TESTING.md:154 name the skip link
+  and are still true.
+G9 Q16.
+G10 Conventional Commits on feature/stage-13-front-end; nothing pushed.
+
+G6 - SECURITY AUDIT: bash scripts/audit-g6.sh 7cc2726, after the code commit, exit 0. Whole output:
+    Security audit (G6), diff base 7cc27261b855ca4283d92c4f48262554892053e1
+
+    == Dependency audits ==
+    node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+    node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+    frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+    == Security checklist: added lines in git diff <base> ==
+
+    [Input Validation]
+      pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+      added lines: 0
+      control: 10 in node-service/src python-rule-service/src
+      samples: 7 as expected
+
+    [ReDoS]
+      pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+      added lines: 0
+      control: 7 in node-service/src python-rule-service/src
+      samples: 6 as expected
+
+    [Error Leakage]
+      pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+      added lines: 0
+      control: 26 in node-service/src python-rule-service/src
+      samples: 10 as expected
+
+    [Injection]
+      pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+      added lines: 0
+      control: 4 in node-service/scripts python-rule-service/src
+      samples: 17 as expected
+
+    [Path Traversal]
+      pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+      added lines: 0
+      control: 17 in node-service/tests python-rule-service/scripts
+      samples: 10 as expected
+
+    [XSS]
+      pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+      added lines: 0
+      control: 11 in node-service/src
+      samples: 6 as expected
+
+    [Sensitive Data]
+      pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+      added lines: 0
+      control: 2 in .env.example
+      samples: 5 as expected
+
+    [Rate Limiting]
+      pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+      added lines: 0
+      control: 29 in node-service/src
+      samples: 4 as expected
+
+    [CORS]
+      pattern: cors|Access-Control-|allowedOrigins|origin:
+      added lines: 0
+      control: 21 in node-service/src
+      samples: 5 as expected
+
+    [Dependencies]
+      pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+      added lines: 0
+      control: 37 in node-service/package.json python-rule-service/requirements.txt
+      samples: 6 as expected
+
+    [Authentication]
+      pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+      added lines: 0
+      control: 74 in node-service/src python-rule-service/src
+      samples: 8 as expected
+
+    [Logging]
+      pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+      added lines: 0
+      control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+      samples: 4 as expected
+
+    == Secrets (lines containing the real value; the value is never printed) ==
+    history: 1 commits in <base>..HEAD, messages included
+    .env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+    RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+Judgement:
+  Input Validation: no input is read. No finding.
+  ReDoS: no pattern added. No finding.
+  Error Leakage: no error text. No finding.
+  Injection: no command or query. No finding.
+  Path Traversal: no file path. No finding.
+  XSS: fixed text and a fixed link target; the nine attacks on three servers show no raw attack text. No finding.
+  Sensitive Data: every secret count 0. No finding.
+  Rate Limiting: no API call. No finding.
+  CORS: unchanged. No finding.
+  Dependencies: none added; 0 in production. The findings are in the test tools, known and carried to spec 45.
+  Authentication: none yet (stage 15, T14); no worse.
+  Logging: no log line added. No finding.
+Critical 0, High 0 outside dev tools, Medium 0, new Low 0.

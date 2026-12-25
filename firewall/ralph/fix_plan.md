@@ -89,7 +89,7 @@ Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · n
 - **42** — Layout → `ralph/specs/42-layout.md`
 Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22; item 2 changed by the user 2026-12-25, Q14)
-  - [ ] Implemented (pass 2, 2026-12-25: findings 1-4; pass 3 open: finding 5)
+  - [x] Implemented (pass 2, 2026-12-25: findings 1-4; pass 3, 2026-12-25: finding 5)
   - [x] Manual M9 observed (user, 2026-12-25, all five steps; the changed parts again in the re-review; the next one repeats only step 1, the skip link)
   - [ ] Reviewed
   - **Review findings** (evidence in the log, "SPEC 42 REVIEW: sent back" and "SPEC 42 RE-REVIEW: sent back"). **1-4 closed, 5 open.** All 8 criteria reproduced; 1 and 2 are gaps beside them, 3 and 4 are the user's new wishes.
@@ -219,11 +219,14 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q15 (spec 42, findings) — open, for information.** My interpretations: (a) Only `/` has tabs, so only there a wrong `tab` is a 404; `/profile?tab=nope` still answers 200, and
   `/rules?tab=nope` still leads to `/?tab=rules`. (b) `/?tab` without `=` is an empty value, so 404. (c) On such a 404 page no link is marked as the current one. (d) The focused
   skip link is a yellow box over the Navbar, with an outline in the same yellow instead of the text colour the rest of the page uses.
+- **Q16 (spec 42, finding 5) — open, for information.** (a) The row pushes the page down only while the link has the focus. If someone reaches it with Tab and then clicks something with the
+  mouse, the row goes away on mouse down and the page moves up about 48 px (calculated), so that one click can miss its target; a second click works. It follows from the chosen design.
+  Keep it? (b) "Thin" outline is read as the 2 px the rest of the page uses, 2 px away from the button. (c) The button starts 16 px from the left, in line with the logo below it.
 
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
-- Spec 42, pass 3: finding 5 replaces the yellow skip link of Q15 d. Its look needs a browser; the user looks at it in the next review (M9 step 1).
+- Spec 42, pass 3: done in the code, it replaces the yellow skip link of Q15 d. Not measured in a browser: the next review measures link, row and Navbar and the user looks at it (M9 step 1).
 - Spec 42, for spec 43: a slow tab shows an empty `main` until it is ready (the `Suspense` fallback in `src/app/page.tsx`); put the loading text there.
 - *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
 - Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
