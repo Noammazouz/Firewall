@@ -89,7 +89,7 @@ Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · n
 - **42** — Layout → `ralph/specs/42-layout.md`
 Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22)
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Manual M9 observed (user)
   - [ ] Reviewed
 - **43** — API client and read-only tabs → `ralph/specs/43-api-client-and-read-tabs.md`
@@ -183,9 +183,22 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (d) The spec gives only the health check's interval. Chosen: timeout 5 s, 5 retries, `start_period` 60 s in dev (ts-node) and 30 s in prod.
   (e) `test_the_domain_pattern_is_fast_on_hostile_input` failed twice (0.062 s against 0.05) and passed in the next six runs of the suite. No Python code changed. It also
   fails with the new container stopped. May a later spec give it a limit that does not depend on the machine's load?
+- **Q11 (spec 42) — answered by the user 2026-12-25: yes,** replace two tests of `frontend/tests/unit/app/pages.test.tsx` that contradict the spec: "shows the product
+  name as the main heading" (the placeholder page) and "sets the language and shows the page inside the body" (a body without Navbar and Footer). An
+  extra permitted replacement for spec 42 only. The third test of the file is unchanged.
+- **Q12 (spec 42) — answered by the user 2026-12-25: yes, after research.** Criterion 3 ("the value does not appear in the HTML") is read as: it appears nowhere except
+  in Next.js's own encoded copy of the address, and no attack text appears raw. Next.js 16 puts the address into its data script on every page; an internal rewrite does
+  not remove it, and a redirect breaks the status 200 and cleans only `tab`.
+- **Q13 (spec 42) — open, for information.** My interpretations: (a) the website map is a third navigation, so it has a label and marks the current page too. (b) The logo and the home
+  icon lead to `/`, which shows the rules tab, but are never marked: the Firewall Rules link is. (c) `/rules` answers 307, not 308, so that a browser does not
+  remember it for ever; other parameters are kept, a `tab` in it is ignored. (d) The browser title names the selected tab. (e) The repository address contains the
+  owner's GitHub name; the spec asks for that link.
 
 ## Notes for the next iteration
 
+- Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
+- Spec 42: 360 px, focus and clicks were not checked in a browser. That is M9, still open.
+- Spec 42, for spec 43: a slow tab shows an empty `main` until it is ready (the `Suspense` fallback in `src/app/page.tsx`); put the loading text there.
 - *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
 - Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
 - H4 checked by the user on 2026-12-25 in the CloudAMQP console: dev queue empty, one consumer, bound to `.rule.create`, `.rule.delete` and `.rule.status`. Before spec 44 only the message count has to be looked at again.

@@ -33278,3 +33278,222 @@ Spec 45, part 10 and criteria 15-16: the domain timing test compares an input wi
 PROMPT.md: the permitted test replacement for spec 45, and src/config/checkPort.mjs in the process.env table (Q9 a, Q10 c). BEST PRACTICE: yes, the rule and the code agree.
 H4: the screenshot shows the dev queue with 0 messages, 1 consumer and the three bindings create, delete and status. Closes "Not observed" in §7 of the review above.
 Security audit: documents only, no dependency or code change; the audit of the same day stands. The screenshot's account name and address are not recorded here.
+
+
+SESSION - 2026-12-25 - SPEC 42, LAYOUT, PASS 1 (Ralph loop, implementer; run by Opus 5.6, not Sonnet)
+====================================================================================================
+<base> = 7223805. Commit: see `git log`, "feat(frontend): add the dashboard layout".
+USER: started the loop; answered two questions during it (Q11, Q12 in ralph/fix_plan.md).
+
+G1 - RULES READ THIS ITERATION
+AGENT.md (full gates per service) | FIREWALL_RULES.md (no `any`, explicit return types, fixed lists instead of strings) | preflight.mdc (paste real output) |
+CLAUDE.local.md (audit is its own step; tutor mode suspended by ruling 20) | frontend/AGENTS.md (read the Next.js docs before writing code).
+Next.js pages used, in node_modules/next/dist/docs/app/: api-reference/file-conventions/{page,layout,not-found,proxy}.md, api-reference/config/next-config-js/
+{cacheComponents,partialPrefetching,redirects}.md, api-reference/functions/{generate-metadata,use-search-params}.md, route-segment-config/instant.md.
+
+WHAT
+- src/config/ui.ts: TABS, the only list of tabs. src/config/navigation.ts: links, selectTab, currentHref, page titles.
+- src/components/layout/: Navbar, TabsBar, MainView, Footer; parts PageMain, NavLinks, LinkList, CurrentLinkList. src/components/tabs/: five tabs, one true sentence each.
+- src/app/: the home page, /profile, /settings, not-found; Navbar and Footer in the root layout. /rules is a redirect in next.config.ts.
+WHY: brief, stage 13 task 5 (R61). BEST PRACTICE: yes. The server renders everything that does not need the browser, the tab can be linked and refreshed, and a value from
+the address is only looked up in a fixed list. Known gap: the layout has not been seen in a browser (M9).
+
+ACCEPTANCE CRITERIA
+1 [ok] tests/unit/components/layout.test.tsx and tests/unit/config/navigation.test.ts: every Navbar item with its link, five tabs, website map with every page and tab.
+2 [ok] "the selected tab > KEY is the only one shown and the only one marked", five times, in all three navigations.
+3 [ok] with the reading of Q12. The value is nowhere except in Next.js's own encoded copy of the address. Output below, with four more attacks and a control.
+   Tried and removed: a proxy.ts with an internal rewrite. The "c" field of Next.js's data still held the browser's address.
+4 [ok] output below. The first run of the script showed empty columns: curl could not write to /tmp with path conversion off. Fixed (cygpath) and run again.
+   The same script gave the same results on the production build (`npm start`, port 3009), except: /profile and /settings are static there, so the browser sets their mark.
+   `node .next/standalone/server.js`: /?tab=api 200, /?tab=nope 200 (rules), /profile 200, /rules 307, /nope 404.
+   New routes answered 404 in the running dev container until `restart frontend`. AGENT.md says so now.
+5 [ok] $ grep -rln "use client" src   (in frontend/)
+   src/components/layout/CurrentLinkList.tsx
+   Why: Navbar and Footer are in the root layout; a layout gets no search parameters and does not render again on navigation, so only the browser knows the current tab.
+   The tabs bar uses it too, outside Suspense, so that it is not replaced when the tab changes. That should keep the keyboard focus; to be seen in M9.
+6 [ok] scratch edit: { key: 'sixth', label: 'Sixth' } added to TABS. npm run typecheck, exit 2:
+   src/components/layout/MainView.tsx(11,7): error TS2741: Property 'sixth' is missing in type [...] but required in type [...]
+   Restored: exit 0.
+7 [ok] see G3.   8 [ok] R61 Complete; totals 54 + 5 + 1 + 16 = 76.
+Prose: item 9, the credits link to the repository and hold no other personal data. Item 10 (360 px): the lists wrap and nothing has a fixed width; NOT measured in a browser.
+Item 7: outline of 2 px in the text's own colour; seen only in the code.
+Manual M9: OPEN, for the user.
+
+THE SCRIPT FOR 3 AND 4, run as: MSYS_NO_PATHCONV=1 bash live.sh http://127.0.0.1:3001
+    B=$1; O=$(cygpath -m "$(mktemp)")
+    get(){ curl -s -g -o "$O" -w '%{http_code} %{redirect_url}' "$B$1"; }
+    h1(){ grep -oE '<h1[^>]*>[^<]*' "$O" | sed 's/.*>//' | paste -sd'|'; }
+    nav(){ grep -c 'aria-label="Main"' "$O"; }
+    echo "--- criterion 4: address | status | h1 | title | description | Navbar | footer | aria-current"
+    for p in "" "?tab=overview" "?tab=kernel" "?tab=rules" "?tab=api" "?tab=logs" profile settings rules nope; do
+      s=$(get "/$p"); echo "/$p | $s | $(h1) | $(grep -oE '<title>[^<]*' "$O" | sort -u | sed 's/<title>//' | paste -sd'|') | $(grep -c '<meta name="description"' "$O") | $(nav) | $(grep -c '<footer' "$O") | $(grep -oE 'aria-current="page"[^>]*href="[^"]*"' "$O" | sed 's/.*href=//' | paste -sd' ')"
+    done
+    echo "--- criterion 3: query | status | h1 | value outside Next.js's own scripts | raw attack text anywhere"
+    for q in 'tab=' 'tab=nope' 'tab=rules&tab=api' 'tab=<script>alert(1)</script>' 'tab=__proto__' \
+      'tab=</script><script>alert(1)</script>' 'tab="><img%20src=x%20onerror=alert(1)>' "tab=';alert(1)//" 'other=</script><script>alert(1)</script>'; do
+      s=$(get "/?$q")
+      out=$(sed -E 's/<script[^>]*>[^<]*<\/script>//g' "$O" | grep -oE 'nope|alert|__proto__|onerror|tab=rules&(amp;)?tab=api' | wc -l)
+      raw=$(grep -oF -e '<script>alert' -e '<img src=x' -e "';alert(1)" "$O" | wc -l)
+      echo "?$q | $s | $(h1) | $out | $raw"
+    done
+    echo "--- control: the same two counts on a page that does contain them"
+    printf '%s' '<p>nope</p><script>alert(1)</script>' > "$O"
+    echo "$(sed -E 's/<script[^>]*>[^<]*<\/script>//g' "$O" | grep -oE 'nope|alert' | wc -l) $(grep -oF '<script>alert' "$O" | wc -l)"
+    rm "$O"
+
+ITS OUTPUT (dev stack)
+    --- criterion 4: address | status | h1 | title | description | Navbar | footer | aria-current
+    / | 200  | Firewall Rules | Firewall Rules | FireWall | 1 | 1 | 1 | "/?tab=rules" "/?tab=rules" "/?tab=rules"
+    /?tab=overview | 200  | Overview | Overview | FireWall | 1 | 1 | 1 | "/?tab=overview" "/?tab=overview" "/?tab=overview"
+    /?tab=kernel | 200  | Kernel Modules | Kernel Modules | FireWall | 1 | 1 | 1 | "/?tab=kernel" "/?tab=kernel" "/?tab=kernel"
+    /?tab=rules | 200  | Firewall Rules | Firewall Rules | FireWall | 1 | 1 | 1 | "/?tab=rules" "/?tab=rules" "/?tab=rules"
+    /?tab=api | 200  | API Interface | API Interface | FireWall | 1 | 1 | 1 | "/?tab=api" "/?tab=api" "/?tab=api"
+    /?tab=logs | 200  | Logs &amp; Testing | Logs &amp; Testing | FireWall | 1 | 1 | 1 | "/?tab=logs" "/?tab=logs" "/?tab=logs"
+    /profile | 200  | Profile | Profile | FireWall | 1 | 1 | 1 | "/profile" "/profile"
+    /settings | 200  | Settings | Settings | FireWall | 1 | 1 | 1 | "/settings" "/settings"
+    /rules | 307 http://127.0.0.1:3001/?tab=rules |  |  | 0 | 0 | 0 | 
+    /nope | 404  | Page not found | Page not found | FireWall | 1 | 1 | 1 | 
+    --- criterion 3: query | status | h1 | value outside Next.js's own scripts | raw attack text anywhere
+    ?tab= | 200  | Firewall Rules | 0 | 0
+    ?tab=nope | 200  | Firewall Rules | 0 | 0
+    ?tab=rules&tab=api | 200  | Firewall Rules | 0 | 0
+    ?tab=<script>alert(1)</script> | 200  | Firewall Rules | 0 | 0
+    ?tab=__proto__ | 200  | Firewall Rules | 0 | 0
+    ?tab=</script><script>alert(1)</script> | 200  | Firewall Rules | 0 | 0
+    ?tab="><img%20src=x%20onerror=alert(1)> | 200  | Firewall Rules | 0 | 0
+    ?tab=';alert(1)// | 200  | Firewall Rules | 0 | 0
+    ?other=</script><script>alert(1)</script> | 200  | Firewall Rules | 0 | 0
+    --- control: the same two counts on a page that does contain them
+    1 1
+
+MUTATIONS, one line each, run with: npx jest tests/unit/app tests/unit/components tests/unit/config/navigation.test.ts   (51 tests; all red, all restored)
+  M1 repeated tab accepted: 3 failed | M2 aria-current never set: red | M3 current tab always the default: red | M4 api shows the overview: 1 failed |
+  M5 the page prints the raw value: red | M6 icon link without a name: 2 failed | M7 skip link without a target: 1 failed | M8 /rules to another tab: 1 failed |
+  M9 footer missing: 1 failed.   Restored: 158 passed, `git diff --stat` shows only the intended files.
+
+G2 all criteria run this pass, above.
+G3 FULL GATES, the three services at the same time:
+  Node: tsc exit 0; tsc scripts exit 0; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy "no issues found in 45 source files"; full pytest 669 passed; unit: first run exit 0, second run "1 failed, 628 passed" on the busy machine.
+    Run again alone, twice: "629 passed in 7.15s", "629 passed in 6.73s". The output filter did not keep the name of the failed test. Probably the domain timing test (Q10 e,
+    spec 45 part 10), but that is not proved. No Python file changed.
+  Front end: typecheck, lint, format:check, build exit 0; 9 suites, 158 passed; coverage 100 / 100 / 100 / 100.
+G4 nothing stubbed. `usePathname` and `useSearchParams` are replaced in component tests, because no router runs there; the real ones are covered by the live check.
+G5 removed lines in tests: in pages.test.tsx the two tests the user approved in Q11 and their imports; two count comments in scripts/test-all.*. Nothing else.
+G7 layers: no import from src/server/ in components or config | types: no `any`, explicit return types | errors: none caught | fixed lists: TabKey comes from TABS |
+   naming: by what each part is | duplication: one LinkList, one PageMain, one list of tabs.
+G8 `git grep -n -E '\b(110|1412)\b|placeholder page' -- '*.md' 'scripts/*' ':!ralph'`: only dated records and unrelated numbers left.
+   633 + 158 + 669 = 1460; 52 + 12 + 7 + 17 + 8 + 21 + 11 + 13 + 17 = 158.
+G9 Q11 and Q12 answered; Q13 lists my interpretations, open for information.
+G10 Conventional Commits on feature/stage-13-front-end; nothing pushed.
+
+G6 - SECURITY AUDIT: bash scripts/audit-g6.sh 7223805, after the commit, exit 0. Whole output:
+    Security audit (G6), diff base 722380509b30af784c22bdb346c909eb56be640e
+    
+    == Dependency audits ==
+    node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+    node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+    frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+    
+    == Security checklist: added lines in git diff <base> ==
+    
+    [Input Validation]
+      pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+      added lines: 24
+      control: 10 in node-service/src python-rule-service/src
+      samples: 7 as expected
+    
+    [ReDoS]
+      pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+      added lines: 0
+      control: 7 in node-service/src python-rule-service/src
+      samples: 6 as expected
+    
+    [Error Leakage]
+      pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+      added lines: 0
+      control: 26 in node-service/src python-rule-service/src
+      samples: 10 as expected
+    
+    [Injection]
+      pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+      added lines: 0
+      control: 4 in node-service/scripts python-rule-service/src
+      samples: 17 as expected
+    
+    [Path Traversal]
+      pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+      added lines: 0
+      control: 17 in node-service/tests python-rule-service/scripts
+      samples: 10 as expected
+    
+    [XSS]
+      pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+      added lines: 1
+      control: 11 in node-service/src
+      samples: 6 as expected
+    
+    [Sensitive Data]
+      pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+      added lines: 1
+      control: 2 in .env.example
+      samples: 5 as expected
+    
+    [Rate Limiting]
+      pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+      added lines: 0
+      control: 29 in node-service/src
+      samples: 4 as expected
+    
+    [CORS]
+      pattern: cors|Access-Control-|allowedOrigins|origin:
+      added lines: 0
+      control: 21 in node-service/src
+      samples: 5 as expected
+    
+    [Dependencies]
+      pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+      added lines: 0
+      control: 37 in node-service/package.json python-rule-service/requirements.txt
+      samples: 6 as expected
+    
+    [Authentication]
+      pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+      added lines: 2
+      control: 74 in node-service/src python-rule-service/src
+      samples: 8 as expected
+    
+    [Logging]
+      pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+      added lines: 0
+      control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+      samples: 4 as expected
+    
+    == Secrets (lines containing the real value; the value is never printed) ==
+    history: 1 commits in <base>..HEAD, messages included
+    .env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+    
+    RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+Judgement:
+  Input Validation: the one input, `tab`, is compared with a fixed list; anything else is the default. No finding.
+  ReDoS: no pattern added. No finding.
+  Error Leakage: no error text added; not-found shows a fixed sentence without the address. No finding.
+  Injection: no command or query. No finding.
+  Path Traversal: the value selects no file and no import; components come from a typed table. No finding.
+  XSS: the value is never printed by our code; Next.js escapes its own copy (<, >, &, U+2028, U+2029 in shared/lib/htmlescape.js) and URL-encodes it. The match is a test's
+    DOMParser. A Content-Security-Policy would be a second layer: carried to spec 44 with C1 of the review of spec 40. No finding.
+  Sensitive Data: every secret count 0; the matches are documentation words. The repository link shows the public owner name, as the spec asks. No finding.
+  Rate Limiting: no API call yet. No finding.
+  CORS: unchanged. No finding.
+  Dependencies: none added; 0 in production. The 22 findings are in the Jest tree, known and carried to spec 45.
+  Authentication: none yet (stage 15); the pages hold no data and stay on 127.0.0.1. T14 is no worse.
+  Logging: no log line added. In dev, Next.js prints each address with its query, known since spec 40.
+Critical 0, High 0 outside dev tools, Medium 0, new Low 0.
+SOURCES for Q12: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html, https://nextjs.org/blog/december-2026-security-release
