@@ -32,7 +32,7 @@ COPY . .
 # public/ is optional in Next.js, but the COPY below fails without it.
 RUN mkdir -p public && npm run build
 
-# ---- Production stage: only the standalone output, public/ and the static files ----
+# ---- Production stage: only the standalone output, public/, the static files and the PORT check ----
 FROM node:24-alpine AS production
 
 ENV NODE_ENV=production
@@ -46,9 +46,11 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=builder --chown=appuser:appgroup /app/.next/standalone ./
 COPY --from=builder --chown=appuser:appgroup /app/public ./public
 COPY --from=builder --chown=appuser:appgroup /app/.next/static ./.next/static
+COPY --chown=appuser:appgroup src/config/checkPort.mjs src/config/wholeNumber.mjs ./start/
 
 USER appuser
 
 EXPOSE 3001
 
-CMD ["node", "server.js"]
+# With a PORT that is missing, 0 or a text, server.js would silently listen on 3000. checkPort.mjs runs before it.
+CMD ["node", "--import", "./start/checkPort.mjs", "server.js"]

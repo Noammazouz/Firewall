@@ -12,4 +12,4 @@ if (!existsSync(ENV_FILE)) {
   process.exit(1);
 }
 process.loadEnvFile(ENV_FILE);
-launchNext('dev');
+await launchNext('dev');

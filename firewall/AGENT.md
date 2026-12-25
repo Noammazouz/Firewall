@@ -17,7 +17,7 @@ without rediscovering the toolchain. Three independent projects; each has its ow
 
 ## Run every test in the repo
 
-One command for all 1404 (633 Node + 102 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
+One command for all 1412 (633 Node + 110 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if any suite
 fails. Needs `npm ci` done in `node-service/` and `frontend/`.
 
@@ -72,7 +72,7 @@ npm ci
 npm run typecheck      # tsc --noEmit over src/, tests/ and scripts/, .mjs files included (checkJs) - must be clean, also before the first build
 npm run lint           # 0 problems; `no-console` and explicit return types are errors in src/
 npm run format:check   # Prettier, same settings as node-service
-npm test               # jest - expect 102/102 across 6 suites; needs no API, database or env file
+npm test               # jest - expect 110/110 across 7 suites; needs no API, database or env file
 npm run test:coverage  # must read `All files | 100 |` in % Stmts - `coverageThreshold` in jest.config.ts fails below it
 npm run build          # works with no environment variables set
 npm run dev            # http://127.0.0.1:3001, settings from frontend/.env.dev
@@ -83,16 +83,16 @@ npm audit --omit=dev   # 0; the full audit reports only dev tools (the Jest tree
 - **Settings:** `ENV`, `PORT`, `SERVER_URL`, `FIREWALL_USER_ID`, all required, explained in `frontend/.env.example`. Copy it to
   `.env.dev` / `.env.prod`. `src/server/env.ts` validates them; `src/instrumentation.ts` does it at start-up, and a wrong one
   stops the server with exit code 1 and a message with names and rules, never values. A variable set in the shell wins over the file.
-- **`npm run dev` and `npm start` go through `scripts/launchNext.mjs`**, which checks `PORT` before Next.js starts: with a port over
-  65535, `next dev` 16.5.3 hangs and `next start` ends with exit code 0, both before our start-up code runs. The rule itself is in
-  `src/config/wholeNumber.mjs`, shared with `env.ts`. Do not call `next dev` directly: it also listens on every network interface.
+- **`npm run dev` and `npm start` go through `scripts/launchNext.mjs`**, which imports `src/config/checkPort.mjs` before Next.js starts: with a
+  port over 65535, `next dev` 16.5.3 hangs and `next start` ends with exit code 0, both before our start-up code runs. The rule itself is
+  in `src/config/wholeNumber.mjs`, shared with `env.ts`. Do not call `next dev` directly: it also listens on every network interface.
 - **In Docker:** `frontend/Dockerfile`, targets `development` and `production`. The service `frontend` is in both compose files, on
   `127.0.0.1:3001` only, and starts once `backend` is healthy (`GET /health` every 10 s). It gets `frontend/.env.dev` or `.env.prod`
   and nothing else; compose sets `SERVER_URL=http://backend:3000`. In dev, `WATCH_POLLING=true` (set only there) makes Next.js poll
   for file changes. After a change to `package-lock.json`: `up -d --build -V frontend`, or the old `node_modules` volume stays.
-- **The production image runs `node server.js`** from `output: 'standalone'`, not the launcher. `PORT` over 65535 ends with exit code 1, but
-  for `0`, a text or no value Next.js itself takes 3000 before our check runs. `npm start` on the host still works; Next.js warns that
-  it "does not work" with this setting.
+- **The production image runs `server.js`** from `output: 'standalone'`, not the launcher. Its command loads the same `checkPort.mjs` first
+  (`node --import`), because `server.js` would take port 3000 for a `PORT` that is missing, `0` or a text. `npm start` on the host still
+  works; Next.js warns that it "does not work" with this setting.
 - **Port 3001 is taken while the `frontend` container runs:** `stop frontend` before `npm run dev` on the host.
 - **Logging:** `src/server/Logger.ts` (winston, stdout) takes over `console.*`. Text from `debug` with `ENV=dev`, JSON from `info` with
   `ENV=production`.
@@ -135,7 +135,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 633 | not needed (nor a broker) |
-| Front end, all 102 | not needed (nor the API, nor any env var) |
+| Front end, all 110 | not needed (nor the API, nor any env var) |
 | Python unit, 629 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
 

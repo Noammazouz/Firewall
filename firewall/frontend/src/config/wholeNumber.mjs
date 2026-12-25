@@ -1,5 +1,5 @@
-// Plain JavaScript, because two very different places need the same rule: src/server/env.ts, and the launcher in
-// scripts/, which runs before Next.js and cannot load TypeScript or a `server-only` module.
+// Plain JavaScript, because two very different places need the same rule: src/server/env.ts, and checkPort.mjs, which
+// runs before Next.js and cannot load TypeScript or a `server-only` module.
 
 export const MAX_PORT = 65535;
 

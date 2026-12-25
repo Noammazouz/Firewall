@@ -1,21 +1,17 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { constants } from 'node:os';
-import { isWholeNumberUpTo, MAX_PORT, wholeNumberRule } from '../src/config/wholeNumber.mjs';
 
 /**
  * Runs `next <command>` as a child process on 127.0.0.1, passes on Ctrl+C and ends with the child's exit code.
  *
- * PORT is checked here as well as in src/server/env.ts. Next.js opens the port before it runs our start-up code, and
- * with a port that does not exist `next dev` hangs and `next start` ends with exit code 0 (seen with 16.5.3).
+ * PORT is checked first, by checkPort.mjs. It is imported here and not at the top, because dev.mjs loads .env.dev
+ * before it calls this function.
  *
  * @param {'dev' | 'start'} command
  */
-export function launchNext(command) {
-  if (!isWholeNumberUpTo(process.env.PORT, MAX_PORT)) {
-    console.error(`Invalid front-end settings:\n  - PORT ${wholeNumberRule(MAX_PORT)}`);
-    process.exit(1);
-  }
+export async function launchNext(command) {
+  await import('../src/config/checkPort.mjs');
 
   const nextBin = createRequire(import.meta.url).resolve('next/dist/bin/next');
   // Without -H Next.js listens on every network interface, and there is no login yet.
