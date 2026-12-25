@@ -105,7 +105,7 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
   - [ ] Reviewed
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
-  - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24)
+  - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25)
   - [ ] Implemented
   - [ ] Manual M11 observed (user) — with the full stage run; needs the VM
   - [ ] Reviewed
@@ -119,7 +119,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | H1 | Stage branch exists, planning files committed | ✅ 2026-12-22, `feature/stage-13-front-end` from `dev/feature` |
 | H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a approved 2026-12-23 |
 | H3 | Docker Desktop is running | ⏳ each session |
-| H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ⏳ |
+| H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ✅ 2026-12-25 for 41 · ⏳ 44: message count again |
 | H5 | Manual checks M8–M11 | ⏳ |
 | H6 | Answer Q1 before spec 45 | ✅ 2026-12-22: A, stage 19 |
 
@@ -186,11 +186,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 ## Notes for the next iteration
 
-- Spec 41, for Opus: Q10 e needs a place in a later spec, with its permitted test replacement: `test_the_domain_pattern_is_fast_on_hostile_input` should not depend on the
-  machine's load. It failed twice in pass 1 (0.062 s against 0.05) and passed in pass 2. Idea: compare an input with one twice as long.
+- *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
 - Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
-- Review of spec 41: the `process.env` table in PROMPT.md does not list `src/config/checkPort.mjs` (Q9 a and Q10 c allow it). Add it when PROMPT.md is next edited.
-- Review of spec 41, for spec 44: the queue's bindings (H4) were not looked at in the CloudAMQP console.
+- H4 checked by the user on 2026-12-25 in the CloudAMQP console: dev queue empty, one consumer, bound to `.rule.create`, `.rule.delete` and `.rule.status`. Before spec 44 only the message count has to be looked at again.
 - Spec 41: the backend logs `GET /health` every 10 seconds now.
 - Spec 41: the kernel agent and all clients on the host share one read limit, because the API sees the Docker gateway's address for both. Not new.
 - The repo is public. Nothing under `ralph/` or in the AI log may contain an env value, a private address beyond the documented `192.168.56.1`, or personal data.

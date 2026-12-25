@@ -33268,3 +33268,13 @@ Not observed: the queue's bindings in the CloudAMQP console (H4). They are neede
 WHAT: the front end is an image in both compose files and starts with the rest. WHY: the brief's stages 4 and 13 ask for it. BEST PRACTICE: yes: non-root, only the
 standalone output, own env file, loopback only, start order by health. Open: Q10 e (the timing test) still needs a place in a later spec.
 My clone, images, containers and mutations are removed; only this entry and fix_plan.md changed.
+
+
+SESSION - 2026-12-25 - AFTER THE REVIEW OF SPEC 41: spec 45 extended, PROMPT.md updated, H4 checked (Opus 5.6)
+====================================================================================================
+USER: "yes, add the timing test to spec 45, what about PROMET.md? and here is the CloudAMQP" (with a screenshot of the queue's page)
+Spec 45, part 10 and criteria 15-16: the domain timing test compares an input with one twice as long (at most 3 times slower) instead of with 50 ms. WHY: it fails on a
+  busy machine. Measured before writing it: at most 2.18 with two busy processes per core, 3.35 to 4.37 with a quadratic check. No test or product code was changed.
+PROMPT.md: the permitted test replacement for spec 45, and src/config/checkPort.mjs in the process.env table (Q9 a, Q10 c). BEST PRACTICE: yes, the rule and the code agree.
+H4: the screenshot shows the dev queue with 0 messages, 1 consumer and the three bindings create, delete and status. Closes "Not observed" in §7 of the review above.
+Security audit: documents only, no dependency or code change; the audit of the same day stands. The screenshot's account name and address are not recorded here.

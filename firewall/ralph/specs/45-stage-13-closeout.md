@@ -48,6 +48,13 @@ final state for this stage.
    - The comment of `env_value`, the script's header and `AGENT.md` say exactly this, and advise single quotes for a value with special characters.
    - Not `docker compose config --environment` as the parser: it prints the secrets, needs Docker, and a variable set in the shell replaces the
      value of the file.
+10. The timing test `test_the_domain_pattern_is_fast_on_hostile_input` in `python-rule-service/tests/unit/test_value_objects.py` must not depend on how busy the
+    machine is (Q10 e; user, 2026-12-25). In its own commit. It compares each hostile input with one twice as long, instead of with 50 ms:
+    - Keep every shape in `_HOSTILE`. Double the **repeated part** and keep the ending: `raw + raw` puts a bad ending in the middle, where the check stops early
+      (measured: 1.03 instead of 2). `"a" * 64 + ".com"` is too short to time: check it only for its result.
+    - Measure the two lengths alternately and take the fastest of several runs of each. The long one may take at most **3 times** as long.
+    - Measured on 2026-12-25: at most 2.2 with every core busy; 3.3 to 4.4 with a quadratic check. If 3 does not hold, write a Question; do not raise it.
+    - The product code `domain.py` does not change. The other timing tests are not part of this.
 
 ## Acceptance criteria
 
@@ -55,7 +62,8 @@ final state for this stage.
 2. ☐ Every command in the README's start section was run in this pass, in order, on the existing volume.
 3. ☐ Stale-doc greps over `git ls-files '*.md' 'scripts/*'` in both halves of the repo: old test counts, "no front end", old service lists. Before and after.
 4. ☐ The review file's summary table equals a count of its rows by a pasted command.
-5. ☐ No code change apart from the tab's text, the version numbers and `scripts/audit-g6.sh` (`git diff --stat`).
+5. ☐ No code change apart from the tab's text, the version numbers, `scripts/audit-g6.sh` and the timing test of part 10
+   (`git diff --stat`).
 6. ☐ Every relative link in the changed documents points to an existing file; checked by a pasted command.
 7. ☐ The README's folder table and flow diagram come before its first setup step (line numbers pasted), and every folder in the table exists.
 8. ☐ C1, with invented credentials in clones outside the repo, deleted afterwards: `NAME=old` followed by the new value as `NAME=`, `export NAME=`, `  NAME=`,
@@ -68,8 +76,11 @@ final state for this stage.
 12. ☐ The 50 cases in the log entry "SPEC 38a IMPLEMENTATION, pass 2" still give the wanted result (about 25 minutes, in the background).
 13. ☐ In this repo, after the change: `bash scripts/audit-g6.sh "$(git merge-base HEAD main)"` exits 0. Output pasted whole.
 14. ☐ G1–G10.
+15. ☐ Part 10: the test passes 10 times in a row while other processes keep every core busy. The command and the highest ratio are pasted.
+16. ☐ Part 10, mutation: a quadratic check in `domain.py` turns the test red; restored, it is green. The number of tests is unchanged.
 
-**Commits:** `fix: refuse ambiguous env lines in the security audit script`, then `docs: close stage 13`
+**Commits:** `fix: refuse ambiguous env lines in the security audit script`, `test(python): make the domain timing test independent of the load`,
+then `docs: close stage 13`
 
 **Manual — not a loop criterion:** M11, which includes the full stage run (plan ruling 25). It needs the VM.
 
