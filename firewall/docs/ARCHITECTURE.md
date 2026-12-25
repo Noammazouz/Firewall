@@ -89,7 +89,7 @@ body-parser answers (400 `INVALID_JSON`, 413 `PAYLOAD_TOO_LARGE`), the foreign-`
 independent rate limiters (writes 100, reads 1000 per 15 min per IP - `GET /rules` passes the read limiter
 too); the dashed arrow to `routeNotFound.ts` is the catch-all 404 for any path no route matches; the
 `migrate` box is the one-shot compose service that brings the schema to alembic head before `backend` and
-`python-rule-service` start (dev also runs a one-shot `seed` for user 1 after it, not drawn).
+`python-rule-service` start (dev also runs a one-shot `seed` for user 1 after it, not drawn). The `frontend` service, also not drawn, starts once `backend` is healthy.
 
 **The order of Node's two checks (what the code does, and the brief's numbering).** The brief's
 Task 3 lists *"1. Authenticate/authorize … 2. Validate the complete HTTP request format"*. The code

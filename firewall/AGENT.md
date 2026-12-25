@@ -76,7 +76,7 @@ npm test               # jest - expect 102/102 across 6 suites; needs no API, da
 npm run test:coverage  # must read `All files | 100 |` in % Stmts - `coverageThreshold` in jest.config.ts fails below it
 npm run build          # works with no environment variables set
 npm run dev            # http://127.0.0.1:3001, settings from frontend/.env.dev
-npm start              # the production build, settings from the environment (no file is loaded)
+npm start              # the production build, settings from the environment (no file is loaded). Warns about "output: standalone", see below
 npm audit --omit=dev   # 0; the full audit reports only dev tools (the Jest tree)
 ```
 
@@ -86,6 +86,14 @@ npm audit --omit=dev   # 0; the full audit reports only dev tools (the Jest tree
 - **`npm run dev` and `npm start` go through `scripts/launchNext.mjs`**, which checks `PORT` before Next.js starts: with a port over
   65535, `next dev` 16.5.3 hangs and `next start` ends with exit code 0, both before our start-up code runs. The rule itself is in
   `src/config/wholeNumber.mjs`, shared with `env.ts`. Do not call `next dev` directly: it also listens on every network interface.
+- **In Docker:** `frontend/Dockerfile`, targets `development` and `production`. The service `frontend` is in both compose files, on
+  `127.0.0.1:3001` only, and starts once `backend` is healthy (`GET /health` every 10 s). It gets `frontend/.env.dev` or `.env.prod`
+  and nothing else; compose sets `SERVER_URL=http://backend:3000`. In dev, `WATCH_POLLING=true` (set only there) makes Next.js poll
+  for file changes. After a change to `package-lock.json`: `up -d --build -V frontend`, or the old `node_modules` volume stays.
+- **The production image runs `node server.js`** from `output: 'standalone'`, not the launcher. `PORT` over 65535 ends with exit code 1, but
+  for `0`, a text or no value Next.js itself takes 3000 before our check runs. `npm start` on the host still works; Next.js warns that
+  it "does not work" with this setting.
+- **Port 3001 is taken while the `frontend` container runs:** `stop frontend` before `npm run dev` on the host.
 - **Logging:** `src/server/Logger.ts` (winston, stdout) takes over `console.*`. Text from `debug` with `ENV=dev`, JSON from `info` with
   `ENV=production`.
 - Everything in `src/server/` starts with `import 'server-only'`; texts for the browser are in `src/config/ui.ts`.
@@ -144,7 +152,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml logs -f python-rule
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm python-test   # 669 tests
 ```
 
-The service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue
+The Python service publishes no ports. It logs `service.ready`, then consumes from the CloudAMQP queue
 named by `RABBITMQ_QUEUE` - **it needs real broker credentials and will consume and write rows**;
 a malformed message is nacked and dropped (`requeue=False`); a temporary database failure is requeued and the consumer pauses until `SELECT 1` succeeds; an unexpected error is requeued once, then dropped.
 `docker compose ... stop python-rule-service` exits 0 in ~2 s. `src/` is bind-mounted in dev, so edits take effect on restart without a rebuild. **That holds for `src/` only:** a change to `requirements.txt` needs `up -d --build python-rule-service` - spec 23's stale image crash-looped on `ModuleNotFoundError: option` until it was rebuilt.

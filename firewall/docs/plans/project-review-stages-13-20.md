@@ -7,19 +7,19 @@ change its status here in the same commit.
 
 ## 1. Summary
 
-Stages 1–12 are strong and mostly verified. The front end has only its foundation (spec 40); authentication and
+Stages 1–12 are strong and mostly verified. The front end has only its foundation (specs 40 and 41); authentication and
 packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
 
 | Status | Mandatory (76) | Optional (9) |
 |---|---|---|
-| Complete | 51 | 1 |
+| Complete | 53 | 1 |
 | Partially Complete | 5 | 0 |
 | Needs Improvement | 1 | 0 |
-| Missing | 19 | 7 |
+| Missing | 17 | 7 |
 | Not Verified | 0 | 1 |
 
 The review counted 84 mandatory requirements. Eight are closed by the decisions below, and R4 (GitHub Flow) is
-now complete because this repo has merged PRs. The 19 missing ones are the front end (9), authentication (4),
+now complete because this repo has merged PRs. The 17 missing ones are the front end (7), authentication (4),
 PCAP analysis (4), the `?type=` names (R83) and separate source and destination port sets (R88).
 
 ### Decisions (user, 2026-12-21)
@@ -85,10 +85,10 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | R18 | Postgres through Drizzle | M | Complete | `PostgresRuleRepository.ts` | – |
 | R19 | Stop-and-wait reconnect | M | Complete | [connectWithRetry.ts](../../node-service/src/adapters/database/connectWithRetry.ts) | – |
 | R20 | Exponential backoff | O | Complete | Same file | – |
-| R21 | Front-end Dockerfile and `.dockerignore` | M | Missing | `frontend/` has neither yet | All of it |
+| R21 | Front-end Dockerfile and `.dockerignore` | M | Complete (spec 41) | [Dockerfile](../../frontend/Dockerfile), [.dockerignore](../../frontend/.dockerignore) | None |
 | R22 | Backend Dockerfile | M | Complete | [Dockerfile](../../node-service/Dockerfile) | – |
 | R23 | Dev and prod compose for backend and database | M | Complete | [docker-compose.prod.yml](../../docker-compose.prod.yml); config validates | – |
-| R24 | Front end in both compose files | M | Missing | No such service | All of it |
+| R24 | Front end in both compose files | M | Complete (spec 41) | [docker-compose.dev.yml](../../docker-compose.dev.yml), [docker-compose.prod.yml](../../docker-compose.prod.yml) | None; the prod stack was built, not started |
 | R25 | Backend env files | M | Complete | `.env.example` tracked, real files ignored | – |
 | R26 | Postman test per endpoint | M | Complete | [Collection](../../docs/postman/firewall.postman_collection.json): 15 requests, all with tests (not run) | – |
 | R27 | `scripts/mock_data_population.ts`, 10 of each | M | Closed | Dropped by your decision | User decision 2026-12-21: dropped: Docker with real data |
@@ -242,7 +242,7 @@ The brief's `GET /api/users/{user_name}` **returns the password hash**, which le
 ### Deployment and configuration
 | ID | Task and why | Covers | Verify by | Stage |
 |---|---|---|---|---|
-| T28 (A) | Front-end image in both compose files | R21, R24 | One command starts everything | 13 |
+| T28 (A) | Front-end image in both compose files — **done in spec 41** | R21, R24 | One command starts everything | 13 |
 | T29 (A) | Production has no user, so every write returns 202 and is then rejected with `USER_NOT_FOUND`. I reproduced this with an unknown user | R75 | Fresh prod start, sign up, add a rule | 15 |
 | T31 (A) | Run the Docker stack inside the VM once and record it | R84 | Saved output | 17 |
 | T32 (S) | `/health` returned OK while RabbitMQ was down | – | Separate readiness check fails when the broker is down | close-out |

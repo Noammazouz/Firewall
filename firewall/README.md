@@ -65,7 +65,7 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
 2. **A message broker.** A CloudAMQP (RabbitMQ) instance with the exchange, the queue and its three bindings
    (`<prefix>.rule.create` / `.rule.delete` / `.rule.status`). Nothing in the code creates them; the steps are in
    [`docs/BROKER_SETUP.md`](docs/BROKER_SETUP.md).
-3. **Three env files**, each copied from the `.env.example` next to it and filled in (the examples hold
+3. **Four env files**, each copied from the `.env.example` next to it and filled in (the examples hold
    placeholders only; never commit the real files, they are gitignored):
 
    | Copy | To | Variables to fill in |
@@ -73,6 +73,7 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    | [`.env.example`](.env.example) | `.env.dev` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB_DEV`, `POSTGRES_DB_PROD`, `CLOUDAMQP_URL`, `RABBITMQ_EXCHANGE`, `RABBITMQ_QUEUE`, `RABBITMQ_ROUTING_PREFIX` |
    | [`node-service/.env.example`](node-service/.env.example) | `node-service/.env.dev` | `ENV`, `PORT`, `DB_HOST`, `DB_PORT`, `DB_CONNECTION_INTERVAL`, `DB_MAX_RETRIES`, `DB_USE_EXPONENTIAL_BACKOFF` |
    | [`python-rule-service/.env.example`](python-rule-service/.env.example) | `python-rule-service/.env.dev` | `ENV`, `LOG_LEVEL`, `DB_HOST`, `DB_PORT` |
+   | [`frontend/.env.example`](frontend/.env.example) | `frontend/.env.dev` | `ENV`, `PORT`, `SERVER_URL`, `FIREWALL_USER_ID` (the example's values work as they are) |
 
    The names must follow the [start-up rules](#start-up-rules-that-keep-dev-and-production-apart) (for dev: no
    `_prod` / `.prod` / `-prod` suffixes), or both services refuse to start.
@@ -84,7 +85,8 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
 
    This one command is the whole start-up. Once `db` passes its healthcheck, the one-shot `migrate` service
    runs `alembic upgrade head` and exits 0 (spec 29); then the one-shot `seed` service creates dev user `1` if it
-   is missing and exits 0 (spec 33). Only then do `python-rule-service` and `backend` start. **There is no manual
+   is missing and exits 0 (spec 33). Only then do `python-rule-service` and `backend` start, and `frontend` starts
+   once `backend` passes its healthcheck (`GET /health`). **There is no manual
    migration and no manual seed step** - do not run `alembic upgrade head` or `npm run db:seed` by hand in this
    flow. (`npm run db:seed` exists for the host-only flow; it is idempotent.)
 5. **Check it came up.** Give the backend a few seconds after `up -d` returns: the dev `backend` runs ts-node
@@ -94,11 +96,14 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    wait and retry, it is not a failure.
 
    ```bash
-   docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a   # migrate and seed: exited (0); backend, db, python-rule-service: running
+   docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a   # migrate and seed: exited (0); backend and db: healthy; frontend, python-rule-service: running
    docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend   # wait for: Firewall API listening on port 3000
    curl http://localhost:3000/health                                     # {"status":"ok"}
    curl -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules       # 200, the rules grouped by type
    ```
+
+   The front end is at <http://127.0.0.1:3001> (so far a placeholder page). The first request compiles it and can take
+   10 s or more.
 
    ⚠️ `python-rule-service` consumes the queue named in `.env.dev` and writes a row for each valid message.
 6. **Next:** the endpoints below ([API Endpoints](#api-endpoints)), the curl walk-through in
@@ -133,7 +138,7 @@ Choices this repo makes where the course briefs or the original plan left room, 
 | **202 + `operation_id` instead of 201** | Every write route answers `202 {"status":"accepted","operation_id":"<uuid>"}` | Writes are **accepted, not committed**: Node publishes a command; Python applies it later, so Node cannot return created rows or ids | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#4-why-202-does-not-mean-the-database-has-changed) "Why 202 does not mean the database has changed" |
 | **`user_id` in the command payload** | Node puts the `X-User-Id` value into every command as `user_id` | Python scopes every rule SQL by it (`WHERE ... user_id = :user_id`), so a foreign id behaves like a missing one | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#3-why-there-is-exactly-one-configuration-writer) §3, `postgres_rule_repository.py` |
 | **`DATABASE_URI` built from parts** | No env file holds a connection string; each service assembles it from `POSTGRES_*` + its own `DB_HOST` / `DB_PORT` | One copy of the password, percent-encoded parts, a redacted twin for logs | `node-service/src/main/env.ts`, `python-rule-service/src/main/settings.py`, [Connection strings are assembled](#connection-strings-are-assembled-not-stored) |
-| **stdout logging** | Both services log to stdout only, never to files (plan ruling 2) | `docker compose logs` works the same everywhere; Docker's json-file driver rotates at **10 MB × 3** files per container (both compose files) | [Logging](#logging), `docker-compose.dev.yml` / `docker-compose.prod.yml` `x-logging` |
+| **stdout logging** | All services log to stdout only, never to files (plan ruling 2) | `docker compose logs` works the same everywhere; Docker's json-file driver rotates at **10 MB × 3** files per container (both compose files) | [Logging](#logging), `docker-compose.dev.yml` / `docker-compose.prod.yml` `x-logging` |
 | **`ip` / `domain` / `port` spelling** | `?type=` takes exactly `ip`, `domain`, `port` (plan ruling 1); no rename, no alias | One spelling on both sides of the queue (`RuleType`); an unknown `?type=` is a 400 | [Get Rules](#4-get-rules) |
 | **mock data dropped** | There is no mock-data script (plan ruling 3) | Dev data is the seeded user `1` plus whatever you create through the API; the system test and Postman clean up after themselves | [Run it from zero](#run-it-from-zero-dev-stack) step 4 |
 | **direction semantics** | IP rules carry `direction` `src` / `dst` / `any`, default `any` (plan rulings 4-6); **domain and port rules always store `any`** and their payloads must not carry the field; **port rules match the destination port only**; **one IP is one rule** with one direction - the unique key stays `(user_id, type, value)`, so a second create of the same IP with another direction is a skipped duplicate | Existing rules and creates without the field behave as before (`any`); the kernel agent reads the field | [Add IP Rules](#1-add-ip-rules), alembic `0003_rule_direction` |
@@ -146,8 +151,8 @@ Choices this repo makes where the course briefs or the original plan left room, 
 /
   README.md                   # Project overview
   CHANGELOG.md                # Version history
-  docker-compose.dev.yml       # orchestrates backend + python-rule-service + db (+ test profiles)
-  docker-compose.prod.yml      # orchestrates backend + python-rule-service + db
+  docker-compose.dev.yml       # orchestrates frontend + backend + python-rule-service + db (+ test profiles)
+  docker-compose.prod.yml      # orchestrates frontend + backend + python-rule-service + db
   .env.dev / .env.prod / .env.example   # shared infra only: POSTGRES_USER/PASSWORD/DB and the broker (CLOUDAMQP_URL, RABBITMQ_EXCHANGE/QUEUE/ROUTING_PREFIX)
   docs/                       # Guides and documentation
     QUICK_START.md
@@ -197,8 +202,9 @@ Choices this repo makes where the course briefs or the original plan left room, 
       integration/            # API integration tests
       fixtures/                # Test helpers & data
   scripts/                     # test-all.sh / test-all.ps1 - run every suite (node-service, frontend, python-rule-service)
-  frontend/                    # Next.js 16 web front end, port 3001 (stage 13, in progress: only a placeholder page, not in Docker yet)
+  frontend/                    # Next.js 16 web front end, port 3001 (stage 13, in progress: only a placeholder page)
     .env.dev / .env.prod / .env.example   # its own four settings, never the shared credentials
+    Dockerfile                 # targets: development (hot reload), production (standalone server, non-root)
     scripts/                   # launchers behind `npm run dev` and `npm start`
     src/server/                # server-only code: env.ts, Logger.ts
     src/config/                # texts for the browser, and the port rule the launcher shares with env.ts
@@ -301,17 +307,17 @@ The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, i
 
 ### Environment Files
 
-Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **each** of the three locations below (repo root, `node-service/`, `python-rule-service/`) and fill in real values. `docker-compose.dev.yml`/`.prod.yml` load both files per service (`env_file:` accepts a list) so the container sees the union of both.
+Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **each** of the four locations below (repo root, `node-service/`, `python-rule-service/`, `frontend/`) and fill in real values. For `backend` and `python-rule-service`, `docker-compose.dev.yml`/`.prod.yml` load both the root file and the service's own (`env_file:` accepts a list) so the container sees the union of both. The `frontend` container gets **only** `frontend/.env.dev` / `.env.prod`.
 
 
 | File                                                                     | Purpose                                                                                                                                                                                                                                               | Committed?   |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `.env.example` / `node-service/.env.example` / `python-rule-service/.env.example` | Document every variable with placeholder values, for onboarding                                                                                                                                                                                       | ✅ committed  |
+| `.env.example` / `node-service/.env.example` / `python-rule-service/.env.example` / `frontend/.env.example` | Document every variable with placeholder values, for onboarding                                                                                                                                                                                       | ✅ committed  |
 | `.env.dev`                                                               | **Shared** credentials and broker settings - `POSTGRES_USER`/`POSTGRES_PASSWORD` plus both database names `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD`, and `CLOUDAMQP_URL` (a credential) with `RABBITMQ_EXCHANGE`/`RABBITMQ_QUEUE`/`RABBITMQ_ROUTING_PREFIX`, read by the `db` container and by **both** services' config modules. Dev and production use different queues and prefixes. The single copy of each secret in the repo | ❌ gitignored |
 | `node-service/.env.dev`                                                  | This service's **own** config - `PORT`, retry settings, and its `DB_HOST`/`DB_PORT`                                                                                                                                                                   | ❌ gitignored |
-| `frontend/.env.dev`                                                      | The front end's four settings, explained in `frontend/.env.example`. It never receives the shared credentials; no compose file reads it yet | ❌ gitignored |
+| `frontend/.env.dev`                                                      | The front end's four settings, explained in `frontend/.env.example`. It never receives the shared credentials. Compose overrides `SERVER_URL` with `http://backend:3000` | ❌ gitignored |
 | `python-rule-service/.env.dev`                                           | Same idea for the Python service - `LOG_LEVEL` and its own `DB_HOST`/`DB_PORT`                                                                                                                                                                        | ❌ gitignored |
-| `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists                                                                                                | ❌ gitignored |
+| `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` / `frontend/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists                                                                                                | ❌ gitignored |
 
 
 
@@ -365,7 +371,7 @@ make `npm` a prerequisite for operating a stack that Docker is supposed to make
 self-sufficient.
 
 ```bash
-docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build   # backend + db, on http://localhost:3000
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build   # everything: API on http://localhost:3000, front end on http://127.0.0.1:3001
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db        # just the database
 docker compose --env-file .env.dev -f docker-compose.dev.yml down            # stop (keeps the db_data volume)
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test   # Node suite in a one-off container - can time out under load, see Testing
@@ -379,6 +385,8 @@ get a running container with the wrong database. Setting these as Compose defaul
 root `.env` does not work either - `COMPOSE_ENV_FILES` *replaces* `.env` rather than
 redirecting it, so `COMPOSE_FILE` stops being read the moment you set it.
 `docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/jest config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, pgAdmin, etc.) to avoid colliding with a locally-installed Postgres. **In pgAdmin, register the server as host `localhost`, port `5433`** - not the default 5432: a native Postgres on 5432 can hold an old `firewall_dev` (drizzle-built, without `processed_operations`), and you would be looking at the wrong database (found during the Project 9 end-to-end trace).
+
+The `frontend` container works the same way: `./frontend` is mounted over `/app`, and a saved change shows up after a few seconds. Next.js finds it by polling, which only this compose file switches on (`WATCH_POLLING`). `node_modules` and `.next` are anonymous volumes, so after a change to `frontend/package-lock.json` run `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build -V frontend`.
 
 Since `node-service/` is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`. The mount is `./node-service:/app`, so `/app` *is* the service directory and the container's `WORKDIR` already points at the `package.json` - no `-w` needed:
 
@@ -397,9 +405,10 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db   # databa
 cd node-service && npm run dev                                          # app on the host
 ```
 
-The front end runs on the host only, until it joins the compose files:
+The front end can run on the host too. Stop its container first, both use port 3001:
 
 ```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml stop frontend
 cd frontend && npm ci && cp .env.example .env.dev   # once
 npm run dev                                         # http://127.0.0.1:3001
 ```
@@ -506,13 +515,13 @@ Every debugger port is published as `127.0.0.1:<port>:<port>`, not `<port>:<port
 > "After Project 9" (`docs/plans/project9-ralph-plan.md`, rows 1 and 1a).
 
 ```bash
-docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build   # backend + db on http://localhost:3000
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build   # API on http://localhost:3000, front end on http://127.0.0.1:3001
 docker compose --env-file .env.prod -f docker-compose.prod.yml down            # stop and remove the containers; the db_data volume stays (only `down -v` removes it)
 ```
 
 Before any production run, `.env.prod` needs a **real, unique** `POSTGRES_PASSWORD` - a copied `.env.example` keeps its placeholder, and nothing checks for it.
 
-`docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, runs the one-shot `migrate` service before `backend` and `python-rule-service` start (see "Database schema" below), applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly.
+`docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, runs the one-shot `migrate` service before `backend` and `python-rule-service` start (see "Database schema" below), applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly. `frontend` starts after `backend` is healthy and is published on `127.0.0.1` only, because it has no login yet.
 
 ### Database schema (alembic)
 

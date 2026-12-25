@@ -2,7 +2,7 @@
 # Run with: docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
 name: firewall-noammazouz-dev
 
-# Both services log to stdout and never to a file inside the container, on the argument
+# All services log to stdout and never to a file inside the container, on the argument
 # that the platform should own the log file rather than the app. That argument is only
 # complete if the platform is actually told to manage it: Docker's default json-file
 # driver has NO size limit, so an unconfigured long-running container grows its host-side
@@ -56,6 +56,16 @@ services:
       # container port 5432 (the 5433 below is the host-side publish only).
       DB_HOST: db
       DB_PORT: 5432
+    # Ready means that it answers. `frontend` waits for this. wget is part of the image (busybox); 127.0.0.1, because
+    # `localhost` can resolve to IPv6 first. The requests count against the read limit of the container's own loopback
+    # address (90 of 1000 per 15 minutes), never against another client's.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      # The dev backend compiles with ts-node before it opens the port.
+      start_period: 60s
     logging: *default-logging
     # Long syntax: the backend starts only after `migrate` has exited 0, i.e. once the
     # schema is at alembic head. service_completed_successfully, not service_started - a
@@ -70,6 +80,34 @@ services:
       # migrate does.
       seed:
         condition: service_completed_successfully
+
+  # The web front end. It calls the API from its own server, so the browser never talks to port 3000.
+  # Only its own env file: the root .env.dev holds the database and broker passwords, which it must never receive.
+  # The image's command listens on all addresses of the container; `ports` decides who can reach it.
+  frontend:
+    build:
+      context: ./frontend
+      target: development
+    volumes:
+      # The anonymous volumes keep the Linux node_modules, and the build output of this container, apart from the
+      # host's. After a change to package-lock.json: `up -d --build -V frontend`, or the old node_modules stay.
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      # 127.0.0.1 only: there is no login yet (stage 15).
+      - "127.0.0.1:3001:3001"
+    env_file:
+      - frontend/.env.dev
+    environment:
+      # The file's localhost:3000 is for `npm run dev` on the host. A variable set here wins over it.
+      SERVER_URL: http://backend:3000
+      # File changes made on Windows do not reach the container as events (frontend/next.config.ts).
+      WATCH_POLLING: "true"
+    logging: *default-logging
+    depends_on:
+      backend:
+        condition: service_healthy
 
   # One-shot dev-user seed (closeout spec 33, Q10). Every write names a user, and rules.user_id
   # references users.id: on an empty volume the users table is empty, so every write was accepted
