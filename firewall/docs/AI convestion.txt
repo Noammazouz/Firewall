@@ -32572,3 +32572,249 @@ Spec 40 has none, and it is not the last spec of the stage.
 WHAT: the listen address is pinned by a test that asks the real Next.js, and the type check covers the launchers. WHY: there is no login, so the loopback
 address is the only thing that keeps the page off the network. BEST PRACTICE: yes. Open: C1 and C2 for spec 44, the dev-tool advisories for spec 45.
 My probe page, mutations, stub and servers are removed; only this entry and fix_plan.md changed.
+
+
+SESSION - 2026-12-25 - SPEC 41, pass 1: front-end image and compose services (implementer, Opus 5.6)
+====================================================================================================
+USER: "Read ralph/PROMPT.md and follow it exactly." (Ralph loop)
+<base> = 5201375. RESULT: criteria 1-11 pass, gate G3 does NOT (see there). No promise, "Implemented" is not ticked.
+
+---------- G1 RULES READ ----------
+AGENT.md (a service's env file holds only its own settings); FIREWALL_RULES.md (the log is part of done); preflight.mdc (check the queue before the Python
+container starts); CLAUDE.local.md (the audit on every pass); frontend/AGENTS.md (read the bundled docs first); plan rulings 6, 11, 12, 16, 20; spec 41.
+Next.js pages used, in node_modules/next/dist/docs/app: api-reference/config/next-config-js/output.md, .../allowedDevOrigins.md, guides/local-development.md.
+H3: Docker runs. H4: scripts/queue_status.py (read-only) before the start: messages=0 consumers=1. The bindings were not looked at in the console; H4 stays the user's.
+
+---------- WHAT AND WHY ----------
+frontend/Dockerfile: deps, development, builder, production, all node:24-alpine. Production has the standalone output, public/ and .next/static only, user appuser.
+frontend/.dockerignore: env files, node_modules, .next, tests, coverage and tool configs stay out.
+next.config.ts: output 'standalone'; watchOptions.pollIntervalMs only with WATCH_POLLING=true, which only docker-compose.dev.yml sets; allowedDevOrigins 127.0.0.1.
+  The last one is not in the spec: with -H 0.0.0.0 Next.js refuses the live-reload socket of a page opened as http://127.0.0.1:3001, so the browser would not update.
+Compose: `backend` has a healthcheck (busybox wget, every 10 s); `frontend` in both files as in the table of the spec.
+The listen address is given in the Dockerfile's development CMD (a later -H wins); launchNext.mjs keeps 127.0.0.1 and its test is unchanged.
+BEST PRACTICE: yes. Known gaps are in Q10.
+
+---------- CRITERIA (G2) ----------
+The scripts, run with Git Bash in firewall/; $S is a temporary folder. DEV and PROD are the two compose commands.
+
+crit.sh (criteria 1-3, 5-8, 10):
+DEV="docker compose --env-file .env.dev -f docker-compose.dev.yml"; PROD="docker compose --env-file .env.prod -f docker-compose.prod.yml"
+export MSYS_NO_PATHCONV=1
+echo "== 1"; $DEV build frontend >/dev/null 2>&1; echo "dev build exit $?"; $PROD build frontend >/dev/null 2>&1; echo "prod build exit $?"
+IMG=firewall-noammazouz-prod-frontend
+echo "== 2"; docker image inspect $IMG --format 'size={{.Size}} user={{.Config.User}}'; docker images $IMG --format '{{.Size}}'
+docker run --rm $IMG sh -c 'id; echo "--- /app"; ls -A /app; echo "--- env, src, tests, scripts, configs outside node_modules"; find /app -path /app/node_modules -prune -o \( -name ".env*" -o -name src -o -name "test*" -o -name "*.test.*" -o -name scripts -o -name "*.ts" -o -name "*.tsx" \) -print | wc -l; find / -name ".env*" -not -path "/proc/*" 2>/dev/null | wc -l; ls /app/node_modules'
+echo "== 3"; docker run -d --name fw41-ok -p 127.0.0.1:3055:3001 -e ENV=production -e PORT=3001 -e SERVER_URL=http://backend:3000 -e FIREWALL_USER_ID=1 $IMG >/dev/null; sleep 3
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3055/; docker logs fw41-ok 2>&1 | tail -1
+CSS=$(curl -s http://127.0.0.1:3055/ | grep -oE '/_next/static/[^"\\]+\.css' | head -1); curl -s -o /dev/null -w "css %{http_code}\n" "http://127.0.0.1:3055$CSS"
+( time docker stop fw41-ok ) 2>&1 | grep real; docker rm fw41-ok
+docker run --name fw41-bad -e ENV=production -e PORT=70000 -e SERVER_URL=http://backend:3000 -e FIREWALL_USER_ID=1 $IMG 2>&1 | head -1; docker inspect fw41-bad --format 'exit {{.State.ExitCode}}'; docker rm fw41-bad; docker ps -aq --filter name=fw41- | wc -l
+echo "== 5"; for f in "$DEV" "$PROD"; do $f config --format json | python-rule-service/venv/Scripts/python -c "
+import json,sys
+for n,s in json.load(sys.stdin)['services'].items():
+    for d,c in (s.get('depends_on') or {}).items(): print(' ',n,'<-',d,c['condition'])"; echo; done
+echo "== 6"; $DEV exec -T frontend sh -c 'env | grep -cE "POSTGRES|CLOUDAMQP|RABBITMQ"'; echo "control SERVER_URL:"; $DEV exec -T frontend sh -c 'env | grep -c SERVER_URL'
+echo "== 7"; $DEV exec -T frontend wget -qO- http://backend:3000/health; echo
+echo "== 8"; $DEV port frontend 3001; $DEV port backend 3000; netstat -ano | grep LISTENING | grep -E ":300[01] "
+echo "== 10"; curl -si http://localhost:3000/health | grep -i ratelimit; sleep 60; curl -si http://localhost:3000/health | grep -i ratelimit; echo "from inside backend:"; $DEV exec -T backend wget -S -qO /dev/null http://127.0.0.1:3000/health 2>&1 | grep -i ratelimit
+
+live.sh (criteria 9, 11), run with TMP=$S:
+DEV="docker compose --env-file .env.dev -f docker-compose.dev.yml"; P=frontend/src/app/page.tsx
+wait200(){ for i in $(seq 40); do [ "$(curl -s -o /dev/null -w '%{http_code}' -m 20 http://127.0.0.1:3001/)" = 200 ] && return; sleep 1; done; echo "no 200"; }
+edit(){ # $1 text; measures until the page shows it, 40 s at most
+  curl -s http://127.0.0.1:3001/ | grep -c "$1"; cp $P "$TMP/page.bak"; s=$(date +%s.%N)
+  sed -i "s/{PRODUCT_NAME}</$1</" $P
+  for i in $(seq 80); do if curl -s http://127.0.0.1:3001/ | grep -q "$1"; then echo "$1 visible after $(echo "$(date +%s.%N) $s" | awk '{printf "%.1f",$1-$2}') s"; r=1; break; fi; sleep 0.5; done
+  [ -z "$r" ] && echo "$1 NOT visible after 40 s"; r=; cp "$TMP/page.bak" $P; }
+ws(){ curl -si -m 3 -H "Origin: $1" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "http://127.0.0.1:3001/_next/$2" | head -1 | tr -d '\r'; }
+wait200; id=$($DEV ps -q frontend); docker inspect $id --format '{{.State.StartedAt}}'
+echo "== 9"; edit PROBE-ONE; docker inspect $id --format '{{.State.StartedAt}} restarts={{.RestartCount}}'
+sleep 3; echo "after the revert: $(curl -s http://127.0.0.1:3001/ | grep -c PROBE-ONE)"; git diff --stat -- $P
+echo "== live reload socket"; for h in hmr webpack-hmr; do for o in http://127.0.0.1:3001 http://evil.test; do echo "$h $o -> $(ws $o $h)"; done; done
+echo "== 11"; for i in 1 2; do ( time $DEV stop frontend ) 2>&1 | grep real; docker inspect $id --format 'exit {{.State.ExitCode}}'; $DEV start frontend 2>/dev/null; wait200; done
+
+who.sh (criterion 10):
+export MSYS_NO_PATHCONV=1
+DEV="docker compose --env-file .env.dev -f docker-compose.dev.yml"
+host(){ curl -si http://127.0.0.1:3000/health | grep -i ratelimit | tr -d '\r' | tr '\n' ' '; echo; }
+T=$(date -u +%Y-%m-%dT%H:%M:%SZ); echo "host:  $(host)"; sleep 60; echo "host:  $(host)"
+$DEV logs --since $T backend | grep -oE 'GET /[^ ]+ .*"ip":"[^"]+"' | sed -E 's/\{.*"ip"/ip/' | sort | uniq -c
+echo "20 loopback requests inside the container, then the host again"
+$DEV exec -T backend sh -c 'for i in $(seq 20); do wget -qO /dev/null http://127.0.0.1:3000/health; done'
+echo "host:  $(host)"
+
+mut.sh (mutations):
+export MSYS_NO_PATHCONV=1
+S="$S"
+. /dev/stdin <<X
+$(sed -n '/^DEV=/p;/^wait200/p;/^edit()/,/r=; cp/p;/^ws()/p' "$S/live.sh")
+X
+TMP=$S
+C=docker-compose.dev.yml; N=frontend/next.config.ts; cp $C "$S/c.bak"; cp $N "$S/n.bak"
+echo "== polling off"; sed -i 's/WATCH_POLLING: "true"/WATCH_POLLING: "false"/' $C; $DEV up -d frontend >/dev/null 2>&1; wait200; edit PROBE-TWO; cp "$S/c.bak" $C
+echo "== allowedDevOrigins removed"; sed -i "/allowedDevOrigins:/d" $N; $DEV up -d frontend >/dev/null 2>&1; $DEV restart frontend >/dev/null 2>&1; wait200; echo "socket: [$(ws http://127.0.0.1:3001 hmr)]"; cp "$S/n.bak" $N
+echo "== backend never healthy"; sed -i 's#3000/health"\]#3000/nope"]#; s/start_period: 60s/start_period: 1s/' $C; $DEV rm -sf frontend >/dev/null 2>&1; $DEV up -d frontend 2>&1 | grep -iE "unhealthy|failed" ; $DEV ps -a --format '{{.Service}} {{.Status}}' | grep -E "front|back"; cp "$S/c.bak" $C
+echo "== restored"; $DEV up -d 2>&1 | tail -1; wait200; $DEV ps -a --format '{{.Service}} {{.Status}} {{.Ports}}'; echo "socket: [$(ws http://127.0.0.1:3001 hmr)]"; edit PROBE-THREE; git diff --stat; git diff --stat --ignore-cr-at-eol -- $C $N
+
+1 [ok] dev build exit 0, prod build exit 0.
+2 [ok] user=appuser, uid=100(appuser) gid=101(appgroup); /app: .next node_modules package.json public server.js; env files, src, tests, scripts, .ts(x): 0;
+       .env* in the whole image: 0. Size 321010149 bytes (321 MB).
+3 [ok] 200 on /, its CSS file 200. PORT=70000: "RangeError [ERR_SOCKET_BAD_PORT]: options.port should be >= 0 and < 65536", exit 1. Containers left: 0.
+4 [ok] `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build` exit 0 (4 min 34 s with empty caches). ps: backend Up (healthy), db (healthy),
+       frontend Up 127.0.0.1:3001->3001/tcp, python-rule-service Up, migrate and seed Exited (0). curl http://127.0.0.1:3001/ -> 200 (first request 8.7 s).
+5 [ok] dev:  backend <- db service_healthy, migrate and seed service_completed_successfully; frontend <- backend service_healthy; migrate <- db service_healthy;
+             python-rule-service <- db service_healthy, migrate service_completed_successfully; seed <- db service_healthy, migrate service_completed_successfully
+       prod: backend <- db service_healthy, migrate service_completed_successfully; frontend <- backend service_healthy; migrate <- db service_healthy;
+             python-rule-service <- db service_healthy, migrate service_completed_successfully
+6 [ok] 0; control SERVER_URL: 1.
+7 [ok] {"status":"ok"}
+8 [ok] 127.0.0.1:3001; backend 0.0.0.0:3000 as before; netstat has 127.0.0.1:3001 only.
+9 [ok] PROBE-ONE visible after 3.5 s, same StartedAt, restarts=0; after the revert 0; page.tsx has no diff.
+10 [ok] The limiter has no keyGenerator, so its key is the client's IP. The health check runs inside the container: 127.0.0.1. Requests through the published port
+       have the Docker gateway's address, another counter. Two host requests one minute apart: Remaining 966 / Reset 593, then 959 / 533. That is 7, not 1; the
+       backend's log for that minute says why:
+         6 GET /api/firewall/rules  Docker gateway    <- the kernel agent in the VM, every 10 s
+         7 GET /health              127.0.0.1         <- the health check
+         2 GET /health              Docker gateway    <- these two requests
+       So 6 polls + 1 request = 7. Proof: 20 more loopback requests inside the container, then a host request: 958, one less, not 21.
+       The health check uses 90 of its own 1000 reads per window. Not new: the agent and every host client share the gateway's counter.
+11 [ok] 1.98 s and 2.18 s, exit 0 both times.
+12     Doc greps below, R21, R24 and T28 updated. G3 is open.
+
+MUTATIONS, all restored: WATCH_POLLING "false" -> PROBE-TWO NOT visible after 40 s. allowedDevOrigins removed -> socket not opened (with it: 101 Switching Protocols;
+Origin http://evil.test is refused). Healthcheck on a path that does not exist -> "dependency failed to start: container ... is unhealthy", frontend stays Created.
+Restored: 101, PROBE-THREE visible after 2.7 s.
+
+npm start on the host, after `npm run build`, PORT=3066: 200, listens on 127.0.0.1:3066 only, and warns: "next start" does not work with "output: standalone".
+PORT=abc and PORT=0 in the production image: Next.js itself takes 3000 before our check runs, and the server starts (Q10 c).
+
+---------- G3 SUITES: NOT PASSED ----------
+Services at the same time:
+  node-service: tsc 0; tsc scripts 0; lint 0 errors, 10 warnings; npm test 43 suites, 633 passed; coverage All files | 100 | 94.83 | 99.42 | 100
+  frontend: typecheck 0; lint 0; format:check 0; coverage All files | 100 | 100 | 100 | 100, 6 suites, 102 passed; build 0
+  python: mypy no issues, 45 files; full 669 passed; unit 1 failed, 628 passed in 15.10s
+Unit suite again on its own: 1 failed, 628 passed in 14.61s, "assert 0.06214640004327521 < 0.05". PROMPT.md: "A second failure is real."
+The test is test_the_domain_pattern_is_fast_on_hostile_input. What was measured after that:
+  the test alone, 6 times each: front-end container running 1 failed (0.0538), stopped 1 failed (0.0505)
+  the whole unit suite: container stopped 629 passed three times (8.6-8.9 s), running 629 passed three times (9.6-9.8 s)
+No Python file changed in this spec, and the test also fails with the new container stopped, so the container is not the cause. The two red runs were 1.6 times
+slower than the green ones: the machine was busy. The limit of 50 ms is close to what this machine needs. The test was not touched. Q10 e.
+
+---------- G4-G5 ----------
+G4: nothing stubbed or mocked.   G5: `git diff 5201375 -- '*test*'` is empty.
+
+---------- G6 SECURITY AUDIT ----------
+bash scripts/audit-g6.sh 5201375   (after git add)
+Security audit (G6), diff base 5201375ce042cbcdb3efed9ca4bf601bb8d4e510
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 0
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 2
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 0 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+  Input Validation: no new input from a visitor; WATCH_POLLING is compared with one text.   ReDoS: no new pattern.
+  Error Leakage: a bad port prints a stack to the container log only.   Injection: the healthcheck is an argument list without a shell.
+  Path Traversal: .env* and src/ are not in the image, so they cannot be served.   XSS: no output changed.
+  Sensitive Data: the front-end container has 0 database or broker variables; the images have no env file.
+  Rate Limiting: the health check has its own counter (criterion 10).   CORS: the API is unchanged. allowedDevOrigins adds 127.0.0.1 for `next dev` only.
+  Dependencies: no package added; 0 in production, the known 19 and 22 are dev tools.
+  Authentication: still none (T14, stage 15), so the port is on 127.0.0.1 in both files. The 2 added lines are comments/docs that say "no login" or show X-User-Id.
+  Logging: GET /health is now logged every 10 s; no sensitive data.
+Critical 0, High 0 outside dev tools, Medium 0, Low 1 (Q10 c).
+
+---------- G7-G10 ----------
+G7: no src/ code changed; process.env only in next.config.ts, which the table allows; no any, no swallowed error; the healthcheck and the service are written once
+  per compose file, as every other service there.
+G8: git grep for "Three env files", "**three** long", "not in Docker yet", "no compose file reads", "runs on the host only", "backend + db", "Both services log to
+  stdout", "19 missing" over '*.md' 'scripts/*' '*.yml' without ralph/, the AI log and the CHANGELOG: only a dated record in project9-ralph-plan.md is left.
+  Every 3001 names the front end. Recounted in the review file: mandatory 53 + 5 + 1 + 17 = 76, optional 1 + 7 + 1 = 9; missing front end 7 (R61-R64, R66-R68).
+  No test count changed. The CHANGELOG is written in spec 45 (ruling 24).
+G9: Q10.   G10: commits on feature/stage-13-front-end, nothing pushed, this entry is one hunk at the end.
+MANUAL CHECK M8 is open: it is the user's. The prod stack was built, never started.

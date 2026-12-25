@@ -176,9 +176,19 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (c) The generated Google fonts and dark-mode CSS were removed as demo content: the fonts were not used and are downloaded during a build, and dark mode is
   outside the scope fence.
   (d) `npm start` also binds `127.0.0.1` (ruling 12) and loads no env file: its settings come from the environment.
+- **Q10 (spec 41) — open.** (a) `allowedDevOrigins: ['127.0.0.1']` is not in the spec; without it the browser does not update in the dev container. Keep it?
+  (b) `output: 'standalone'` makes Next.js warn at `npm start` on the host that this "does not work". It does work (200, 127.0.0.1 only). Accept the warning?
+  (c) The production image with `PORT=0`, a text or no `PORT` starts on 3000 instead of stopping: Next.js replaces the value before `env.ts` sees it. The spec fixes the
+  start command (`node server.js`) and the image's content, so I did not add a check. `PORT=70000` does exit 1. Accept, or add a small start script to the image?
+  (d) The spec gives only the health check's interval. Chosen: timeout 5 s, 5 retries, `start_period` 60 s in dev (ts-node) and 30 s in prod.
+  (e) `test_the_domain_pattern_is_fast_on_hostile_input` failed twice (0.062 s against 0.05) and passed in the next six runs of the suite. No Python code changed. It also
+  fails with the new container stopped. May a later spec give it a limit that does not depend on the machine's load?
 
 ## Notes for the next iteration
 
+- Spec 41, pass 1: criteria 1-11 pass and the work is committed. Open: gate G3, because the timing test of Q10 e failed twice. Run all gates again in a new pass.
+- Spec 41: the backend logs `GET /health` every 10 seconds now.
+- Spec 41: the kernel agent and all clients on the host share one read limit, because the API sees the Docker gateway's address for both. Not new.
 - The repo is public. Nothing under `ralph/` or in the AI log may contain an env value, a private address beyond the documented `192.168.56.1`, or personal data.
 - Spec 38: `.claude/ralph-loop.local.md` at the repo root is excluded in the local `.git/info/exclude` (the root `.gitignore` does not cover it), so `git status` stays clean during a loop.
 - Spec 38: `mypy` comes from `requirements-dev.txt`, so the venv needs both requirement files.
