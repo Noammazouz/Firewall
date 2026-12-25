@@ -16,8 +16,8 @@ server rendering.
 
 1. The five tabs are defined **once**, in `src/config/ui.ts`: key, label. Keys: `overview`, `kernel`, `rules`, `api`, `logs`. Navbar,
    TabsBar, MainView and the website map all read that list.
-2. The tab is the `tab` query parameter. Missing → `rules`. Unknown, repeated or empty → `rules`, never an error. `/rules` redirects to
-   `/?tab=rules`.
+2. The tab is the `tab` query parameter. Missing → `overview`. Unknown, repeated or empty → 404 with the not-found page. `/rules` redirects to
+   `/?tab=rules`. *(Changed by the user 2026-12-25, Q14; before: `rules` in all these cases.)*
 3. Components in `src/components/layout/`: `Navbar`, `TabsBar`, `MainView`, `Footer`. Tabs in `src/components/tabs/`, one each. Navbar and
    Footer are in the root layout, so every page has them.
 4. In this spec each tab shows its heading and one true sentence about what the tab is for. No numbers, no "coming soon" lists.
@@ -35,8 +35,8 @@ server rendering.
 1. ☐ Component tests: the Navbar has every item of the brief with the right link; TabsBar has the five tabs; the website map links
    every page and tab.
 2. ☐ For each of the five keys, MainView shows that tab and only that tab, and exactly one link per navigation is `aria-current`.
-3. ☐ `?tab=`, `?tab=nope`, `?tab=rules&tab=api`, `?tab=<script>alert(1)</script>` and `?tab=__proto__` all show the rules tab with status 200,
-   and the value does not appear in the HTML.
+3. ☐ `?tab=`, `?tab=nope`, `?tab=rules&tab=api`, `?tab=<script>alert(1)</script>` and `?tab=__proto__` all answer status 404 with
+   the not-found page, Navbar and Footer, and the value does not appear in the HTML (read as in Q12). `/` shows Overview with status 200. *(Changed, Q14.)*
 4. ☐ Against the running dev stack: `/`, each tab, `/profile`, `/settings` → 200 with the expected heading in the HTML **as sent by the
    server** (`curl`, no browser). `/rules` → redirect to `/?tab=rules`. `/nope` → 404 with the Navbar.
 5. ☐ `grep -rln "use client" frontend/src` pasted; each file justified.

@@ -88,10 +88,24 @@ Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · n
   - [x] Reviewed (2026-12-25, pass in the first review; no findings)
 - **42** — Layout → `ralph/specs/42-layout.md`
 Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
-  - [x] Approved (user, 2026-12-22)
-  - [x] Implemented
-  - [ ] Manual M9 observed (user)
+  - [x] Approved (user, 2026-12-22; item 2 changed by the user 2026-12-25, Q14)
+  - [ ] Implemented
+  - [x] Manual M9 observed (user, 2026-12-25, all five steps; the re-review repeats only what findings 2-4 change)
   - [ ] Reviewed
+  - **Review findings** (evidence in the log, "SPEC 42 REVIEW: sent back"). All 8 criteria reproduced; 1 and 2 are gaps beside them, 3 and 4 are the user's new wishes.
+    1. **No test notices when the home page loses its tabs bar** (Low). Without `<TabsBar />` in `src/app/page.tsx` all 51 layout tests pass. The same without `tabIndex={-1}` in
+       `PageMain.tsx`, which its comment calls the way the skip link moves the focus. *Done when:* a test of the home page finds the "Tabs" navigation, a test pins that the
+       skip link's target can take the focus, and each of the two mutations turns red (output pasted), restored green.
+    2. **"Skip to content" has no visible focus outline** (Low; item 7). The link is as wide as the window: three sides of the outline are off-screen, the Navbar covers the
+       fourth. The user missed the link at first in M9. *Done when:* all four sides of the outline are inside the window and not covered, the link is easy to notice, and
+       the log says how that was achieved (seen by the user in the re-review).
+    3. **`/` opens Overview** (user, Q14). *Done when:* `/`, and so the logo and the home icon, shows Overview and marks it in all three navigations; `/rules` still leads to
+       `/?tab=rules`; the live script shows it on dev and production; every document and comment that calls the rules the default is changed.
+    4. **A wrong `?tab=` answers 404** (user, Q14): empty, unknown or repeated, with the not-found page, Navbar and Footer. `notFound()` inside `Suspense` is too late, the status
+       stays 200 (Next.js docs: `file-conventions/loading.md`, "Status codes"); they name a check in `proxy.ts` before the page starts. *Done when:* the new criterion 3 passes
+       on dev, `npm start` and the standalone server; every tab, `/profile` and `/settings` still answer 200; a mutation of the check turns a test red; one rule decides
+       what a valid tab is; every document with a test count is measured and updated.
+    Permitted test replacements for findings 3 and 4 only: the cases in `pages.test.tsx` and `navigation.test.ts` that expect the rules tab for a missing or wrong value. Inputs unchanged.
 - **43** — API client and read-only tabs → `ralph/specs/43-api-client-and-read-tabs.md`
 Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22)
@@ -193,6 +207,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   icon lead to `/`, which shows the rules tab, but are never marked: the Firewall Rules link is. (c) `/rules` answers 307, not 308, so that a browser does not
   remember it for ever; other parameters are kept, a `tab` in it is ignored. (d) The browser title names the selected tab. (e) The repository address contains the
   owner's GitHub name; the spec asks for that link.
+- **Q14 (spec 42) — answered by the user 2026-12-25 in M9 step 5:** "yes change it to overview. I think that missing or wrong ?tab= should give error 404 like any webpage no? and yes
+  /rules should still open firewallrules". Read as: no `tab` at all opens Overview, because `/` itself has none; a wrong value (empty, unknown, repeated) answers 404. This replaces
+  Q13 b (the start page) and "never an error" in item 2. Spec 42 is updated.
 
 ## Notes for the next iteration
 

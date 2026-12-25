@@ -33497,3 +33497,96 @@ Judgement:
   Logging: no log line added. In dev, Next.js prints each address with its query, known since spec 40.
 Critical 0, High 0 outside dev tools, Medium 0, new Low 0.
 SOURCES for Q12: https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html, https://nextjs.org/blog/december-2026-security-release
+
+
+SESSION - 2026-12-25 - SPEC 42 REVIEW: sent back (4 findings; first review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 42 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (done only when Reviewed is ticked); FIREWALL_RULES.md (12 audit categories); preflight.mdc (verify by executing); CLAUDE.local.md
+(the audit is its own step); tutor.mdc (suspended for this loop, H2); PROMPT.md (every new guard gets a mutation run); REVIEW.md (§7 is a stop);
+stages13-20-ralph-plan.md (ruling 13: the tab lives in the URL); spec 42 (one aria-current per navigation); frontend/AGENTS.md (the bundled Next.js docs come first).
+
+---------- §1 ORIENT ----------
+<base> = 7223805, HEAD = faec8e4, 2 commits. The full diff, the implementer's entry and Q11-Q13 were read. There are no earlier findings.
+
+---------- §2 RUN AGAIN ----------
+The live script was cut out of the log and run unchanged on the dev stack and on `npm start`, port 3009: every row as logged, control "1 1".
+1, 2 [ok] in the 158 tests.   3 [ok] with the reading of Q12.   4 [ok] all addresses; in production /profile and /settings have no mark in the HTML, as noted.
+5 [ok] one file, CurrentLinkList.tsx; the reason holds.   6 [ok] sixth tab: TS2741 in MainView.tsx, also in layout.test.tsx; restored, exit 0.
+7 [ok] below.   8 [ok] R61; 54 + 5 + 1 + 16 = 76.
+Gates, three services at the same time, all exit 0 at the first run:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 629 passed; full 669 passed.
+  Front end: typecheck, lint, format:check, build; coverage 100 / 100 / 100 / 100, 9 suites, 158 passed.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: only the two replacements of Q11 and two count comments.
+Tests that cannot fail: my mutations, run on the 51 layout tests, all restored (git status empty, control 51 passed):
+    <TabsBar /> removed from src/app/page.tsx      -> 51 passed: FINDING 1
+    tabIndex={-1} removed from PageMain            -> 51 passed: FINDING 1
+    :focus-visible outline removed from the CSS    -> 51 passed; jsdom does not load the CSS, M9 step 3 covers it
+    last repeated value wins -> 3 failed | capitals accepted -> 1 | aria-current="true" -> 7 | title always the default -> 1 | no Navbar -> 1 | Tabs nav unnamed -> 6
+Changed behaviour: node-service, python-rule-service, contracts, compose files and ../kernel have no diff, so GET /rules is identical.
+Hostile input: constructor, toString, tab[]=, tab[a]=, Tab=, api%00, a broken % code, a 20-digit number, api twice, 9000 characters -> 200 and the rules tab; %61pi -> api.
+  POST, PUT, DELETE / -> 200, the page. A malformed Next-Action -> 400, with a stack in the log (C2 of the review of spec 40).   /rules?x=1 -> /?x=1&tab=rules.
+Two versions of one rule: one list of tabs, one selectTab.
+Browser leaks: localhost:3000, backend:3000, X-User-Id, FIREWALL_USER_ID, SERVER_URL, winston, /api/firewall in 0 files of .next/static; control "Kernel Modules": 1.
+Server and browser split: nothing in components, config or app imports src/server/.
+Untrue pages: every sentence says what a tab is for; no number, no data.   Errors: the 404 page does not repeat the address.
+Accessibility, in Chrome: focus stays on the link after a tab change (Navbar and tabs bar, all five tabs). "Skip to content" moves the focus to main. Its outline is not
+  visible: the link is as wide as the window, so three sides are off-screen and the Navbar covers the fourth: FINDING 2.
+360 px (item 10, not measured by the implementer): frames of 360 and 320 px, five tabs, /profile, /settings, /nope: scrollWidth = width, 0 elements outside.
+Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: 633 + 158 + 669 = 1460; 52 + 12 + 7 + 17 + 8 + 11 + 21 + 13 + 17 = 158; no old number left except dated records.
+Prose requirements: done, except the visible focus of the skip link.   Spec defects: item 2 changed by the user in M9 step 5: FINDINGS 3 and 4, Q14; the spec is updated.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, audit-g6.sh 7223805: npm audit 19 moderate (node-service), 22 (frontend: 18
+moderate, 4 high), --omit=dev 0 and 0, pip-audit none; added lines 24 0 0 0 0 1 1 0 0 0 2 0, as logged; every secret count 0; RESULT: OK, exit 0.
+  Input Validation: `tab` is compared with a fixed list. No finding.
+  ReDoS: no pattern. No finding.
+  Error Leakage: fixed text on the 404 page. No finding.
+  Injection: no command or query. No finding.
+  Path Traversal: the value selects no file. No finding.
+  XSS: no raw attack text in nine attacks, on dev and production; the match is a test's DOMParser. No finding.
+  Sensitive Data: no setting in the browser files. The repository link shows the public owner name, as the spec asks. No finding.
+  Rate Limiting: no API call. No finding.
+  CORS: unchanged. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: Low, carried to spec 45. next 16.5.3 is newer than 16.5.2, the fix named in the December 2026
+    security release.
+  Authentication: T14 (High) stays carried to stage 15 and is no worse: no new port, 3001 on 127.0.0.1.
+  Logging: no log line added. No finding.
+Cross-site requests: no server actions yet; `Host: evil.test` still gets 200 (C1 of the review of spec 40, spec 44). A visitor without login sees fixed text only.
+Critical 0, High 0 (outside dev tools), Medium 0, new Low 0.
+
+---------- §5 RULES ----------
+Layers and import table: respected.   Types: no any, explicit return types, TabKey from the list.   Errors: none swallowed.   Naming: clear.   Duplication: none.
+Packages: none.   Ambiguity: Q11-Q13.   Docs: committed with the code.   Commits: Conventional, on feature/stage-13-front-end; main untouched, nothing pushed by this
+review.   AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R61 "a home page at / or /rules with a React component for each part: Navbar, TabsBar, MainView, Footer" (spec 42) | ✅ | criteria 1, 2, 4 |
+| R61 Navbar: logo, five tabs, settings, profile, home icon | ✅ | criterion 1, M9 step 1 |
+| R61 "each tab is its own component"; footer with credits and website map | ✅ | criteria 1, 2, 6 |
+| R61 a deliberate choice between client and server rendering | ✅ | criterion 5, ARCHITECTURE.md section 7 |
+The review file says Complete, which matches the brief; the findings are gaps beside it.
+
+---------- §7 MANUAL CHECKS: M9, observed by the user on 2026-12-25 ----------
+(1) "yes leads to the one under it, profile and settings don't have a bar below but in the url you see that it goes to settings and profile. logo and home icon leads to
+    the friewall rules bar"
+(2) "yes it stays on the same tab"
+(3) "yes i can always see where i am, and there is no skip to content". Asked to try again: "when I did refreash and press tab I saw it". Added to finding 2: easy to miss.
+(4) "it doesn't look cut off and there is no scroll sideways"
+(5) "I think the logo and home should go to the overview, that what sound more comman to me. search what is more comman and let me know". Searched: a logo leads to the
+    homepage by convention (nngroup.com/articles/centered-logos/), and OPNsense and pfSense open on their dashboard. Then: "yes change it to overview. I think that missing or
+    wrong ?tab= should give error 404 like any webpage no? and yes /rules should still open firewallrules . the navbar come back"
+The last words answer my question about a screenshot with the Next.js "Preferences" panel open, in which the Navbar was missing. It came back when the panel was closed. I did
+not reproduce it, so the panel is the likely cause, not a proved one; it exists in `next dev` only.
+Q14 holds how the 404 answer was read: `/` without a tab must open Overview, so only a wrong value is a 404.
+
+---------- §8 VERDICT ----------
+SENT BACK, 4 findings, in ralph/fix_plan.md: 1 and 2 are Low gaps, 3 and 4 are the user's change of item 2. M9 is observed; the next review repeats only the changed parts.
