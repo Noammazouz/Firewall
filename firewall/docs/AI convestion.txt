@@ -34239,3 +34239,221 @@ SECURITY AUDIT: planning text only, no code, package or setting changed; the las
 
 Later the same day, USER: "yes to Q13 and Q15, mark them as answered". Both are marked in ralph/fix_plan.md. Q14 had replaced the start page in Q13 b, finding 5 the yellow
 link in Q15 d. No code changed.
+
+
+SESSION - 2026-12-27 - SPEC 43 IMPLEMENTED: API client, rules list and the read-only tabs
+====================================================================================================
+Base (<base>): 2353ac54. Commits: 3303a60 (API client), e7eaa1c (rules and Overview), a929cf5 (API, kernel and logs tabs), a test commit and a docs commit.
+USER: the ralph loop prompt for spec 43. PROMPT.md was given as ralph/PROMPT.md; the file is firewall/ralph/PROMPT.md, and that one was followed.
+
+---------- G1 PREFLIGHT ----------
+ralph/PROMPT.md: "Verify by running, never by reading."
+AGENT.md: do not call `next dev` directly, it listens on every interface.
+.cursor/rules/FIREWALL_RULES.md: a fixed set of values is an enum, never a bare string.
+.cursor/rules/preflight.mdc: never stub or mock past a real failure.
+CLAUDE.local.md: tutor mode, suspended here by ruling 20 (H2: confirmed by the user 2026-12-22); the Security Audit is its own step.
+frontend/AGENTS.md: read the Next.js guide in node_modules before writing code.
+Next.js pages used: app/getting-started/fetching-data.md, app/getting-started/caching.md ("Streaming uncached data"), app/api-reference/functions/fetch.md, app/api-reference/functions/unstable_rethrow.md.
+
+---------- WHAT AND WHY ----------
+- src/server/firewallApi.ts: the only caller of the API. getRules() and getHealth(), no cache, 5 s, X-User-Id from apiHeaders(), zod answer. An expected failure is returned
+  (unreachable, timeout, rate_limited, rejected with code, unexpected) and logged; the page gets the kind only. unstable_rethrow lets Next.js's own errors through.
+- src/config/rules.ts: enums for type, mode, direction and failure kind. src/config/ui.ts: the fixed texts.
+- components/rules/RuleList.tsx and components/overview/RuleSummary.tsx: the two async parts, each in a Suspense in its tab, so heading and text show at once. The home page's fallback says "Loading…" (note from spec 42).
+- The API Interface, Kernel Modules and Logs & Testing tabs have their text. None of them calls the API.
+Best practice: yes. Known gaps: unstable_rethrow is marked unstable by Next.js; the list has no paging or filters (out of scope); the kernel agent does not read expiresAt (Note in fix_plan.md).
+Checked against the kernel, kernel/firewall-agent/src/rules.c: line 222 (a rule in an enforced list must say "blacklist"), 278 (inactive skipped), 393-395 (domains and both whitelists only counted),
+397-399 (only ips and ports blacklists are processed). Ports match the destination port: kernel/kernel/firewall_module.c, firewall_match_port(rs, ntohs(l4->dest)). Drop lines: pr_fmt "firewall_module: " and "dropped %pI4 -> %pI4".
+Note on the commits: the second one also holds the Overview counts, because its tests and the rules tests are one file.
+
+---------- G2 CRITERIA ----------
+1 ☑ tests/unit/server/firewallApi.test.ts (21 tests, a real local server): refusal with code, 500, 429, error page, not JSON, cut connection, 5 s limit, missing field, IP without direction, unknown type,
+    unknown direction, wrong list, bad date, missing group, extra fields accepted, empty set.
+2 ☑ "accepts the answer that the kernel agent is tested with": ../kernel/firewall-agent/tests/fixtures/api_rules_grouped.json, ids 10,11,12,13,20,21,30,31. It has no `direction` on domain and port rules,
+    so the schema requires it for IP rules only (Q17 a). The live API sends it on every rule (keys below).
+3 ☑ tests/unit/components/rules.test.tsx (14 tests): IP, domain and port, both modes, active and inactive, empty state, five failure texts, the counts.
+4 ☑ "shows a value that looks like HTML as text": <img src=x onerror=alert(1)> is the cell's text, no img element.
+5 ☑ live, dev stack (frontend container restarted first):
+    $ curl -s -H 'X-User-Id: 1' http://127.0.0.1:3000/api/firewall/rules
+    {"ips":{"blacklist":[{"id":195,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"8.8.8.8","active":true,"expiresAt":null}],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+    $ curl -s 'http://127.0.0.1:3001/?tab=rules' > page.html; grep -o '<tbody.*</tbody>' page.html | grep -o '<tr' | wc -l
+    1
+    The row: 195 | 8.8.8.8 | IP | Blacklist | source or destination | Active | —      Overview: IP Blacklist 1 active, the other five rows 0 0; "The API answers its health check".
+    The dev database holds one rule, so the comparison is 1 = 1. No rule was added: this spec writes nothing.
+6 ☑ $ docker compose --env-file .env.dev -f docker-compose.dev.yml stop backend
+    $ curl -s -o down.html -w '%{http_code} %{time_total}\n' 'http://127.0.0.1:3001/?tab=rules'
+    200 4.120099
+    text "The firewall API cannot be reached." and "Try again"; aria-label="Main" 1; `backend` 0 times in the HTML; no "at x (", ENOTFOUND, getaddrinfo or "fetch failed".
+    `node_modules` appears 15 times, all of them names of the dev server's script files (/_next/static/chunks/node_modules_next_…), no stack.
+    log: [warn] API call failed {"kind":"unreachable","url":"http://backend:3000/api/firewall/rules","error":"TypeError: fetch failed","cause":"Error: getaddrinfo ENOTFOUND backend"}
+    $ docker compose … start backend   -> healthy; curl: 200 0.142245, 8.8.8.8 is back, front end not restarted.
+7 ☑ production build, slow API on 127.0.0.1:3999 (answers after 10 s), front end on 3011. Script, run from frontend/ as `node slow.tmp.mjs` and then removed:
+      import http from 'node:http';
+      import { spawn } from 'node:child_process';
+      const api = http.createServer((_req, res) => setTimeout(() => res.end('{}'), 10_000));
+      await new Promise(r => api.listen(3999, '127.0.0.1', r));
+      const env = { ...process.env, ENV: 'production', PORT: '3011', SERVER_URL: 'http://127.0.0.1:3999', FIREWALL_USER_ID: '1' };
+      const front = spawn(process.execPath, ['scripts/start.mjs'], { env, stdio: ['ignore', 'ignore', 'ignore'] });
+      for (let i = 0; i < 100; i++) {
+        try { await fetch('http://127.0.0.1:3011/profile'); break; } catch { await new Promise(r => setTimeout(r, 200)); }
+      }
+      for (const tab of ['rules', 'overview']) {
+        const start = Date.now();
+        const res = await fetch(`http://127.0.0.1:3011/?tab=${tab}`);
+        let html = '';
+        const seen = {};
+        for await (const chunk of res.body) {
+          html += Buffer.from(chunk).toString();
+          const at = ((Date.now() - start) / 1000).toFixed(2);
+          for (const [name, text] of [['navbar', 'aria-label="Main"'], ['loading', 'Loading…'], ['timeout', 'took too long']]) {
+            if (!seen[name] && html.includes(text)) seen[name] = at;
+          }
+        }
+        console.log(tab, res.status, 'seconds:', JSON.stringify(seen), 'end', ((Date.now() - start) / 1000).toFixed(2),
+          'api address in html:', html.includes('127.0.0.1:3999'));
+      }
+      front.kill();
+      api.closeAllConnections();
+      api.close();
+    rules 200 seconds: {"navbar":"0.24","loading":"0.24","timeout":"5.16"} end 5.18 api address in html: false
+    overview 200 seconds: {"navbar":"0.01","loading":"0.01","timeout":"5.02"} end 5.03 api address in html: false
+8 ☑ backend log, lines from the front end's address only (the health check of the backend itself comes from 127.0.0.1), one curl per tab, `logs --since`:
+    rules: GET /api/firewall/rules | overview: GET /api/firewall/rules, GET /health | api: none | kernel: none | logs: none
+9 ☑ $ npm run build; grep -rlE 'X-User-Id|backend:3000|FIREWALL_USER_ID' .next/static | wc -l
+    0
+    control, the same pattern in .next/server: 4 files
+10 ☑ tests/unit/components/apiRoutes.test.ts reads server.ts and routes/firewallRoutes.ts of node-service and compares method and path both ways (7 routes).
+11 ☑ one line each, restored from a copy after each run:
+    skip zod (`const answer = { success: true, data: body }`)  -> 10 failed, 11 passed
+    remove the `signal:` line                                   -> 1 failed: gives up after 5 seconds
+    show the raw failure in RuleList (JSON.stringify)           -> 5 failed, 9 passed
+    extra guard: remove unstable_rethrow(error)                 -> 1 failed: lets an error that Next.js uses … through
+    restored: 35 passed (firewallApi + rules); git diff --stat showed only the new test, not yet committed.
+12 ☑ gates below; R63 is "Needs Improvement, list done"; G1-G10.
+
+---------- G3 FULL GATES ----------
+node-service:  tsc --noEmit exit 0 | tsc -p tsconfig.scripts.json exit 0 | npm run lint: 0 errors, 10 warnings | npm test: 43 suites, 633 passed | jest --coverage: All files | 100 | 94.83 | 99.42 | 100
+python:        mypy src: no issues, 45 source files | pytest tests/unit -q -rw: 629 passed in 9.39s | pytest -q -rw: 669 passed in 17.85s
+frontend:      typecheck exit 0 | lint exit 0 | format:check: all files | test:coverage: 13 suites, 215 passed, All files | 100 | 98.96 | 100 | 100 | build: Compiled successfully
+
+---------- G4, G5 ----------
+G4: nothing stubbed past a real failure. The component tests mock the client; the client itself is tested against a real server, and the live checks used the real API.
+G5: `git diff 2353ac54..HEAD -- '*test*'`: no line of an existing test changed or removed. Added to layout.test.tsx and pages.test.tsx: a comment and two jest.mock lines (RuleList, RuleSummary render nothing there),
+    because async server components cannot run in those renders. The two "-" lines the pattern also matches are comments in scripts/test-all.sh and .ps1 (179 -> 215 tests).
+
+---------- G6 SECURITY AUDIT ----------
+Security audit (G6), diff base 2353ac54f1ba7070aeb8b16011dffe4c310372f1
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 3
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 1
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 1
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 5
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 5
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 6
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 3
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 5 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+Judgement per category:
+- Input Validation: the API's answer, a new input, is checked with zod before use; no user input reaches the client.
+- ReDoS: the one new pattern is in a test and reads our own source files; it has no nested repetition.
+- Error Leakage: the error text and cause go to the log only; the page gets a fixed text (criteria 3, 6, mutation 3).
+- Injection: no added line matches.
+- Path Traversal: fixed paths in tests only.
+- XSS: React escapes every value (criterion 4); the matching lines are the test server's replies.
+- Sensitive Data: no secret added; the browser files hold no API address or user ID (criterion 9).
+- Rate Limiting: nothing changed in the API. Each view costs at most 2 reads of the 1000 per 15 minutes that all users of this server share; a 429 has its own text.
+- CORS: no added line; the browser does not call the API.
+- Dependencies: none added. Audit findings are the known dev-tool ones; --omit=dev is 0.
+- Authentication: X-User-Id is sent from one function; there is no login until stage 15, and the port stays on 127.0.0.1.
+- Logging: the new warn line has the API's address, status, kind, code and schema paths, no header and no rule value.
+
+---------- G7 - G10 ----------
+G7: layers: only server code imports firewallApi, no client component does | types from the zod schemas | no `any` | no swallowed error (the one empty catch turns bad JSON into "unexpected", which is logged) |
+    enums for type, mode, direction, failure | names follow the project | the routes' paths come from CONSTANTS.API_PATHS, not repeated.
+G8: `git ls-files '*.md' 'scripts/*'` without ralph/, the AI log and plan files: `\b(179|1481|10 suites)\b` left only in the dated note of spec 42 in TESTING.md. 633 + 215 + 669 = 1517. TESTING.md's front-end rows add up to 215.
+G9: Q17 in fix_plan.md.
+G10: committed on feature/stage-13-front-end; not pushed.
+Not done here: no browser check (REVIEW.md section 7 is not the implementer's).

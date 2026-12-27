@@ -115,7 +115,7 @@ Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
 - **43** — API client and read-only tabs → `ralph/specs/43-api-client-and-read-tabs.md`
 Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22)
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Reviewed
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
@@ -223,6 +223,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   mouse, the row goes away on mouse down and the page moves up about 48 px (calculated), so that one click can miss its target; a second click works. It follows from the chosen design.
   Keep it? (b) "Thin" outline is read as the 2 px the rest of the page uses, 2 px away from the button. (c) The button starts 16 px from the left, in line with the logo below it.
 
+- **Q17 (spec 43) — open.** My interpretations: (a) `direction` is required for IP rules only: the kernel agent's fixture, which criterion 2 names, leaves it out on domain and port rules, and the page never shows it there.
+  (b) For a refused request the page shows one fixed text; the API's `code` is in the log only. (c) "Try again" is a full page load of the Rules tab. (d) The Overview has no link to try again; reloading does it.
+
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
@@ -266,3 +269,5 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   changing the launcher's default.
 - Review of spec 40, C2 (Low), for spec 44: for a malformed `Next-Action` header Next.js itself logs a warning with the value it received and a stack, through our logger.
   Not a credential, but it is raw visitor input in the log. Decide there whether to accept it; test the server actions with a malformed ID.
+- Spec 43: the kernel agent does not read `expiresAt`, so an active rule past its expiry is still enforced. Nothing sets an expiry through the API today. For the stage that adds it.
+- Spec 43, for spec 44: `RuleList` is an async server component with its own `Suspense`; layout and page tests mock it. Its `key` per row is the rule ID.
