@@ -36823,3 +36823,97 @@ RESULT: OK (every audit ran, every control and sample matched, none of the 5 val
 | G10 | Committed | Conventional Commits on `feature/stage-13-front-end`; this entry is added at the end |
 
 **Still open, not the implementer's:** M10 (browser, deferred by the user until these fixes were in), the re-review of spec 44.
+
+
+SESSION - 2026-12-27 - SPEC 44 REVIEW: sent back (1 finding; third review, after pass 3; Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 44 per ralph/REVIEW.md." Then, on M10: "postpone M10 until the fix is in".
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (a change to the message box needs a look in a browser); FIREWALL_RULES.md (the 12 audit categories, its own step); preflight.mdc (verify by executing);
+CLAUDE.local.md (a skipped audit is a send-back); tutor.mdc (suspended for this loop, H2); PROMPT.md (only the named test replacements); REVIEW.md (manual checks are a stop);
+stages13-20-ralph-plan.md (ruling 14: never show a change the API has not confirmed); spec 44 (part D: the outcome names its rule); frontend/AGENTS.md (this Next.js differs).
+
+---------- §1 ORIENT ----------
+<base> = 491a15c, HEAD = 42025e5, 21 commits; pass 3 starts after fe61670. Read: the product diff of the spec, the test diff of pass 3, the changed lines of older tests, the entry of pass 3, the second
+review, the scripts of the pass 1 entry. Of the documents only the changed counts and statuses were read again; the earlier reviews read the rest.
+
+---------- §2 RUN AGAIN ----------
+The scripts were cut out of the log and run unchanged.
+1-8 [ok] in the 488 tests; 8 is not true in a browser for the delete question, see finding 8.
+9 [ok] npm run test:system: 3 passed, final GET []; queue before the live checks: messages=0 consumers=1.
+10 [ok] pending.sh, production build: 59204 "pending" with the consumer stopped, rules now []; consumer started: it appears; deleted; final [].
+11, 16 and findings 1-7 [ok] mutate.py, all 34 on 488 tests: 2 2 2 2 20 12 1 1 3 6 3 6 6 8 8 1 1 4 1 2 1 1 1 21 11 9 3 13 13 5 8 6 9 1 failed. None stays green. Restored: 488 passed, git status empty.
+  The log ran most of them on 486 tests; the numbers are the same, and 7a, 7b, 2c, 2d are those of its second run.
+13, 14 [ok] hosts.sh, dev and production: the three own names 200, the four foreign ones 403 without the name, 0 API requests; both headers on all four pages.
+15 [ok] action.sh, production: foreign and null origin 500, foreign host 403, left-out path 404, 0 API requests each; control: applied, 4 API requests.
+Finding 6 [ok] browser.mjs, production build: the output is the logged one. One position of the rows at 1280 and 360 px for every message; the double click on a switch sends one request.
+Finding 7 [ok] same run, and mutations 7a-7e.
+12 [ok] Gates, three services at the same time:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 629 passed in 9.99s; full: 1 failed, 668 passed, the known timing test (54.68 ms against 50; spec 45, part 10). Repeated alone: 669 passed in 17.05s.
+  Front end: typecheck, lint, format:check, build; 19 suites, 488 passed; coverage 100 / 100 / 100 / 100.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: pass 3 changes 12 expected message texts (permitted, Q22), inputs unchanged; against the base only the permitted rows of proxy, rules and layout.
+Tests that cannot fail, my own mutations: page not sent again after a write 9 failed | added value visible in the other mode 1 | message names the ID, not the value 10 | form gives no values 15 |
+  no refresh link when pending 1 | failure region not an alert 15 | box may shrink 2 | a trash button that stays enabled 9 | Host compared with its port 10.
+  Two stay green: extra text in the log line of a refused input (C1, known), and "already exists" looked up without comparing the type (C2, new, Low).
+DOUBLE CLICK ON THE DELETE QUESTION: FINDING 8. Headless Chrome, real mouse events, production build, the stand-in API of browser.mjs, 120 ms between the clicks. The first click closes the question, the
+  "Actions" column gets narrower or the row lower, and the second click lands where a switch is now. Ten tries each, at ten places of the button:
+    1280 px, IP rules,     Cancel of 203.0.113.141: 8/10 PATCH {"ids":[11],"active":false}, the same rule goes off; 2/10 no request
+     900 px, domain rules, Delete of id 11: 6/10 DELETE {"ids":[11]} and PATCH {"ids":[12] or [13],"active":false}, ANOTHER rule goes off; 4/10 the DELETE only
+     900 px and 1920 px, IP rules, Delete; 1024 px, domain rules, Delete: 10/10 the DELETE only (these three were tried on one row each)
+  Where the second click would land, 60 points of the button in each of four rows, share on ANOTHER rule's switch, Delete / Cancel (the own switch is disabled after Delete, not after Cancel):
+    ports 768 px 17% / 0%, 700 px 11% / 3%, 640 px 8% / 8% | IPs 900 px 19% / 0%, 768 px 10% / 6% | domains 1024 px 13% / 0%, 900 px 19% / 0%, 768 px 9% / 9% | 360 px 0% / 3% for all | 1280 and 1920 px 0% / 0%
+    own switch after Cancel at 1280 px: ports 18%, IPs 48%, domains 23%. A list with all three types was measured only down to 1024 px: the run reached its time limit.
+  A double click on the trash button sends nothing in 54 of 54 tries: it lands on the question's text, on Cancel or beside it, never on Delete.
+  Not caused by pass 3: it did not touch the layout of the row. The two earlier reviews and the implementer looked at double clicks on the switch only.
+Keyboard: the message box can be reached with Shift+Tab and scrolled with the arrow and page keys, at 1280, 768 and 360 px. No page error.
+Changed behaviour: node-service, python-rule-service, ../kernel, contracts, compose files, Dockerfile and package-lock.json have no diff, so GET /rules is identical.
+Hostile input, 14 direct calls (no arguments, null, HTML, only `__proto__`, `__proto__` beside a wrong type, 1e309, nested list, direction on a port, IP with a line break, ID too large, negative, as text, as list,
+  an extra field) -> the fixed refusal; a malformed action ID -> 400. 0 API requests, 0 of the values in the log.
+Two versions of one rule: unchanged; every contract case is a test.
+Browser leaks: eleven names (API addresses, X-User-Id, settings, API paths, winston): 0 files of .next/static; control "Add rules": 1.
+Server and browser split: the three 'use client' files need it; from src/server/ they import the actions only.
+Untrue pages: the messages claim only what the page knows. "Rule 59211: applied." does not say what was applied, so after a double click on Cancel only the list shows that the rule is off.
+Errors: fixed texts only.   Accessibility: above.   Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: 633 + 488 + 669 = 1790 everywhere; old counts only in dated records.   Prose requirements: done.   Spec defects: none new.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, audit-g6.sh 491a15c: npm audit 19 moderate (node-service), 22 (frontend: 18 moderate, 4 high),
+--omit=dev 0 and 0, pip-audit none; added lines 6 3 0 0 2 2 0 2 0 0 1 0; every secret count 0; RESULT: OK, .env.prod POSTGRES_PASSWORD not checked (placeholder).
+  Input Validation: strict schemas on `unknown`; the 14 calls above. No finding.
+  ReDoS: no new pattern in pass 3; the three of the spec have no nested repetition. No finding.
+  Error Leakage: fixed texts with the rule's value in front; no API message, status or address. No finding.
+  Injection: JSON.stringify only. No finding.
+  Path Traversal: one fixed file name, in the tests. No finding.
+  XSS: the two new lines are a test that reads innerHTML; a value in a message is React text. No finding.
+  Sensitive Data: 0 in files, diff, history and browser files. No finding.
+  Rate Limiting: no new request in pass 3; the shared limits are known. No finding.
+  CORS: unchanged, no allowedOrigins. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: Low, carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15, no worse: 127.0.0.1 only, foreign hosts, origins and frames refused, ports unchanged.
+  Logging: action names only; Next.js logs a malformed action ID with a stack (accepted for now, Q19 d). With a login, keep the token out. C1 stays. No finding.
+Cross-site requests are refused by origin or host, framing by header. Critical 0, High 0 (outside dev tools), Medium 0, Low 0 in security. Finding 8 is a correctness finding.
+
+---------- §5 RULES ----------
+Layers and import table: fetch only in firewallApi.ts, process.env as before.   Types: no any in src/, explicit return types.   Errors: none swallowed.   Naming: clear.
+Duplication: the name is put in front in one file.   Packages: none.   Ambiguity: Q23, not answered yet.   Docs: committed with the work.
+Commits: Conventional, on feature/stage-13-front-end; nothing on main, nothing pushed by this review.   AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R62 "flexible enough to accommodate all the different variations to create new rules ... restrictive enough to not let the user select and create nonsensical" rules | ✅ | criteria 1-4 |
+| R63 a switch that turns each rule on or off, and a delete button | ⚠️ | works, but a double click in the delete question can switch a rule: finding 8 |
+The review file says "Complete" for both, with M10 open. R63 is complete once finding 8 is closed.
+
+---------- §7 MANUAL CHECKS ----------
+M10: step 1 was given to the user, who deferred it: "postpone M10 until the fix is in". No step was observed. It is due in the next review.
+
+---------- §8 VERDICT ----------
+SENT BACK, 1 finding (number 8 in ralph/fix_plan.md). Findings 6 and 7 are closed.
+Carried: C1 (Low), as before. C2 (Low): no test notices when "already exists" ignores the type. It matters only for a domain stored before spec 39 that looks like an IP; the code is right today.
+Live data: port 59203, port 59204 and the three values of the system test were added and deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched and is active.
+No code changed.
