@@ -72,7 +72,10 @@ export const VALUE_HINTS: Readonly<Record<RuleType, string>> = {
 /** The API's code for a request that it could not hand to the message broker. */
 export const BROKER_UNAVAILABLE_CODE = 'MESSAGE_BROKER_UNAVAILABLE';
 export const BROKER_UNAVAILABLE_TEXT =
-  'The message broker is not reachable. Nothing was changed. Try again later.';
+  'The message broker is not reachable. Check the list before you try again.';
+/** A write answered with another 5xx: the change may have been made, or not. */
+export const SERVER_ERROR_TEXT =
+  'The firewall API reported an error. The change may or may not be applied: check the list before you try again.';
 
 /** Shown when a write gets no usable answer. Only some of these say for certain that nothing changed. */
 export const WRITE_FAILURE_TEXTS: Readonly<Record<ApiFailureKind, string>> = {

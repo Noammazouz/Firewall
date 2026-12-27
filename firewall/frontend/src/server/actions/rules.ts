@@ -17,6 +17,7 @@ import {
   BROKER_UNAVAILABLE_TEXT,
   INVALID_REQUEST_TEXT,
   NOT_SENT_TEXT,
+  SERVER_ERROR_TEXT,
   WRITE_FAILURE_TEXTS,
 } from '@/config/ui';
 import { WriteStatus, type ExistingRule, type WriteResult } from '@/config/writes';
@@ -97,11 +98,11 @@ function invalidRequest(action: string): WriteResult {
 }
 
 function writeFailed(failure: ApiFailure): WriteResult {
-  return failed(
-    failure.kind === 'rejected' && failure.code === BROKER_UNAVAILABLE_CODE
-      ? BROKER_UNAVAILABLE_TEXT
-      : WRITE_FAILURE_TEXTS[failure.kind]
-  );
+  if (failure.kind === 'rejected') {
+    if (failure.code === BROKER_UNAVAILABLE_CODE) return failed(BROKER_UNAVAILABLE_TEXT);
+    if (failure.isServerError) return failed(SERVER_ERROR_TEXT);
+  }
+  return failed(WRITE_FAILURE_TEXTS[failure.kind]);
 }
 
 const pause = (): Promise<void> => new Promise(resolve => setTimeout(resolve, READ_INTERVAL_MS));

@@ -355,7 +355,12 @@ describe('a failed write', () => {
     [
       '503',
       refusal(503, 'MESSAGE_BROKER_UNAVAILABLE'),
-      'The message broker is not reachable. Nothing was changed. Try again later.',
+      'The message broker is not reachable. Check the list before you try again.',
+    ],
+    [
+      'another server error',
+      refusal(500, 'INTERNAL_SERVER_ERROR'),
+      'The firewall API reported an error. The change may or may not be applied: check the list before you try again.',
     ],
     [
       'a time-out',

@@ -13,12 +13,18 @@ import { Logger } from './Logger';
 
 export type ApiFailure =
   | { readonly kind: Exclude<ApiFailureKind, ApiFailureKind.Rejected> }
-  | { readonly kind: ApiFailureKind.Rejected; readonly code: string };
+  | {
+      readonly kind: ApiFailureKind.Rejected;
+      readonly code: string;
+      /** A write answered with 5xx: unlike a refusal, it does not say that nothing changed. */
+      readonly isServerError?: true;
+    };
 
 export type ApiResult<T> =
   { readonly ok: true; readonly data: T } | { readonly ok: false; readonly failure: ApiFailure };
 
 const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVER_ERRORS = 500;
 /** How many schema problems one log line names. */
 const LOGGED_ISSUES = 5;
 
@@ -147,7 +153,11 @@ async function call<T>(path: string, schema: z.ZodType<T>, write?: Write): Promi
     const refusal = errorSchema.safeParse(body);
     return failed(
       refusal.success
-        ? { kind: ApiFailureKind.Rejected, code: refusal.data.code }
+        ? {
+            kind: ApiFailureKind.Rejected,
+            code: refusal.data.code,
+            ...(write && status >= HTTP_SERVER_ERRORS && { isServerError: true }),
+          }
         : { kind: ApiFailureKind.Unexpected },
       { url, status }
     );

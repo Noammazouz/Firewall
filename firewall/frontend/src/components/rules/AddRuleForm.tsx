@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useTransition, type FormEvent, type ReactElement } from 'react';
-import { useRunWrite } from '@/components/rules/RuleWrites';
+import { useRef, useState, type FormEvent, type ReactElement } from 'react';
+import { useWrite } from '@/components/rules/RuleWrites';
 import { normalizeEntry, parseValues, splitValues } from '@/config/ruleValues';
 import { MAX_VALUES_PER_REQUEST, RuleDirection, RuleMode, RuleType } from '@/config/rules';
 import {
@@ -58,8 +58,8 @@ function problemOf(type: RuleType, text: string): string | undefined {
 
 /** Offers only what the API takes: a direction for IPs only, and values that fit the type. */
 export function AddRuleForm(): ReactElement {
-  const run = useRunWrite();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, start } = useWrite();
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [type, setType] = useState(RuleType.Ip);
   const [mode, setMode] = useState(RuleMode.Blacklist);
   const [direction, setDirection] = useState(RuleDirection.Any);
@@ -84,8 +84,10 @@ export function AddRuleForm(): ReactElement {
     const { values } = parseValues(type, text);
     const input = type === RuleType.Ip ? { type, mode, direction, values } : { type, mode, values };
     const notes = duplicates > 0 ? [duplicatesText(duplicates)] : [];
-    startTransition(async () => {
-      if (await run?.(() => addRules(input), notes)) setText('');
+    start(() => addRules(input), {
+      notes,
+      onAccepted: () => setText(''),
+      returnFocus: () => textRef.current,
     });
   };
 
@@ -110,6 +112,7 @@ export function AddRuleForm(): ReactElement {
         <label className="flex w-full max-w-xl flex-col">
           Values, separated by commas, spaces or new lines
           <textarea
+            ref={textRef}
             rows={3}
             value={text}
             onChange={event => {

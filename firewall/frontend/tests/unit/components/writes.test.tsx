@@ -314,3 +314,145 @@ describe("a rule's controls", () => {
     expect(alerts()).toBe('Refused.');
   });
 });
+
+/** What a browser does when the focused control is disabled. jsdom keeps the focus there. */
+function dropFocus(): void {
+  const other = document.body.appendChild(document.createElement('button'));
+  act(() => other.focus());
+  act(() => other.remove());
+}
+
+const addButton = (): HTMLElement => screen.getByRole('button', { name: 'Add' });
+const switchOf = (value: string): HTMLElement =>
+  screen.getByRole('switch', { name: `Rule ${value} active` });
+const deleteOf = (value: string): HTMLElement =>
+  screen.getByRole('button', { name: `Delete rule ${value}` });
+
+async function deleteFirst(): Promise<void> {
+  await user.click(deleteOf('203.0.113.130'));
+  await user.click(screen.getByRole('button', { name: 'Yes, delete rule 203.0.113.130' }));
+}
+
+describe('while the next write runs', () => {
+  it('does not show the result of the one before', async () => {
+    show();
+    await user.click(switchOf('203.0.113.130'));
+    expect(status()).toBe('Applied.');
+    const end = held(deleteRule);
+    await deleteFirst();
+    expect(status()).toBe('');
+    await end(APPLIED);
+    expect(status()).toBe('Applied.');
+  });
+
+  it('does not show the failure of the one before', async () => {
+    jest.mocked(setRuleActive).mockResolvedValue({ status: WriteStatus.Failed, text: 'Refused.' });
+    show();
+    await user.click(switchOf('203.0.113.130'));
+    expect(alerts()).toBe('Refused.');
+    const end = held(addRules);
+    await type('1.1.1.1');
+    await add();
+    expect(alerts()).toBe('');
+    await end(APPLIED);
+  });
+
+  it.each([
+    ['status', APPLIED],
+    ['alert', { status: WriteStatus.Failed, text: 'Refused.' } satisfies WriteResult],
+  ])('changes the %s region again for an equal result', async (role, result) => {
+    // Both writes start before the first one ends, so nothing is cleared between the two results.
+    const endFirst = held(setRuleActive);
+    const endSecond = held(deleteRule);
+    show();
+    await user.click(switchOf('59200'));
+    await deleteFirst();
+    await endFirst(result);
+    const region = screen.getByRole(role);
+    let changes = 0;
+    // The callback takes the records, so they are counted there.
+    const observer = new MutationObserver(records => (changes += records.length));
+    observer.observe(region, { childList: true, subtree: true, characterData: true });
+    await endSecond(result);
+    expect(changes).toBeGreaterThan(0);
+    observer.disconnect();
+  });
+});
+
+describe('the focus after a write', () => {
+  it('returns to the switch', async () => {
+    const end = held(setRuleActive);
+    show();
+    await user.click(switchOf('59200'));
+    dropFocus();
+    await end(APPLIED);
+    expect(switchOf('59200')).toHaveFocus();
+  });
+
+  it('returns to the delete button after Cancel', async () => {
+    show();
+    await user.click(deleteOf('203.0.113.130'));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(deleteOf('203.0.113.130')).toHaveFocus();
+  });
+
+  it.each([
+    ['accepted', APPLIED],
+    ['refused', { status: WriteStatus.Failed, text: 'Refused.' } satisfies WriteResult],
+  ])('returns to the values after an add that was %s', async (_case, result) => {
+    const end = held(addRules);
+    show();
+    await type('1.1.1.1');
+    await user.click(addButton());
+    dropFocus();
+    await end(result);
+    expect(values()).toHaveFocus();
+  });
+
+  it('is not taken from a user who has moved on', async () => {
+    const end = held(setRuleActive);
+    show();
+    await user.click(switchOf('59200'));
+    await user.click(values());
+    await end(APPLIED);
+    expect(values()).toHaveFocus();
+  });
+
+  it('returns to the delete button when the rule is still there', async () => {
+    const end = held(deleteRule);
+    show();
+    await deleteFirst();
+    await end(APPLIED);
+    expect(deleteOf('203.0.113.130')).toHaveFocus();
+  });
+
+  /** The list as the server sends it again after a delete. */
+  const listWith = (hasRule: boolean): React.ReactElement => (
+    <RuleWrites>
+      {hasRule && <RuleControls key="4" id={4} value="203.0.113.130" active />}
+      <RuleControls key="5" id={5} value={59200} active={false} />
+    </RuleWrites>
+  );
+
+  it('goes to the result when the row is gone before the request ends', async () => {
+    const end = held(deleteRule);
+    const { rerender } = render(listWith(true));
+    await deleteFirst();
+    await act(async () => rerender(listWith(false)));
+    await end(APPLIED);
+    expect(screen.getByRole('status')).toHaveFocus();
+  });
+
+  it('goes to the result when the row goes after the request ends', async () => {
+    const { rerender } = render(listWith(true));
+    await deleteFirst();
+    await act(async () => rerender(listWith(false)));
+    expect(screen.getByRole('status')).toHaveFocus();
+  });
+
+  it('stays where it is when a row goes that the user did not delete', async () => {
+    const { rerender } = render(listWith(true));
+    await act(async () => rerender(listWith(false)));
+    expect(document.body).toHaveFocus();
+  });
+});

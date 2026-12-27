@@ -1,9 +1,8 @@
 'use client';
 
-import { useState, useTransition, type ReactElement } from 'react';
-import { useRunWrite } from '@/components/rules/RuleWrites';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { focusIfLost, useWrite } from '@/components/rules/RuleWrites';
 import type { RuleValue } from '@/config/rules';
-import type { WriteResult } from '@/config/writes';
 import { deleteRule, setRuleActive } from '@/server/actions/rules';
 
 interface RuleControlsProps {
@@ -17,25 +16,42 @@ const BUTTON = 'rounded-md border border-slate-300 px-2 py-0.5 disabled:opacity-
 
 /** The switch and the delete button of one rule. Both are disabled while a request of this rule runs. */
 export function RuleControls({ id, value, active }: RuleControlsProps): ReactElement {
-  const run = useRunWrite();
-  const [isPending, startTransition] = useTransition();
+  const { isPending, start, focusResult } = useWrite();
   const [isConfirming, setConfirming] = useState(false);
+  const switchRef = useRef<HTMLButtonElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const isCancelled = useRef(false);
+  const isDeleting = useRef(false);
 
-  const start = (write: () => Promise<WriteResult>): void => {
-    startTransition(async () => {
-      await run?.(write);
-    });
-  };
+  useEffect(() => {
+    if (isConfirming || !isCancelled.current) return;
+    isCancelled.current = false;
+    focusIfLost(deleteRef.current);
+  }, [isConfirming]);
+
+  // The row of a deleted rule goes away, before or after the request ends. In a microtask: the row is gone by then.
+  useLayoutEffect(
+    () => (): void => {
+      if (isDeleting.current && focusResult) queueMicrotask(focusResult);
+    },
+    [focusResult]
+  );
 
   return (
     <span className="flex flex-wrap items-center gap-2">
       <button
+        ref={switchRef}
         type="button"
         role="switch"
         aria-checked={active}
         aria-label={`Rule ${value} active`}
         disabled={isPending}
-        onClick={() => start(() => setRuleActive({ id, active: !active }))}
+        onClick={() => {
+          isDeleting.current = false;
+          start(() => setRuleActive({ id, active: !active }), {
+            returnFocus: () => switchRef.current,
+          });
+        }}
         className={`h-6 w-11 rounded-full p-0.5 disabled:opacity-50 ${active ? 'bg-slate-900' : 'bg-slate-500'}`}
       >
         {/* The knob. The State column says the same in words. */}
@@ -53,18 +69,28 @@ export function RuleControls({ id, value, active }: RuleControlsProps): ReactEle
             disabled={isPending}
             onClick={() => {
               setConfirming(false);
-              start(() => deleteRule({ id }));
+              isDeleting.current = true;
+              start(() => deleteRule({ id }), { returnFocus: () => deleteRef.current });
             }}
             className={`${BUTTON} text-red-700`}
           >
             Delete
           </button>
-          <button type="button" autoFocus onClick={() => setConfirming(false)} className={BUTTON}>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => {
+              isCancelled.current = true;
+              setConfirming(false);
+            }}
+            className={BUTTON}
+          >
             Cancel
           </button>
         </span>
       ) : (
         <button
+          ref={deleteRef}
           type="button"
           aria-label={`Delete rule ${value}`}
           title="Delete"
