@@ -115,8 +115,22 @@ Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
 - **43** — API client and read-only tabs → `ralph/specs/43-api-client-and-read-tabs.md`
 Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22)
-  - [x] Implemented
+  - [ ] Implemented (pass 1, 2026-12-27; sent back with findings 1-4)
   - [ ] Reviewed
+  - **Review findings** (evidence in the log, "SPEC 43 REVIEW: sent back"). All 12 criteria reproduced; these are gaps beside them.
+    1. **The tabs can lose what the spec asks for and no test notices** (Medium). `RuleList` and `RuleSummary` are tested alone, and the layout and page tests replace them with nothing. With `{null}`
+       instead of `<RuleList />` in `FirewallRulesTab.tsx`, or instead of `<RuleSummary />` in `OverviewTab.tsx`, all tests of `components/`, `app/` and the client pass (68). So they do when the API
+       table has no rows, when the Rules tab says that domains and whitelists are "enforced too", without "This page cannot see whether the module is loaded", and without "No log source is
+       connected yet" or with a wrong command in the Logs tab. *Done when:* tests of the five tabs turn red for each of these seven mutations (output pasted), restored green.
+       The mocks of `RuleList` and `RuleSummary` that this spec added may show a marker instead of `null`; no other line of an existing test changes.
+    2. **No test notices a wrong direction in the list** (Low). With the labels of `dst` and `any` swapped in `src/config/ui.ts` all 68 tests pass: only `src` is tested. *Done when:* the list is tested
+       with all three directions; the swap turns it red (output pasted), restored green.
+    3. **"Never cached" has no test** (Low; part A). Without `cache: 'no-store'` all 68 tests pass. Today the page is read fresh anyway, because it uses `searchParams`; the line is what keeps it so
+       on a static page. *Done when:* a test pins it for `getRules()` and `getHealth()`; removing the line turns it red (output pasted), restored green.
+    4. **On a phone the API table is hard to read** (Low). At 360 px the Example column is 80 px wide and `break-all` cuts the JSON inside words ("bl/acklis/t"): the `POST /ips` row is 284 px high, the table
+       1090 px. *Done when:* at 360 px no example is cut inside a word and the page itself does not scroll sideways (the table may, inside its box); the log says how it was measured, or plainly that
+       it was not measured in a browser.
+    For all four: every document with a test count is measured and updated.
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22)
@@ -164,7 +178,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 ## Blocked
 
-Awaiting review of spec 43
+*(empty)*
 
 ## Questions
 
@@ -271,3 +285,6 @@ Awaiting review of spec 43
   Not a credential, but it is raw visitor input in the log. Decide there whether to accept it; test the server actions with a malformed ID.
 - Spec 43: the kernel agent does not read `expiresAt`, so an active rule past its expiry is still enforced. Nothing sets an expiry through the API today. For the stage that adds it.
 - Spec 43, for spec 44: `RuleList` is an async server component with its own `Suspense`; layout and page tests mock it. Its `key` per row is the rule ID.
+- Review of spec 43, C1 (Low): no test notices when the loading text, or the `Suspense` inside a tab, goes away. The layout still arrives at once, and the live script of criterion 7 shows the text.
+- Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
+- Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.

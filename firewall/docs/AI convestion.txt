@@ -34457,3 +34457,99 @@ G8: `git ls-files '*.md' 'scripts/*'` without ralph/, the AI log and plan files:
 G9: Q17 in fix_plan.md.
 G10: committed on feature/stage-13-front-end; not pushed.
 Not done here: no browser check (REVIEW.md section 7 is not the implementer's).
+
+
+SESSION - 2026-12-27 - SPEC 43 REVIEW: sent back (4 findings; first review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 43 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (done only when Reviewed is ticked); FIREWALL_RULES.md (12 audit categories); preflight.mdc (a tick is a claim, output is evidence);
+CLAUDE.local.md (the audit is its own step); tutor.mdc (suspended for this loop, H2); PROMPT.md (fetch to the API only in firewallApi.ts); REVIEW.md (§0-§8 all in the entry);
+stages13-20-ralph-plan.md (rulings 4 and 8); spec 43 (do not loosen the schema); frontend/AGENTS.md (the bundled Next.js docs come first).
+
+---------- §1 ORIENT ----------
+<base> = 2353ac5, HEAD = f29eaf4, 7 commits. The full diff, the implementer's entry and Q17 were read.
+
+---------- §2 RUN AGAIN ----------
+1-4 [ok] in the 215 tests (21 + 14 + 1 new).
+5 [ok] curl: one rule, 195, 8.8.8.8; the page: 1 row.
+6 [ok] backend stopped: /?tab=rules 200 in 4.03 s, Overview 200 in 4.05 s; "cannot be reached", Navbar; `backend`, `:3000`, ENOTFOUND, getaddrinfo, "fetch failed", X-User-Id and
+    stack lines 0 times in both pages. Started again: 200 in 0.13 s, 8.8.8.8 is back, front end not restarted.
+7 [ok] production build, API that waits 10 s: rules navbar 0.04 s, time-out text 5.04 s; overview 0.01 and 5.02 s.
+8 [ok] backend log: rules 1, overview 2, api 0, kernel 0, logs 0.
+9 [ok] .next/static 0 files, control .next/server 4.
+10 [ok] by the test; I also compared the seven routes with server.ts and firewallRoutes.ts by eye.
+11 [ok] the four logged mutations: 10, 1, 5 and 1 failed; restored 68 passed.   12 [ok] below; R63 has "List done".
+Gates, three services at the same time, all exit 0 at the first run:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 629 passed in 9.86s; full 669 passed in 17.88s.
+  Front end: typecheck, lint, format:check, build; 13 suites, 215 passed; coverage 100 / 98.96 / 100 / 100.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: no line of an existing test removed or changed; two jest.mock lines and a comment added to layout.test.tsx and pages.test.tsx.
+Tests that cannot fail: my mutations, one each, `npx jest tests/unit/server/firewallApi.test.ts tests/unit/components tests/unit/app` (68 tests), all restored, git status empty:
+    `<RuleList />` in FirewallRulesTab -> {null}: 68 passed, FINDING 1      | `<RuleSummary />` in OverviewTab -> {null}: 68 passed, FINDING 1
+    ApiInterfaceTab renders no rows: 68 passed, FINDING 1                   | "stored and not enforced" -> "enforced too": 68 passed, FINDING 1
+    "This page cannot see whether the module is loaded" removed: 68 passed, FINDING 1
+    LogsTestingTab: "No log source is connected yet" removed, or a wrong command: 68 passed, FINDING 1
+    labels of `dst` and `any` swapped: 68 passed, FINDING 2                 | `cache: 'no-store'` removed: 68 passed, FINDING 3
+    Suspense in FirewallRulesTab removed, or no Loading in the page's fallback: 68 passed, C1
+    raw failure in RuleSummary: 5 failed                                    | details left out of the log line: 5 failed
+Changed behaviour: node-service, python-rule-service, compose files, frontend/package*.json and ../kernel have no diff, so GET /rules is identical.
+Hostile answers of a fake API, production build: HTML and </script> in a value -> text, no raw tag; __proto__ key -> ignored; id 1e999 or "1", null, [], empty body -> the
+  "unexpected" text; error body with SECRETCODE and SECRETMSG -> fixed text, neither in the HTML (the code is in the log, the message is not); 429 with a text body -> its own text;
+  headers at once but a body that never ends -> time-out text after 5.02 s; a value of 2000 characters -> shown. 10000 rules -> 11.7 MB and 6.3 s: no paging (out of scope, Note).
+  A redirect is followed and carries X-User-Id. Only our own API could send one: no finding while the header proves nothing; look again when it is a token (Note).
+Server actions: none yet.   Two versions of one rule: no form yet.
+Browser leaks: also firewallApi, "API call failed", SERVER_URL, localhost:3000, 127.0.0.1:3000 in 0 files of .next/static; control in .next/server 4.
+Server and browser split: the only 'use client' is CurrentLinkList.tsx (spec 42). Only server components import src/server/.
+In a real browser (headless Chrome, production build), because curl does not prefetch links: page views of kernel, api, logs and /profile cause 0 API calls, rules 1, Overview 2.
+  Clicking Firewall Rules, API Interface, Firewall Rules reads the API again on each visit to the rules: 1, 0, 1.
+Untrue pages: checked against kernel/firewall-agent/src/rules.c (278 inactive skipped, 392-399 only the two blacklists), config.c (10 s default), main.c:455 (the kernel keeps the last set) and
+  firewall_module.c (both hooks, destination port, pr_fmt and "dropped"). Every sentence is true. No invented data.
+Errors: fixed texts only.
+Accessibility: tables have a caption and column headers, failures role="alert", loading role="status". At 360 px no tab scrolls sideways as a page; the tables scroll inside their box.
+  In the API table at 360 px the Example column is 80 px wide and breaks JSON inside words: row heights 109 153 284 184 159 109 59 px, table 1090 px (at 1280 px: 34 each, 271). FINDING 4.
+Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: 633 + 215 + 669 = 1517; 52+12+7+17+8+11+21+19+21+14+1+13+19 = 215; 179 and 1481 only in the dated record of spec 42.
+Prose requirements: done.   Spec defects: none.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, audit-g6.sh 2353ac5: npm audit 19 moderate (node-service), 22 (frontend: 18 moderate,
+4 high), --omit=dev 0 and 0, pip-audit none; added lines 3 1 1 0 5 5 0 6 0 0 3 0; every secret count 0; RESULT: OK.
+  Input Validation: the API's answer passes zod before use; ten bad shapes gave the fixed text. No finding.
+  ReDoS: one pattern, in a test, over our own source. No finding.
+  Error Leakage: the error and its cause go to the log only. No finding.
+  Injection: no command or query. No finding.
+  Path Traversal: constant paths, in tests only. No finding.
+  XSS: hostile values are escaped in the HTML and in Next.js's data script. No finding.
+  Sensitive Data: nothing in the browser files; every secret count 0. No finding.
+  Rate Limiting: at most 2 reads per view, none from prefetching. All visitors and the kernel agent share 1000 reads per 15 minutes; known. No finding.
+  CORS: unchanged; the browser does not call the API. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: Low, carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15. The page now shows user 1's rules to anyone who can open it, which is why 127.0.0.1 only (ruling 12) matters; ports unchanged. No worse.
+  Logging: address, status, kind, code, schema paths; no header, no rule value, no message of the API. With a login, keep the token out of `cause`. No finding.
+Cross-site requests: only reads and no server action; a foreign page cannot read the answer. Framing and unknown hosts stay with C1 of the review of spec 40 (spec 44).
+Critical 0, High 0 (outside dev tools), Medium 0, Low 0 in security.
+
+---------- §5 RULES ----------
+Layers and import table: fetch only in firewallApi.ts, process.env unchanged.   Types: no any, enums, types from the schemas, explicit return types.
+Errors: none swallowed; the empty catch becomes "unexpected" and is logged.   Naming: clear.   Duplication: a table cell class in three files, small.   Packages: none.
+Ambiguity: Q17, open for the user.   Docs: with the code.   Commits: Conventional, on feature/stage-13-front-end; main untouched, nothing pushed by this review.
+AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R63 "shows the rules in a list, each with its full information, active and inactive" (spec 43) | ✅ | criteria 3, 5; findings 1 and 2 are about the tests |
+| R63 toggle and delete | ❌ planned | spec 44 |
+| The other tabs "should contain specific information" (spec 43) | ✅ | texts checked against the code; finding 4 is about the look on a phone |
+The review file says "Needs Improvement, list done", which matches.
+
+---------- §7 MANUAL CHECKS ----------
+REVIEW.md names no manual check for spec 43 (M9 is spec 42, M10 is spec 44), so there is no stop. The browser checks above are mine, not the user's.
+
+---------- §8 VERDICT ----------
+SENT BACK, 4 findings, in ralph/fix_plan.md. The product does what the spec asks; 1 to 3 are gaps in the tests, 4 is the API table on a phone.
+C1 (Low), carried: no test notices when the loading text or the Suspense inside a tab goes away. Reason: the layout arrives at once either way, and the script of criterion 7 shows the loading text.
