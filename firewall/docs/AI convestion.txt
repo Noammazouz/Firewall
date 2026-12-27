@@ -34840,3 +34840,475 @@ were tried in a temporary test file, removed again: 2 passed on the page as it i
 
 Later the same day, USER sent two screenshots of the CloudAMQP console: "this is the CloudAMQP and the docker is running". Dev queue noammazouz.rules: 0 ready, 0 unacked, 1 consumer, bound to
 .rule.create, .rule.delete and .rule.status. H4 is done for spec 44.
+
+
+---
+
+## SPEC 44: add, switch and delete rules (Ralph loop, implementer, 2026-12-27)
+User request: run `ralph/PROMPT.md`. Base: `491a15c`. Commits: `72cdd0d` (add), `5b98629` (switch and delete), `78cbd16` (hosts and frames), `5e9a552` (docs).
+
+### What, why, best practice
+- **What:** server actions `addRules`, `setRuleActive`, `deleteRule` (`src/server/actions/rules.ts`); write functions in `firewallApi.ts`; the checks of values in
+  `src/config/ruleValues.ts`; `AddRuleForm`, `RuleControls`, `RuleWrites` in `src/components/rules/`; the host check in `src/proxy.ts`; two framing headers in `next.config.ts`.
+- **Why:** R62 and R63, and C1 of the review of spec 40 (a page that writes without a login must not be framed or reached through DNS rebinding).
+- **Best practice:** yes. Each action validates its input again with strict zod objects, no message of the API reaches the page, and a change is shown only after the API
+  lists it. Known gaps: there is no login (stage 15); Next.js runs one server action at a time per browser, so a second click on another rule waits for the first;
+  nothing was looked at in a browser (M10).
+- **Docs read for Next.js 16:** `guides/server-actions.md`, `getting-started/mutating-data.md`, `api-reference/functions/refresh.md`,
+  `api-reference/file-conventions/proxy.md`, `api-reference/config/next-config-js/headers.md`.
+
+### Interpretations (also Q19 in fix_plan.md)
+Only new values are sent; the switch and the delete button are in the State column; "Add rules" is a legend, not a heading; Jest maps `next/cache` to a stand-in;
+`npm test` now matches `tests/unit/` only, so that the system test is not part of it (the 223 earlier tests all still run).
+
+### Checklist
+1. [x] Every combination, path and body: `tests/unit/server/actions/rules.test.ts`, "has a case for every combination" (10) and "sends $body to $path"; green in the gates below.
+2. [x] Contract: `tests/unit/config/ruleValues.test.ts` runs every case of `contracts/value-object-cases.json`; green below.
+3. [x] 100 and 101, duplicates once: "takes 100 values, and counts a repeated one once", "101 values" (action), "takes 100 values, repeated ones counted once", "refuses 101 values" (form).
+4. [x] Bad data makes no request: the `asks the API nothing for` cases of all three actions.
+5. [x] Fake time: "is applied when read 1/5 shows it, and reads no more", "is pending after 5 reads that do not show it", for add, switch and delete; the number of reads is asserted.
+6. [x] "is reported and not sent, with the same mode / the other mode".
+7. [x] "has its own text for each", "says so for 400 / 429 / 503 / a time-out / no connection"; "shows the failure as an alert and keeps the input".
+8. [x] "sends one request for a double click" (add), "... on the switch and disables that rule only", "sends one delete request for a double click".
+9. [x] Live, dev stack and real broker: `npm run test:system` in `frontend/`:
+```
+ip 203.0.113.130: added {"id":2616,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: switched off {"id":2616,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: switched on {"id":2616,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: deleted 
+domain s13-write.example.test: added {"id":2617,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: switched off {"id":2617,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: switched on {"id":2617,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: deleted 
+port 59200: added {"id":2618,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: switched off {"id":2618,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: switched on {"id":2618,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: deleted 
+final GET: rules with 203.0.113.130, s13-write.example.test, 59200: []
+Test Suites: 1 passed, 1 total
+Tests:       3 passed, 3 total
+```
+
+10. [x] Live, consumer stopped. A real server action request to the production build of this spec (`ENV=production PORT=3101 SERVER_URL=http://localhost:3000 FIREWALL_USER_ID=1 npm start`
+after `npm run build`). The action IDs come from `.next/server/server-reference-manifest.json`; they change with every build. Run from `firewall/` as `bash pending.sh`:
+```
+BASE=http://127.0.0.1:3101
+ADD=4056dff6654688ff5242cd343b6cebd4955597584a
+DEL=4009b912fe9ed06e36560f1104e2bc2556a4975437
+DC="docker compose --env-file .env.dev -f docker-compose.dev.yml"
+action() { # id, body
+  curl -s -X POST "$BASE/?tab=rules" -H "Origin: http://127.0.0.1:3001" -H "Host: 127.0.0.1:3001" -H "Next-Action: $1" \
+    -H 'Accept: text/x-component' -H 'Content-Type: text/plain;charset=UTF-8' --data-binary "$2" |
+    grep -o -E '\{"status":"[a-z]+"[^}]*\}' | head -1
+}
+ours() { curl -s http://localhost:3000/api/firewall/rules -H 'X-User-Id: 1' | grep -o -E '\{"id":[0-9]+[^}]*"value":(59203|59204)[,}][^}]*\}?' ; }
+idof() { ours | grep "\"value\":$1" | grep -o -E '"id":[0-9]+' | cut -d: -f2; }
+echo "the control's rule: $(ours)"
+echo "delete 59203: $(action $DEL "[{\"id\":$(idof 59203)}]")"
+$DC stop python-rule-service 2>&1 | tail -1
+echo "add 59204 with the consumer stopped: $(action $ADD '[{"type":"port","mode":"blacklist","values":[59204]}]')"
+echo "rules now: [$(ours)]"
+$DC start python-rule-service 2>&1 | tail -1
+for i in $(seq 1 60); do [ -n "$(idof 59204)" ] && break; sleep 1; done
+echo "after the start: $(ours)"
+echo "delete 59204: $(action $DEL "[{\"id\":$(idof 59204)}]")"
+echo "final GET: [$(ours)]"
+```
+Output:
+```
+the control's rule: {"id":2571,...,"type":"port","value":59203,"active":true,"expiresAt":null}
+delete 59203: {"status":"applied","operationId":"769ed004-d847-4577-935a-c8e37d9c4687","existing":[]}
+ Container firewall-noammazouz-dev-python-rule-service-1 Stopped
+add 59204 with the consumer stopped: {"status":"pending","operationId":"fc0fe66b-1e1e-43b9-a2be-191edb17c593","existing":[]}
+rules now: []
+ Container firewall-noammazouz-dev-python-rule-service-1 Started
+after the start: {"id":2572,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59204,"active":true,"expiresAt":null}
+delete 59204: {"status":"applied","operationId":"d2847fbd-66c4-4f01-8037-342e28779cf9","existing":[]}
+final GET: []
+```
+`pending` is what the page words as "Accepted, but not applied yet"; the wording is tested in `writes.test.tsx` and seen in a browser only in M10.
+
+11. [x] Mutations (also 16, and two more guards). Each file restored with `git checkout`; `git status --short` was empty afterwards. Script, run from `frontend/` with `python -I -X utf8 mutate.py`:
+```
+import subprocess, sys, re, io
+def mutate(name, path, old, new, count=1):
+    s = open(path, encoding='utf-8', newline='').read()
+    assert s.count(old) >= 1, (name, old)
+    open(path, 'w', encoding='utf-8', newline='').write(s.replace(old, new, count))
+    r = subprocess.run('npx jest', shell=True, capture_output=True, text=True, encoding='utf-8', errors='replace')
+    out = r.stdout + r.stderr
+    summary = [l for l in out.splitlines() if l.startswith(('Tests:', 'Test Suites:'))]
+    failed = sorted(set(l.strip() for l in out.splitlines() if l.strip().startswith('●')))
+    print(f'== {name}: {path}: `{old}` -> `{new}`  (jest exit {r.returncode})')
+    for l in summary: print('  ', l)
+    for l in failed[:3]: print('  ', l[:150])
+    subprocess.run(['git', 'checkout', '--', path], check=True)
+A='src/server/actions/rules.ts'
+mutate('11a skip validation of addRules', A, 'addSchema.safeParse(input)', '{ success: true, data: input } as any')
+mutate('11a skip validation of setRuleActive', A, 'switchSchema.safeParse(input)', '{ success: true, data: input } as any')
+mutate('11a skip validation of deleteRule', A, 'deleteSchema.safeParse(input)', '{ success: true, data: input } as any')
+mutate('11b send direction for ports', 'src/server/firewallApi.ts', '...(input.type === RuleType.Ip && { direction: input.direction }),', "...(input.type === RuleType.Ip && { direction: input.direction }), ...(input.type === RuleType.Port && { direction: 'any' }),")
+mutate('11c treat 202 as applied', A, 'await becomesVisible(isVisible)', 'true')
+mutate('16a accept every host', 'src/proxy.ts', "!isAllowedHost(request.headers.get('host') ?? request.nextUrl.host)", 'false')
+mutate('16b compare the host with startsWith', 'src/config/hosts.ts', "ALLOWED_HOST_NAMES.has(host.toLowerCase().replace(PORT_SUFFIX, ''))", '[...ALLOWED_HOST_NAMES].some(name => host.toLowerCase().startsWith(name))')
+mutate('16c matcher back to /', 'src/proxy.ts', "matcher: '/((?!_next/static/).*)'", "matcher: '/'")
+mutate('16d remove the framing headers', 'next.config.ts', "headers: async () => [{ source: '/:path*', headers: FRAME_HEADERS }],", '')
+mutate('extra: switch stays enabled while pending', 'src/components/rules/RuleControls.tsx', 'disabled={isPending}', '', 1)
+mutate('extra: send existing values too', A, 'values: fresh })', 'values: [...values] })')
+```
+```
+== 11a skip validation of addRules: src/server/actions/rules.ts: `addSchema.safeParse(input)` -> `{ success: true, data: input } as any`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       21 failed, 438 passed, 459 total
+   ● addRules › asks the API nothing for 101 values
+   ● addRules › asks the API nothing for a direction for a domain
+   ● addRules › asks the API nothing for a direction for a port
+== 11a skip validation of setRuleActive: src/server/actions/rules.ts: `switchSchema.safeParse(input)` -> `{ success: true, data: input } as any`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       11 failed, 448 passed, 459 total
+   ● setRuleActive and deleteRule › setRuleActive asks the API nothing for ID 0
+   ● setRuleActive and deleteRule › setRuleActive asks the API nothing for a fraction
+   ● setRuleActive and deleteRule › setRuleActive asks the API nothing for a list of IDs
+== 11a skip validation of deleteRule: src/server/actions/rules.ts: `deleteSchema.safeParse(input)` -> `{ success: true, data: input } as any`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       9 failed, 450 passed, 459 total
+   ● setRuleActive and deleteRule › deleteRule asks the API nothing for ID 0
+   ● setRuleActive and deleteRule › deleteRule asks the API nothing for a fraction
+   ● setRuleActive and deleteRule › deleteRule asks the API nothing for a list of IDs
+== 11b send direction for ports: src/server/firewallApi.ts: `...(input.type === RuleType.Ip && { direction: input.direction }),` -> `...(input.type === RuleType.Ip && { direction: input.direction }), ...(input.type === RuleType.Port && { direction: 'any' }),`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       3 failed, 456 passed, 459 total
+   ● a value that exists already › leaves the other values to be sent
+   ● addRules › sends {"mode": "blacklist", "values": [Array]} to /api/firewall/ports
+   ● addRules › sends {"mode": "whitelist", "values": [Array]} to /api/firewall/ports
+== 11c treat 202 as applied: src/server/actions/rules.ts: `await becomesVisible(isVisible)` -> `true`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       13 failed, 446 passed, 459 total
+   ● after a write › add › is applied when read 1 shows it, and reads no more
+   ● after a write › add › is applied when read 5 shows it, and reads no more
+   ● after a write › add › is pending after 5 reads that do not show it
+== 16a accept every host: src/proxy.ts: `!isAllowedHost(request.headers.get('host') ?? request.nextUrl.host)` -> `false`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       12 failed, 447 passed, 459 total
+   ● the host check › refuses "", without naming it
+   ● the host check › refuses "0.0.0.0:3001", without naming it
+   ● the host check › refuses "127.0.0.1.evil.test", without naming it
+== 16b compare the host with startsWith: src/config/hosts.ts: `ALLOWED_HOST_NAMES.has(host.toLowerCase().replace(PORT_SUFFIX, ''))` -> `[...ALLOWED_HOST_NAMES].some(name => host.toLowerCase().startsWith(name))`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       5 failed, 454 passed, 459 total
+   ● the host check › refuses "127.0.0.1.evil.test", without naming it
+   ● the host check › refuses "localhost.", without naming it
+   ● the host check › refuses "localhost.evil.test", without naming it
+== 16c matcher back to /: src/proxy.ts: `matcher: '/((?!_next/static/).*)'` -> `matcher: '/'`  (jest exit 1)
+   Test Suites: 2 failed, 16 passed, 18 total
+   Tests:       8 failed, 451 passed, 459 total
+   ● proxy › runs for /profile?tab=nope: true
+   ● proxy › runs for /settings: true
+   ● the host check › has no condition that a request could use to switch it off
+== 16d remove the framing headers: next.config.ts: `headers: async () => [{ source: '/:path*', headers: FRAME_HEADERS }],` -> ``  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       6 failed, 453 passed, 459 total
+   ● the framing headers › are sent with /
+   ● the framing headers › are sent with /?tab=nope
+   ● the framing headers › are sent with /_not-found
+== extra: switch stays enabled while pending: src/components/rules/RuleControls.tsx: `disabled={isPending}` -> ``  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       2 failed, 457 passed, 459 total
+   ● a rule's controls › sends one delete request for a double click and keeps the message
+   ● a rule's controls › sends one request for a double click on the switch and disables that rule only
+== extra: send existing values too: src/server/actions/rules.ts: `values: fresh })` -> `values: [...values] })`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       1 failed, 458 passed, 459 total
+   ● a value that exists already › leaves the other values to be sent
+```
+
+12. [x] Gates below; coverage 100%; R62 and R63 updated.
+13. [x] Host check. By test: `tests/unit/proxyHosts.test.ts`. Live, `bash hosts.sh <base>` from `firewall/`:
+```
+BASE=$1
+for h in 127.0.0.1:3001 localhost:3001 LOCALHOST; do
+  printf '%-22s / -> %s\n' "$h" "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $h" "$BASE/?tab=rules")"
+done
+sleep 2
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+for h in evil.test evil.test:3001 127.0.0.1.evil.test localhost.evil.test; do
+  for p in '/?tab=rules' /profile; do
+    body=$(curl -s -w ' [%{http_code}]' -H "Host: $h" "$BASE$p")
+    printf '%-22s %-12s -> %s | "evil" in body: %s\n' "$h" "$p" "$body" "$(printf %s "$body" | grep -c evil)"
+  done
+done
+sleep 2
+echo "API requests logged during the refused ones: $(docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend --since $since 2>&1 | grep -c '/api/firewall')"
+for p in / /profile /settings '/?tab=nope'; do
+  echo "== curl -D - $p"
+  curl -s -o /dev/null -D - "$BASE$p" | grep -i -E '^HTTP|x-frame|content-security' | tr -d '\r'
+done
+```
+14. [x] Dev container (`http://127.0.0.1:3001`, restarted after the change of `next.config.ts`) and production build (`http://127.0.0.1:3101`) gave the same lines (on production the two header names of the 404 are in lower case):
+```
+127.0.0.1:3001         / -> 200
+localhost:3001         / -> 200
+LOCALHOST              / -> 200
+evil.test              /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test              /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+API requests logged during the refused ones: 0
+== curl -D - /
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /profile
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /settings
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /?tab=nope
+HTTP/1.1 404 Not Found
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+```
+15. [x] Production build, `bash action.sh http://127.0.0.1:3101 <addRules ID>` from `firewall/`:
+```
+# usage: action.sh <base> <ADD_ID> <DELETE_ID>
+BASE=$1; ADD=$2
+DC="docker compose --env-file .env.dev -f docker-compose.dev.yml"
+BODY='[{"type":"port","mode":"blacklist","values":[59203]}]'
+send() { # label, path, origin, host
+  sleep 2; since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  out=$(curl -s -w ' [%{http_code}]' -X POST "$BASE$2" -H "Host: $4" -H "Origin: $3" -H "Next-Action: $ADD" \
+        -H 'Accept: text/x-component' -H 'Content-Type: text/plain;charset=UTF-8' --data-binary "$BODY")
+  sleep 2
+  echo "== $1: POST $2 Host: $4 Origin: $3"
+  echo "   answer: $(printf '%s' "$out" | grep -o -E '\{"status":"[a-z]+"[^}]*\}|This host name is not allowed\.|Invalid Server Actions request\.|\[[0-9]{3}\]$' | tr '\n' ' ')"
+  echo "   API requests logged: $($DC logs backend --since $since 2>&1 | grep -c -E '(GET|POST) /api/firewall[a-z/]* ')"
+}
+send 'foreign origin'          '/?tab=rules' http://evil.test       127.0.0.1:3001
+send 'null origin'             '/?tab=rules' null                   127.0.0.1:3001
+send 'foreign host and origin' '/?tab=rules' http://evil.test       evil.test
+send 'left-out path, foreign'  '/_next/static/x' http://evil.test   evil.test
+send 'left-out path, own host' '/_next/static/x' http://127.0.0.1:3001 127.0.0.1:3001
+send 'control, right origin'   '/?tab=rules' http://127.0.0.1:3001  127.0.0.1:3001
+```
+```
+== foreign origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://evil.test
+   answer: [500]
+   API requests logged: 0
+== null origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: null
+   answer: [500]
+   API requests logged: 0
+== foreign host and origin: POST /?tab=rules Host: evil.test Origin: http://evil.test
+   answer: This host name is not allowed. [403]
+   API requests logged: 0
+== left-out path, foreign: POST /_next/static/x Host: evil.test Origin: http://evil.test
+   answer: [404]
+   API requests logged: 0
+== left-out path, own host: POST /_next/static/x Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: [404]
+   API requests logged: 0
+== control, right origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: {"status":"applied","operationId":"b67bb66b-63ad-4273-ba3c-a1abc4282352","existing":[]} [200]
+   API requests logged: 4
+```
+The control's rule was deleted by `pending.sh` above. The 500 is Next.js refusing the origin; its log says `does not match `origin` header` and the action is not run.
+
+16. [x] Mutations 16a-16d in the output under 11.
+
+**Carried C2 of the review of spec 40** (malformed `Next-Action`): a request with `Next-Action: <marker-zzz>` answers 400 and Next.js logs one JSON line, level `warn`,
+with `Received "<marker-zzz>"` and a stack. An action ID that exists with wrong input answers 200 with the fixed refusal and logs only `Server action refused its input`.
+
+### Full gates
+node-service:
+```
+$ npx tsc --noEmit
+exit 0
+$ npx tsc -p tsconfig.scripts.json
+exit 0
+$ npm run lint
+✖ 10 problems (0 errors, 10 warnings)
+$ npm test
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+$ npx jest --coverage
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Tests:       633 passed, 633 total
+```
+python-rule-service:
+```
+$ mypy src
+Success: no issues found in 45 source files
+$ pytest tests/unit -q -rw
+........................................................................ [ 80%]
+........................................................................ [ 91%]
+.....................................................                    [100%]
+629 passed in 10.09s
+$ pytest -q -rw
+........................................................................ [ 86%]
+........................................................................ [ 96%]
+.....................                                                    [100%]
+669 passed in 19.45s
+```
+frontend (`test:system` is under 9):
+```
+$ npm run typecheck
+exit 0
+$ npm run lint
+exit 0
+$ npm run format:check
+All matched files use Prettier code style!
+exit 0
+$ npm run test:coverage
+All files                 |     100 |      100 |     100 |     100 |                   
+Test Suites: 18 passed, 18 total
+Tests:       459 passed, 459 total
+exit 0
+$ npm run build
+✓ Compiled successfully in 3.3s
+exit 0
+```
+The ten lint warnings of node-service are the stage 13 baseline.
+
+### G6 Security Audit: `bash scripts/audit-g6.sh 491a15c`
+```
+Security audit (G6), diff base 491a15c76aa218a08de081f9c086ae15ccabc298
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 6
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 3
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 2
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 2
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 1
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 4 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+```
+
+- **Dependencies:** no package added. Production audits are 0; the dev-tool findings are those of spec 40 (Jest tree).
+- **Input Validation:** the three new `safeParse` calls are the three server actions, on `unknown`; the two `searchParams` lines are the tab check.
+- **ReDoS:** the IPv4 and domain-label patterns are the API's; `[\s,]+`, `^[0-9]+$` and `:[0-9]*$` have no nested repetition.
+- **Error Leakage:** actions return fixed texts; the API's message is dropped and its code only selects a text; the 403 does not repeat the host.
+- **Injection:** none; values go to the API as a JSON body built by `JSON.stringify`.
+- **Path Traversal:** the one file read is `.env.dev` in the system test, a fixed name.
+- **XSS:** values and API data are rendered by React as text; no HTML is built.
+- **Sensitive Data:** no secret added; none of the real values found in files, diff or history.
+- **Rate Limiting:** unchanged in the API. All browser users share the front end's limit of 100 writes per 15 minutes; one write costs up to 6 of the 1000 reads.
+- **CORS:** unchanged; the browser never calls the API. No origin was added to `allowedOrigins`.
+- **Authentication:** still none (stage 15); `X-User-Id` comes from the server's setting. The host check and the framing headers close the two ways a foreign page had.
+- **Logging:** a refused input is logged by action name only. Next.js itself logs a foreign origin and a malformed action ID (C2 above); neither is a credential.
+
+### G8 stale docs
+`git grep -n -E '\b(223|1525)\b|14 suites' -- '*.md' 'scripts/*' ':!ralph' ':!docs/AI convestion.txt'`: what is left are dated records (TESTING.md note of spec 43, CHANGELOG, plan of Project 6).
+```
+CHANGELOG.md:425:- `docs/TESTING.md` rewritten - it claimed "159 tests across 14 suites" with no mention of
+CHANGELOG.md:497:still 159/159 across 14 suites at the end of the loop.
+docs/TESTING.md:254:**Stage 13 spec 43 after its review, 2026-12-27 (measured with `jest --json`):** the front end has 223 (+8: `tabs` 5, `firewallApi` 21 -> 23, `rules` 
+docs/TESTING.md:255:Python are unchanged. Repo total 633 + 223 + 669 = 1525. The note below is the measurement before it.
+docs/plans/project6-ralph-plan.md:259:5. Node side still green: `npx tsc --noEmit && npm test` → 159/159 across 14 suites.
+docs/plans/project6-ralph-plan.md:339:cd ../node-service && npx tsc --noEmit && npm test   # expect 159/159, 14 suites
+```
+Front-end rows of TESTING.md added again: 52+12+7+17+8+11+21+19+31+106+76+23+23+15+1+5+13+19 = 459. Repo total 633 + 459 + 669 = 1761. CHANGELOG: once per stage (ruling 24), in spec 45.
+
+### Gates
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Rules read | AGENT.md: front-end gate commands. FIREWALL_RULES.md: validate at the boundary, enums over strings. preflight.mdc: never mock past a real failure. CLAUDE.local.md: tutor mode, suspended by ruling 20. frontend/AGENTS.md: read the Next.js docs first |
+| G2 | Every criterion run | 1-16 above. The spec had no review findings |
+| G3 | Suites green | "Full gates" above |
+| G4 | Nothing stubbed past a failure | No failure was mocked away. `tests/helpers/nextCache.ts` stands in for `next/cache`, which jsdom cannot load; the real `refresh()` runs in the production build of criteria 10 and 15, its effect on the screen is M10 |
+| G5 | No test weakened | `git diff 491a15c -- '*test*'`: the only changed lines of an existing test are the two permitted rows of `proxy.test.ts` (`/profile?tab=nope`, `/settings`: false -> true). The other removed lines are the Jest settings `testMatch` and `moduleNameMapper` and two comments with a count in `scripts/test-all.*` |
+| G6 | Security Audit | own section above |
+| G7 | Rules | Layers: browser code imports only `config/` and the server actions. Types: discriminated unions, `WriteStatus` enum. No `any` in product code. No swallowed errors: the one `catch` without a binding shows a text to the user. One copy of the value checks for form and actions |
+| G8 | Docs | above |
+| G9 | Ambiguity | Q19 |
+| G10 | Committed | Conventional Commits on `feature/stage-13-front-end`; this entry is one added hunk |
+
+**Still open, not the implementer's:** M10 (browser), the review of spec 44.

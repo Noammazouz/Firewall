@@ -134,7 +134,7 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Manual M10 observed (user)
   - [ ] Reviewed
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
@@ -243,6 +243,12 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   The other way is to add spaces to the JSON so that it wraps between words, with taller rows. Keep one line? (b) Not measured in a browser. *Measured in the review of 2026-12-27, headless Chrome at 360 px: every example on one line, the page does not
   scroll sideways, the table does inside its box, also with the keyboard.*
 
+- **Q19 (spec 44).** My interpretations, do they stand? (a) The add action sends only the values that do not exist yet, and nothing when all exist. When the rules cannot be read
+  before sending, nothing is sent. (b) The switch and the delete button are in the "State" column: an existing test pins the columns. "Add rules" is a legend, not a heading, for
+  the same reason. (c) A request without a `Host` header is judged by the host of its address (no browser sends one; the existing proxy tests do). (d) Carried C2 of the review of
+  spec 40: Next.js logs the value of a malformed `Next-Action` header. Accepted, as one JSON line with no credential in it. (e) `npm test` matches `tests/unit/` only, and Jest
+  maps `next/cache` to `tests/helpers/nextCache.ts`.
+
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
@@ -294,3 +300,5 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
 - Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.
 - Q17 a, for stage 19: when ports get a real direction, `direction` becomes required for port rules in `firewallApi.ts` too, and the fixed text "destination port" has to go.
+- Spec 44, for M10: nothing was looked at in a browser. Check the list after "Applied" (the page is sent again by `refresh()`), the delete question, and the form on a narrow screen.
+- Spec 44: Next.js runs one server action at a time per browser, so a second switch waits until the first has finished its reads (up to about 5 s, more if the API is slow).
