@@ -248,6 +248,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   the same reason. (c) A request without a `Host` header is judged by the host of its address (no browser sends one; the existing proxy tests do). (d) Carried C2 of the review of
   spec 40: Next.js logs the value of a malformed `Next-Action` header. Accepted, as one JSON line with no credential in it. (e) `npm test` matches `tests/unit/` only, and Jest
   maps `next/cache` to `tests/helpers/nextCache.ts`.
+  **User, 2026-12-27: "yes, fix the missing Host check and the buttons column".** (b) and (c) are changed: the controls are in an "Actions" column, "Add rules" is a
+  heading, and a request without `Host` is refused (`d65e798`). (a), (d) and (e) are not answered yet.
 
 ## Notes for the next iteration
 

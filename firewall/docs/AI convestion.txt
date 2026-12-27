@@ -35312,3 +35312,345 @@ Front-end rows of TESTING.md added again: 52+12+7+17+8+11+21+19+31+106+76+23+23+
 | G10 | Committed | Conventional Commits on `feature/stage-13-front-end`; this entry is one added hunk |
 
 **Still open, not the implementer's:** M10 (browser), the review of spec 44.
+
+
+---
+
+## SPEC 44: Q19 b and c changed (2026-12-27, outside the loop)
+
+The user asked what Q19 meant and what best practice was for each point, then: "yes, fix the missing Host check and the buttons column". Base of this change:
+`ff0b7ef`; code commit `d65e798`.
+
+### What, why, best practice
+- **What:** `proxy.ts` refuses a request without `Host`; the switch and the delete button are in a new "Actions" column and "State" is plain text again; the switch
+  is drawn as a track with a knob; "Add rules" is an `h2` that names the form.
+- **Why:** a security check should refuse what it cannot check; actions and state are different things, and a screen reader can jump to a heading.
+- **Best practice:** yes for both. Not looked at in a browser (M10).
+- **Tests changed, with that permission** (`proxy.test.ts`, `rules.test.tsx`, `layout.test.tsx`; listed in spec 44, part E). `writes.test.tsx`, new in this spec,
+  no longer expects words inside the switch. New: "refuses a request without a host header".
+
+### Run again on the new code
+Mutations (the script of the entry above; 16a now reads `?? ''`, and 17 puts the old fallback back):
+```
+== 11a skip validation of addRules: src/server/actions/rules.ts: `addSchema.safeParse(input)` -> `{ success: true, data: input } as any`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       21 failed, 439 passed, 460 total
+   ● addRules › asks the API nothing for 101 values
+   ● addRules › asks the API nothing for a direction for a domain
+   ● addRules › asks the API nothing for a direction for a port
+== 11a skip validation of setRuleActive: src/server/actions/rules.ts: `switchSchema.safeParse(input)` -> `{ success: true, data: input } as any`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       11 failed, 449 passed, 460 total
+   ● setRuleActive and deleteRule › setRuleActive asks the API nothing for ID 0
+   ● setRuleActive and deleteRule › setRuleActive asks the API nothing for a fraction
+   ● setRuleActive and deleteRule › setRuleActive asks the API nothing for a list of IDs
+== 11a skip validation of deleteRule: src/server/actions/rules.ts: `deleteSchema.safeParse(input)` -> `{ success: true, data: input } as any`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       9 failed, 451 passed, 460 total
+   ● setRuleActive and deleteRule › deleteRule asks the API nothing for ID 0
+   ● setRuleActive and deleteRule › deleteRule asks the API nothing for a fraction
+   ● setRuleActive and deleteRule › deleteRule asks the API nothing for a list of IDs
+== 11b send direction for ports: src/server/firewallApi.ts: `...(input.type === RuleType.Ip && { direction: input.direction }),` -> `...(input.type === RuleType.Ip && { direction: input.direction }), ...(input.type === RuleType.Port && { direction: 'any' }),`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       3 failed, 457 passed, 460 total
+   ● a value that exists already › leaves the other values to be sent
+   ● addRules › sends {"mode": "blacklist", "values": [Array]} to /api/firewall/ports
+   ● addRules › sends {"mode": "whitelist", "values": [Array]} to /api/firewall/ports
+== 11c treat 202 as applied: src/server/actions/rules.ts: `await becomesVisible(isVisible)` -> `true`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       13 failed, 447 passed, 460 total
+   ● after a write › add › is applied when read 1 shows it, and reads no more
+   ● after a write › add › is applied when read 5 shows it, and reads no more
+   ● after a write › add › is pending after 5 reads that do not show it
+== 16a accept every host: src/proxy.ts: `!isAllowedHost(request.headers.get('host') ?? '')` -> `false`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       13 failed, 447 passed, 460 total
+   ● refuses a request without a host header, even for a local address
+   ● the host check › refuses "", without naming it
+   ● the host check › refuses "0.0.0.0:3001", without naming it
+== 16b compare the host with startsWith: src/config/hosts.ts: `ALLOWED_HOST_NAMES.has(host.toLowerCase().replace(PORT_SUFFIX, ''))` -> `[...ALLOWED_HOST_NAMES].some(name => host.toLowerCase().startsWith(name))`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       5 failed, 455 passed, 460 total
+   ● the host check › refuses "127.0.0.1.evil.test", without naming it
+   ● the host check › refuses "localhost.", without naming it
+   ● the host check › refuses "localhost.evil.test", without naming it
+== 16c matcher back to /: src/proxy.ts: `matcher: '/((?!_next/static/).*)'` -> `matcher: '/'`  (jest exit 1)
+   Test Suites: 2 failed, 16 passed, 18 total
+   Tests:       8 failed, 452 passed, 460 total
+   ● proxy › runs for /profile?tab=nope: true
+   ● proxy › runs for /settings: true
+   ● the host check › has no condition that a request could use to switch it off
+== 16d remove the framing headers: next.config.ts: `headers: async () => [{ source: '/:path*', headers: FRAME_HEADERS }],` -> ``  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       6 failed, 454 passed, 460 total
+   ● the framing headers › are sent with /
+   ● the framing headers › are sent with /?tab=nope
+   ● the framing headers › are sent with /_not-found
+== extra: switch stays enabled while pending: src/components/rules/RuleControls.tsx: `disabled={isPending}` -> ``  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       2 failed, 458 passed, 460 total
+   ● a rule's controls › sends one delete request for a double click and keeps the message
+   ● a rule's controls › sends one request for a double click on the switch and disables that rule only
+== extra: send existing values too: src/server/actions/rules.ts: `values: fresh })` -> `values: [...values] })`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       1 failed, 459 passed, 460 total
+   ● a value that exists already › leaves the other values to be sent
+== 17 judge a missing Host by the address: src/proxy.ts: `?? ''))` -> `?? request.nextUrl.host))`  (jest exit 1)
+   Test Suites: 1 failed, 17 passed, 18 total
+   Tests:       1 failed, 459 passed, 460 total
+   ● refuses a request without a host header, even for a local address
+```
+Gates, node-service:
+```
+tsc 0
+tsc scripts 0
+✖ 10 problems (0 errors, 10 warnings)
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Tests:       633 passed, 633 total
+```
+python-rule-service:
+```
+Success: no issues found in 45 source files
+.....................................................                    [100%]
+629 passed in 9.04s
+.....................                                                    [100%]
+669 passed in 18.23s
+```
+frontend:
+```
+$ npm run typecheck
+exit 0
+$ npm run lint
+exit 0
+$ npm run format:check
+All matched files use Prettier code style!
+exit 0
+$ npm run test:coverage
+All files                 |     100 |      100 |     100 |     100 |                   
+Test Suites: 18 passed, 18 total
+Tests:       460 passed, 460 total
+exit 0
+$ npm run build
+✓ Compiled successfully in 3.3s
+exit 0
+```
+`npm run test:system`: 3 passed, `final GET: rules with 203.0.113.130, s13-write.example.test, 59200: []`.
+
+Host and header checks, dev container (`bash hosts.sh http://127.0.0.1:3001`):
+```
+127.0.0.1:3001         / -> 200
+localhost:3001         / -> 200
+LOCALHOST              / -> 200
+evil.test              /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test              /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+API requests logged during the refused ones: 0
+== curl -D - /
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /profile
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /settings
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /?tab=nope
+HTTP/1.1 404 Not Found
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+```
+Production build (`http://127.0.0.1:3101`):
+```
+127.0.0.1:3001         / -> 200
+localhost:3001         / -> 200
+LOCALHOST              / -> 200
+evil.test              /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test              /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+API requests logged during the refused ones: 0
+== curl -D - /
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /profile
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /settings
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /?tab=nope
+HTTP/1.1 404 Not Found
+x-frame-options: DENY
+content-security-policy: frame-ancestors 'none'
+```
+`curl -s --http1.0 -H 'Host:' -w ' [%{http_code}]' <base>/`, on both:
+```
+no Host, HTTP/1.0: This host name is not allowed. [403]
+```
+Server action requests (criterion 15), production build:
+```
+== foreign origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://evil.test
+   answer: [500] 
+   API requests logged: 0
+== null origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: null
+   answer: [500] 
+   API requests logged: 0
+== foreign host and origin: POST /?tab=rules Host: evil.test Origin: http://evil.test
+   answer: This host name is not allowed. [403] 
+   API requests logged: 0
+== left-out path, foreign: POST /_next/static/x Host: evil.test Origin: http://evil.test
+   answer: [404] 
+   API requests logged: 0
+== left-out path, own host: POST /_next/static/x Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: [404] 
+   API requests logged: 0
+== control, right origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: {"status":"applied","operationId":"b44678c0-aed3-46a5-8f0f-cc8ea6f48e81","existing":[]} [200] 
+   API requests logged: 4
+```
+Consumer stopped (criterion 10), production build:
+```
+the control's rule: {"id":2665,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59203,"active":true,"expiresAt":null}
+delete 59203: {"status":"applied","operationId":"d7e79267-dac5-4cb0-9f51-c53c171a851a","existing":[]}
+ Container firewall-noammazouz-dev-python-rule-service-1 Stopped 
+add 59204 with the consumer stopped: {"status":"pending","operationId":"7149b5b7-7a9d-4068-9277-0026bdc84c68","existing":[]}
+rules now: []
+ Container firewall-noammazouz-dev-python-rule-service-1 Started 
+after the start: {"id":2666,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59204,"active":true,"expiresAt":null}
+delete 59204: {"status":"applied","operationId":"c25f3eef-bad8-4c67-9fe0-aed7b4400e4f","existing":[]}
+final GET: []
+```
+
+### G6 Security Audit: `bash scripts/audit-g6.sh ff0b7ef`
+```
+Security audit (G6), diff base ff0b7ef33ea3f57f541afccb9558bcc0d6cad8fb
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 0
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 0
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 1 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+```
+- **Dependencies:** no package added; production audits 0, the dev-tool findings are unchanged.
+- **Input Validation, Injection, XSS, Path Traversal, ReDoS:** no matching added line; no input, query, markup from data, file access or pattern changed.
+- **Error Leakage, Sensitive Data, Logging:** no matching added line; the 403 text is unchanged and no real secret value was found.
+- **Authentication:** still none until stage 15; the host check is now stricter (no `Host`, no page).
+- **Rate Limiting, CORS:** unchanged.
+
+### Gates
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Rules read | Read in this session, in the entry above: AGENT.md, FIREWALL_RULES.md, preflight.mdc, CLAUDE.local.md, frontend/AGENTS.md |
+| G2 | Run again | tests, mutations, live criteria 9, 10, 13, 14, 15 above |
+| G3 | Suites green | 633 Node, 460 front end, 629 unit / 669 all Python |
+| G4 | Nothing stubbed | no new stand-in |
+| G5 | No test weakened | changed lines of earlier tests: `answerTo` sends `Host`; `rules.test.tsx` expects the eighth column; `layout.test.tsx` expects the exact headings per tab, two on Rules. All with the user's permission. In `writes.test.tsx` two text expectations of the switch went with its text |
+| G7 | Rules | no layer, type or naming change |
+| G8 | Docs | counts 459 -> 460 and 1761 -> 1762; `git grep` for both leaves dated records and the archive |
+| G9 | Ambiguity | "the buttons column" was read as all of Q19 b, the heading too, as asked in the question the user answered |
+| G10 | Committed | `d65e798` and this docs commit |
+
+**Still open:** Q19 a, d, e; M10; the review of spec 44.

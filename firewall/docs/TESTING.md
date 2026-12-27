@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**1761 tests across three projects.** They are separate toolchains with different rules about
+**1762 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `frontend/` | **459** across 18 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
+| `frontend/` | **460** across 18 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -136,7 +136,7 @@ cd node-service && npm run test:system
 
 ---
 
-## Front end — 459 tests, 18 suites
+## Front end — 460 tests, 18 suites
 
 Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` fails below 100% statement coverage of `src/`.
 
@@ -150,7 +150,7 @@ Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` 
 | `scripts/launcher.test.ts` | 11 | `npm run dev` / `npm start` as real processes: a missing `.env.dev`, a wrong `PORT`, the exit code of Next.js, listening on `127.0.0.1` only |
 | `config/navigation.test.ts` | 21 | Which tab a value of `?tab=` selects: Overview when it is missing, none when it is empty, repeated, unknown or hostile; the links, the `/rules` redirect |
 | `proxy.test.ts` | 19 | A wrong `?tab=` becomes the not-found page, every tab goes through, and only the built files are left out |
-| `proxyHosts.test.ts` | 31 | Only `127.0.0.1` and `localhost` are answered, no request header switches the check off, the two framing headers |
+| `proxyHosts.test.ts` | 32 | Only `127.0.0.1` and `localhost` are answered, a request without `Host` is refused, no request header switches the check off, the two framing headers |
 | `config/ruleValues.test.ts` | 106 | The form's checks give the API's result on every case of `contracts/value-object-cases.json`; splitting, duplicates, ports typed as text |
 | `server/actions/rules.test.ts` | 76 | The server actions with the real API client: path and body of every type, mode and direction; bad input makes no request; the reads after a write; "already exists"; a text for each failure |
 | `components/writes.test.tsx` | 23 | The add form and the switch and delete buttons: fields per type, wrong values, 100 and 101, one request for a double click, the announcements, the input kept on a failure |
@@ -249,6 +249,8 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
+**Stage 13 spec 44, after Q19 b and c, 2026-12-27:** the front end has 460 (+1: `proxyHosts` 31 -> 32); Node and Python are unchanged.
+Repo total 633 + 460 + 669 = 1762. The note below is the measurement before it.
 **Stage 13 spec 44, 2026-12-27 (measured with `jest --json`):** the front end has 459 (+236: new `ruleValues` 106, `actions/rules` 76, `proxyHosts` 31, `writes` 23); Node and
 Python are unchanged. Repo total 633 + 459 + 669 = 1761. `npm run test:system` in `frontend/` (3 tests, real broker) is not counted. The note below is the measurement before it.
 **Stage 13 spec 43 after its review, 2026-12-27 (measured with `jest --json`):** the front end has 223 (+8: `tabs` 5, `firewallApi` 21 -> 23, `rules` 14 -> 15); Node and

@@ -133,6 +133,8 @@ Publishing real messages to the broker is allowed only where the spec says so.
 >
 > **Spec 44**, part E (user, 2026-12-27):
 > - `frontend/tests/unit/proxy.test.ts`, "runs for %s: %s": the rows `/profile?tab=nope` and `/settings` become `true`. Everything else in the file stays.
+> - Added after the first pass (user, 2026-12-27, Q19 b and c): the `Host` header in `proxy.test.ts`, the "Actions" column in `rules.test.tsx`, the heading
+>   "Add rules" in `layout.test.tsx`. Spec 44, part E, has the details.
 >
 > **Spec 45**, part 10 (user, 2026-12-25):
 > - `python-rule-service/tests/unit/test_value_objects.py`, `test_the_domain_pattern_is_fast_on_hostile_input` and its helper `_best_of`: the limit of 50 ms

@@ -66,6 +66,12 @@ put this page in an invisible frame and make the user click in it, or point its 
 Permitted test replacement, this spec only: in `frontend/tests/unit/proxy.test.ts`, "runs for %s: %s", the rows `/profile?tab=nope` and `/settings` become
 `true`. The other rows and all other tests of the file stay as they are.
 
+Permitted test replacements added by the user on 2026-12-27 (Q19 b and c), after the first pass:
+
+- `proxy.test.ts`: the requests of `answerTo` carry a `Host` header, because a request without one is now refused.
+- `components/rules.test.tsx`: the list has an eighth column, "Actions", with no text.
+- `components/layout.test.tsx`: the Rules tab has a second heading, "Add rules".
+
 ## Acceptance criteria
 
 1. ☐ Tests for every combination: 3 IP directions × 2 modes, domain × 2, port × 2: the request sent to the API has exactly the right path and
