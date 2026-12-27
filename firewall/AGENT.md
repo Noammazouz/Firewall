@@ -17,7 +17,7 @@ without rediscovering the toolchain. Three independent projects; each has its ow
 
 ## Run every test in the repo
 
-One command for all 1517 (633 Node + 215 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
+One command for all 1525 (633 Node + 223 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if any suite
 fails. Needs `npm ci` done in `node-service/` and `frontend/`.
 
@@ -72,7 +72,7 @@ npm ci
 npm run typecheck      # tsc --noEmit over src/, tests/ and scripts/, .mjs files included (checkJs) - must be clean, also before the first build
 npm run lint           # 0 problems; `no-console` and explicit return types are errors in src/
 npm run format:check   # Prettier, same settings as node-service
-npm test               # jest - expect 215/215 across 13 suites; needs no API, database or env file
+npm test               # jest - expect 223/223 across 14 suites; needs no API, database or env file
 npm run test:coverage  # must read `All files | 100 |` in % Stmts - `coverageThreshold` in jest.config.ts fails below it
 npm run build          # works with no environment variables set
 npm run dev            # http://127.0.0.1:3001, settings from frontend/.env.dev
@@ -142,7 +142,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 633 | not needed (nor a broker) |
-| Front end, all 215 | not needed (nor the API, nor any env var) |
+| Front end, all 223 | not needed (nor the API, nor any env var) |
 | Python unit, 629 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
 

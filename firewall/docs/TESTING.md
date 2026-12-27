@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**1517 tests across three projects.** They are separate toolchains with different rules about
+**1525 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `frontend/` | **215** across 13 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
+| `frontend/` | **223** across 14 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -136,7 +136,7 @@ cd node-service && npm run test:system
 
 ---
 
-## Front end — 215 tests, 13 suites
+## Front end — 223 tests, 14 suites
 
 Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` fails below 100% statement coverage of `src/`.
 
@@ -150,9 +150,10 @@ Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` 
 | `scripts/launcher.test.ts` | 11 | `npm run dev` / `npm start` as real processes: a missing `.env.dev`, a wrong `PORT`, the exit code of Next.js, listening on `127.0.0.1` only |
 | `config/navigation.test.ts` | 21 | Which tab a value of `?tab=` selects: Overview when it is missing, none when it is empty, repeated, unknown or hostile; the links, the `/rules` redirect |
 | `proxy.test.ts` | 19 | A wrong `?tab=` becomes the not-found page, every tab goes through, and only `/` is checked |
-| `server/firewallApi.test.ts` | 21 | The API client against a real local server: the user header, every failure kind, the 5 s limit, a missing or unknown field, extra fields, an empty set, the answer in the kernel agent's fixture |
-| `components/rules.test.tsx` | 14 | The rules list and the Overview counts: every type, mode and state, the empty state, each failure text, a value that looks like HTML |
+| `server/firewallApi.test.ts` | 23 | The API client against a real local server: the user header, every failure kind, the 5 s limit, a missing or unknown field, extra fields, an empty set, the answer in the kernel agent's fixture, never a cached answer |
+| `components/rules.test.tsx` | 15 | The rules list and the Overview counts: every type, mode and state, the empty state, each failure text, a value that looks like HTML, the three directions of an IP rule |
 | `components/apiRoutes.test.ts` | 1 | The API Interface tab lists exactly the routes of `node-service` |
+| `components/tabs.test.tsx` | 5 | What each of the five tabs shows: the list, the summary, a row per route with its example on one line, and the texts about the kernel and the logs |
 | `components/layout.test.tsx` | 13 | Navbar, TabsBar and Footer have every link; each tab is the only one shown and the only one marked in each navigation |
 | `app/pages.test.tsx` | 19 | Every page rendered on the server: one main heading, title, description, landmarks in order, the tabs bar, the skip link's target takes the focus; a wrong value shows no tab and is never printed |
 
@@ -243,6 +244,9 @@ Note only **one** test guards that property, against five on the Node side — t
 brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
+
+**Stage 13 spec 43 after its review, 2026-12-27 (measured with `jest --json`):** the front end has 223 (+8: `tabs` 5, `firewallApi` 21 -> 23, `rules` 14 -> 15); Node and
+Python are unchanged. Repo total 633 + 223 + 669 = 1525. The note below is the measurement before it.
 
 **Stage 13 spec 43, 2026-12-27 (measured with `jest --json`):** the front end has 215 (+36: `firewallApi` 21, `rules` 14, `apiRoutes` 1); Node and
 Python are unchanged. Repo total 633 + 215 + 669 = 1517. The note below is the measurement before it.
