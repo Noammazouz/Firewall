@@ -36,9 +36,13 @@ export function RuleControls({ id, value, active }: RuleControlsProps): ReactEle
         aria-label={`Rule ${value} active`}
         disabled={isPending}
         onClick={() => start(() => setRuleActive({ id, active: !active }))}
-        className={`${BUTTON} w-20 ${active ? 'bg-slate-900 text-white' : 'bg-white'}`}
+        className={`h-6 w-11 rounded-full p-0.5 disabled:opacity-50 ${active ? 'bg-slate-900' : 'bg-slate-500'}`}
       >
-        {active ? 'Active' : 'Inactive'}
+        {/* The knob. The State column says the same in words. */}
+        <span
+          aria-hidden="true"
+          className={`block h-5 w-5 rounded-full bg-white ${active ? 'translate-x-5' : ''}`}
+        />
       </button>
       {isConfirming ? (
         <span role="group" aria-label={`Delete rule ${value}?`} className="flex gap-2">

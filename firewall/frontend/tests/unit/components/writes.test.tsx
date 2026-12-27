@@ -256,9 +256,7 @@ describe("a rule's controls", () => {
   it('has a switch that says the state of the rule', () => {
     show();
     expect(toggle('203.0.113.130')).toBeChecked();
-    expect(toggle('203.0.113.130')).toHaveTextContent('Active');
     expect(toggle('59200')).not.toBeChecked();
-    expect(toggle('59200')).toHaveTextContent('Inactive');
   });
 
   it('asks for the other state', async () => {

@@ -95,7 +95,9 @@ describe('the selected tab', () => {
         <Footer />
       </>
     );
-    expect(screen.getAllByRole('heading').map(heading => heading.textContent)).toEqual([tab.label]);
+    // The Rules tab has one more: the title of its add form.
+    const headings = tab.key === 'rules' ? [tab.label, 'Add rules'] : [tab.label];
+    expect(screen.getAllByRole('heading').map(heading => heading.textContent)).toEqual(headings);
     const shown = TABS.filter(({ key }) => screen.queryByText(TAB_SENTENCES[key]) !== null);
     expect(shown).toEqual([tab]);
     for (const navigation of ['Main', 'Tabs', 'Website map']) {

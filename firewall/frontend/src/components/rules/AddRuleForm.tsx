@@ -90,10 +90,11 @@ export function AddRuleForm(): ReactElement {
   };
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} aria-labelledby="add-rules" noValidate>
+      <h2 id="add-rules" className="mb-2 text-lg font-semibold">
+        Add rules
+      </h2>
       <fieldset disabled={isPending} className="flex flex-col items-start gap-3">
-        {/* A legend, not a heading: it names the group of fields, and the tab has one heading. */}
-        <legend className="mb-2 text-lg font-semibold">Add rules</legend>
         <div className="flex flex-wrap gap-3">
           <Choice label="Type" value={type} labels={RULE_TYPE_LABELS} onChange={changeType} />
           <Choice label="Mode" value={mode} labels={RULE_MODE_LABELS} onChange={setMode} />

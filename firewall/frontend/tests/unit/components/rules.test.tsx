@@ -76,11 +76,12 @@ describe('RuleList', () => {
       'Direction',
       'State',
       'Expires',
+      'Actions',
     ]);
     expect(rows(page)).toEqual([
-      ['9', 'good.example', 'Domain', 'Whitelist', '—', 'Active', '2027-01-02 03:04 UTC'],
-      ['5', '8080', 'Port', 'Blacklist', 'destination port', 'Inactive', '—'],
-      ['2', '203.0.113.5', 'IP', 'Blacklist', 'source', 'Active', '—'],
+      ['9', 'good.example', 'Domain', 'Whitelist', '—', 'Active', '2027-01-02 03:04 UTC', ''],
+      ['5', '8080', 'Port', 'Blacklist', 'destination port', 'Inactive', '—', ''],
+      ['2', '203.0.113.5', 'IP', 'Blacklist', 'source', 'Active', '—', ''],
     ]);
   });
 

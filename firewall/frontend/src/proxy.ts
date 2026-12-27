@@ -10,8 +10,8 @@ import { NOT_FOUND_PATH, selectTab, TAB_PARAM } from '@/config/navigation';
  *   part of the page is sent first, with status 200, so `notFound()` in the page comes too late to change the status.
  */
 export function proxy(request: NextRequest): NextResponse {
-  // Every browser sends `Host`. Without one, the host of the address counts.
-  if (!isAllowedHost(request.headers.get('host') ?? request.nextUrl.host)) {
+  // A request without `Host` is refused: what cannot be checked is not let through.
+  if (!isAllowedHost(request.headers.get('host') ?? '')) {
     return new NextResponse(FORBIDDEN_HOST_TEXT, { status: 403 });
   }
   const { pathname, searchParams } = request.nextUrl;

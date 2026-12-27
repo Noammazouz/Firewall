@@ -11,7 +11,16 @@ import {
 } from '@/config/ui';
 import { getRules, type Rule } from '@/server/firewallApi';
 
-const COLUMNS = ['ID', 'Value', 'Type', 'Mode', 'Direction', 'State', 'Expires'] as const;
+const COLUMNS = [
+  'ID',
+  'Value',
+  'Type',
+  'Mode',
+  'Direction',
+  'State',
+  'Expires',
+  'Actions',
+] as const;
 const NONE = '—';
 
 function directionText(rule: Rule): string {
@@ -24,7 +33,6 @@ function expiryText(expiresAt: string | null): string {
   return expiresAt === null ? NONE : `${expiresAt.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-/** The State cell holds the rule's controls: the switch says the state, and a delete button stands next to it. */
 function cellsOf(rule: Rule): readonly ReactNode[] {
   return [
     rule.id,
@@ -32,8 +40,9 @@ function cellsOf(rule: Rule): readonly ReactNode[] {
     RULE_TYPE_LABELS[rule.type],
     RULE_MODE_LABELS[rule.mode],
     directionText(rule),
-    <RuleControls key="controls" id={rule.id} value={rule.value} active={rule.active} />,
+    rule.active ? 'Active' : 'Inactive',
     expiryText(rule.expiresAt),
+    <RuleControls key="controls" id={rule.id} value={rule.value} active={rule.active} />,
   ];
 }
 

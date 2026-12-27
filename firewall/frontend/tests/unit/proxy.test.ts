@@ -10,7 +10,7 @@ import { config, proxy } from '@/proxy';
 const ORIGIN = 'http://127.0.0.1:3001';
 
 function answerTo(query: string): NextResponse {
-  return proxy(new NextRequest(`${ORIGIN}/${query}`));
+  return proxy(new NextRequest(`${ORIGIN}/${query}`, { headers: { host: new URL(ORIGIN).host } }));
 }
 
 describe('proxy', () => {
