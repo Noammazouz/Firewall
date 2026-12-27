@@ -111,7 +111,7 @@ function Invoke-AllSuites {
     $NodeStatus = $LASTEXITCODE
     Pop-Location
 
-    # ---- Front end: type check, then 179 tests; needs no database and no API ----------
+    # ---- Front end: type check, then 215 tests; needs no database and no API ----------
     Write-Banner 'frontend (tsc, Jest)'
     Push-Location (Join-Path $RepoRoot 'frontend')
     npm run typecheck

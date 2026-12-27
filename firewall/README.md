@@ -27,7 +27,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (633 Node + 179 front end + 669 Python = 1481 tests; 100% Jest statement coverage in both npm projects, enforced)
+- ✅ Comprehensive test suite (633 Node + 215 front end + 669 Python = 1517 tests; 100% Jest statement coverage in both npm projects, enforced)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ⚠️ Production-shaped compose stack (`docker-compose.prod.yml`), but **not deployable yet** - see the warning at the top
 
@@ -102,7 +102,7 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    curl -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules       # 200, the rules grouped by type
    ```
 
-   The front end is at <http://127.0.0.1:3001> (so far the layout: every tab says what it is for, without data). The first request compiles it and can take
+   The front end is at <http://127.0.0.1:3001> (the tabs show the stored rules and describe the system; adding, switching and deleting rules is not on the page yet). The first request compiles it and can take
    10 s or more.
 
    ⚠️ `python-rule-service` consumes the queue named in `.env.dev` and writes a row for each valid message.
@@ -203,16 +203,16 @@ Choices this repo makes where the course briefs or the original plan left room, 
       integration/            # API integration tests
       fixtures/                # Test helpers & data
   scripts/                     # test-all.sh / test-all.ps1 - run every suite (node-service, frontend, python-rule-service)
-  frontend/                    # Next.js 16 web front end, port 3001 (stage 13, in progress: the layout, no data yet)
+  frontend/                    # Next.js 16 web front end, port 3001 (stage 13, in progress: the tabs read, nothing writes yet)
     .env.dev / .env.prod / .env.example   # its own four settings, never the shared credentials
     Dockerfile                 # targets: development (hot reload), production (standalone server, non-root)
     scripts/                   # launchers behind `npm run dev` and `npm start`
-    src/server/                # server-only code: env.ts, Logger.ts
+    src/server/                # server-only code: env.ts, Logger.ts, firewallApi.ts (the only caller of the API)
     src/config/                # texts, tabs and links for the browser, and the port rule the launcher shares with env.ts
-    src/components/            # layout/ (Navbar, TabsBar, MainView, Footer) and tabs/ (one component per tab)
+    src/components/            # layout/ (Navbar, TabsBar, MainView, Footer), tabs/ (one component per tab), rules/ and overview/
     src/app/                   # pages
     src/proxy.ts               # 404 for a wrong ?tab= on the home page
-    tests/                     # Jest (179)
+    tests/                     # Jest (215)
   python-rule-service/         # Python rule-processing service (Phase 6+) - its own container
     Dockerfile                 # Multi-stage build (builder -> production), non-root
     .dockerignore
@@ -812,7 +812,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **633 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 179 in `frontend/` and 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **633 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 215 in `frontend/` and 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 **System test (needs the live stack, not part of `npm test`):** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `cd node-service && npm run test:system`. It creates, deactivates and deletes one IP rule (`203.0.113.110`) through the real gateway, the CloudAMQP broker, `python-rule-service` and the database, polling `GET /rules` for each result (30 s per step). A step that times out names the step and its 202 `operation_id`, with a hint per step: `self-heal` / `create` ask whether `python-rule-service` is running and bound to the queue; `deactivate` / `delete` say the consumer already applied the create, so the command was published or applied wrongly - look for that `operation_id` in the `python-rule-service` logs (the backend logs the request line, not the id). Every request has a 10 s timeout (`REQUEST_TIMEOUT_MS`): a gateway that accepts the connection and never answers fails with "the gateway did not answer within 10 s", not jest's bare timeout. Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`, the seeded user). It consumes real queue messages.
 
