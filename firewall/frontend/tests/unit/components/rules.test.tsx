@@ -84,6 +84,21 @@ describe('RuleList', () => {
     ]);
   });
 
+  it('names the direction of an IP rule', async () => {
+    const ip = { ...COMMON, type: RuleType.Ip, mode: RuleMode.Blacklist } as const;
+    givenRules([
+      { ...ip, id: 1, value: '203.0.113.1', direction: RuleDirection.Src },
+      { ...ip, id: 2, value: '203.0.113.2', direction: RuleDirection.Dst },
+      { ...ip, id: 3, value: '203.0.113.3', direction: RuleDirection.Any },
+    ]);
+    const page = await pageOf(RuleList());
+    expect(rows(page).map(row => [row[1], row[4]])).toEqual([
+      ['203.0.113.3', 'source or destination'],
+      ['203.0.113.2', 'destination'],
+      ['203.0.113.1', 'source'],
+    ]);
+  });
+
   it('says so when there are no rules', async () => {
     givenRules([]);
     const page = await pageOf(RuleList());

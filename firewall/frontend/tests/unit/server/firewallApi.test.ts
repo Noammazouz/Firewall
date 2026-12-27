@@ -68,6 +68,18 @@ afterAll(() => {
   server.close();
 });
 
+// A static page would keep an answer of `fetch`: the rules and the health have to be read each time.
+it.each([
+  ['getRules', getRules],
+  ['getHealth', getHealth],
+])('%s never takes its answer from a cache', async (_name, read) => {
+  reply(200, JSON.stringify(EMPTY));
+  const fetched = jest.spyOn(globalThis, 'fetch');
+  await read();
+  expect(fetched.mock.calls.map(([, init]) => init?.cache)).toEqual(['no-store']);
+  fetched.mockRestore();
+});
+
 describe('getRules', () => {
   it('asks for the rules of the configured user and returns one list', async () => {
     const seen: unknown[] = [];
