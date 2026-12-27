@@ -133,7 +133,7 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
     For all four: every document with a test count is measured and updated.
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
-  - [x] Approved (user, 2026-12-22)
+  - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
   - [ ] Implemented
   - [ ] Manual M10 observed (user)
   - [ ] Reviewed
@@ -278,8 +278,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 40, for spec 43: `onRequestError` logs the error's message, so messages must not contain user input. In dev, Next.js prints each request line with its query string.
 - Spec 40: `CONSTANTS` in `frontend/src/server/env.ts` is not used before spec 43; a test compares its paths with the routes of `node-service`.
 - Spec 40: `.cursor/rules/FIREWALL_RULES.md` still says it governs two services and names `npm audit` only for `node-service/`. The loop may not edit it.
-- Review of spec 40, C1 (Low now), for spec 44: the front end answers 200 to `Host: evil.test` and sends neither `X-Frame-Options` nor a `Content-Security-Policy`. Once
-  it can write rules without a login, a foreign page could frame it (clickjacking) or reach it through DNS rebinding. Spec 44 should refuse unknown hosts and framing; it does not say so yet.
+- *Now in spec 44, part E and criteria 13-16 (user, 2026-12-27).* Review of spec 40, C1 (Low now), for spec 44: the front end answers 200 to `Host: evil.test` and sends neither `X-Frame-Options` nor a `Content-Security-Policy`. Once
+  it can write rules without a login, a foreign page could frame it (clickjacking) or reach it through DNS rebinding. Spec 44 should refuse unknown hosts and framing.
 - Review of spec 40: after a page is deleted or renamed, `npm run typecheck` (and so `test-all`) fails on the old `.next/types/validator.ts` until the next `npm run build`.
 - Review of spec 40: the domain timing test failed once inside `test-all.sh` (0.062 s against 0.05) and passed on the repeat. Known, see the notes above.
 - Spec 40, pass 2, for spec 41: `launcher.test.ts` pins that `npm run dev` and `npm start` listen on `127.0.0.1`. The container needs another address: give it there, not by

@@ -34829,3 +34829,8 @@ REVIEW.md names no manual check for spec 43 (M9 is spec 42, M10 is spec 44), so 
 ---------- §8 VERDICT ----------
 PASS. Findings 1-4 closed. C1 of the first review stays carried. C2 (Low), carried: the three surviving mutations of §3. Reason: the page is right today, and they are outside the "Done when" of finding 1.
 Q18 (b) is answered by the measurement. Q18 (a), one line or wrapped, is a matter of taste and waits for the user; it does not block, because finding 4 allowed the table to scroll.
+
+Later the same day, USER: "what is Q18? yes to spec 44. what is the gap with the test?" Q18 and C2 explained in the chat; Q18 (a) is still open.
+Spec 44 extended with part E and criteria 13-16: refuse unknown hosts (403) and foreign frames, because from spec 44 on the page writes rules and has no login. Checked first on the running
+dev front end: Host evil.test and evil.test:3001 answer 200 on /profile, and no X-Frame-Options or Content-Security-Policy is sent. The proxy's matcher has to cover more than the home page, so two
+rows of proxy.test.ts are a permitted replacement (ralph/PROMPT.md). No product code changed, no tests run: only the spec, PROMPT.md, fix_plan.md and this entry.

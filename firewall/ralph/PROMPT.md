@@ -131,6 +131,9 @@ Publishing real messages to the broker is allowed only where the spec says so.
 >   `test_each_create_type_is_applied_and_stored_as_its_own_type` in `test_rabbitmq_handler.py` becomes a new test
 >   that expects a rejection.
 >
+> **Spec 44**, part E (user, 2026-12-27):
+> - `frontend/tests/unit/proxy.test.ts`, "runs for %s: %s": the rows `/profile?tab=nope` and `/settings` become `true`. Everything else in the file stays.
+>
 > **Spec 45**, part 10 (user, 2026-12-25):
 > - `python-rule-service/tests/unit/test_value_objects.py`, `test_the_domain_pattern_is_fast_on_hostile_input` and its helper `_best_of`: the limit of 50 ms
 >   becomes a ratio of at most 3 between an input and one twice as long. Every shape in `_HOSTILE` stays.
