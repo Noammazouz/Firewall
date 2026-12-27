@@ -35755,3 +35755,366 @@ Live data: ports 59203 and 59204 and IPs 203.0.113.131 and .132 were added and d
 
 Later the same day, USER asked "explain Q20" and answered "yes to Q20": the text for the broker's 503 becomes "The message broker is not reachable. Check the list before you try again.",
 because the command may still be applied when the connection breaks before the broker's confirmation. Spec 44, part A, is updated; the change is finding 5 in ralph/fix_plan.md. No code changed.
+
+
+---
+
+## SPEC 44: pass 2, the five review findings (Ralph loop, implementer, 2026-12-27)
+User request: run `ralph/PROMPT.md`. Base of the spec: `491a15c`. Base of this pass: `2adde1b`. Commits: `ad48f8a` (fix), `7238d95` (test counts), and this entry.
+
+### What, why, best practice
+- **What:** (1) `tests/unit/components/ruleListControls.test.tsx` renders the Rules tab with its list and presses the switch and the delete button of each of three rules.
+  (2) `RuleWrites.tsx` has one hook, `useWrite`, for the form and the rule controls: it removes the old result and failure outside the transition, and every new one has its own key.
+  (3) The same hook returns the focus when a write ends: the switch, the delete button or the values box. After Cancel it goes to the delete button, and for a row that is gone
+  to the result region (`tabIndex={-1}`). It never takes the focus from another element.
+  (4) `firewallApi.ts` marks a 5xx answer to a write (`isServerError`), and the actions then say that the change may or may not be applied.
+  (5) The text for the broker's 503 is the one of Q20.
+- **Why:** findings 1-5 of the review of spec 44.
+- **Best practice:** yes. Known gap: nothing was checked in a browser. jsdom keeps the focus on a disabled button, so the tests drop it by hand, as a browser does (`dropFocus` in
+  `writes.test.tsx`). How Chrome really behaves is for M10 and the re-review.
+
+### Findings
+1. [x] The four mutations of the finding, each red: 1a-1d under "Mutations".
+2. [x] Old result and failure gone when a write starts ("does not show the result / failure of the one before"), equal results change the region ("changes the status / alert region
+   again"), one request for a double click (the three existing tests, unchanged). Removing the clearing is red: 2a and 2b. **Not checked in a browser.**
+3. [x] "the focus after a write": switch, Cancel, add (accepted and refused), delete with the row still there, row gone before and after the request ends, a user who moved on, a row
+   the user did not delete. Double click as in 2. 3a-3d are red. **Not checked in a browser.**
+4. [x] "says so for another server error" (500 `INTERNAL_SERVER_ERROR`); the texts for 400 and 429 are unchanged. Mutation 4 is red.
+5. [x] "says so for 503" expects the new text. Mutation 5 is red.
+
+### Mutations
+The findings, `python mutate.py` in `frontend/`. Each file is written back byte for byte afterwards:
+```
+import subprocess,re,sys
+R='src/components/rules/'
+M=[
+ ('1a no RuleControls in the list', R+'RuleList.tsx', '<RuleControls key="controls" id={rule.id} value={rule.value} active={rule.active} />', 'null'),
+ ('1b active={!rule.active}', R+'RuleList.tsx', 'active={rule.active}', 'active={!rule.active}'),
+ ('1c id={rule.id + 1}', R+'RuleList.tsx', 'id={rule.id}', 'id={rule.id + 1}'),
+ ('1d tab without RuleWrites', 'src/components/tabs/FirewallRulesTab.tsx', "      <RuleWrites>\n        <AddRuleForm />\n        <Suspense fallback={<Loading />}>\n          <RuleList />\n        </Suspense>\n      </RuleWrites>", "      <AddRuleForm />\n      <Suspense fallback={<Loading />}>\n        <RuleList />\n      </Suspense>"),
+ ('2a no clearing', R+'RuleWrites.tsx', '    writes?.clear();\n', ''),
+ ('2b clearing inside the transition', R+'RuleWrites.tsx', '    writes?.clear();\n    returnTo.current = returnFocus;\n    startTransition(async () => {\n', '    returnTo.current = returnFocus;\n    startTransition(async () => {\n      writes?.clear();\n'),
+ ('2c same key for every result', R+'RuleWrites.tsx', 'key={`${announcement.id} ${line}`}', 'key={line}'),
+ ('2d same key for every failure', R+'RuleWrites.tsx', 'key={failure.id}', 'key="failure"'),
+ ('3a no return of the focus after a write', R+'RuleWrites.tsx', '    focusIfLost(returnTo.current?.());\n', ''),
+ ('3b no focus after Cancel', R+'RuleControls.tsx', '      isCancelled.current = true;\n', '') if False else ('3b no focus after Cancel', R+'RuleControls.tsx', 'isCancelled.current = true;', 'isCancelled.current = false;'),
+ ('3c no focus when a deleted row goes', R+'RuleControls.tsx', 'queueMicrotask(focusResult)', 'undefined'),
+ ('3d focus taken from a user who moved on', R+'RuleWrites.tsx', 'if (active === null || active === document.body) target?.focus();', 'if (active !== target) target?.focus();'),
+ ('4 a 500 read as a refusal', 'src/server/actions/rules.ts', '    if (failure.isServerError) return failed(SERVER_ERROR_TEXT);\n', ''),
+ ('5 the old broker text', 'src/config/ui.ts', "'The message broker is not reachable. Check the list before you try again.'", "'The message broker is not reachable. Nothing was changed. Try again later.'"),
+]
+for name,path,old,new in M:
+    raw=open(path,'rb').read()
+    s=raw.decode().replace('\r\n','\n')
+    assert s.count(old)==1,(name,s.count(old))
+    open(path,'w',encoding='utf-8',newline='\n').write(s.replace(old,new))
+    try:
+        r=subprocess.run('npx jest',shell=True,capture_output=True,text=True,encoding='utf-8',errors='replace')
+        out=r.stdout+r.stderr
+        print(f"{name}: {re.findall(r'^Tests:.*$',out,re.M)[-1]}")
+    finally:
+        open(path,'wb').write(raw)
+```
+```
+1a no RuleControls in the list: Tests:       6 failed, 474 passed, 480 total
+1b active={!rule.active}: Tests:       3 failed, 477 passed, 480 total
+1c id={rule.id + 1}: Tests:       6 failed, 474 passed, 480 total
+1d tab without RuleWrites: Tests:       6 failed, 474 passed, 480 total
+2a no clearing: Tests:       6 failed, 474 passed, 480 total
+2b clearing inside the transition: Tests:       6 failed, 474 passed, 480 total
+2c same key for every result: Tests:       1 failed, 479 passed, 480 total
+2d same key for every failure: Tests:       1 failed, 479 passed, 480 total
+3a no return of the focus after a write: Tests:       4 failed, 476 passed, 480 total
+3b no focus after Cancel: Tests:       1 failed, 479 passed, 480 total
+3c no focus when a deleted row goes: Tests:       2 failed, 478 passed, 480 total
+3d focus taken from a user who moved on: Tests:       1 failed, 479 passed, 480 total
+4 a 500 read as a refusal: Tests:       1 failed, 479 passed, 480 total
+5 the old broker text: Tests:       1 failed, 479 passed, 480 total
+no leftover
+Test Suites: 19 passed, 19 total
+Tests:       480 passed, 480 total
+```
+Criteria 11 and 16 again, the same replacements as in pass 1 (16a now replaces `!isAllowedHost(request.headers.get('host') ?? '')` with `false`; the line changed with Q19 c):
+```
+11a skip validation of addRules: Tests:       21 failed, 459 passed, 480 total
+11a skip validation of setRuleActive: Tests:       11 failed, 469 passed, 480 total
+11a skip validation of deleteRule: Tests:       9 failed, 471 passed, 480 total
+11b send direction for ports: Tests:       3 failed, 477 passed, 480 total
+11c treat 202 as applied: Tests:       13 failed, 467 passed, 480 total
+16a accept every host: Tests:       13 failed, 467 passed, 480 total
+16b compare the host with startsWith: Tests:       5 failed, 475 passed, 480 total
+16c matcher back to /: Tests:       8 failed, 472 passed, 480 total
+16d remove the framing headers: Tests:       6 failed, 474 passed, 480 total
+extra: switch stays enabled while pending: Tests:       7 failed, 473 passed, 480 total
+extra: send existing values too: Tests:       1 failed, 479 passed, 480 total
+```
+`git status --short` was empty after them.
+
+### Criteria, run again in this pass
+1-8 [x] in the 480 tests (gates below).
+9. [x] `npm run test:system`, broker queue before it: `messages=0 consumers=1`:
+```
+ip 203.0.113.130: added {"id":2720,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: switched off {"id":2720,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: switched on {"id":2720,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: deleted
+domain s13-write.example.test: added {"id":2721,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: switched off {"id":2721,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: switched on {"id":2721,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: deleted
+port 59200: added {"id":2722,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: switched off {"id":2722,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: switched on {"id":2722,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: deleted
+final GET: rules with 203.0.113.130, s13-write.example.test, 59200: []
+Test Suites: 1 passed, 1 total
+Tests:       3 passed, 3 total
+```
+10, 13, 14, 15. [x] The scripts `pending.sh`, `hosts.sh` and `action.sh` as printed in the pass 1 entry, unchanged (the action IDs of this build are the same), against the dev
+container and a production build on port 3101, stopped afterwards.
+```
+##### hosts dev
+127.0.0.1:3001         / -> 200
+localhost:3001         / -> 200
+LOCALHOST              / -> 200
+evil.test              /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test              /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+API requests logged during the refused ones: 0
+== curl -D - /
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /profile
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /settings
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /?tab=nope
+HTTP/1.1 404 Not Found
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+##### hosts prod
+(the same lines; on the 404 the two header names are in lower case)
+##### action
+== foreign origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://evil.test
+   answer: [500]
+   API requests logged: 0
+== null origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: null
+   answer: [500]
+   API requests logged: 0
+== foreign host and origin: POST /?tab=rules Host: evil.test Origin: http://evil.test
+   answer: This host name is not allowed. [403]
+   API requests logged: 0
+== left-out path, foreign: POST /_next/static/x Host: evil.test Origin: http://evil.test
+   answer: [404]
+   API requests logged: 0
+== left-out path, own host: POST /_next/static/x Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: [404]
+   API requests logged: 0
+== control, right origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: {"status":"applied","operationId":"c1b0750d-9c3f-4db9-bfec-83c54e6f4654","existing":[]} [200]
+   API requests logged: 4
+##### pending
+the control's rule: {"id":2723,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59203,"active":true,"expiresAt":null}
+delete 59203: {"status":"applied","operationId":"1b6fbb64-e915-469f-ab19-e7466bb9cbba","existing":[]}
+ Container firewall-noammazouz-dev-python-rule-service-1 Stopped
+add 59204 with the consumer stopped: {"status":"pending","operationId":"b2811e9a-8311-43ac-af8e-f32a02b8051d","existing":[]}
+rules now: []
+ Container firewall-noammazouz-dev-python-rule-service-1 Started
+after the start: {"id":2724,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59204,"active":true,"expiresAt":null}
+delete 59204: {"status":"applied","operationId":"15ed2317-3232-4b4e-bc40-ce297a2d6b97","existing":[]}
+final GET: []
+```
+12. [x] Gates below; coverage 100%. R62 and R63 as before.
+
+### Full gates, the three services at the same time
+node-service:
+```
+$ npx tsc --noEmit
+exit 0
+$ npx tsc -p tsconfig.scripts.json
+exit 0
+$ npm run lint
+✖ 10 problems (0 errors, 10 warnings)
+exit 0
+$ npm test
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+exit 0
+$ npx jest --coverage
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+exit 0
+```
+python-rule-service (the unit run beside the other suites failed on the known timing test,
+`test_the_domain_pattern_is_fast_on_hostile_input`, 50.76 ms against 50):
+```
+$ venv/Scripts/python -m mypy src
+Success: no issues found in 45 source files
+$ venv/Scripts/python -m pytest tests/unit -q -rw
+---------------------------- Captured stdout call -----------------------------
+slowest hostile input: 50.76 ms
+1 failed, 628 passed in 9.44s
+$ venv/Scripts/python -m pytest -q -rw
+........................................................................ [ 96%]
+.....................                                                    [100%]
+669 passed in 18.28s
+```
+The same suite again, alone:
+```
+$ venv/Scripts/python -m pytest tests/unit -q -rw
+629 passed in 7.41s
+```
+frontend:
+```
+$ npm run typecheck
+exit 0
+$ npm run lint
+exit 0
+$ npm run format:check
+All matched files use Prettier code style!
+exit 0
+$ npm run test:coverage
+All files                 |     100 |      100 |     100 |     100 |                   
+Test Suites: 19 passed, 19 total
+Tests:       480 passed, 480 total
+exit 0
+$ npm run build
+✓ Compiled successfully in 1702ms
+exit 0
+```
+
+### G6 Security Audit: `bash scripts/audit-g6.sh 491a15c`
+```
+Security audit (G6), diff base 491a15c76aa218a08de081f9c086ae15ccabc298
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 6
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 3
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 2
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 0
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 2
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 1
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 13 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+```
+- **Input Validation:** the actions and their strict schemas are unchanged; hostile input still makes no request (11a).
+- **ReDoS:** no new pattern in this pass.
+- **Error Leakage:** the new 5xx text is fixed; no API message, status or address reaches the page.
+- **Injection:** none added; the request bodies are unchanged.
+- **Path Traversal:** no new file access in product code.
+- **XSS:** results and failures are React text.
+- **Sensitive Data:** none added; no real value in files, diff or history.
+- **Rate Limiting:** no new request; a double click still sends one.
+- **CORS:** unchanged.
+- **Dependencies:** none added. Production audits are 0; the dev-tool findings are those of spec 40.
+- **Authentication:** unchanged, still none (stage 15); the host, origin and frame checks were run again (13-15).
+- **Logging:** no new log call. A 5xx is logged as before, with URL, status and code.
+
+### Gates
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Rules read | AGENT.md: the audit script runs on the spec's base. FIREWALL_RULES.md: explicit return types (lint refused four functions without one). preflight.mdc: counts are measured. CLAUDE.local.md: tutor mode, suspended by ruling 20. frontend/AGENTS.md: this Next.js differs; no new Next.js API is used in this pass |
+| G2 | Every criterion and finding run | above |
+| G3 | Suites green | "Full gates", with the one repeated run |
+| G4 | Nothing stubbed past a failure | No failure was mocked away. The new tests mock the actions and `getRules`, as the existing component tests do |
+| G5 | No test weakened | `git diff 2adde1b -- '*test*'`: the one removed line of an existing test is the old 503 text in `actions/rules.test.ts` (permitted by finding 5); the other two are the counts in comments of `scripts/test-all.*`. Against `491a15c` also the permitted rows of pass 1 and Q19 |
+| G6 | Security Audit | own section above |
+| G7 | Rules | Layers: browser code imports only `config/` and the server actions. Types: no `any`, explicit return types. No swallowed errors. One hook for both kinds of write instead of two copies of the transition code |
+| G8 | Docs | `git grep -n -E '\b(460\|1762)\b\|18 suites' -- '*.md' 'scripts/*' ':!ralph' ':!docs/AI convestion.txt'` leaves the dated note of Q19 in `docs/TESTING.md`. The 19 front-end rows added: 52+12+7+17+8+11+21+19+32+106+77+36+6+23+15+1+5+13+19 = 480; 633 + 480 + 669 = 1782 |
+| G9 | Ambiguity | Q21 |
+| G10 | Committed | Conventional Commits on `feature/stage-13-front-end`; this entry is added at the end |
+
+**Still open, not the implementer's:** M10 (browser, deferred by the user until these fixes were in), the re-review of spec 44.

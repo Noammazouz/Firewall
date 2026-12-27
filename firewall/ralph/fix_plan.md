@@ -134,7 +134,7 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [ ] Implemented (pass 1, 2026-12-27; sent back with findings 1-4; 5 added by the user, Q20)
+  - [x] Implemented (pass 2, 2026-12-27: findings 1-5)
   - [ ] Manual M10 observed (user) — deferred to the re-review: "postpone M10 until the fixes are in" (user, 2026-12-27)
   - [ ] Reviewed
   - **Review findings** (evidence in the log, "SPEC 44 REVIEW: sent back"). All 16 criteria reproduced; these are gaps beside them.
@@ -275,6 +275,10 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q20 (spec 44, from its review) — answered by the user 2026-12-27: yes** ("yes to Q20"); it is finding 5 now. Part A wanted "nothing was changed" for a 503. The API also answers 503 when its connection to the broker breaks while it waits for the confirmation; the command may then
   be queued and applied later. Rare. May the text become "The message broker is not reachable. Check the list before you try again."?
 
+- **Q21 (spec 44, findings).** My interpretations, do they stand? (a) After an add the focus goes to the values box, also when the Add button sent it. (b) After a delete whose row is
+  gone it goes to the result message, not to the next rule. (c) "Moved on" means the focus is on another element; a click on plain text does not count, so the focus still returns.
+  (d) Finding 4: a 5xx whose body is not the API's error shape keeps the text "does not understand. Check the list", which claims neither.
+
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
@@ -326,6 +330,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
 - Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.
 - Q17 a, for stage 19: when ports get a real direction, `direction` becomes required for port rules in `firewallApi.ts` too, and the fixed text "destination port" has to go.
+- Spec 44 pass 2, for the re-review and M10: the return of the focus was tested in jsdom only, which does not drop the focus of a disabled button. Check it in a browser: switch, Cancel, add, delete.
 - Spec 44, for M10: nothing was looked at in a browser. Check the list after "Applied" (the page is sent again by `refresh()`), the delete question, and the form on a narrow screen.
 - Spec 44: Next.js runs one server action at a time per browser, so a second switch waits until the first has finished its reads (up to about 5 s, more if the API is slow).
 - Review of spec 44, C1 (Low): no test notices when a refused input is written to the log. The code logs the action's name only.
