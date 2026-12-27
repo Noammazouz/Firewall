@@ -34557,3 +34557,184 @@ C1 (Low), carried: no test notices when the loading text or the Suspense inside 
 Later the same day, USER: "why only IP should have direction as a requiremnt?" Answer: only IP rules are matched by direction today; the kernel checks a port rule against the destination
 port only and does not enforce domains. The API sends the field on every rule, but the kernel agent's fixture leaves it out for domains and ports.
 USER: "yes to Q17, mark it as answered". Marked in ralph/fix_plan.md, with a note for stage 19, when ports get a direction. No code changed.
+
+
+SESSION - 2026-12-27 - SPEC 43 PASS 2: the four review findings
+====================================================================================================
+Base (<base>): 2353ac54 (before the spec). This pass started at 41ad97d. Commits: 2f44aa0 (fix), 17b73b5 (tests), 7d4417d (counts), then this entry.
+USER: the ralph loop prompt for spec 43 (ralph/PROMPT.md, read as firewall/ralph/PROMPT.md).
+
+---------- G1 PREFLIGHT ----------
+ralph/PROMPT.md: every new guard gets a mutation run.
+AGENT.md: a component that reads the API sits in its own Suspense; component tests mock the client.
+.cursor/rules/FIREWALL_RULES.md: docs are committed with the change.
+.cursor/rules/preflight.mdc: counts are measured, never copied.
+CLAUDE.local.md: tutor mode, suspended by ruling 20 (H2 confirmed); the Security Audit is its own step.
+frontend/AGENTS.md: read the bundled Next.js guide before using an API. This pass uses no Next.js API (tests and one CSS class).
+
+---------- WHAT AND WHY ----------
+Findings 1-3 were gaps in the tests; the product code was right. Finding 4: the API Interface examples broke inside words on a phone.
+- tests/unit/components/tabs.test.tsx (new, 5 tests): what each of the five tabs shows. RuleList and RuleSummary are replaced there by a marker.
+- rules.test.tsx (+1): the three directions. firewallApi.test.ts (+2): getRules() and getHealth() ask fetch for 'no-store' (a spy that calls the real fetch).
+- ApiInterfaceTab.tsx: the example has whitespace-nowrap instead of break-all. Each example stays on one line; the table scrolls inside its box.
+Best practice: yes. Trade-off: on a narrow screen the examples are reached by scrolling the table sideways (Q18). The new layout test pins the class, not the pixels.
+
+---------- G2 FINDINGS ----------
+Mutations: one replacement each, the file restored after each run, over
+`npx jest tests/unit/server/firewallApi.test.ts tests/unit/components tests/unit/app` (76 tests, all pass unmutated).
+1 (Medium) ☑
+    <RuleList /> -> {null} in FirewallRulesTab                 1 failed: the Firewall Rules tab shows the list ...
+    <RuleSummary /> -> {null} in OverviewTab                   1 failed: the Overview tab shows the summary ...
+    API_ROUTES.map -> API_ROUTES.slice(0, 0).map               1 failed: the API Interface tab has a row for each route ...
+    "stored and not" -> "stored and" (enforced)                1 failed: the Firewall Rules tab ...
+    the "This page cannot see ..." paragraph removed           1 failed: the Kernel Modules tab ...
+    "No log source is connected yet" -> "Logs"                 1 failed: the Logs & Testing tab ...
+    "firewall_module: dropped" -> "firewall: dropped"          1 failed: the Logs & Testing tab ...
+2 (Low) ☑ labels of dst and any swapped in src/config/ui.ts    1 failed: names the direction of an IP rule
+3 (Low) ☑ the line `cache: 'no-store',` removed                2 failed: getRules / getHealth never takes its answer from a cache
+4 (Low) ☑ before the fix the new test was red ("Expected the element to have class: whitespace-nowrap, Received: break-all"). whitespace-nowrap -> break-all:
+    1 failed. The built CSS has .whitespace-nowrap{white-space:nowrap}, so no example can break, inside a word or elsewhere. The page itself: the table is in its
+    overflow-x-auto box, a stretched child of the flex column `main`, unchanged. NOT MEASURED IN A BROWSER (browser checks are the reviewer's).
+Counts in every document measured with `jest --json` (below, G8).
+
+---------- G2 CRITERIA, run again in this pass ----------
+1-4, 10 ☑ in the 223 tests below (firewallApi 23, rules 15, apiRoutes 1, tabs 5).
+5 ☑ $ curl -s -H 'X-User-Id: 1' http://127.0.0.1:3000/api/firewall/rules   (front end restarted first)
+    {"ips":{"blacklist":[{"id":195,"userId":1,"type":"ip","mode":"blacklist","direction":"any","value":"8.8.8.8","active":true,"expiresAt":null}],"whitelist":[]},"domains":{"blacklist":[],"whitelist":[]},"ports":{"blacklist":[],"whitelist":[]}}
+    rows in the page's table: 1 (195 | 8.8.8.8 | IP | Blacklist | source or destination | Active | —)
+6 ☑ $ docker compose --env-file .env.dev -f docker-compose.dev.yml stop backend ; curl -s -o down.html -w '%{http_code} %{time_total}\n' 'http://127.0.0.1:3001/?tab=rules'
+    200 4.037417 | "cannot be reached" and "Try again" present, aria-label="Main" 1; backend, ENOTFOUND, getaddrinfo, "fetch failed", "    at " all 0
+    log: [warn] : API call failed {"kind":"unreachable","url":"http://backend:3000/api/firewall/rules","error":"TypeError: fetch failed","cause":"Error: getaddrinfo ENOTFOUND backend"}
+    $ docker compose ... start backend -> 200 0.156857, 8.8.8.8 is back, front end not restarted.
+7 ☑ the script of the first pass (above, criterion 7), run again from frontend/ as `node slow.tmp.mjs`, then removed:
+    rules 200 seconds: {"navbar":"0.34","loading":"0.34","timeout":"5.21"} end 5.22 api address in html: false
+    overview 200 seconds: {"navbar":"0.01","loading":"0.01","timeout":"5.02"} end 5.03 api address in html: false
+8 ☑ backend log per page view: rules GET /api/firewall/rules | overview GET /api/firewall/rules, GET /health | api, kernel, logs: none
+9 ☑ $ npm run build ; grep -rlE "X-User-Id|backend:3000|FIREWALL_USER_ID" .next/static | wc -l -> 0 ; control .next/server -> 4
+11 ☑ over firewallApi + rules tests: skip zod 10 failed | no time limit 1 failed | raw failure in RuleList 5 failed | no unstable_rethrow 1 failed; restored 38 passed.
+12 ☑ gates below; R63 still says "list done".
+
+---------- G3 FULL GATES (three services at the same time, all exit 0 at the first run) ----------
+node-service:  tsc --noEmit exit 0 | tsc -p tsconfig.scripts.json exit 0 | lint 0 errors, 10 warnings | npm test: 43 suites, 633 passed | jest --coverage: All files | 100 | 94.83 | 99.42 | 100
+python:        mypy: no issues, 45 source files | unit: 629 passed in 9.64s | full: 669 passed in 19.08s
+frontend:      typecheck, lint, format:check, build exit 0 | test:coverage: 14 suites, 223 passed, All files | 100 | 98.96 | 100 | 100
+
+---------- G4, G5 ----------
+G4: nothing stubbed past a real failure; the live checks used the real API.
+G5: `git diff 2353ac54..HEAD -- '*test*'`: no line of an existing test changed or removed. The only two "-" lines are the test-count comments in scripts/test-all.sh and .ps1.
+
+---------- G6 SECURITY AUDIT ----------
+Security audit (G6), diff base 2353ac54f1ba7070aeb8b16011dffe4c310372f1
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 3
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 1
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 1
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 5
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 5
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 6
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 3
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 12 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+Judgement per category:
+- Input Validation: unchanged by this pass; the API's answer still passes zod.
+- ReDoS: no new pattern.
+- Error Leakage: unchanged; criterion 6 run again.
+- Injection: no added line matches.
+- Path Traversal: constant paths in tests only.
+- XSS: no new rendering of outside values; the example texts are constants of our own.
+- Sensitive Data: nothing added; every secret count 0; browser files hold no API address or user ID.
+- Rate Limiting: unchanged, at most 2 reads per view.
+- CORS: unchanged.
+- Dependencies: none added; --omit=dev 0, the audit findings are the known dev-tool ones.
+- Authentication: unchanged; T14 stays carried to stage 15.
+- Logging: unchanged.
+
+---------- G7 - G10 ----------
+G7: layers and imports unchanged | no `any` | no swallowed error | enums used in the new tests | names follow the files beside them | no duplication beyond the two tabs' mocks, which each test file declares itself.
+G8: 179 -> 215 -> 223 front end, 1517 -> 1525 total, 13 -> 14 suites in AGENT.md, README.md, QUICK_START.md, TESTING.md and both test-all scripts. TESTING.md rows:
+    52+12+7+17+8+11+21+19+23+15+5+1+13+19 = 223; 633+223+669 = 1525. Left as history: the dated notes in TESTING.md and an old CHANGELOG line about an earlier "215 tests".
+G9: Q18 in fix_plan.md.
+G10: committed on feature/stage-13-front-end; not pushed.

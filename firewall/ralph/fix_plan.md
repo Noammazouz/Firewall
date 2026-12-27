@@ -115,7 +115,7 @@ Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
 - **43** — API client and read-only tabs → `ralph/specs/43-api-client-and-read-tabs.md`
 Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22)
-  - [ ] Implemented (pass 1, 2026-12-27; sent back with findings 1-4)
+  - [x] Implemented (pass 2, 2026-12-27: findings 1-4)
   - [ ] Reviewed
   - **Review findings** (evidence in the log, "SPEC 43 REVIEW: sent back"). All 12 criteria reproduced; these are gaps beside them.
     1. **The tabs can lose what the spec asks for and no test notices** (Medium). `RuleList` and `RuleSummary` are tested alone, and the layout and page tests replace them with nothing. With `{null}`
@@ -239,6 +239,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 - **Q17 (spec 43) — answered by the user 2026-12-27: yes** ("yes to Q17"), all four stand. My interpretations: (a) `direction` is required for IP rules only: the kernel agent's fixture, which criterion 2 names, leaves it out on domain and port rules, and the page never shows it there.
   (b) For a refused request the page shows one fixed text; the API's `code` is in the log only. (c) "Try again" is a full page load of the Rules tab. (d) The Overview has no link to try again; reloading does it.
+- **Q18 (spec 43, finding 4) — open.** (a) Each example of the API Interface tab now stays on one line, so on a narrow screen the table scrolls sideways inside its box.
+  The other way is to add spaces to the JSON so that it wraps between words, with taller rows. Keep one line? (b) Not measured in a browser.
 
 ## Notes for the next iteration
 
