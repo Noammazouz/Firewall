@@ -296,6 +296,16 @@ Before completing any code change, the agent MUST verify alignment with hexagona
 | Repeated response formatting | ⚠️ Extract to `adapters/in/http/utils/` |
 | Repeated error handling patterns | ⚠️ Use centralized middleware |
 
+### Dead Code
+
+**Before finishing, ask:** "Does anything outside the tests still use this?"
+
+- Search the repo for every export, function, setting and file the change added or stopped using.
+- Remove what has no use, together with the tests that only covered it. Under `ralph/`, removing an existing test still needs a permitted replacement in `PROMPT.md`; without one, write a Question.
+- If unused code has to stay, write down the reason.
+- A green lint and 100% coverage do not prove code is used: ESLint does not report unused exports, and a test alone makes unused code count as covered.
+- Dead code that was there before the change: note it, do not remove it as a side effect.
+
 ### Utility Function Placement
 
 When extracting shared code, place utilities in the correct layer:

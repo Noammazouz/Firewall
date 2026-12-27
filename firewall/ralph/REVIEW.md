@@ -33,6 +33,8 @@ lines. Compare with the Baseline in `fix_plan.md`; a new warning is a finding.
 | Tests that cannot fail | Break the spec's most important behaviour by hand, see red, restore, see green. At least one mutation the implementer did **not** try |
 | Changed behaviour nobody asked for | Same requests to `<base>` and HEAD through the real entry point; every difference must be named in the spec. `GET /rules` must stay identical: the kernel agent reads it |
 | Hostile input | Each new boundary: wrong type, too long, repeated, empty, `__proto__`, HTML, very large numbers. **Server actions called directly**, not through the form |
+| Dead code | Repeat the implementer's G7 search yourself: every export, function, setting and file the spec added or stopped using needs a use outside tests, or a written reason to stay |
+| Duplicated code | Compare the new code with the existing helpers. Logic copied only twice counts too, if a change to one copy would have to be made in the other. The separations `FIREWALL_RULES.md` allows are not findings |
 | Two versions of one rule | The form, Node and Python must agree on every case in `contracts/value-object-cases.json` |
 | Browser leaks | After a build, search `frontend/.next/static` for the API address, `X-User-Id`, settings and secrets, with a control search that must match |
 | Server and browser split | Each `'use client'` is needed; nothing from `src/server/` reaches the browser |

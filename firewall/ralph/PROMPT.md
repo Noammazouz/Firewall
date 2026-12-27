@@ -42,7 +42,7 @@ yours**: never perform or simulate them, and say plainly that they are still ope
 | G4 | Nothing stubbed or mocked past a real failure | one line, or what is Blocked |
 | G5 | No test weakened | `git diff <base>..HEAD -- '*test*'` read; every changed or removed line of an existing test listed with its reason. Only the replacements named below are allowed |
 | G6 | Security Audit, its own section | the output of `scripts/audit-g6.sh <base>` pasted whole, plus one sentence of judgement per category. Never deferred |
-| G7 | Rules compliance | one line each: layer boundaries, types, no `any`, no swallowed errors, enums over strings, naming, duplication |
+| G7 | Rules compliance | one line each: layer boundaries, types, no `any`, no swallowed errors, enums over strings, naming, duplication, and dead code: search for a use outside tests of every export, function, setting and file this spec added or stopped using. Remove what has none, or give the reason it stays |
 | G8 | Docs | the stale-doc grep for every number and name you changed, over `git ls-files '*.md' 'scripts/*'`; every subtotal added up again |
 | G9 | Ambiguity | every point you interpreted is under "Questions" in `fix_plan.md` |
 | G10 | Committed | Conventional Commit on the stage branch, `git status --short` empty, `git diff <base> -- 'docs/AI convestion.txt'` is one added hunk at the end |

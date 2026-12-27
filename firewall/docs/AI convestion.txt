@@ -36920,3 +36920,20 @@ No code changed.
 
 Later the same day, after pass 3, USER asked "what is Q23" and answered "yes to Q23, and improve (c) in stage 14": all four interpretations stand. The messages of the Firewall Rules tab become visible
 wherever the user has scrolled in stage 14; that is in the plan's outline of stage 14 and in the Notes of ralph/fix_plan.md. No code changed.
+
+====================================================================================================
+SESSION - 2026-12-27 - RULES: a dead code check and a stronger duplication check for every spec
+====================================================================================================
+USER asked whether the instructions tell the specs to check for duplicated and dead code, then what knip is, then: "add the three text rules, skip knip for now".
+
+Found: duplication was already in FIREWALL_RULES.md, in gate G7 and in REVIEW.md section 5, by judgement only. Dead code was in none of them.
+
+What changed:
+  - ralph/PROMPT.md, G7: the implementer searches for a use outside tests of everything the spec added or stopped using.
+  - ralph/REVIEW.md, section 3: two new rows, "Dead code" and "Duplicated code" (two copies count if they would have to change together).
+  - .cursor/rules/FIREWALL_RULES.md: new section "Dead Code", next to the duplication section.
+Why: ESLint does not report unused exports, and a tested but unused function counts as covered.
+Decision: no knip for now (user). It is on no ruling's package list; it can be looked at again at the close-out, with task T12.
+Best practice: partial. The check is a search done by hand, not by a tool.
+Applies from the next pass or review; closed specs are not reopened.
+Security audit: text only, no code, package, setting or secret, so the 12 categories are unchanged. npm audit, pip-audit and the test suites were not run.
