@@ -60,6 +60,12 @@ final state for this stage.
     - Put the body of the root layout, rendered with `renderOnServer`, into jsdom's document. Press Tab once with `@testing-library/user-event` (already installed).
       The focus must be on "Skip to content". Tried on 2026-12-27: green on the page as it is, red for both mutations.
     - `src/app/layout.tsx` does not change.
+12. Three more checks in `frontend/tests/unit/components/tabs.test.tsx` (C2 of the review of spec 43; user, 2026-12-27). In their own commit. Add them to the existing tests of
+    the two tabs; no existing line changes and the number of tests stays the same. Tried on 2026-12-27: green on the page as it is, red for each mutation of criterion 18.
+    - API Interface: the table's parent has the class `overflow-x-auto`, so that on a phone the table scrolls inside its box.
+    - API Interface: the text says that POST, PATCH and DELETE answer 202, "the request is accepted, not yet applied".
+    - Kernel Modules: the text says that the agent hands the module the active blacklist rules for IP addresses and ports "over Generic Netlink".
+    - The tabs themselves do not change. If spec 44 changed one of these texts, check the new text instead and say so in the log.
 
 ## Acceptance criteria
 
@@ -67,8 +73,8 @@ final state for this stage.
 2. ☐ Every command in the README's start section was run in this pass, in order, on the existing volume.
 3. ☐ Stale-doc greps over `git ls-files '*.md' 'scripts/*'` in both halves of the repo: old test counts, "no front end", old service lists. Before and after.
 4. ☐ The review file's summary table equals a count of its rows by a pasted command.
-5. ☐ No code change apart from the tab's text, the version numbers, `scripts/audit-g6.sh`, the timing test of part 10 and the
-   skip link test of part 11 (`git diff --stat`).
+5. ☐ No code change apart from the tab's text, the version numbers, `scripts/audit-g6.sh`, the timing test of part 10, the
+   skip link test of part 11 and the checks of part 12 (`git diff --stat`).
 6. ☐ Every relative link in the changed documents points to an existing file; checked by a pasted command.
 7. ☐ The README's folder table and flow diagram come before its first setup step (line numbers pasted), and every folder in the table exists.
 8. ☐ C1, with invented credentials in clones outside the repo, deleted afterwards: `NAME=old` followed by the new value as `NAME=`, `export NAME=`, `  NAME=`,
@@ -85,9 +91,11 @@ final state for this stage.
 16. ☐ Part 10, mutation: a quadratic check in `domain.py` turns the test red; restored, it is green. The number of Python tests is unchanged.
 17. ☐ Part 11, mutations: `hidden` on the skip link's row, then `tabIndex={-1}` on the link: the new test is red for each; restored, it is green. The front end has
     one test more than before, and part 4 uses the new count.
+18. ☐ Part 12, mutations: the `overflow-x-auto` box of the API table replaced by a plain `<div>`; "over Generic Netlink" -> "over HTTP"; "accepted, not yet applied" -> "applied".
+    Each turns a test red; restored, all green.
 
 **Commits:** `fix: refuse ambiguous env lines in the security audit script`, `test(python): make the domain timing test independent of the load`,
-`test(frontend): check that the Tab key reaches the skip link`, then `docs: close stage 13`
+`test(frontend): check that the Tab key reaches the skip link`, `test(frontend): pin the texts and the scroll box of two tabs`, then `docs: close stage 13`
 
 **Manual — not a loop criterion:** M11, which includes the full stage run (plan ruling 25). It needs the VM.
 

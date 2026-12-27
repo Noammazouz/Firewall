@@ -139,7 +139,7 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
   - [ ] Reviewed
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
-  - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, 2026-12-27)
+  - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, and part 12, three checks of the tabs, 2026-12-27)
   - [ ] Implemented
   - [ ] Manual M11 observed (user) — with the full stage run; needs the VM
   - [ ] Reviewed
@@ -239,7 +239,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 - **Q17 (spec 43) — answered by the user 2026-12-27: yes** ("yes to Q17"), all four stand. My interpretations: (a) `direction` is required for IP rules only: the kernel agent's fixture, which criterion 2 names, leaves it out on domain and port rules, and the page never shows it there.
   (b) For a refused request the page shows one fixed text; the API's `code` is in the log only. (c) "Try again" is a full page load of the Rules tab. (d) The Overview has no link to try again; reloading does it.
-- **Q18 (spec 43, finding 4) — (a) open, (b) done in the review.** (a) Each example of the API Interface tab now stays on one line, so on a narrow screen the table scrolls sideways inside its box.
+- **Q18 (spec 43, finding 4) — answered by the user 2026-12-27: "keep one line".** (b) was done in the review. (a) Each example of the API Interface tab now stays on one line, so on a narrow screen the table scrolls sideways inside its box.
   The other way is to add spaces to the JSON so that it wraps between words, with taller rows. Keep one line? (b) Not measured in a browser. *Measured in the review of 2026-12-27, headless Chrome at 360 px: every example on one line, the page does not
   scroll sideways, the table does inside its box, also with the keyboard.*
 
@@ -289,8 +289,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 43: the kernel agent does not read `expiresAt`, so an active rule past its expiry is still enforced. Nothing sets an expiry through the API today. For the stage that adds it.
 - Spec 43, for spec 44: `RuleList` is an async server component with its own `Suspense`; layout and page tests mock it. Its `key` per row is the rule ID.
 - Review of spec 43, C1 (Low): no test notices when the loading text, or the `Suspense` inside a tab, goes away. The layout still arrives at once, and the live script of criterion 7 shows the text.
-- Review of spec 43, C2 (Low): no test notices when the scroll box around the API table goes away, when the Kernel Modules tab says the rules travel "over HTTP" instead of Generic Netlink, or when the
-  API Interface tab says that a 202 means "applied". The page is right today. For the next spec that changes these tabs (44 or 45).
+- *Now in spec 45, part 12 and criterion 18 (user, 2026-12-27).* Review of spec 43, C2 (Low): no test notices when the scroll box around the API table goes away, when the Kernel Modules tab says the rules travel "over HTTP" instead of Generic Netlink, or when the
+  API Interface tab says that a 202 means "applied". The page is right today.
 - Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
 - Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.
 - Q17 a, for stage 19: when ports get a real direction, `direction` becomes required for port rules in `firewallApi.ts` too, and the fixed text "destination port" has to go.
