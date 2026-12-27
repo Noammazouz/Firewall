@@ -134,27 +134,32 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [x] Implemented (pass 2, 2026-12-27: findings 1-5)
-  - [ ] Manual M10 observed (user) — deferred to the re-review: "postpone M10 until the fixes are in" (user, 2026-12-27)
+  - [ ] Implemented (pass 2, 2026-12-27: findings 1-5; finding 6 is open)
+  - [ ] Manual M10 observed (user) — deferred again, to the next review: "postpone M10 until the fix is in" (user, 2026-12-27)
   - [ ] Reviewed
-  - **Review findings** (evidence in the log, "SPEC 44 REVIEW: sent back"). All 16 criteria reproduced; these are gaps beside them.
-    1. **The list's controls can go missing or act on the wrong rule and no test notices** (Medium; part C). `RuleControls` is tested alone, and the list's tests read only the text of the cells. All 460 tests pass
+  - **Review findings** (evidence in the log, the two entries "SPEC 44 REVIEW: sent back"). Findings 1-5 are closed, **6 is open**.
+    1. *Closed.* **The list's controls can go missing or act on the wrong rule and no test notices** (Medium; part C). `RuleControls` is tested alone, and the list's tests read only the text of the cells. All 460 tests pass
        with `null` instead of `<RuleControls />` in `RuleList.tsx`, with `active={!rule.active}`, with `id={rule.id + 1}`, and without `<RuleWrites>` in `FirewallRulesTab.tsx`, where every button then does
        nothing. *Done when:* tests turn red for each of these four mutations (output pasted), restored green: from the list as the tab shows it, the switch and the delete button of one rule among
        several send that rule's own ID and state. No existing test is weakened.
-    2. **The result of the write before stays on the page while the next one runs, and a second "Applied." is not announced** (Medium; part D, ruling 14). `RuleWrites.tsx` clears the message inside the
+    2. *Closed.* **The result of the write before stays on the page while the next one runs, and a second "Applied." is not announced** (Medium; part D, ruling 14). `RuleWrites.tsx` clears the message inside the
        transition of the caller, so React shows the cleared state only when the write has ended. Seen in Chrome: "Applied." while a delete was still running, and no change in the
        `role="status"` region for a second equal result. A failure text comes the same way. *Done when:* once a write starts, neither the old result nor the old failure is shown; two equal results in a row
        each change the status region; a double click still sends one request; tests pin all three, and removing the clearing turns one red (output pasted). The log says how it was
        checked in a browser, or plainly that it was not.
-    3. **The keyboard focus is lost after every action** (Low). After add, switch, Cancel and delete `document.activeElement` is `body`. *Done when:* after a switch the focus is on that switch, after Cancel on that
+    3. *Closed.* **The keyboard focus is lost after every action** (Low). After add, switch, Cancel and delete `document.activeElement` is `body`. *Done when:* after a switch the focus is on that switch, after Cancel on that
        rule's delete button, after an add in the form, after a delete on something that still exists and makes sense; it does not take the focus from a user who has moved on meanwhile; tests pin
        it, and a double click still sends one request.
-    4. **An API error 500 is shown as "The firewall API refused the request. Nothing was changed."** (Low). `writeFailed` treats every error answer but the broker's 503 as a refusal; for a 500 the page cannot know that.
+    4. *Closed.* **An API error 500 is shown as "The firewall API refused the request. Nothing was changed."** (Low). `writeFailed` treats every error answer but the broker's 503 as a refusal; for a 500 the page cannot know that.
        *Done when:* a 5xx other than the broker's 503 gets a text that claims neither, with a test; the texts for 400 and 429 stay.
-    5. **The text for the broker's 503 changes** (user, Q20; spec 44, part A, is updated). *Done when:* it is "The message broker is not reachable. Check the list before you try again.", and the test of the
+    5. *Closed.* **The text for the broker's 503 changes** (user, Q20; spec 44, part A, is updated). *Done when:* it is "The message broker is not reachable. Check the list before you try again.", and the test of the
        503 expects it. That one expected text in `tests/unit/server/actions/rules.test.ts` may be replaced; its input stays.
-    For all five: every document with a test count is measured and updated.
+    6. **A double click on a rule's switch can also switch the next rule** (Medium; criterion 8). Caused by the fix of finding 2: when a result is shown, the first click removes it at once, the table moves up
+       24 px, and the second click lands on the switch of the row below. Chrome, 120 ms between the clicks, 3 of 3 tries: two requests, for two rules; before pass 2 (`2adde1b`) one request, 0 px. The page then says
+       only "Applied.". jsdom has no layout, so no test sees it. *Done when:* the position of the list's rows does not depend on the result and failure messages, neither when one goes nor when one appears, also for
+       a message of several lines and at 360 px; findings 2 and 3 stay closed; a double click on a switch while a message is shown sends one request; a test pins what jsdom can see of the solution, and a mutation turns
+       it red (output pasted). The log says how it was measured in a browser, or plainly that it was not. **Live tests:** use own rules only, and keep rule 195 (the user's) from being clicked.
+    For all: every document with a test count is measured and updated.
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, and part 12, three checks of the tabs, 2026-12-27)
@@ -279,6 +284,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   gone it goes to the result message, not to the next rule. (c) "Moved on" means the focus is on another element; a click on plain text does not count, so the focus still returns.
   (d) Finding 4: a 5xx whose body is not the API's error shape keeps the text "does not understand. Check the list", which claims neither.
 
+- **Q22 (spec 44, from its second review).** "Applied." does not name the rule. If someone switches two rules shortly after each other, the "Applied." of the first shows while the second still runs. May the
+  messages name what they are about, for example "Rule 59210: applied."? Not part of finding 6 until the user answers.
+
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
@@ -330,7 +338,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
 - Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.
 - Q17 a, for stage 19: when ports get a real direction, `direction` becomes required for port rules in `firewallApi.ts` too, and the fixed text "destination port" has to go.
-- Spec 44 pass 2, for the re-review and M10: the return of the focus was tested in jsdom only, which does not drop the focus of a disabled button. Check it in a browser: switch, Cancel, add, delete.
+- *Checked in headless Chrome in the second review, 2026-12-27: it works.* Spec 44 pass 2, for the re-review and M10: the return of the focus was tested in jsdom only, which does not drop the focus of a disabled button. Check it in a browser: switch, Cancel, add, delete.
 - Spec 44, for M10: nothing was looked at in a browser. Check the list after "Applied" (the page is sent again by `refresh()`), the delete question, and the form on a narrow screen.
 - Spec 44: Next.js runs one server action at a time per browser, so a second switch waits until the first has finished its reads (up to about 5 s, more if the API is slow).
 - Review of spec 44, C1 (Low): no test notices when a refused input is written to the log. The code logs the action's name only.

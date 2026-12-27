@@ -36118,3 +36118,90 @@ RESULT: OK (every audit ran, every control and sample matched, none of the 5 val
 | G10 | Committed | Conventional Commits on `feature/stage-13-front-end`; this entry is added at the end |
 
 **Still open, not the implementer's:** M10 (browser, deferred by the user until these fixes were in), the re-review of spec 44.
+
+
+SESSION - 2026-12-27 - SPEC 44 REVIEW: sent back (1 finding; second review, after pass 2; Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 44 per ralph/REVIEW.md." Then, on M10: "postpone M10 until the fix is in".
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (done only when Reviewed is ticked); FIREWALL_RULES.md (the 12 audit categories); preflight.mdc (verify by executing, check the queue first); CLAUDE.local.md
+(GET /rules must keep the kernel agent working); tutor.mdc (suspended for this loop, H2); PROMPT.md (only the named test replacements); REVIEW.md (manual checks are a stop);
+stages13-20-ralph-plan.md (ruling 14: never show a change the API has not confirmed); spec 44 (the 503 text does not say that nothing was changed); frontend/AGENTS.md (this Next.js differs).
+
+---------- §1 ORIENT ----------
+<base> = 491a15c, HEAD = 2d7bc16, 14 commits; pass 2 starts after 2adde1b. The product diff, the test diff of pass 2, the changed lines of older tests, the docs diff, the entry of pass 2 and the first
+review were read.
+
+---------- §2 RUN AGAIN ----------
+1-8 [ok] in the 480 tests; 8 is not true in a browser, see the finding.   9 [ok] npm run test:system: 3 passed, final GET []; queue before it: messages=0 consumers=1.
+10 [ok] pending.sh, production build: {"status":"pending",...}, rules now []; consumer started: 59204 appears; deleted; final [].
+11, 16 [ok] the eleven logged mutations, same numbers: 21, 11, 9, 3, 13, 13, 5, 8, 6, 7, 1 failed.   Findings 1-5: the fourteen logged mutations, same numbers: 6 3 6 6 6 6 1 1 4 1 2 1 1 1 failed.
+  Restored: 480 passed, git status empty.
+13, 14 [ok] hosts.sh, dev and production: the three own names 200, the four foreign names 403 without the name, 0 API requests; both headers on all four pages.
+15 [ok] action.sh, production: foreign and null origin 500, foreign host 403, left-out path 404, 0 API requests each; control: applied, 4 API requests.
+12 [ok] Gates, three services at the same time, all exit 0 at the first run:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 629 passed in 8.24s; full 669 passed in 17.97s.
+  Front end: typecheck, lint, format:check, build; 19 suites, 480 passed; coverage 100 / 100 / 100 / 100.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: changed lines of older tests only in proxy.test.ts, rules.test.tsx, layout.test.tsx (permitted in part E) and the 503 text (permitted by finding 5).
+Tests that cannot fail, my own mutations: only the result cleared, not the failure: 5 failed | no 5xx flag in the client: 1 | 4xx flagged as server error: 1 | result region without tabIndex: 2 |
+  Cancel not focused: 1 | delete without the question: 16 | refused input written to the log: 480 passed, that is C1, already carried.
+In headless Chrome with real key and mouse events, production build (my check, not M10). This is what pass 2 could not check:
+  Old result: gone 16-45 ms after a write starts; two equal results change the status region (2 mutations each).
+  Focus: after a switch on that switch; after Cancel on that delete button; after an add in the values box; after a delete with the keyboard on the result, the next Tab goes to the form; not taken
+  from a user who clicked into the values box. No console error. At 1280 and 360 px the page does not scroll sideways.
+  DOUBLE CLICK ON A SWITCH: FINDING 6. Three own ports, 120 ms between the clicks, "Applied." shown from the write before, 3 of 3 tries:
+    HEAD:    its row moved -24 px; sent: [{"id":2820,"active":false}]  [{"id":2819,"active":false}]
+    2adde1b: its row moved 0 px;   sent: [{"id":2823,"active":false}]
+  Without a message before it: one request on both. The clearing of finding 2 takes a line out above the table, so the second click lands on the next rule. The page then says only "Applied.".
+  Two switches shortly after each other: "Applied." of the first shows while the second still runs, and it does not name the rule: Q22.
+Changed behaviour: node-service, python-rule-service, ../kernel, contracts, compose files, Dockerfile and package-lock.json have no diff, so GET /rules is identical.
+Hostile input, actions called directly: no arguments, HTML, 1e309, only `__proto__`, 100000 characters, a direction on a port, ID as text, ID list, ID 0, an extra field -> the fixed refusal, 0 API requests.
+Two versions of one rule: unchanged; every contract case is a test.
+Browser leaks: the ten names of the first review and isServerError: 0 files of .next/static; control "Add rules": 1.
+Server and browser split: the three 'use client' files need it (state, context, refs); from src/server/ they import the actions only.
+Untrue pages: the texts for 500 and 503 claim nothing the page does not know. Finding 6 and Q22 are what is left.
+Errors: fixed texts only.   Accessibility: above.   Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: the 19 rows add up to 480; 633 + 480 + 669 = 1782; old counts only in dated records.   Prose requirements: done.   Spec defects: none new.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, audit-g6.sh 491a15c: npm audit 19 moderate (node-service), 22 (frontend: 18 moderate, 4 high),
+--omit=dev 0 and 0, pip-audit none; added lines 6 3 0 0 2 0 0 2 0 0 1 0; every secret count 0; RESULT: OK, .env.prod POSTGRES_PASSWORD not checked (placeholder).
+  Input Validation: strict schemas on `unknown`; hostile calls above. No finding.
+  ReDoS: no new pattern in pass 2; 100000 characters are refused. No finding.
+  Error Leakage: fixed texts; no API message, status or address on a page. No finding.
+  Injection: JSON.stringify only. No finding.
+  Path Traversal: one fixed file name, in the system test. No finding.
+  XSS: React text; an HTML value is refused. No finding.
+  Sensitive Data: 0 in files, diff, history and browser files. No finding.
+  Rate Limiting: an add costs 1 write and up to 6 reads, plus the read of the new page; the shared limits are known. No finding.
+  CORS: unchanged, no allowedOrigins. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: Low, carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15, no worse: 127.0.0.1 only, foreign hosts, origins and frames refused, ports unchanged.
+  Logging: action names only; Next.js logs a foreign origin (accepted, Q19 d). With a login, keep the token out. C1 stays. No finding.
+Cross-site requests are refused by origin or host, framing by header. Critical 0, High 0 (outside dev tools), Medium 0, Low 0 in security. Finding 6 is a correctness finding.
+
+---------- §5 RULES ----------
+Layers and import table: fetch only in firewallApi.ts, process.env as before.   Types: no any in src/, explicit return types.   Errors: none swallowed.   Naming: clear.
+Duplication: one hook, useWrite, for form and controls.   Packages: none.   Ambiguity: Q21, not answered yet.   Docs: committed with the work.
+Commits: Conventional, on feature/stage-13-front-end; nothing pushed by this review.   AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R62 "flexible enough to accommodate all the different variations to create new rules ... restrictive enough to not let the user select and create nonsensical" rules | ✅ | criteria 1-4 |
+| R63 a switch that turns each rule on or off, and a delete button | ⚠️ | works, but a double click can switch the next rule too: finding 6 |
+The review file says "Complete" for both, with M10 open. R63 is complete once finding 6 is closed.
+
+---------- §7 MANUAL CHECKS ----------
+M10: step 1 was given to the user, who deferred it: "postpone M10 until the fix is in". No step was observed. It is due in the next review.
+
+---------- §8 VERDICT ----------
+SENT BACK, 1 finding (number 6 in ralph/fix_plan.md). Findings 1-5 are closed.
+Carried: C1 (Low), as in the first review.
+Live data: MY TEST CHANGED A RULE OF THE USER. The first double click ran with rule 195 (8.8.8.8) below the test rules and switched it off for about 35 s; it was switched on again through the API and
+read back as active, and the user was told. The later runs blocked every request that names 195. IPs 203.0.113.133 and .134 and ports 59203, 59204 and 59210-59212 were added and deleted;
+python-rule-service was stopped and started for criterion 10.
