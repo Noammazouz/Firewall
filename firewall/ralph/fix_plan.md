@@ -283,11 +283,11 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q20 (spec 44, from its review) — answered by the user 2026-12-27: yes** ("yes to Q20"); it is finding 5 now. Part A wanted "nothing was changed" for a 503. The API also answers 503 when its connection to the broker breaks while it waits for the confirmation; the command may then
   be queued and applied later. Rare. May the text become "The message broker is not reachable. Check the list before you try again."?
 
-- **Q21 (spec 44, findings).** My interpretations, do they stand? (a) After an add the focus goes to the values box, also when the Add button sent it. (b) After a delete whose row is
+- **Q21 (spec 44, findings) — answered by the user 2026-12-27: yes** ("yes to Q21"), all four stand, (c) as the page really behaves (last lines). My interpretations: (a) After an add the focus goes to the values box, also when the Add button sent it. (b) After a delete whose row is
   gone it goes to the result message, not to the next rule. (c) "Moved on" means the focus is on another element; a click on plain text does not count, so the focus still returns.
   (d) Finding 4: a 5xx whose body is not the API's error shape keeps the text "does not understand. Check the list", which claims neither.
   *Seen in Chrome in the second review:* (c) is not what happens inside the page's content. `main` can take the focus (`tabIndex={-1}`, for the skip link), so a click on plain text there focuses `main` and the focus does
-  not return. Not answered yet.
+  not return. Accepted like that: a click counts as moving on. No code change.
 
 - **Q22 (spec 44, from its second review) — answered by the user 2026-12-27: yes** ("Q22 yes"); it is finding 7 now. "Applied." does not name the rule. If someone switches two rules shortly after each other, the "Applied." of the first shows while the second still runs. May the
   messages name what they are about, for example "Rule 59210: applied."?

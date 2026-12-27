@@ -36209,3 +36209,5 @@ python-rule-service was stopped and started for criterion 10.
 Later the same day, USER asked "explain to me Q21 and Q22", then "about Q21 tell me what is the best practice. Q22 yes". Q22: the messages name the rule they are about; it is finding 7 in
 ralph/fix_plan.md, and spec 44 (part D, permitted replacements) and PROMPT.md are updated. Q21 was explained and is not answered yet. Correction to Q21 c: in Chrome a click on plain text inside `main`
 focuses `main`, so the focus does not return to the control. No code changed.
+
+USER then answered "yes to Q21.": all four interpretations stand, (c) as seen in Chrome: a click on plain text inside `main` counts as moving on. Recorded in ralph/fix_plan.md. No code changed.
