@@ -55,6 +55,11 @@ final state for this stage.
     - Measure the two lengths alternately and take the fastest of several runs of each. The long one may take at most **3 times** as long.
     - Measured on 2026-12-25: at most 2.2 with every core busy; 3.3 to 4.4 with a quadratic check. If 3 does not hold, write a Question; do not raise it.
     - The product code `domain.py` does not change. The other timing tests are not part of this.
+11. A new test in `frontend/tests/unit/app/pages.test.tsx` notices when the Tab key cannot reach the "Skip to content" link (C1 of the review of spec 42; user,
+    2026-12-27). In its own commit. The order test there stays as it is; it stays green with `hidden` on the link's row or `tabIndex={-1}` on the link.
+    - Put the body of the root layout, rendered with `renderOnServer`, into jsdom's document. Press Tab once with `@testing-library/user-event` (already installed).
+      The focus must be on "Skip to content". Tried on 2026-12-27: green on the page as it is, red for both mutations.
+    - `src/app/layout.tsx` does not change.
 
 ## Acceptance criteria
 
@@ -62,8 +67,8 @@ final state for this stage.
 2. ☐ Every command in the README's start section was run in this pass, in order, on the existing volume.
 3. ☐ Stale-doc greps over `git ls-files '*.md' 'scripts/*'` in both halves of the repo: old test counts, "no front end", old service lists. Before and after.
 4. ☐ The review file's summary table equals a count of its rows by a pasted command.
-5. ☐ No code change apart from the tab's text, the version numbers, `scripts/audit-g6.sh` and the timing test of part 10
-   (`git diff --stat`).
+5. ☐ No code change apart from the tab's text, the version numbers, `scripts/audit-g6.sh`, the timing test of part 10 and the
+   skip link test of part 11 (`git diff --stat`).
 6. ☐ Every relative link in the changed documents points to an existing file; checked by a pasted command.
 7. ☐ The README's folder table and flow diagram come before its first setup step (line numbers pasted), and every folder in the table exists.
 8. ☐ C1, with invented credentials in clones outside the repo, deleted afterwards: `NAME=old` followed by the new value as `NAME=`, `export NAME=`, `  NAME=`,
@@ -77,10 +82,12 @@ final state for this stage.
 13. ☐ In this repo, after the change: `bash scripts/audit-g6.sh "$(git merge-base HEAD main)"` exits 0. Output pasted whole.
 14. ☐ G1–G10.
 15. ☐ Part 10: the test passes 10 times in a row while other processes keep every core busy. The command and the highest ratio are pasted.
-16. ☐ Part 10, mutation: a quadratic check in `domain.py` turns the test red; restored, it is green. The number of tests is unchanged.
+16. ☐ Part 10, mutation: a quadratic check in `domain.py` turns the test red; restored, it is green. The number of Python tests is unchanged.
+17. ☐ Part 11, mutations: `hidden` on the skip link's row, then `tabIndex={-1}` on the link: the new test is red for each; restored, it is green. The front end has
+    one test more than before, and part 4 uses the new count.
 
 **Commits:** `fix: refuse ambiguous env lines in the security audit script`, `test(python): make the domain timing test independent of the load`,
-then `docs: close stage 13`
+`test(frontend): check that the Tab key reaches the skip link`, then `docs: close stage 13`
 
 **Manual — not a loop criterion:** M11, which includes the full stage run (plan ruling 25). It needs the VM.
 

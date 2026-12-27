@@ -125,7 +125,7 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
   - [ ] Reviewed
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
-  - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25)
+  - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, 2026-12-27)
   - [ ] Implemented
   - [ ] Manual M11 observed (user) — with the full stage run; needs the VM
   - [ ] Reviewed
@@ -226,8 +226,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
-- Review of spec 42, C1 (Low), for spec 45: the order test in `pages.test.tsx` stays green with `hidden` on the skip link's row or `tabIndex={-1}` on the link, so it does not notice a link the Tab key
-  cannot reach. Fix: press Tab with `user-event` and check that the link has the focus; both mutations must turn red. Spec 45 does not say so yet.
+- *Now in spec 45, part 11 and criterion 17 (user, 2026-12-27).* Review of spec 42, C1 (Low): the order test in `pages.test.tsx` stays green with `hidden` on the skip link's row or `tabIndex={-1}` on the link, so it does not notice a link the Tab key
+  cannot reach. Fix: press Tab with `user-event` and check that the link has the focus; both mutations must turn red.
 - Spec 42, for spec 43: a slow tab shows an empty `main` until it is ready (the `Suspense` fallback in `src/app/page.tsx`); put the loading text there.
 - *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
 - Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.

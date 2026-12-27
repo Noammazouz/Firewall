@@ -34225,3 +34225,14 @@ README.md, "Decisions and deviations", has the row now (commit 7c69ce8). A revie
 
 ---------- §8 VERDICT ----------
 PASS. Findings 1-5 are closed. C1 (Low) is carried to spec 45, because the link works and only a later change could break it unnoticed.
+
+
+SESSION - 2026-12-27 - SPEC 45 EXTENDED: part 11, the skip link test
+====================================================================================================
+USER: "yes, add the skip link test to spec 45. tell me the choices that you did in Q13 and Q15"
+WHAT: ralph/specs/45-stage-13-closeout.md has part 11 and criterion 17; criterion 5 and the list of commits name the new test. fix_plan.md: the approval and the note on C1.
+WHY: C1 of the review of spec 42. The order test stays green when the Tab key cannot reach the link.
+CHECKED with a temporary test, deleted afterwards: the page as it is -> 1 passed; `hidden` on the row -> 1 failed (the focus went to "FireWall"); tabIndex={-1} on the link -> 1 failed.
+BEST PRACTICE: yes. The test does what a keyboard user does, instead of looking at the HTML. No product code or test changed here.
+Q13 and Q15 were explained in the chat; they stay open until the user answers.
+SECURITY AUDIT: planning text only, no code, package or setting changed; the last full run is in the entry above.
