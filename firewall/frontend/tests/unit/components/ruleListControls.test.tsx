@@ -64,7 +64,7 @@ describe('the list on the rules tab', () => {
   ])('switches the rule %s and no other', async (value, sent) => {
     await userEvent.click(screen.getByRole('switch', { name: `Rule ${value} active` }));
     expect(jest.mocked(setRuleActive).mock.calls).toEqual([[sent]]);
-    expect(screen.getByRole('status')).toHaveTextContent('Applied.');
+    expect(screen.getByRole('status')).toHaveTextContent(`Rule ${value}: applied.`);
   });
 
   it.each([
@@ -75,6 +75,6 @@ describe('the list on the rules tab', () => {
     await userEvent.click(screen.getByRole('button', { name: `Delete rule ${value}` }));
     await userEvent.click(screen.getByRole('button', { name: `Yes, delete rule ${value}` }));
     expect(jest.mocked(deleteRule).mock.calls).toEqual([[{ id }]]);
-    expect(screen.getByRole('status')).toHaveTextContent('Applied.');
+    expect(screen.getByRole('status')).toHaveTextContent(`Rule ${value}: applied.`);
   });
 });

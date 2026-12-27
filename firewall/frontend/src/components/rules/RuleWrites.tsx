@@ -11,10 +11,15 @@ import {
   type ReactElement,
 } from 'react';
 import { tabHref } from '@/config/navigation';
+import type { RuleValue } from '@/config/rules';
 import { RULE_DIRECTION_LABELS, RULE_MODE_LABELS, PAGE_SERVER_TEXT } from '@/config/ui';
 import { WriteStatus, type ExistingRule, type WriteResult } from '@/config/writes';
 
-type Write = () => Promise<WriteResult>;
+interface Write {
+  /** The values of the rules it is about. The message names them. */
+  readonly values: readonly RuleValue[];
+  readonly send: () => Promise<WriteResult>;
+}
 
 interface Writes {
   /** Removes the result and the failure of the write before. */
@@ -72,6 +77,11 @@ export function useWrite(): OwnWrite {
   return { isPending, start, focusResult: writes?.focusResult };
 }
 
+/** What a message is about: the rule, or how many values when there are several. */
+function subjectOf(values: readonly RuleValue[]): string {
+  return values.length === 1 ? `Rule ${values[0]}` : `${values.length} values`;
+}
+
 interface Announcement {
   /** New for every result, so that a screen reader also reads a result equal to the one before. */
   readonly id: number;
@@ -89,20 +99,26 @@ function existingText({ value, mode, active, direction }: ExistingRule): string 
 }
 
 function announcementOf(
-  result: Exclude<WriteResult, { status: WriteStatus.Failed }>
+  result: Exclude<WriteResult, { status: WriteStatus.Failed }>,
+  values: readonly RuleValue[]
 ): Omit<Announcement, 'id'> {
   const existing = result.existing.map(existingText);
   if (result.status === WriteStatus.Unchanged) return { lines: existing, showsRefresh: false };
   const isPending = result.status === WriteStatus.Pending;
+  // Values that exist already were not sent, and have a line of their own.
+  const sent = values.filter(value => !result.existing.some(rule => rule.value === value));
   const outcome = isPending
-    ? `Accepted, but not applied yet. Operation ID: ${result.operationId}`
-    : 'Applied.';
-  return { lines: [outcome, ...existing], showsRefresh: isPending };
+    ? `accepted, but not applied yet. Operation ID: ${result.operationId}`
+    : 'applied.';
+  return { lines: [`${subjectOf(sent)}: ${outcome}`, ...existing], showsRefresh: isPending };
 }
 
 /**
  * Holds the one place where results are announced. It is outside the list, so that the message of a deleted rule stays
  * when its row is gone. Both regions are always there: a screen reader reads what appears inside them.
+ *
+ * They share a box whose height never changes, and a longer message scrolls inside it. Otherwise the list would move when
+ * a message comes or goes, and the second click of a double click would land on the switch of another rule.
  */
 export function RuleWrites({ children }: { readonly children: React.ReactNode }): ReactElement {
   const [announcement, setAnnouncement] = useState<Announcement>();
@@ -120,17 +136,19 @@ export function RuleWrites({ children }: { readonly children: React.ReactNode })
         setAnnouncement(undefined);
         setFailure(undefined);
       },
-      run: async (write, notes): Promise<boolean> => {
+      run: async ({ values, send }, notes): Promise<boolean> => {
         let result: WriteResult;
         try {
-          result = await write();
+          result = await send();
         } catch {
           // Not hidden: the user gets the text. The action did not answer (no network, or the request was refused),
           // and the browser has no logger of its own.
-          return fail(PAGE_SERVER_TEXT);
+          return fail(`${subjectOf(values)}: ${PAGE_SERVER_TEXT}`);
         }
-        if (result.status === WriteStatus.Failed) return fail(result.text);
-        const { lines, showsRefresh } = announcementOf(result);
+        if (result.status === WriteStatus.Failed) {
+          return fail(`${subjectOf(values)}: ${result.text}`);
+        }
+        const { lines, showsRefresh } = announcementOf(result, values);
         setAnnouncement({ id: ++lastId.current, lines: [...lines, ...notes], showsRefresh });
         return true;
       },
@@ -140,19 +158,23 @@ export function RuleWrites({ children }: { readonly children: React.ReactNode })
 
   return (
     <WriteContext value={writes}>
-      <div role="status" ref={resultRef} tabIndex={-1}>
-        {announcement?.lines.map(line => (
-          <p key={`${announcement.id} ${line}`}>{line}</p>
-        ))}
-        {announcement?.showsRefresh && (
-          // A full page load, not `Link`: it has to read the API again.
-          <a href={tabHref('rules')} className="underline">
-            Refresh
-          </a>
-        )}
-      </div>
-      <div role="alert" className="text-red-700">
-        {failure && <p key={failure.id}>{failure.text}</p>}
+      {/* The padding leaves room for the focus outline, which the box would cut off. */}
+      <div className="-m-1 h-32 shrink-0 overflow-y-auto p-1 wrap-anywhere sm:h-20">
+        {/* First, so that a long result does not push a failure out of sight. */}
+        <div role="alert" className="text-red-700">
+          {failure && <p key={failure.id}>{failure.text}</p>}
+        </div>
+        <div role="status" ref={resultRef} tabIndex={-1}>
+          {announcement?.lines.map(line => (
+            <p key={`${announcement.id} ${line}`}>{line}</p>
+          ))}
+          {announcement?.showsRefresh && (
+            // A full page load, not `Link`: it has to read the API again.
+            <a href={tabHref('rules')} className="underline">
+              Refresh
+            </a>
+          )}
+        </div>
       </div>
       {children}
     </WriteContext>

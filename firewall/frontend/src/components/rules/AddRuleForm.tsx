@@ -84,11 +84,14 @@ export function AddRuleForm(): ReactElement {
     const { values } = parseValues(type, text);
     const input = type === RuleType.Ip ? { type, mode, direction, values } : { type, mode, values };
     const notes = duplicates > 0 ? [duplicatesText(duplicates)] : [];
-    start(() => addRules(input), {
-      notes,
-      onAccepted: () => setText(''),
-      returnFocus: () => textRef.current,
-    });
+    start(
+      { values, send: () => addRules(input) },
+      {
+        notes,
+        onAccepted: () => setText(''),
+        returnFocus: () => textRef.current,
+      }
+    );
   };
 
   return (

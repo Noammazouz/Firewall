@@ -73,7 +73,7 @@ describe('the add form', () => {
         },
       ],
     ]);
-    expect(status()).toBe('Applied.');
+    expect(status()).toBe('2 values: applied.');
     expect(values()).toHaveValue('');
   });
 
@@ -132,7 +132,7 @@ describe('the add form', () => {
     expect(jest.mocked(addRules).mock.calls[0]?.[0]).toMatchObject({
       values: { length: 100 },
     });
-    expect(status()).toBe('Applied.2 duplicates are counted once.');
+    expect(status()).toBe('100 values: applied.2 duplicates are counted once.');
   });
 
   it('refuses 101 values', async () => {
@@ -185,7 +185,7 @@ describe('the add form', () => {
     show();
     await type('1.1.1.1');
     await add();
-    expect(alerts()).toBe('No broker.');
+    expect(alerts()).toBe('Rule 1.1.1.1: No broker.');
     expect(status()).toBe('');
     expect(values()).toHaveValue('1.1.1.1');
   });
@@ -196,7 +196,7 @@ describe('the add form', () => {
     await type('1.1.1.1');
     await add();
     expect(alerts()).toBe(
-      'The page could not reach its own server. Check the list before you try again.'
+      'Rule 1.1.1.1: The page could not reach its own server. Check the list before you try again.'
     );
     expect(values()).toHaveValue('1.1.1.1');
   });
@@ -208,7 +208,7 @@ describe('the add form', () => {
     show();
     await type('1.1.1.1');
     await add();
-    expect(status()).toBe('Accepted, but not applied yet. Operation ID: op-9Refresh');
+    expect(status()).toBe('Rule 1.1.1.1: accepted, but not applied yet. Operation ID: op-9Refresh');
     expect(
       within(screen.getByRole('status')).getByRole('link', { name: 'Refresh' })
     ).toHaveAttribute('href', '/?tab=rules');
@@ -303,7 +303,7 @@ describe("a rule's controls", () => {
     expect(trash('203.0.113.130')).toBeDisabled();
     expect(toggle('203.0.113.130')).toBeDisabled();
     await end(APPLIED);
-    expect(status()).toBe('Applied.');
+    expect(status()).toBe('Rule 203.0.113.130: applied.');
   });
 
   it('shows a failure as an alert', async () => {
@@ -311,7 +311,7 @@ describe("a rule's controls", () => {
     show();
     await user.click(trash('203.0.113.130'));
     await user.click(confirm());
-    expect(alerts()).toBe('Refused.');
+    expect(alerts()).toBe('Rule 203.0.113.130: Refused.');
   });
 });
 
@@ -337,19 +337,19 @@ describe('while the next write runs', () => {
   it('does not show the result of the one before', async () => {
     show();
     await user.click(switchOf('203.0.113.130'));
-    expect(status()).toBe('Applied.');
+    expect(status()).toBe('Rule 203.0.113.130: applied.');
     const end = held(deleteRule);
     await deleteFirst();
     expect(status()).toBe('');
     await end(APPLIED);
-    expect(status()).toBe('Applied.');
+    expect(status()).toBe('Rule 203.0.113.130: applied.');
   });
 
   it('does not show the failure of the one before', async () => {
     jest.mocked(setRuleActive).mockResolvedValue({ status: WriteStatus.Failed, text: 'Refused.' });
     show();
     await user.click(switchOf('203.0.113.130'));
-    expect(alerts()).toBe('Refused.');
+    expect(alerts()).toBe('Rule 203.0.113.130: Refused.');
     const end = held(addRules);
     await type('1.1.1.1');
     await add();
@@ -376,6 +376,65 @@ describe('while the next write runs', () => {
     await endSecond(result);
     expect(changes).toBeGreaterThan(0);
     observer.disconnect();
+  });
+});
+
+describe('the messages', () => {
+  const REFUSED: WriteResult = { status: WriteStatus.Failed, text: 'Refused.' };
+
+  it.each([
+    ['results', APPLIED, status, 'applied.'],
+    ['failures', REFUSED, alerts, 'Refused.'],
+  ])('name their own rule when two writes overlap: %s', async (_case, result, shown, outcome) => {
+    const endFirst = held(setRuleActive);
+    const endSecond = held(deleteRule);
+    show();
+    await user.click(switchOf('59200'));
+    await deleteFirst();
+    await endFirst(result);
+    expect(shown()).toBe(`Rule 59200: ${outcome}`);
+    await endSecond(result);
+    expect(shown()).toBe(`Rule 203.0.113.130: ${outcome}`);
+  });
+
+  it('name the one value that was sent when the other exists already', async () => {
+    jest.mocked(addRules).mockResolvedValue({
+      ...APPLIED,
+      existing: [{ value: '1.1.1.1', mode: RuleMode.Blacklist, active: true }],
+    });
+    show();
+    await type('1.1.1.1 2.2.2.2');
+    await add();
+    expect(status()).toBe(
+      'Rule 2.2.2.2: applied.1.1.1.1 already exists as blacklist. It was not changed.'
+    );
+  });
+
+  it('give the number of values when an add of several fails', async () => {
+    jest.mocked(addRules).mockResolvedValue(REFUSED);
+    show();
+    await type('1.1.1.1 2.2.2.2');
+    await add();
+    expect(alerts()).toBe('2 values: Refused.');
+  });
+
+  // jsdom has no layout, so this pins what keeps the list in its place: the double click that switched the next rule too.
+  it.each([
+    ['result', APPLIED, status],
+    ['failure', REFUSED, alerts],
+  ])('leave the list where it is: %s', async (_case, result, shown) => {
+    jest.mocked(setRuleActive).mockResolvedValue(result);
+    show();
+    const box = screen.getByRole('status').parentElement as HTMLElement;
+    expect(box).toContainElement(screen.getByRole('alert'));
+    expect(box).toHaveClass('h-32', 'sm:h-20', 'shrink-0', 'overflow-y-auto');
+    /** Everything on the page except what is inside the box. */
+    const around = (): string => document.body.innerHTML.replace(box.innerHTML, '');
+    const before = around();
+    expect(before).not.toBe(document.body.innerHTML);
+    await user.click(switchOf('59200'));
+    expect(shown()).not.toBe('');
+    expect(around()).toBe(before);
   });
 });
 

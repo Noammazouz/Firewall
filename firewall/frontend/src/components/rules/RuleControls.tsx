@@ -48,9 +48,10 @@ export function RuleControls({ id, value, active }: RuleControlsProps): ReactEle
         disabled={isPending}
         onClick={() => {
           isDeleting.current = false;
-          start(() => setRuleActive({ id, active: !active }), {
-            returnFocus: () => switchRef.current,
-          });
+          start(
+            { values: [value], send: () => setRuleActive({ id, active: !active }) },
+            { returnFocus: () => switchRef.current }
+          );
         }}
         className={`h-6 w-11 rounded-full p-0.5 disabled:opacity-50 ${active ? 'bg-slate-900' : 'bg-slate-500'}`}
       >
@@ -70,7 +71,10 @@ export function RuleControls({ id, value, active }: RuleControlsProps): ReactEle
             onClick={() => {
               setConfirming(false);
               isDeleting.current = true;
-              start(() => deleteRule({ id }), { returnFocus: () => deleteRef.current });
+              start(
+                { values: [value], send: () => deleteRule({ id }) },
+                { returnFocus: () => deleteRef.current }
+              );
             }}
             className={`${BUTTON} text-red-700`}
           >
