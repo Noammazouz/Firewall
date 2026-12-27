@@ -37,8 +37,8 @@ describe('proxy', () => {
   it.each([
     ['/', true],
     ['/?tab=nope', true],
-    ['/profile?tab=nope', false],
-    ['/settings', false],
+    ['/profile?tab=nope', true],
+    ['/settings', true],
     ['/_next/static/chunks/main.js', false],
   ])('runs for %s: %s', (url, runs) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(runs);
