@@ -36211,3 +36211,615 @@ ralph/fix_plan.md, and spec 44 (part D, permitted replacements) and PROMPT.md ar
 focuses `main`, so the focus does not return to the control. No code changed.
 
 USER then answered "yes to Q21.": all four interpretations stand, (c) as seen in Chrome: a click on plain text inside `main` counts as moving on. Recorded in ralph/fix_plan.md. No code changed.
+
+## SPEC 44: pass 3, review findings 6 and 7 (Ralph loop, implementer; run by Opus 5.6, not Sonnet, 2026-12-27)
+User request: run `ralph/PROMPT.md` (it is `firewall/ralph/PROMPT.md`; the loop was started in the repo root). Base of the spec: `491a15c`. Base of this pass: `fe61670`.
+Commits: `c441cfe` (fix), `6509256` (test counts), `58d3d41` (one more test), and this entry.
+
+### What, why, best practice
+- **What:** `RuleWrites.tsx`: the result and the failure are now in one box with a fixed height (128 px, 80 px from 640 px width). A longer message scrolls inside it, and the failure comes first in it.
+  Every message starts with what it is about: "Rule 59210: applied.", "Rule 59210: accepted, but not applied yet. ...", "Rule 59210: The message broker is not reachable. ...". An add of
+  several values says "3 values: applied.". `useWrite().start` takes the values of the write together with the call.
+- **Why:** findings 6 and 7. The messages were in the page's flow above the list, so the list moved by 24 to 72 px when one came or went, and the second click of a double click hit the next rule.
+- **Best practice:** yes: reserving the space is the usual way to avoid a layout shift. Trade-off: the box is empty most of the time. A message floating over the page would need no space, but could
+  cover the switches. jsdom has no layout, so the tests can pin only the structure.
+- **Next.js API:** none new in this pass.
+
+### Findings
+6. [x] Measured in headless Chrome, below: one position of the rows for each message, at 1280 and 360 px, up to 30 lines; a double click on a switch while a message shows sends one request. On
+  `fe61670` the same script shows two requests for two rules. Tests: "leave the list where it is: result / failure". Mutations 6a-6d are red. Findings 2 and 3 stay closed: their mutations are red and Chrome
+  shows the old text gone 120 ms after the first click, and the focus on the switch, in the values box, and on the result after a delete.
+7. [x] Tests: "name their own rule when two writes overlap" (results and failures), "name the one value that was sent when the other exists already", "give the number of values when an add of several
+  fails". Mutations 7a-7e are red.
+
+**A regression that the mutations found:** with the names, 2c and 2d (the same key for equal messages) stayed green, because the test of finding 2 uses two rules, whose messages are no longer equal. Its
+input stays as it is; the new test "change the status / alert region again for an equal message about one rule" pins it. After it both are red again.
+
+### Browser measurement
+Not M10. Headless Chrome with real mouse events, the production build, and a stand-in API with rules in memory: so the user's rules, rule 195 among them, could not be reached, and each kind of answer could be
+produced. Run in `frontend/` after `npm run build` as `node browser.mjs`:
+```
+// node browser.mjs, run in frontend/ after `npm run build`. Starts a stand-in API (rules in memory), the production build and headless Chrome.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const API = 3999, WEB = 3101, CDP = 9333;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let mode = 'apply', rules = [], writes = [];
+const LONG = `s13-${'a'.repeat(55)}.${'b'.repeat(60)}.example.test`;
+const make = (id, type, value) => ({ id, userId: 1, type, mode: 'blacklist', direction: 'any', value, active: true, expiresAt: null });
+const reset = () => { rules = [...[59210, 59211, 59212, 59213].map((v, i) => make(10 + i, 'port', v)), make(5, 'domain', 's13-a.example.test')]; writes = []; mode = 'apply'; };
+const group = t => ({ blacklist: rules.filter(r => r.type === t), whitelist: [] });
+const api = createServer(async (req, res) => {
+  let body = ''; for await (const c of req) body += c;
+  const send = (s, o) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (req.method === 'GET') return send(200, { ips: group('ip'), domains: group('domain'), ports: group('port') });
+  const b = JSON.parse(body); writes.push(`${req.method} ${JSON.stringify(b)}`);
+  if (mode === '503') return send(503, { status: 'error', code: 'MESSAGE_BROKER_UNAVAILABLE', message: 'x' });
+  if (mode === '500') return send(500, { status: 'error', code: 'INTERNAL_SERVER_ERROR', message: 'x' });
+  if (mode === 'apply') {
+    if (req.method === 'PATCH') rules = rules.map(r => (b.ids.includes(r.id) ? { ...r, active: b.active } : r));
+    if (req.method === 'DELETE') rules = rules.filter(r => !b.ids.includes(r.id));
+  }
+  send(202, { status: 'accepted', operation_id: '0b4f7f0e-1d1c-4c39-9d59-0f3b9a1c2d3e' });
+}).listen(API, '127.0.0.1');
+const web = spawn(process.execPath, ['scripts/start.mjs'], { stdio: 'ignore', env: { ...process.env, ENV: 'production', PORT: String(WEB), SERVER_URL: `http://127.0.0.1:${API}`, FIREWALL_USER_ID: '1' } });
+const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${CDP}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'cdp-'))}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+let ws;
+try {
+  const until = async f => { for (let i = 0; i < 150; i++) { try { const v = await f(); if (v) return v; } catch {} await sleep(200); } throw new Error('timeout'); };
+  await until(async () => (await fetch(`http://127.0.0.1:${WEB}/`)).ok);
+  const page = await until(async () => (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find(t => t.type === 'page'));
+  ws = new WebSocket(page.webSocketDebuggerUrl); await new Promise(r => (ws.onopen = r));
+  let n = 0; const waiting = new Map(), problems = [];
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+    if (m.method === 'Runtime.exceptionThrown' || (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error')) problems.push(JSON.stringify(m.params).slice(0, 300)); };
+  const cdp = (method, params = {}) => new Promise(r => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+  const js = async expression => { const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  await cdp('Runtime.enable'); await cdp('Page.enable');
+  const HELP = `
+    window.region = r => document.querySelector('main [role=' + r + ']:not(form *)');
+    window.message = () => region('status').innerText + region('alert').innerText;
+    window.sw = v => document.querySelector('[role=switch][aria-label="Rule ' + v + ' active"]');
+    window.tops = () => [...document.querySelectorAll('tbody tr')].map(r => Math.round((r.getBoundingClientRect().top + scrollY) * 10) / 10).join(',');
+    window.watch = () => { window.seen = new Set(); const f = () => { seen.add(tops()); window.raf = requestAnimationFrame(f); }; cancelAnimationFrame(window.raf); f(); };`;
+  const open = async width => { reset(); await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${WEB}/?tab=rules` }); await sleep(500); await until(() => js(`!!document.querySelector('tbody tr')`)); await sleep(700); await js(HELP); };
+  const click = async (x, y, clickCount = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount }); };
+  const spot = sel => js(`(() => { const e = ${sel}; e.scrollIntoView({ block: 'center', inline: 'center' }); const b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+  const done = async () => { await until(() => js(`message() !== '' && !document.querySelector('main button:disabled')`)); await sleep(400); };
+  const press = async sel => { await click(...(await spot(sel))); };
+  for (const width of [1280, 360]) {
+    console.log(`##### ${width} px`);
+    for (const m of ['apply', 'pending', '503', '500']) {
+      await open(width);
+      if (m === 'pending') { rules.push(make(4, 'domain', LONG)); await cdp('Page.reload'); await sleep(1500); await js(HELP); }
+      mode = m;
+      const target = m === 'pending' ? LONG : 59212;
+      await spot(`sw(59212)`); await js('watch()');
+      await press(`sw('${target}')`); await done();
+      const focus = await js(`document.activeElement.getAttribute('aria-label')`);
+      const box = await js(`(() => { const s = region('status'), a = region('alert'), b = s.parentElement, i = s.innerText ? s : a; return { text: message(), lines: Math.round(i.getBoundingClientRect().height / 24), needs: b.scrollHeight, has: b.clientHeight, sideways: document.documentElement.scrollWidth > innerWidth }; })()`);
+      if (m === 'apply' || m === '500') writeFileSync(`shot-${width}-${m}.png`, Buffer.from((await cdp('Page.captureScreenshot')).data, 'base64'));
+      const before = writes.length; mode = 'apply';
+      const [x, y] = await spot('sw(59212)');
+      await click(x, y); await sleep(120); await click(x, y, 2);
+      const cleared = await js(`message() === ''`);
+      await done();
+      console.log(`${m}: "${box.text.replaceAll('\n', ' | ')}"\n   message lines ${box.lines}, box ${box.has} px, content ${box.needs} px, page scrolls sideways: ${box.sideways}`);
+      console.log(`   different row positions seen: ${await js('seen.size')} ${await js('[...seen].slice(0,3).join(" / ")')}`);
+      console.log(`   double click while it shows -> ${writes.length - before} request(s): ${writes.slice(before).join('  ')}; old text gone 120 ms after the first click: ${cleared}; then "${await js('message()')}"`);
+      console.log(`   focus after the single click: ${focus}`);
+    }
+    // Many lines: 30 values that exist already.
+    await open(width); rules = [...Array(30)].map((_, i) => make(100 + i, 'port', 59220 + i));
+    await cdp('Page.reload'); await sleep(1500); await js(HELP);
+    await js(`(() => { const s = document.querySelector('select'); s.value = 'port'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await press(`document.querySelector('textarea')`); await cdp('Input.insertText', { text: rules.map(r => r.value).join(' ') }); await js('watch()');
+    await press(`document.querySelector('form button')`); await done();
+    console.log(`30 existing values: lines ${await js(`region('status').children.length`)}, different row positions seen: ${await js('seen.size')}, focus: ${await js('document.activeElement.tagName')}, requests: ${writes.length}`);
+    console.log(`   box: ${await js(`(() => { const b = region('status').parentElement; return b.clientHeight + ' px, content ' + b.scrollHeight + ' px'; })()`)}`);
+    // Delete with the mouse: the focus goes to the result.
+    await press(`document.querySelector('[aria-label="Delete rule 59240"]')`); await sleep(100);
+    await press(`document.querySelector('[aria-label="Yes, delete rule 59240"]')`); await done();
+    console.log(`delete: "${await js('message()')}", focus: ${await js(`document.activeElement.getAttribute('role')`)}`);
+  }
+  console.log(`page errors: ${problems.length} ${problems.join('\n')}`);
+} finally { ws?.close(); chrome.kill(); web.kill(); api.closeAllConnections(); api.close(); }
+process.exit(0);
+```
+Before, `fe61670`:
+```
+##### 1280 px
+apply: "Applied."
+   message lines 1, box 702 px, content 702 px, page scrolls sideways: false
+   different row positions seen: 2 593,625.5,658.5,691.5,724.5 / 617,649.5,682.5,715.5,748.5
+   double click while it shows -> 2 request(s): PATCH {"ids":[12],"active":true}  PATCH {"ids":[11],"active":false}; old text gone 120 ms after the first click: true; then "Applied."
+   focus after the single click: Rule 59212 active
+pending: "Accepted, but not applied yet. Operation ID: 0b4f7f0e-1d1c-4c39-9d59-0f3b9a1c2d3e |  | Refresh"
+   message lines 2, box 953 px, content 953 px, page scrolls sideways: false
+   different row positions seen: 3 593,655.5,718.5,781.5,844.5,907.5 / 641,703.5,766.5,829.5,892.5,955.5 / 617,679.5,742.5,805.5,868.5,931.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Applied."
+   focus after the single click: Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test active
+503: "The message broker is not reachable. Check the list before you try again."
+   message lines 1, box 702 px, content 702 px, page scrolls sideways: false
+   different row positions seen: 2 593,625.5,658.5,691.5,724.5 / 617,649.5,682.5,715.5,748.5
+   double click while it shows -> 2 request(s): PATCH {"ids":[12],"active":false}  PATCH {"ids":[11],"active":false}; old text gone 120 ms after the first click: true; then "Applied."
+   focus after the single click: Rule 59212 active
+500: "The firewall API reported an error. The change may or may not be applied: check the list before you try again."
+   message lines 1, box 702 px, content 702 px, page scrolls sideways: false
+   different row positions seen: 2 593,625.5,658.5,691.5,724.5 / 617,649.5,682.5,715.5,748.5
+   double click while it shows -> 2 request(s): PATCH {"ids":[12],"active":false}  PATCH {"ids":[11],"active":false}; old text gone 120 ms after the first click: true; then "Applied."
+   focus after the single click: Rule 59212 active
+30 existing values: lines 30, different row positions seen: 2, focus: TEXTAREA, requests: 0
+   box: 2222 px, content 2222 px
+delete: "Applied.", focus: status
+##### 360 px
+apply: "Applied."
+   message lines 1, box 1055 px, content 1055 px, page scrolls sideways: false
+   different row positions seen: 2 986,1048.5,1111.5,1174.5,1237.5 / 1010,1072.5,1135.5,1198.5,1261.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":true}; old text gone 120 ms after the first click: true; then "Applied."
+   focus after the single click: Rule 59212 active
+pending: "Accepted, but not applied yet. Operation ID: 0b4f7f0e-1d1c-4c39-9d59-0f3b9a1c2d3e |  | Refresh"
+   message lines 3, box 1166 px, content 1166 px, page scrolls sideways: false
+   different row positions seen: 3 986,1048.5,1111.5,1174.5,1237.5,1300.5 / 1058,1120.5,1183.5,1246.5,1309.5,1372.5 / 1010,1072.5,1135.5,1198.5,1261.5,1324.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Applied."
+   focus after the single click: Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test active
+503: "The message broker is not reachable. Check the list before you try again."
+   message lines 2, box 1079 px, content 1079 px, page scrolls sideways: false
+   different row positions seen: 3 986,1048.5,1111.5,1174.5,1237.5 / 1034,1096.5,1159.5,1222.5,1285.5 / 1010,1072.5,1135.5,1198.5,1261.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Applied."
+   focus after the single click: Rule 59212 active
+500: "The firewall API reported an error. The change may or may not be applied: check the list before you try again."
+   message lines 3, box 1103 px, content 1103 px, page scrolls sideways: false
+   different row positions seen: 3 986,1048.5,1111.5,1174.5,1237.5 / 1058,1120.5,1183.5,1246.5,1309.5 / 1010,1072.5,1135.5,1198.5,1261.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Applied."
+   focus after the single click: Rule 59212 active
+30 existing values: lines 30, different row positions seen: 2, focus: TEXTAREA, requests: 0
+   box: 3977 px, content 3977 px
+delete: "Applied.", focus: status
+page errors: 0
+```
+After, `c441cfe` (the component is unchanged since):
+```
+##### 1280 px
+apply: "Rule 59212: applied."
+   message lines 1, box 80 px, content 80 px, page scrolls sideways: false
+   different row positions seen: 1 649,681.5,714.5,747.5,780.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":true}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+pending: "Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test: accepted, but not applied yet. Operation ID: 0b4f7f0e-1d1c-4c39-9d59-0f3b9a1c2d3e |  | Refresh"
+   message lines 3, box 80 px, content 80 px, page scrolls sideways: false
+   different row positions seen: 1 649,711.5,774.5,837.5,900.5,963.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test active
+503: "Rule 59212: The message broker is not reachable. Check the list before you try again."
+   message lines 1, box 80 px, content 80 px, page scrolls sideways: false
+   different row positions seen: 1 649,681.5,714.5,747.5,780.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+500: "Rule 59212: The firewall API reported an error. The change may or may not be applied: check the list before you try again."
+   message lines 1, box 80 px, content 80 px, page scrolls sideways: false
+   different row positions seen: 1 649,681.5,714.5,747.5,780.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+30 existing values: lines 30, different row positions seen: 1, focus: TEXTAREA, requests: 0
+   box: 80 px, content 728 px
+delete: "Rule 59240: applied.", focus: status
+##### 360 px
+apply: "Rule 59212: applied."
+   message lines 1, box 128 px, content 128 px, page scrolls sideways: false
+   different row positions seen: 1 1090,1152.5,1215.5,1278.5,1341.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":true}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+pending: "Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test: accepted, but not applied yet. Operation ID: 0b4f7f0e-1d1c-4c39-9d59-0f3b9a1c2d3e |  | Refresh"
+   message lines 9, box 128 px, content 224 px, page scrolls sideways: false
+   different row positions seen: 1 1090,1152.5,1215.5,1278.5,1341.5,1404.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test active
+503: "Rule 59212: The message broker is not reachable. Check the list before you try again."
+   message lines 3, box 128 px, content 128 px, page scrolls sideways: false
+   different row positions seen: 1 1090,1152.5,1215.5,1278.5,1341.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+500: "Rule 59212: The firewall API reported an error. The change may or may not be applied: check the list before you try again."
+   message lines 3, box 128 px, content 128 px, page scrolls sideways: false
+   different row positions seen: 1 1090,1152.5,1215.5,1278.5,1341.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+30 existing values: lines 30, different row positions seen: 1, focus: TEXTAREA, requests: 0
+   box: 128 px, content 1448 px
+delete: "Rule 59240: applied.", focus: status
+page errors: 0
+```
+At 360 px the rows are 63 px high, so before the fix the second click missed the next switch; the rows moved there too.
+
+### Mutations
+`python -I -X utf8 mutate.py` in `frontend/`. Names in the arguments run only those:
+```
+import subprocess,re
+R='src/components/rules/'; A='src/server/actions/rules.ts'; W=R+'RuleWrites.tsx'; C=R+'RuleControls.tsx'
+STATUS=re.search(r'        <div role="status".*?\n        </div>\n', open(W,encoding='utf-8').read(), re.S).group(0)
+M=[
+ ('6a the box grows with its text', W, '-m-1 h-32 ', '-m-1 min-h-32 '),
+ ('6b no fixed height from 640 px', W, ' sm:h-20', ' sm:h-auto'),
+ ('6c a long text runs out of the box', W, 'overflow-y-auto ', ''),
+ ('6d the result outside the box', W, STATUS+'      </div>\n', '      </div>\n'+STATUS),
+ ('7a results without the name', W, '`${subjectOf(sent)}: ${outcome}`', 'outcome'),
+ ('7b failures without the name', W, 'fail(`${subjectOf(values)}: ${result.text}`)', 'fail(result.text)'),
+ ('7c no answer without the name', W, 'fail(`${subjectOf(values)}: ${PAGE_SERVER_TEXT}`)', 'fail(PAGE_SERVER_TEXT)'),
+ ('7d existing values counted as sent', W, 'subjectOf(sent)', 'subjectOf(values)'),
+ ('7e only the first of several values', W, 'values.length === 1 ?', 'values.length > 0 ?'),
+ ('1a no RuleControls in the list', R+'RuleList.tsx', '<RuleControls key="controls" id={rule.id} value={rule.value} active={rule.active} />', 'null'),
+ ('1b active={!rule.active}', R+'RuleList.tsx', 'active={rule.active}', 'active={!rule.active}'),
+ ('1c id={rule.id + 1}', R+'RuleList.tsx', 'id={rule.id}', 'id={rule.id + 1}'),
+ ('1d tab without RuleWrites', 'src/components/tabs/FirewallRulesTab.tsx', "      <RuleWrites>\n        <AddRuleForm />\n        <Suspense fallback={<Loading />}>\n          <RuleList />\n        </Suspense>\n      </RuleWrites>", "      <AddRuleForm />\n      <Suspense fallback={<Loading />}>\n        <RuleList />\n      </Suspense>"),
+ ('2a no clearing', W, '    writes?.clear();\n', ''),
+ ('2b clearing inside the transition', W, '    writes?.clear();\n    returnTo.current = returnFocus;\n    startTransition(async () => {\n', '    returnTo.current = returnFocus;\n    startTransition(async () => {\n      writes?.clear();\n'),
+ ('2c same key for every result', W, 'key={`${announcement.id} ${line}`}', 'key={line}'),
+ ('2d same key for every failure', W, 'key={failure.id}', 'key="failure"'),
+ ('3a no return of the focus after a write', W, '    focusIfLost(returnTo.current?.());\n', ''),
+ ('3b no focus after Cancel', C, 'isCancelled.current = true;', 'isCancelled.current = false;'),
+ ('3c no focus when a deleted row goes', C, 'queueMicrotask(focusResult)', 'undefined'),
+ ('3d focus taken from a user who moved on', W, 'if (active === null || active === document.body) target?.focus();', 'if (active !== target) target?.focus();'),
+ ('4 a 500 read as a refusal', A, '    if (failure.isServerError) return failed(SERVER_ERROR_TEXT);\n', ''),
+ ('5 the old broker text', 'src/config/ui.ts', "'The message broker is not reachable. Check the list before you try again.'", "'The message broker is not reachable. Nothing was changed. Try again later.'"),
+ ('11a skip validation of addRules', A, 'addSchema.safeParse(input)', '{ success: true, data: input } as any'),
+ ('11a skip validation of setRuleActive', A, 'switchSchema.safeParse(input)', '{ success: true, data: input } as any'),
+ ('11a skip validation of deleteRule', A, 'deleteSchema.safeParse(input)', '{ success: true, data: input } as any'),
+ ('11b send direction for ports', 'src/server/firewallApi.ts', '...(input.type === RuleType.Ip && { direction: input.direction }),', "...(input.type === RuleType.Ip && { direction: input.direction }), ...(input.type === RuleType.Port && { direction: 'any' }),"),
+ ('11c treat 202 as applied', A, 'await becomesVisible(isVisible)', 'true'),
+ ('16a accept every host', 'src/proxy.ts', "!isAllowedHost(request.headers.get('host') ?? '')", 'false'),
+ ('16b compare the host with startsWith', 'src/config/hosts.ts', "ALLOWED_HOST_NAMES.has(host.toLowerCase().replace(PORT_SUFFIX, ''))", '[...ALLOWED_HOST_NAMES].some(name => host.toLowerCase().startsWith(name))'),
+ ('16c matcher back to /', 'src/proxy.ts', "matcher: '/((?!_next/static/).*)'", "matcher: '/'"),
+ ('16d remove the framing headers', 'next.config.ts', "headers: async () => [{ source: '/:path*', headers: FRAME_HEADERS }],", ''),
+ ('8 the switch stays enabled while pending', C, 'aria-label={`Rule ${value} active`}\n        disabled={isPending}', 'aria-label={`Rule ${value} active`}'),
+ ('6 (spec) send existing values too', A, 'values: fresh })', 'values: [...values] })'),
+]
+import sys
+for name,path,old,new in [m for m in M if len(sys.argv)<2 or m[0][:2] in sys.argv[1:]]:
+    raw=open(path,'rb').read(); s=raw.decode()
+    assert s.count(old)==1,(name,s.count(old))
+    open(path,'w',encoding='utf-8',newline='').write(s.replace(old,new))
+    try:
+        r=subprocess.run('npx jest',shell=True,capture_output=True,text=True,encoding='utf-8',errors='replace')
+        print(f"{name}: {re.findall(r'^Tests:.*$',r.stdout+r.stderr,re.M)[-1]}",flush=True)
+    finally:
+        open(path,'wb').write(raw)
+```
+All of them on `6509256`, 486 tests:
+```
+6a the box grows with its text: Tests:       2 failed, 484 passed, 486 total
+6b no fixed height from 640 px: Tests:       2 failed, 484 passed, 486 total
+6c a long text runs out of the box: Tests:       2 failed, 484 passed, 486 total
+6d the result outside the box: Tests:       2 failed, 484 passed, 486 total
+7a results without the name: Tests:       19 failed, 467 passed, 486 total
+7b failures without the name: Tests:       11 failed, 475 passed, 486 total
+7c no answer without the name: Tests:       1 failed, 485 passed, 486 total
+7d existing values counted as sent: Tests:       1 failed, 485 passed, 486 total
+7e only the first of several values: Tests:       3 failed, 483 passed, 486 total
+1a no RuleControls in the list: Tests:       6 failed, 480 passed, 486 total
+1b active={!rule.active}: Tests:       3 failed, 483 passed, 486 total
+1c id={rule.id + 1}: Tests:       6 failed, 480 passed, 486 total
+1d tab without RuleWrites: Tests:       6 failed, 480 passed, 486 total
+2a no clearing: Tests:       8 failed, 478 passed, 486 total
+2b clearing inside the transition: Tests:       8 failed, 478 passed, 486 total
+2c same key for every result: Tests:       486 passed, 486 total
+2d same key for every failure: Tests:       486 passed, 486 total
+3a no return of the focus after a write: Tests:       4 failed, 482 passed, 486 total
+3b no focus after Cancel: Tests:       1 failed, 485 passed, 486 total
+3c no focus when a deleted row goes: Tests:       2 failed, 484 passed, 486 total
+3d focus taken from a user who moved on: Tests:       1 failed, 485 passed, 486 total
+4 a 500 read as a refusal: Tests:       1 failed, 485 passed, 486 total
+5 the old broker text: Tests:       1 failed, 485 passed, 486 total
+11a skip validation of addRules: Tests:       21 failed, 465 passed, 486 total
+11a skip validation of setRuleActive: Tests:       11 failed, 475 passed, 486 total
+11a skip validation of deleteRule: Tests:       9 failed, 477 passed, 486 total
+11b send direction for ports: Tests:       3 failed, 483 passed, 486 total
+11c treat 202 as applied: Tests:       13 failed, 473 passed, 486 total
+16a accept every host: Tests:       13 failed, 473 passed, 486 total
+16b compare the host with startsWith: Tests:       5 failed, 481 passed, 486 total
+16c matcher back to /: Tests:       8 failed, 478 passed, 486 total
+16d remove the framing headers: Tests:       6 failed, 480 passed, 486 total
+8 the switch stays enabled while pending: Tests:       9 failed, 477 passed, 486 total
+6 (spec) send existing values too: Tests:       1 failed, 485 passed, 486 total
+```
+After the new test, on the tree of `58d3d41`, `mutate.py 2c 2d 7a 7b` (488 tests):
+```
+7a results without the name: Tests:       20 failed, 468 passed, 488 total
+7b failures without the name: Tests:       12 failed, 476 passed, 488 total
+2c same key for every result: Tests:       1 failed, 487 passed, 488 total
+2d same key for every failure: Tests:       1 failed, 487 passed, 488 total
+```
+`git status --short` showed nothing but the new test afterwards; restored: 488 passed. The other mutations were not run again after the test was added; it only adds two cases.
+
+### Criteria, run again in this pass
+1-8 [x] in the 488 tests (gates below). 11, 16 [x] under "Mutations".
+9. [x] `npm run test:system`, queue before it: `messages=0 consumers=1`:
+```
+ip 203.0.113.130: added {"id":2910,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: switched off {"id":2910,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: switched on {"id":2910,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"ip","value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: deleted
+domain s13-write.example.test: added {"id":2911,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: switched off {"id":2911,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: switched on {"id":2911,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"domain","value":"s13-write.example.test","direction":"any"}
+domain s13-write.example.test: deleted
+port 59200: added {"id":2912,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: switched off {"id":2912,"userId":1,"mode":"blacklist","active":false,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: switched on {"id":2912,"userId":1,"mode":"blacklist","active":true,"expiresAt":null,"type":"port","value":59200,"direction":"any"}
+port 59200: deleted
+final GET: rules with 203.0.113.130, s13-write.example.test, 59200: []
+Test Suites: 1 passed, 1 total
+Tests:       3 passed, 3 total
+```
+10, 13, 14, 15. [x] `pending.sh`, `hosts.sh` and `action.sh` as printed in the pass 1 entry, unchanged (the action IDs of this build are the same), against the dev container and a production build on port 3101
+(`ENV=production PORT=3101 SERVER_URL=http://localhost:3000 FIREWALL_USER_ID=1 node scripts/start.mjs`), stopped afterwards:
+```
+##### hosts dev
+127.0.0.1:3001         / -> 200
+localhost:3001         / -> 200
+LOCALHOST              / -> 200
+evil.test              /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test              /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+API requests logged during the refused ones: 0
+== curl -D - /
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /profile
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /settings
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /?tab=nope
+HTTP/1.1 404 Not Found
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+##### hosts prod
+127.0.0.1:3001         / -> 200
+localhost:3001         / -> 200
+LOCALHOST              / -> 200
+evil.test              /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test              /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+API requests logged during the refused ones: 0
+== curl -D - /
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /profile
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /settings
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /?tab=nope
+HTTP/1.1 404 Not Found
+x-frame-options: DENY
+content-security-policy: frame-ancestors 'none'
+no Host, HTTP/1.0, port 3001: This host name is not allowed. [403]
+no Host, HTTP/1.0, port 3101: This host name is not allowed. [403]
+##### action
+== foreign origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://evil.test
+   answer: [500]
+   API requests logged: 0
+== null origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: null
+   answer: [500]
+   API requests logged: 0
+== foreign host and origin: POST /?tab=rules Host: evil.test Origin: http://evil.test
+   answer: This host name is not allowed. [403]
+   API requests logged: 0
+== left-out path, foreign: POST /_next/static/x Host: evil.test Origin: http://evil.test
+   answer: [404]
+   API requests logged: 0
+== left-out path, own host: POST /_next/static/x Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: [404]
+   API requests logged: 0
+== control, right origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: {"status":"applied","operationId":"6f324c41-4f40-4ac7-a8fc-8c31c7be0693","existing":[]} [200]
+   API requests logged: 4
+##### pending
+the control's rule: {"id":2913,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59203,"active":true,"expiresAt":null}
+delete 59203: {"status":"applied","operationId":"c3bb320e-2432-4714-b901-2865031070af","existing":[]}
+ Container firewall-noammazouz-dev-python-rule-service-1 Stopped
+add 59204 with the consumer stopped: {"status":"pending","operationId":"680ca115-201a-4649-9119-99068409bae0","existing":[]}
+rules now: []
+ Container firewall-noammazouz-dev-python-rule-service-1 Started
+after the start: {"id":2914,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59204,"active":true,"expiresAt":null}
+delete 59204: {"status":"applied","operationId":"2d3c7fe1-481d-4e7a-bde6-9d8abb476589","existing":[]}
+final GET: []
+```
+Afterwards `GET /api/firewall/rules` shows rule 195 only, active, as before.
+12. [x] Gates below; coverage 100%. R62 and R63 in the review file stay as they are.
+
+### Full gates
+The three services at the same time. The first run had one red test, the known timing test (spec 45, part 10): `pytest -q -rw`: `slowest hostile input: 52.40 ms`, `1 failed, 668 passed in 23.38s`. Second run, again all three together:
+```
+$ npx tsc --noEmit
+exit 0
+$ npx tsc -p tsconfig.scripts.json
+exit 0
+$ npm run lint
+✖ 10 problems (0 errors, 10 warnings)
+exit 0
+$ npm test
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+exit 0
+$ npx jest --coverage
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+exit 0
+$ venv/Scripts/python -m mypy src
+Success: no issues found in 45 source files
+exit 0
+$ venv/Scripts/python -m pytest tests/unit -q -rw
+629 passed in 10.60s
+exit 0
+$ venv/Scripts/python -m pytest -q -rw
+669 passed in 20.91s
+exit 0
+```
+frontend, on the final code (`58d3d41`):
+```
+$ npm run typecheck
+exit 0
+$ npm run lint
+exit 0
+$ npm run format:check
+All matched files use Prettier code style!
+exit 0
+$ npm run test:coverage
+All files                 |     100 |      100 |     100 |     100 |                   
+Test Suites: 19 passed, 19 total
+Tests:       488 passed, 488 total
+exit 0
+$ npm run build
+✓ Compiled successfully in 1152ms
+exit 0
+```
+
+### G6 Security Audit: `bash scripts/audit-g6.sh 491a15c`
+```
+Security audit (G6), diff base 491a15c76aa218a08de081f9c086ae15ccabc298
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 6
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 3
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 2
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 2
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 2
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 1
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 20 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+```
+- **Input Validation:** the actions and their strict schemas are unchanged.
+- **ReDoS:** no new pattern in this pass.
+- **Error Leakage:** the messages are the fixed texts with the rule's value in front; nothing from the API's answer is added.
+- **Injection:** none added; the request bodies are unchanged.
+- **Path Traversal:** no new file access.
+- **XSS:** the two added lines are a new test that reads `innerHTML`. The value in a message is React text, and it is one the user typed or a stored rule.
+- **Sensitive Data:** none added; no real value in files, diff or history.
+- **Rate Limiting:** no new request; one request less in the case of finding 6.
+- **CORS:** unchanged.
+- **Dependencies:** none added. Production audits are 0; the dev-tool findings are those of spec 40.
+- **Authentication:** unchanged, still none (stage 15); the host, origin and frame checks were run again.
+- **Logging:** no log call added.
+
+### Gates
+| # | Gate | Evidence |
+|---|---|---|
+| G1 | Rules read | AGENT.md: the audit runs on the spec's base. FIREWALL_RULES.md: the Security Audit is its own step. preflight.mdc: check the queue before a live run. CLAUDE.local.md: `GET /rules` must keep the kernel agent working; tutor mode is suspended by ruling 20. frontend/AGENTS.md: this Next.js differs; no new API used |
+| G2 | Every criterion and finding run | above |
+| G3 | Suites green | "Full gates", with the one repeated run |
+| G4 | Nothing stubbed past a failure | No failure was mocked away. The stand-in API serves the layout measurement only; criteria 9, 10 and 15 used the real stack and broker |
+| G5 | No test weakened | `git diff fe61670..HEAD -- '*test*'`: the removed lines are 12 expected message texts in `writes.test.tsx` (10) and `ruleListControls.test.tsx` (2), permitted by finding 7 with unchanged inputs, and the counts in two comments of `scripts/test-all.*`. Against `491a15c` also the permitted rows of the earlier passes |
+| G6 | Security Audit | own section above |
+| G7 | Rules | Layers: browser code imports only `config/` and the server actions. Types: no `any`, explicit return types. No swallowed errors. The name is put in front in one file, not in each component |
+| G8 | Docs | `git grep -n -E '\b(480\|486\|1782\|1788)\b' -- '*.md' 'scripts/*' ':!ralph' ':!docs/AI convestion.txt'` leaves the dated note of pass 2 in `docs/TESTING.md` and "480 dev" packages in `docs/SECURITY_AUDIT.md`. The 19 front-end rows added: 52+12+7+17+8+11+21+19+32+106+77+44+6+23+15+1+5+13+19 = 488; 633 + 488 + 669 = 1790 |
+| G9 | Ambiguity | Q23 |
+| G10 | Committed | Conventional Commits on `feature/stage-13-front-end`; this entry is added at the end |
+
+**Still open, not the implementer's:** M10 (browser, deferred by the user until these fixes were in), the re-review of spec 44.

@@ -134,10 +134,10 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [ ] Implemented (pass 2, 2026-12-27: findings 1-5; finding 6 is open)
+  - [x] Implemented (pass 2, 2026-12-27: findings 1-5; pass 3, 2026-12-27: findings 6 and 7)
   - [ ] Manual M10 observed (user) — deferred again, to the next review: "postpone M10 until the fix is in" (user, 2026-12-27)
   - [ ] Reviewed
-  - **Review findings** (evidence in the log, the two entries "SPEC 44 REVIEW: sent back"). Findings 1-5 are closed, **6 is open**.
+  - **Review findings** (evidence in the log, the two entries "SPEC 44 REVIEW: sent back"). Findings 1-5 are closed; 6 and 7 were done in pass 3 and wait for the re-review.
     1. *Closed.* **The list's controls can go missing or act on the wrong rule and no test notices** (Medium; part C). `RuleControls` is tested alone, and the list's tests read only the text of the cells. All 460 tests pass
        with `null` instead of `<RuleControls />` in `RuleList.tsx`, with `active={!rule.active}`, with `id={rule.id + 1}`, and without `<RuleWrites>` in `FirewallRulesTab.tsx`, where every button then does
        nothing. *Done when:* tests turn red for each of these four mutations (output pasted), restored green: from the list as the tab shows it, the switch and the delete button of one rule among
@@ -291,6 +291,11 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 - **Q22 (spec 44, from its second review) — answered by the user 2026-12-27: yes** ("Q22 yes"); it is finding 7 now. "Applied." does not name the rule. If someone switches two rules shortly after each other, the "Applied." of the first shows while the second still runs. May the
   messages name what they are about, for example "Rule 59210: applied."?
+
+- **Q23 (spec 44, findings 6 and 7).** My interpretations, do they stand? (a) The messages have a box of fixed height above the form: 80 px, 128 px on a narrow screen, empty most of the time. A longer message scrolls
+  inside it. The other way is a message that floats over the page; it needs no space but can cover the switches. (b) An add of several values says "3 values: applied.", and counts only the values that were sent; a
+  failure counts all that were entered. (c) Not changed: on a phone, or far down a long list, the box is out of sight when a switch is pressed (it was so before). Only the row shows the change then.
+  (d) Not changed: the line "2 duplicates are counted once." in the form goes when the add is accepted, so the list moves up 24 px plus the form's gap at that moment; the new rows move it anyway.
 
 ## Notes for the next iteration
 
