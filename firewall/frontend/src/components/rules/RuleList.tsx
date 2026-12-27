@@ -1,4 +1,5 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
+import { RuleControls } from '@/components/rules/RuleControls';
 import { tabHref } from '@/config/navigation';
 import { RuleType } from '@/config/rules';
 import {
@@ -23,14 +24,15 @@ function expiryText(expiresAt: string | null): string {
   return expiresAt === null ? NONE : `${expiresAt.slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-function cellsOf(rule: Rule): readonly (string | number)[] {
+/** The State cell holds the rule's controls: the switch says the state, and a delete button stands next to it. */
+function cellsOf(rule: Rule): readonly ReactNode[] {
   return [
     rule.id,
     rule.value,
     RULE_TYPE_LABELS[rule.type],
     RULE_MODE_LABELS[rule.mode],
     directionText(rule),
-    rule.active ? 'Active' : 'Inactive',
+    <RuleControls key="controls" id={rule.id} value={rule.value} active={rule.active} />,
     expiryText(rule.expiresAt),
   ];
 }
