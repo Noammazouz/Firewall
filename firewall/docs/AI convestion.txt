@@ -34837,3 +34837,6 @@ rows of proxy.test.ts are a permitted replacement (ralph/PROMPT.md). No product 
 
 Later the same day, USER: "keep one line, and yes add the checks to spec 45". Q18 is answered: each API example stays on one line. C2 is now part 12 and criterion 18 of spec 45. The three checks
 were tried in a temporary test file, removed again: 2 passed on the page as it is, 1 failed for each of the three mutations, 2 passed when restored. No product code or test changed.
+
+Later the same day, USER sent two screenshots of the CloudAMQP console: "this is the CloudAMQP and the docker is running". Dev queue noammazouz.rules: 0 ready, 0 unacked, 1 consumer, bound to
+.rule.create, .rule.delete and .rule.status. H4 is done for spec 44.
