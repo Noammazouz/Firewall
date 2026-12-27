@@ -54,3 +54,41 @@ export const RULE_DIRECTION_LABELS: Readonly<Record<RuleDirection, string>> = {
 
 /** The kernel matches a port rule against the destination port only. */
 export const PORT_DIRECTION_LABEL = 'destination port';
+
+/** What the kernel does with the stored rules today. */
+export const ENFORCEMENT_NOTE =
+  'The kernel enforces only active blacklist rules for IP addresses and ports. Domain rules and whitelist rules are stored and not enforced.';
+export const NOT_ENFORCED_NOTE =
+  'The kernel does not enforce this today: domain rules and whitelist rules are only stored.';
+
+/** What a wrong entry has to look like, shown after the wrong values. */
+export const VALUE_HINTS: Readonly<Record<RuleType, string>> = {
+  [RuleType.Ip]: 'An IP address is four numbers from 0 to 255 with dots, without leading zeros.',
+  [RuleType.Domain]:
+    'A domain needs a dot, has no protocol, path or port, and its last part is not only digits.',
+  [RuleType.Port]: 'A port is a whole number from 1 to 65535.',
+};
+
+/** The API's code for a request that it could not hand to the message broker. */
+export const BROKER_UNAVAILABLE_CODE = 'MESSAGE_BROKER_UNAVAILABLE';
+export const BROKER_UNAVAILABLE_TEXT =
+  'The message broker is not reachable. Nothing was changed. Try again later.';
+
+/** Shown when a write gets no usable answer. Only some of these say for certain that nothing changed. */
+export const WRITE_FAILURE_TEXTS: Readonly<Record<ApiFailureKind, string>> = {
+  [ApiFailureKind.Unreachable]:
+    'The firewall API cannot be reached. Check the list before you try again.',
+  [ApiFailureKind.Timeout]:
+    'The firewall API took too long to answer. The change may or may not be applied: check the list before you try again.',
+  [ApiFailureKind.RateLimited]:
+    'Too many requests to the firewall API. Nothing was changed. Try again later.',
+  [ApiFailureKind.Rejected]: 'The firewall API refused the request. Nothing was changed.',
+  [ApiFailureKind.Unexpected]:
+    'The firewall API sent an answer that this page does not understand. Check the list before you try again.',
+};
+
+/** Before adding, the page reads the rules. When that fails, nothing is sent. */
+export const NOT_SENT_TEXT = 'The stored rules could not be read, so nothing was sent.';
+export const INVALID_REQUEST_TEXT = 'The request is not valid. Nothing was changed.';
+export const PAGE_SERVER_TEXT =
+  'The page could not reach its own server. Check the list before you try again.';

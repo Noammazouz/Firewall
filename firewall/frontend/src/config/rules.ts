@@ -23,3 +23,12 @@ export enum ApiFailureKind {
   Rejected = 'rejected',
   Unexpected = 'unexpected',
 }
+
+/** How many values one add request may carry, as in the API. */
+export const MAX_VALUES_PER_REQUEST = 100;
+
+/** The largest rule ID: the API's `rules.id` is a PostgreSQL `serial`. */
+export const MAX_RULE_ID = 2147483647;
+
+/** A value as the API takes it: text for IPs and domains, a number for ports. */
+export type RuleValue = string | number;

@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:coverage": "jest --coverage",
+    "test:system": "jest --config jest.system.config.ts --runInBand",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

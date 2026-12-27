@@ -2,6 +2,7 @@ import 'server-only';
 import { unstable_rethrow } from 'next/navigation';
 import { z } from 'zod';
 import { ApiFailureKind, RuleDirection, RuleMode, RuleType } from '@/config/rules';
+import type { AddRulesInput } from '@/config/writes';
 import { CONSTANTS, getConfig } from './env';
 import { Logger } from './Logger';
 
@@ -82,6 +83,8 @@ const rulesSchema = z.object({
 
 const healthSchema = z.object({ status: z.literal('ok') });
 const errorSchema = z.object({ status: z.literal('error'), code: z.string() });
+/** The answer to every write: accepted, not yet applied. */
+const acceptedSchema = z.object({ status: z.literal('accepted'), operation_id: z.string().min(1) });
 
 /** The one place that says who is acting. Stage 15 replaces it with a token. */
 function apiHeaders(): Record<string, string> {
@@ -102,13 +105,22 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function get<T>(path: string, schema: z.ZodType<T>): Promise<ApiResult<T>> {
+interface Write {
+  readonly method: 'POST' | 'PATCH' | 'DELETE';
+  readonly body: unknown;
+}
+
+/** One call to the API. Without `write` it is a GET. */
+async function call<T>(path: string, schema: z.ZodType<T>, write?: Write): Promise<ApiResult<T>> {
   const url = `${getConfig().SERVER_URL}${path}`;
   const headers = apiHeaders();
+  if (write) headers['Content-Type'] = 'application/json';
   let status: number;
   let text: string;
   try {
     const response = await fetch(url, {
+      method: write?.method ?? 'GET',
+      body: write && JSON.stringify(write.body),
       cache: 'no-store',
       headers,
       signal: AbortSignal.timeout(CONSTANTS.API_TIMEOUT_MS),
@@ -153,7 +165,7 @@ async function get<T>(path: string, schema: z.ZodType<T>): Promise<ApiResult<T>>
 
 /** Every rule of the acting user, in no particular order. */
 export async function getRules(): Promise<ApiResult<readonly Rule[]>> {
-  const result = await get(CONSTANTS.API_PATHS.RULES, rulesSchema);
+  const result = await call(CONSTANTS.API_PATHS.RULES, rulesSchema);
   if (!result.ok) return result;
   const { ips, domains, ports } = result.data;
   return {
@@ -164,5 +176,37 @@ export async function getRules(): Promise<ApiResult<readonly Rule[]>> {
 
 /** "ok" says that the API answers, not that the message broker behind it is up. */
 export async function getHealth(): Promise<ApiResult<z.output<typeof healthSchema>>> {
-  return get(CONSTANTS.API_PATHS.HEALTH, healthSchema);
+  return call(CONSTANTS.API_PATHS.HEALTH, healthSchema);
+}
+
+const ADD_PATHS: Readonly<Record<RuleType, string>> = {
+  [RuleType.Ip]: CONSTANTS.API_PATHS.IPS,
+  [RuleType.Domain]: CONSTANTS.API_PATHS.DOMAINS,
+  [RuleType.Port]: CONSTANTS.API_PATHS.PORTS,
+};
+
+export type Accepted = z.output<typeof acceptedSchema>;
+
+/** The API takes a direction for IP rules only, and refuses it on the other two. */
+export async function postRules(input: AddRulesInput): Promise<ApiResult<Accepted>> {
+  const body = {
+    values: input.values,
+    mode: input.mode,
+    ...(input.type === RuleType.Ip && { direction: input.direction }),
+  };
+  return call(ADD_PATHS[input.type], acceptedSchema, { method: 'POST', body });
+}
+
+export async function patchRuleStatus(id: number, active: boolean): Promise<ApiResult<Accepted>> {
+  return call(CONSTANTS.API_PATHS.RULES_STATUS, acceptedSchema, {
+    method: 'PATCH',
+    body: { ids: [id], active },
+  });
+}
+
+export async function deleteRuleById(id: number): Promise<ApiResult<Accepted>> {
+  return call(CONSTANTS.API_PATHS.RULES, acceptedSchema, {
+    method: 'DELETE',
+    body: { ids: [id] },
+  });
 }
