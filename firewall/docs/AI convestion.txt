@@ -37576,3 +37576,93 @@ M10, by the user. The review of this pass.
 | G8 | above |
 | G9 | Q24 |
 | G10 | one commit on feature/stage-13-front-end; this entry is one added hunk at the end |
+
+====================================================================================================
+SESSION - 2026-12-28 - SPEC 44 REVIEW: sent back (4 findings; fourth review, after pass 4; Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 44 per ralph/REVIEW.md." Then, on M10: "postpone M10 until the fixes are in".
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (a new control in a row needs the event.detail check); FIREWALL_RULES.md (dead code: every export needs a use outside the tests); preflight.mdc (verify by executing);
+CLAUDE.local.md (a skipped audit is a send-back); tutor.mdc (suspended for this loop, H2); PROMPT.md (only the named test replacements); REVIEW.md (manual checks are a stop);
+stages13-20-ralph-plan.md (ruling 14: never show a change the API has not confirmed); spec 44 (criterion 8: a double click sends one request); frontend/AGENTS.md (this Next.js differs).
+
+---------- §1 ORIENT ----------
+<base> = 491a15c, HEAD = 9bdf809, 25 commits; pass 4 starts after e422eb8. Read: the whole diff of pass 4, the front end's sources of the spec as they are now, the removed lines of older tests, the entries of
+pass 4 and of the third review. The documents of the earlier passes were not read again in full: only the counts, R62 and R63.
+
+---------- §2 RUN AGAIN ----------
+The scripts were cut out of the log and run unchanged; mutate.py with the rows and the CRLF change that pass 4 describes.
+1-8 [ok] in the 491 tests, but 8 is not true in a browser for Add when the API refuses at once: finding 9.
+9 [ok] npm run test:system: 3 passed, final GET []; queue before the live checks: messages=0 consumers=1.
+10 [ok] pending.sh, production build: 59204 "pending" with the consumer stopped, rules now []; consumer started: it appears; deleted; final [].
+11, 16, findings 1-8 [ok] mutate.py, all 40 red: 2 2 2 2 20 12 1 1 3 6 3 6 6 8 8 1 1 4 1 2 1 1 1 21 11 9 3 13 13 5 8 6 9 1 | 8a-8f: 1 1 1 1 3 29 failed. Restored: 491 passed, git status empty.
+  Two numbers differ from the log: 2d and 5 give 1 failure, the log has 2. The third review also had 1. The unreliable test of finding 10 would explain it; the log does not name the failed tests, so that is not proven.
+13, 14 [ok] hosts.sh, dev and production: the three own names 200, the four foreign ones 403 without the name, 0 API requests; both headers on all four pages.
+15 [ok] action.sh, production: foreign and null origin 500, foreign host 403, left-out path 404, 0 API requests each; control: applied, 4 API requests.
+Finding 8 [ok] dblclick.mjs, production build: 1260 double clicks, 0 wrong; the keyboard lines are the logged ones; focus on a delete button after a double click on Cancel 82 of 420. The control run was not repeated.
+Findings 6, 7 [ok] browser.mjs: the output is the logged one.
+12 Gates, three services at the same time:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 1 failed, 628 passed; full 1 failed, 668 passed: the known timing test (52.71 and 53.42 ms against 50; spec 45, part 10). Full suite repeated alone: 669 passed in 22.02s.
+  Front end: typecheck, lint, format:check, build ok; coverage 100 / 100 / 100 / 100; 1 failed, 490 passed: "the messages > leave the list where it is: failure". Repeated alone three times: 491 passed. Finding 10.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: pass 4 changes one existing line, the import (adds fireEvent); against the base only the permitted rows of proxy, rules and layout.
+Tests that cannot fail, my own mutations: action does not lower-case a domain 2 failed | shared check does not 3 | a failed read ends the waiting 3 | delete without a list of IDs 1 | switch sends its own state 4.
+  Two stay green, finding 12: `detail === 2` instead of `detail > 1`; Delete in the question without `disabled={isPending}`.
+Double click on Add: FINDING 9. Headless Chrome, production build, the stand-in API of dblclick.mjs, 120 ms between the clicks, port 59230, 1280 px, five tries each. Requests per try:
+    accepted 1 1 1 1 1 | 503 MESSAGE_BROKER_UNAVAILABLE 2 2 2 2 2 | 429 2 2 2 2 2 | 400 2 2 2 2 2 | the switch, for comparison: 503 1, 429 1
+  The first request has ended before the second click, so the button is enabled again. Not caused by pass 4. The second request has the same values, and an existing value changes nothing in the API, so no rule is harmed.
+More clicks on the row's controls, seven widths, four lists, three rows, the three buttons: 252 triple clicks 0 wrong; 252 double taps (touch emulation, Input.dispatchTouchEvent) 0 wrong. The clicks of a double tap have
+  detail 1 and 2, as with a mouse: this answers Q24 c for Chrome. No real mouse and no real phone was tried.
+The unreliable test: FINDING 10. With 14 busy processes it failed in 1 of 4 runs. The two pages compared differ only in `disabled=""` on the switch and the trash button of rule 59200: the message can appear before the
+  transition has ended, and the test does not wait for that. The page is right. Under heavier load (24 processes) another test ran into Jest's 5 s limit in 1 of 6 runs; that is the machine, not a finding.
+Dead code: every export the spec added has a use outside the tests (`ParsedValues` only as a return type in its own file).
+Duplicated code: FINDING 11. The action repeats trim and lower case of a domain, which normalizeRuleValue already does; a change to one would have to be made in the other.
+Changed behaviour: node-service, python-rule-service, ../kernel, contracts, compose files, Dockerfile and package-lock.json have no diff, so GET /rules is identical.
+Hostile input: 16 direct calls (no arguments, HTML, `__proto__`, direction on a port, port as text, 1e309, no values, unknown mode, IP with a line break, 101 values, ID 0, text, list, too large, an extra field)
+  -> the fixed refusal, 0 API requests, 0 of the values in the log.
+Two versions of one rule: every contract case is a test.
+Browser leaks: ten names (API addresses, X-User-Id, settings, API path, winston): 0 files of .next/static; control "Add rules": 1.
+Server and browser split: the spec's three 'use client' files need it; from src/server/ they import the actions only.
+Untrue pages: the messages claim only what the page knows.   Errors: fixed texts only.   Accessibility: the keyboard run above.   Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: the table's 19 rows add up to 491; 633 + 491 + 669 = 1793; old counts only in dated records.   Prose requirements: done.   Spec defects: none new.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, audit-g6.sh 491a15c: npm audit 19 moderate (node-service), 22 (frontend: 18 moderate, 4 high),
+--omit=dev 0 and 0, pip-audit none; added lines 6 3 0 0 2 2 0 2 0 0 1 0; every secret count 0; RESULT: OK, .env.prod POSTGRES_PASSWORD not checked (placeholder).
+  Input Validation: strict schemas on `unknown`; the 16 calls above. No finding.
+  ReDoS: no new pattern in pass 4; the three of the spec have no nested repetition. No finding.
+  Error Leakage: fixed texts; no API message, status or address. No finding.
+  Injection: JSON.stringify only. No finding.
+  Path Traversal: one fixed file name, in the tests. No finding.
+  XSS: the two lines are a test that reads innerHTML; values are React text. No finding.
+  Sensitive Data: 0 in files, diff, history and browser files. No finding.
+  Rate Limiting: finding 9 spends two of the 100 writes instead of one, also when the limit is already reached. Low.
+  CORS: unchanged, no allowedOrigins. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: Low, carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15, no worse: 127.0.0.1 only, foreign hosts, origins and frames refused, ports unchanged.
+  Logging: action names only; Next.js logs a malformed action ID with a stack (accepted for now, Q19 d). With a login, keep the token out. C1 stays. No finding.
+Cross-site requests are refused by origin or host, framing by header. Critical 0, High 0 (outside dev tools), Medium 0, Low 1 (finding 9).
+
+---------- §5 RULES ----------
+Layers and import table: fetch only in firewallApi.ts, process.env as before.   Types: no any in src/, explicit return types; one text instead of an enum, finding 11.   Errors: none swallowed.   Naming: clear.
+Duplication: finding 11.   Packages: none.   Ambiguity: Q24, a and b not answered yet.   Docs: committed with the code.
+Commits: Conventional, on feature/stage-13-front-end; nothing on main, nothing pushed by this review.   AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R62 "flexible enough to accommodate all the different variations to create new rules ... restrictive enough to not let the user select and create nonsensical" rules | ✅ | criteria 1-4; finding 9 creates no wrong rule |
+| R63 a switch that turns each rule on or off, and a delete button | ✅ | finding 8 is closed |
+The review file says "Complete" for both, with M10 open. That matches.
+
+---------- §7 MANUAL CHECKS ----------
+M10: step 1 was given to the user, who deferred it: "postpone M10 until the fixes are in". No step was observed. It is due in the next review.
+
+---------- §8 VERDICT ----------
+SENT BACK, 4 findings, all Low (numbers 9-12 in ralph/fix_plan.md). Finding 8 is closed. Finding 9 is the reason: criterion 8 is not met. 10-12 are small and go along with it.
+Carried: C1 and C2 (Low), as before.
+Live data: port 59203, port 59204 and the three values of the system test were added and deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched and is active.
+No code changed.

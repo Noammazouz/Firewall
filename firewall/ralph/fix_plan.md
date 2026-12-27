@@ -134,10 +134,10 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [x] Implemented (pass 2, 2026-12-27: findings 1-5; pass 3, 2026-12-27: findings 6 and 7; pass 4, 2026-12-27: finding 8)
-  - [ ] Manual M10 observed (user) — deferred again in the third review, until finding 8 is fixed: "postpone M10 until the fix is in" (user, 2026-12-27)
+  - [ ] Implemented (pass 2, 2026-12-27: findings 1-5; pass 3, 2026-12-27: findings 6 and 7; pass 4, 2026-12-27: finding 8; findings 9-12 are open)
+  - [ ] Manual M10 observed (user) — deferred again in the fourth review, until findings 9-12 are fixed: "postpone M10 until the fixes are in" (user, 2026-12-28)
   - [ ] Reviewed
-  - **Review findings** (evidence in the log, the three entries "SPEC 44 REVIEW: sent back"). Findings 1-7 are closed; 8 is open.
+  - **Review findings** (evidence in the log, the four entries "SPEC 44 REVIEW: sent back"). Findings 1-8 are closed; 9-12 are open.
     1. *Closed.* **The list's controls can go missing or act on the wrong rule and no test notices** (Medium; part C). `RuleControls` is tested alone, and the list's tests read only the text of the cells. All 460 tests pass
        with `null` instead of `<RuleControls />` in `RuleList.tsx`, with `active={!rule.active}`, with `id={rule.id + 1}`, and without `<RuleWrites>` in `FirewallRulesTab.tsx`, where every button then does
        nothing. *Done when:* tests turn red for each of these four mutations (output pasted), restored green: from the list as the tab shows it, the switch and the delete button of one rule among
@@ -162,12 +162,23 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
     7. *Closed.* **The messages name the rule** (user, Q22; spec 44, part D, is updated). *Done when:* the outcome of a write, "Applied.", "Accepted, but not applied yet" or a failure, says which rule it is about, for example
        "Rule 59210: applied."; an add of several values says how many instead of listing them. With two overlapping writes each message names its own rule, with a test; a mutation that drops the name turns a test red
        (output pasted). Only the expected message texts in `writes.test.tsx` and `ruleListControls.test.tsx` may be replaced; their inputs stay.
-    8. **A double click on "Delete" or "Cancel" in the delete question can switch a rule** (Medium; criterion 8). The first click closes the question, the row changes its layout, and the second click lands where a
+    8. *Closed.* **A double click on "Delete" or "Cancel" in the delete question can switch a rule** (Medium; criterion 8). The first click closes the question, the row changes its layout, and the second click lands where a
        switch is now. Chrome, 120 ms between the clicks: at 1280 px a double click on Cancel of an IP rule switched that rule off in 8 of 10 tries; at 900 px a double click on Delete of a domain rule also switched
        ANOTHER rule off in 6 of 10. Not caused by pass 3. jsdom has no layout, so no test sees it. *Done when:* a double click on the trash button, on Delete and on Cancel never changes the state of a rule and
        never deletes without the question having been answered: Delete sends one request, the other two none. Measured in a browser at 1920, 1280, 1024, 900, 768, 640 and 360 px, with a list of ports, one of IPs, one
        of domains and a mixed one, in the first, a middle and the last row, at several places of each button (script and output in the log); findings 3 and 6 stay closed; the keyboard still works (Enter on the trash,
        Tab, Enter, Cancel); a test pins what jsdom can see of the solution, and a mutation turns it red (output pasted). **Live tests:** use a stand-in API or own rules only, never rule 195.
+    9. **A double click on "Add" sends two requests when the API refuses at once** (Low; criterion 8). Chrome, 120 ms between the clicks: 2 requests in 5 of 5 tries for a 503, a 429 and a 400, 1 when the API accepts. The first
+       request has ended before the second click. The second one repeats the same values, so no rule is harmed. *Done when:* a double click on Add sends one request for a 503, a 429, a 400 and an accepted add, measured in a
+       browser (script and output in the log); a later single click after a failure still sends again, and Enter on the button still works; a test pins what jsdom can see, and a mutation turns it red (output pasted). If the
+       check of `RuleControls.tsx` is used, it exists once, not twice.
+    10. **The test "leave the list where it is" is unreliable** (Low). It compares the page as soon as the message shows; the row's buttons can still be disabled then. It failed once in the gates and in 1 of 4 runs with 14 busy
+       processes. *Done when:* it waits until the row's controls are enabled again, for both of its cases; nothing is taken out of it and its assertions stay; at least 10 runs under load without this failure (how the load was
+       made and the output in the log); mutations 6a-6d still turn it red.
+    11. **One rule is written twice, and one text stands where an enum exists** (Low). `src/server/actions/rules.ts` repeats the trim and lower case of a domain that `normalizeRuleValue` already does, and compares
+       `failure.kind` with `'rejected'` instead of `ApiFailureKind.Rejected`. *Done when:* the stored form of a domain is made in one place, the enum is used, and no existing test changes.
+    12. **Two guards have no test** (Low). All 491 tests pass with `detail === 2` instead of `detail > 1` (a third click), and without `disabled={isPending}` on Delete in the delete question (part C: that rule's controls are
+       disabled while its request runs). The code is right today. *Done when:* a test for each; both mutations turn red (output pasted), restored green.
     For all: every document with a test count is measured and updated.
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
@@ -305,7 +316,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q24 (spec 44, finding 8).** My interpretations, do they stand? (a) The row's four controls ignore the second click of a double click (`event.detail > 1`); the layout of
   the row is unchanged. So two real clicks on the same spot within the system's double-click time count as one. (b) The second press of a double click still moves the focus, as
   any click does: after a double click on Cancel the focus was still on a delete button in 82 of 420 tries. Read as "a click counts as moving on" (Q21 c). (c) Touch was not
-  measured: a double tap should be counted the same way, but only mouse clicks were tried.
+  measured: a double tap should be counted the same way, but only mouse clicks were tried. *Measured in the fourth review, 2026-12-28, Chrome with touch emulation: a double tap counts the same way, 252 tries, 0 wrong.*
 
 ## Notes for the next iteration
 
