@@ -178,7 +178,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 ## Blocked
 
-*(empty)*
+- **Awaiting review of spec 44** (2026-12-27). Spec 45 does not start before it.
 
 ## Questions
 
