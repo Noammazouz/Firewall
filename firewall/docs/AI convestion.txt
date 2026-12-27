@@ -34137,3 +34137,91 @@ Judgement:
   Authentication: none yet (stage 15, T14); no worse.
   Logging: no log line added. No finding.
 Critical 0, High 0 outside dev tools, Medium 0, new Low 0.
+
+
+SESSION - 2026-12-27 - SPEC 42 REVIEW: pass (third review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 42 per ralph/REVIEW.md."
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (done only when Reviewed is ticked); FIREWALL_RULES.md (12 audit categories); preflight.mdc (verify by executing); CLAUDE.local.md
+(the audit is its own step); tutor.mdc (suspended for this loop, H2); PROMPT.md (only the named test replacements); REVIEW.md (§7 is a stop);
+stages13-20-ralph-plan.md (ruling 13: the tab lives in the URL); spec 42 (item 7: skip link, visible focus); frontend/AGENTS.md (the bundled Next.js docs come first).
+
+---------- §1 ORIENT ----------
+<base> = 7223805, HEAD = d88762a, 9 commits; pass 3 is 7cc2726..HEAD. The full diff, the three entries of the implementer, both earlier reviews and Q11-Q16 were read.
+
+---------- §2 RUN AGAIN ----------
+The live script was cut out of the pass 2 entry and run unchanged. Dev: `diff` with the output logged in pass 3 is empty. `node scripts/start.mjs` and the standalone server on
+port 3009: the only difference is the missing mark of /profile and /settings (static pages), as logged; both listen on 127.0.0.1 only.
+1, 2 [ok] in the 179 tests.   3, 4 [ok] on all three servers.   5 [ok] one file, CurrentLinkList.tsx; the reason holds.
+6 [ok] sixth tab: TS2741 in MainView.tsx(11,7) and layout.test.tsx(32,7); restored, exit 0.   7 [ok] below.   8 [ok] R61 Complete, row unchanged.
+Finding 5 [closed], measured in Chrome (left,top,right,bottom in px):
+    1536 px, no focus:  row 0,0,1536,0     Navbar 0,0,1536,56
+    1536 px, focus:     row 0,0,1536,48    link 16,8,150.7,40    Navbar 0,48,1536,104
+    360 px, focus:      row 0,0,360,48     link 16,8,150.7,40    Navbar 0,48,360,244    the same on /?tab=nope and /profile
+    No sideways scroll at 1536, 360 and 320 px. Outline solid, white, 1.6 px wide and 1.6 px away (2 px in the CSS; the browser rounds it to this screen's pixels): all
+    four sides are inside the row. The first Tab reaches the link; Enter moves the focus to `main` and the row is gone. The comment in layout.tsx is true.
+Gates, three services at the same time:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100. All exit 0.
+  Python: mypy no issues, 45 files; full 669 passed; unit "1 failed, 628 passed", the name was not kept.
+    Repeated while the audit was running beside it: 1 failed (test_the_domain_pattern_is_fast_on_hostile_input), then 629 passed. Repeated with nothing of mine running,
+    five times: 629 passed each time. Read as load: no Python file changed, and the named test is the known one (Q10 e, spec 45 part 10).
+  Front end: typecheck, lint, format:check, build; 10 suites, 179 passed; coverage 100 / 100 / 100 / 100. All exit 0.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: `git diff 7cc2726..HEAD -- '*test*'`: one test, as finding 5 permits.
+Tests that cannot fail: my mutations, 72 tests each, all restored (control 72 passed, git status empty):
+    a second link after the skip link in the row -> 1 failed | another link text -> 1 | no id on main -> 1 |
+    `hidden` on the row -> 72 passed | tabIndex={-1} on the skip link -> 72 passed | sr-only removed -> 72 passed (jsdom loads no CSS)
+  C1 (Low): the order test says "the first thing the Tab key reaches", but does not notice a link that the Tab key cannot reach. The page itself is right, seen in Chrome.
+Changed behaviour: node-service, python-rule-service, contracts, compose files, frontend/package*.json and ../kernel have no diff, so GET /rules is identical.
+Hostile input: the nine attacks of the live script on three servers. Pass 3 adds no input; the wider list of the second review was not repeated.
+Two versions of one rule: selectTab decides in the proxy, the page and the links.
+Browser leaks: localhost:3000, backend:3000, X-User-Id, FIREWALL_USER_ID, SERVER_URL, winston, /api/firewall in 0 files of .next/static; control "Kernel Modules": 1.
+Server and browser split: nothing in app, components, config or proxy.ts imports src/server/.
+Untrue pages: none.   Errors: none in the browser console, the dev log of the last hour or the logs of both production servers.
+Accessibility: finding 5 above. Q16 a tried for real: with the row shown, a click on the "Kernel Modules" tab did nothing, the second click opened it. See §7.
+Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: no amber or yellow left; 158, 1412 and 1460 only in dated records; 633 + 179 + 669 = 1481.
+Prose requirements: done.   Spec defects: none.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run over the whole spec, audit-g6.sh 7223805: npm audit 19 moderate (node-service), 22
+(frontend: 18 moderate, 4 high), --omit=dev 0 and 0, pip-audit none; added lines 31 0 0 0 0 1 1 0 0 0 2 0; every secret count 0; RESULT: OK, exit 0.
+  Input Validation: `tab` is compared with a fixed list before the page starts. No finding.
+  ReDoS: no pattern. No finding.
+  Error Leakage: fixed text on the 404 page. No finding.
+  Injection: no command or query. No finding.
+  Path Traversal: the rewrite's path is a constant. No finding.
+  XSS: no raw attack text on three servers; the match is a test's DOMParser. No finding.
+  Sensitive Data: no setting in the browser files; every secret count 0. No finding.
+  Rate Limiting: no API call. No finding.
+  CORS: unchanged. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: Low, carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15 and is no worse: no new port, 3001 on 127.0.0.1.
+  Logging: no log line added. No finding.
+Cross-site requests: no server actions yet; unknown hosts and framing stay with C1 of the review of spec 40 (spec 44). A visitor without login sees fixed text only.
+Critical 0, High 0 (outside dev tools), Medium 0, new Low 0.
+
+---------- §5 RULES ----------
+Layers and import table: respected.   Types: no any, explicit return types.   Errors: none swallowed.   Naming: clear.   Duplication: none.   Packages: none.
+Ambiguity: Q16, answered.   Docs: with the code.   Commits: Conventional, on feature/stage-13-front-end; main untouched, nothing pushed by this review.
+AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R61 "a home page at / or /rules with a React component for each part: Navbar, TabsBar, MainView, Footer" (spec 42) | ✅ | criteria 1, 2, 4 |
+| R61 Navbar: logo, five tabs, settings, profile, home icon | ✅ | criterion 1, M9 |
+| R61 "each tab is its own component"; footer with credits and website map | ✅ | criteria 1, 2, 6 |
+| R61 a deliberate choice between client and server rendering | ✅ | criterion 5, ARCHITECTURE.md section 7 |
+The review file says Complete, which matches.
+
+---------- §7 MANUAL CHECKS: M9 step 1, observed by the user on 2026-12-27 ----------
+Asked: (1) are you happy with how it looks now, and is the logo no longer covered? (2) is it OK that one mouse click can miss while the row is shown?
+Answer: "yes I am happy with it. yes it is ok, we just need to write it in the readme"
+README.md, "Decisions and deviations", has the row now (commit 7c69ce8). A reviewer normally writes only this log and fix_plan.md; this line was the user's own request.
+
+---------- §8 VERDICT ----------
+PASS. Findings 1-5 are closed. C1 (Low) is carried to spec 45, because the link works and only a later change could break it unnoticed.

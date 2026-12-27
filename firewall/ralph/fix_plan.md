@@ -90,9 +90,9 @@ Promise: `<promise>FRONTEND-DOCKER-COMPLETE</promise>` · max iterations 15 · n
 Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
   - [x] Approved (user, 2026-12-22; item 2 changed by the user 2026-12-25, Q14)
   - [x] Implemented (pass 2, 2026-12-25: findings 1-4; pass 3, 2026-12-25: finding 5)
-  - [x] Manual M9 observed (user, 2026-12-25, all five steps; the changed parts again in the re-review; the next one repeats only step 1, the skip link)
-  - [ ] Reviewed
-  - **Review findings** (evidence in the log, "SPEC 42 REVIEW: sent back" and "SPEC 42 RE-REVIEW: sent back"). **1-4 closed, 5 open.** All 8 criteria reproduced; 1 and 2 are gaps beside them, 3 and 4 are the user's new wishes.
+  - [x] Manual M9 observed (user, 2026-12-25, all five steps; the changed parts again in the re-review; step 1, the skip link, 2026-12-27)
+  - [x] Reviewed (2026-12-27, pass in the third review; findings 1-5 closed; C1 carried to spec 45, see Notes)
+  - **Review findings** (evidence in the log, "SPEC 42 REVIEW: sent back" and "SPEC 42 RE-REVIEW: sent back"). **All closed.** All 8 criteria reproduced; 1 and 2 are gaps beside them, 3 and 4 are the user's new wishes.
     1. *Closed.* **No test notices when the home page loses its tabs bar** (Low). Without `<TabsBar />` in `src/app/page.tsx` all 51 layout tests pass. The same without `tabIndex={-1}` in
        `PageMain.tsx`, which its comment calls the way the skip link moves the focus. *Done when:* a test of the home page finds the "Tabs" navigation, a test pins that the
        skip link's target can take the focus, and each of the two mutations turns red (output pasted), restored green.
@@ -105,7 +105,7 @@ Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
        stays 200 (Next.js docs: `file-conventions/loading.md`, "Status codes"); they name a check in `proxy.ts` before the page starts. *Done when:* the new criterion 3 passes
        on dev, `npm start` and the standalone server; every tab, `/profile` and `/settings` still answer 200; a mutation of the check turns a test red; one rule decides
        what a valid tab is; every document with a test count is measured and updated.
-    5. **The focused "Skip to content" link looks bad and covers the logo** (Low; user, M9: "it looks ugly", "not cover the logo"). The user chose: a slim row above the Navbar,
+    5. *Closed.* **The focused "Skip to content" link looks bad and covers the logo** (Low; user, M9: "it looks ugly", "not cover the logo"). The user chose: a slim row above the Navbar,
        there only while the link has the focus, so it pushes the page down; in it a white rounded button with dark text on the Navbar's dark blue, with a thin white outline
        and a small gap around it. *Done when:* on focus the row covers nothing and all four sides of the outline are visible, at full width and at 360 px, without sideways
        scroll; without focus it takes no space; the link is still the first thing the Tab key reaches and Enter still moves the focus to `main`; the comment in `layout.tsx`
@@ -219,14 +219,15 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q15 (spec 42, findings) — open, for information.** My interpretations: (a) Only `/` has tabs, so only there a wrong `tab` is a 404; `/profile?tab=nope` still answers 200, and
   `/rules?tab=nope` still leads to `/?tab=rules`. (b) `/?tab` without `=` is an empty value, so 404. (c) On such a 404 page no link is marked as the current one. (d) The focused
   skip link is a yellow box over the Navbar, with an outline in the same yellow instead of the text colour the rest of the page uses.
-- **Q16 (spec 42, finding 5) — open, for information.** (a) The row pushes the page down only while the link has the focus. If someone reaches it with Tab and then clicks something with the
+- **Q16 (spec 42, finding 5) — answered by the user 2026-12-27: yes** ("yes it is ok, we just need to write it in the readme"; the README has it, under "Decisions and deviations"). (a) The row pushes the page down only while the link has the focus. If someone reaches it with Tab and then clicks something with the
   mouse, the row goes away on mouse down and the page moves up about 48 px (calculated), so that one click can miss its target; a second click works. It follows from the chosen design.
   Keep it? (b) "Thin" outline is read as the 2 px the rest of the page uses, 2 px away from the button. (c) The button starts 16 px from the left, in line with the logo below it.
 
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
-- Spec 42, pass 3: done in the code, it replaces the yellow skip link of Q15 d. Not measured in a browser: the next review measures link, row and Navbar and the user looks at it (M9 step 1).
+- Review of spec 42, C1 (Low), for spec 45: the order test in `pages.test.tsx` stays green with `hidden` on the skip link's row or `tabIndex={-1}` on the link, so it does not notice a link the Tab key
+  cannot reach. Fix: press Tab with `user-event` and check that the link has the focus; both mutations must turn red. Spec 45 does not say so yet.
 - Spec 42, for spec 43: a slow tab shows an empty `main` until it is ready (the `Suspense` fallback in `src/app/page.tsx`); put the loading text there.
 - *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
 - Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
