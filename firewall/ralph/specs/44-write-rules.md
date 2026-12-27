@@ -18,8 +18,9 @@ The API answers 202 before anything is stored. A page that simply shows "saved" 
 
 - `addRules`, `setRuleActive`, `deleteRule`. A server action is a public endpoint: anyone can call it with any data. Each one validates its input
   with zod, whatever the form already checked.
-- They use new write functions in `firewallApi.ts` with the same failure kinds. A 503 gets its own text: the message broker is not reachable,
-  nothing was changed.
+- They use new write functions in `firewallApi.ts` with the same failure kinds. A 503 gets its own text: "The message broker is not reachable.
+  Check the list before you try again." It does not say that nothing was changed: the API also answers 503 when the connection breaks while it waits for the
+  broker's confirmation, and then the command may still be applied (user, 2026-12-27, Q20).
 - They return plain data: accepted with the operation ID, or a failure. API messages are not passed on; its `code` selects a fixed text.
 
 ### B. The add form

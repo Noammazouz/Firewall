@@ -35752,3 +35752,6 @@ M10: step 1 was given to the user, who deferred it: "postpone M10 until the fixe
 SENT BACK, 4 findings, in ralph/fix_plan.md. Adding, switching and deleting work, and the host and frame checks hold.
 C1 (Low), carried: no test notices when a refused input is written to the log. Reason: the code does not do it; the comment in invalidRequest says why.
 Live data: ports 59203 and 59204 and IPs 203.0.113.131 and .132 were added and deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched.
+
+Later the same day, USER asked "explain Q20" and answered "yes to Q20": the text for the broker's 503 becomes "The message broker is not reachable. Check the list before you try again.",
+because the command may still be applied when the connection breaks before the broker's confirmation. Spec 44, part A, is updated; the change is finding 5 in ralph/fix_plan.md. No code changed.

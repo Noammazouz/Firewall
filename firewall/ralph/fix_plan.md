@@ -134,7 +134,7 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [ ] Implemented (pass 1, 2026-12-27; sent back with findings 1-4)
+  - [ ] Implemented (pass 1, 2026-12-27; sent back with findings 1-4; 5 added by the user, Q20)
   - [ ] Manual M10 observed (user) — deferred to the re-review: "postpone M10 until the fixes are in" (user, 2026-12-27)
   - [ ] Reviewed
   - **Review findings** (evidence in the log, "SPEC 44 REVIEW: sent back"). All 16 criteria reproduced; these are gaps beside them.
@@ -151,8 +151,10 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
        rule's delete button, after an add in the form, after a delete on something that still exists and makes sense; it does not take the focus from a user who has moved on meanwhile; tests pin
        it, and a double click still sends one request.
     4. **An API error 500 is shown as "The firewall API refused the request. Nothing was changed."** (Low). `writeFailed` treats every error answer but the broker's 503 as a refusal; for a 500 the page cannot know that.
-       *Done when:* a 5xx other than the broker's 503 gets a text that claims neither, with a test; the texts for 400, 429 and 503 stay.
-    For all four: every document with a test count is measured and updated.
+       *Done when:* a 5xx other than the broker's 503 gets a text that claims neither, with a test; the texts for 400 and 429 stay.
+    5. **The text for the broker's 503 changes** (user, Q20; spec 44, part A, is updated). *Done when:* it is "The message broker is not reachable. Check the list before you try again.", and the test of the
+       503 expects it. That one expected text in `tests/unit/server/actions/rules.test.ts` may be replaced; its input stays.
+    For all five: every document with a test count is measured and updated.
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, and part 12, three checks of the tabs, 2026-12-27)
@@ -270,8 +272,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   for now. **Check again at the close-out of each later stage:** (a) sooner if the API can report skipped values or the add routes change (stage 19); (d) sooner when
   there is a login and the front end is reachable beyond this computer (stage 15); (e) sooner if a browser test tool is allowed (stage 20).
 
-- **Q20 (spec 44, from its review).** Part A wants "nothing was changed" for a 503. The API also answers 503 when its connection to the broker breaks while it waits for the confirmation; the command may then
-  be queued and applied later. Rare. May the text become "The message broker is not reachable. Check the list before you try again."? Not a finding: the page follows the spec. Do not change it before the user answers.
+- **Q20 (spec 44, from its review) — answered by the user 2026-12-27: yes** ("yes to Q20"); it is finding 5 now. Part A wanted "nothing was changed" for a 503. The API also answers 503 when its connection to the broker breaks while it waits for the confirmation; the command may then
+  be queued and applied later. Rare. May the text become "The message broker is not reachable. Check the list before you try again."?
 
 ## Notes for the next iteration
 
