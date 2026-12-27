@@ -36917,3 +36917,6 @@ SENT BACK, 1 finding (number 8 in ralph/fix_plan.md). Findings 6 and 7 are close
 Carried: C1 (Low), as before. C2 (Low): no test notices when "already exists" ignores the type. It matters only for a domain stored before spec 39 that looks like an IP; the code is right today.
 Live data: port 59203, port 59204 and the three values of the system test were added and deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched and is active.
 No code changed.
+
+Later the same day, after pass 3, USER asked "what is Q23" and answered "yes to Q23, and improve (c) in stage 14": all four interpretations stand. The messages of the Firewall Rules tab become visible
+wherever the user has scrolled in stage 14; that is in the plan's outline of stage 14 and in the Notes of ralph/fix_plan.md. No code changed.

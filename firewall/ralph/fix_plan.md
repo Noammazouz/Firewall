@@ -298,13 +298,15 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q22 (spec 44, from its second review) — answered by the user 2026-12-27: yes** ("Q22 yes"); it is finding 7 now. "Applied." does not name the rule. If someone switches two rules shortly after each other, the "Applied." of the first shows while the second still runs. May the
   messages name what they are about, for example "Rule 59210: applied."?
 
-- **Q23 (spec 44, findings 6 and 7).** My interpretations, do they stand? (a) The messages have a box of fixed height above the form: 80 px, 128 px on a narrow screen, empty most of the time. A longer message scrolls
+- **Q23 (spec 44, findings 6 and 7) — answered by the user 2026-12-27: yes** ("yes to Q23, and improve (c) in stage 14"), all four stand; (c) is improved in stage 14, see Notes. My interpretations: (a) The messages have a box of fixed height above the form: 80 px, 128 px on a narrow screen, empty most of the time. A longer message scrolls
   inside it. The other way is a message that floats over the page; it needs no space but can cover the switches. (b) An add of several values says "3 values: applied.", and counts only the values that were sent; a
   failure counts all that were entered. (c) Not changed: on a phone, or far down a long list, the box is out of sight when a switch is pressed (it was so before). Only the row shows the change then.
   (d) Not changed: the line "2 duplicates are counted once." in the form goes when the add is accepted, so the list moves up 24 px plus the form's gap at that moment; the new rows move it anyway.
 
 ## Notes for the next iteration
 
+- **For the specs of stage 14 (user, 2026-12-27, Q23 c):** the result and failure messages of the Firewall Rules tab must be visible wherever the user has scrolled. Today a failed switch far down the list, or on a phone,
+  can go unnoticed: the row does not change and the message is out of sight. They may not cover the switches or move the list (spec 44, finding 6).
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
 - *Now in spec 45, part 11 and criterion 17 (user, 2026-12-27).* Review of spec 42, C1 (Low): the order test in `pages.test.tsx` stays green with `hidden` on the skip link's row or `tabIndex={-1}` on the link, so it does not notice a link the Tab key
   cannot reach. Fix: press Tab with `user-event` and check that the link has the focus; both mutations must turn red.
