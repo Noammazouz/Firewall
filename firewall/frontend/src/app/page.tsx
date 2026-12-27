@@ -4,6 +4,7 @@ import { Suspense, type ReactElement } from 'react';
 import { MainView } from '@/components/layout/MainView';
 import { PageMain } from '@/components/layout/PageMain';
 import { TabsBar } from '@/components/layout/TabsBar';
+import { Loading } from '@/components/Loading';
 import { pageTitle, selectTab, TAB_PARAM } from '@/config/navigation';
 import type { Tab } from '@/config/ui';
 
@@ -30,7 +31,13 @@ export default function Home({ searchParams }: HomeProps): ReactElement {
   return (
     <>
       <TabsBar />
-      <Suspense fallback={<PageMain />}>
+      <Suspense
+        fallback={
+          <PageMain>
+            <Loading />
+          </PageMain>
+        }
+      >
         <SelectedTab searchParams={searchParams} />
       </Suspense>
     </>

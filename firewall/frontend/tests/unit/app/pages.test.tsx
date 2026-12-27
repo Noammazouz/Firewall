@@ -15,6 +15,10 @@ jest.mock('next/navigation', () => ({
   useSearchParams: jest.fn(),
 }));
 
+// The API is not part of these tests; `tests/unit/components/rules.test.tsx` has the two components that read it.
+jest.mock('@/components/rules/RuleList', () => ({ RuleList: () => null }));
+jest.mock('@/components/overview/RuleSummary', () => ({ RuleSummary: () => null }));
+
 const NOT_FOUND_ERROR = expect.objectContaining({ digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
 
 beforeEach(() => {

@@ -9,6 +9,9 @@ import { NAVBAR_ITEMS, TAB_ITEMS, tabHref, WEBSITE_MAP_ITEMS } from '@/config/na
 import { REPOSITORY_URL, TABS } from '@/config/ui';
 
 jest.mock('next/navigation', () => ({ usePathname: jest.fn(), useSearchParams: jest.fn() }));
+// The API is not part of these tests; `rules.test.tsx` has the two components that read it.
+jest.mock('@/components/rules/RuleList', () => ({ RuleList: () => null }));
+jest.mock('@/components/overview/RuleSummary', () => ({ RuleSummary: () => null }));
 
 function openAt(pathname: string, query = ''): void {
   jest.mocked(usePathname).mockReturnValue(pathname);
