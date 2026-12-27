@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**1525 tests across three projects.** They are separate toolchains with different rules about
+**1761 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `frontend/` | **223** across 14 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
+| `frontend/` | **459** across 18 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -136,7 +136,7 @@ cd node-service && npm run test:system
 
 ---
 
-## Front end — 223 tests, 14 suites
+## Front end — 459 tests, 18 suites
 
 Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` fails below 100% statement coverage of `src/`.
 
@@ -149,7 +149,11 @@ Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` 
 | `config/checkPort.test.ts` | 8 | A missing or wrong `PORT` ends the process with exit code 1 before the server starts, loaded with `node --import` as in the production image |
 | `scripts/launcher.test.ts` | 11 | `npm run dev` / `npm start` as real processes: a missing `.env.dev`, a wrong `PORT`, the exit code of Next.js, listening on `127.0.0.1` only |
 | `config/navigation.test.ts` | 21 | Which tab a value of `?tab=` selects: Overview when it is missing, none when it is empty, repeated, unknown or hostile; the links, the `/rules` redirect |
-| `proxy.test.ts` | 19 | A wrong `?tab=` becomes the not-found page, every tab goes through, and only `/` is checked |
+| `proxy.test.ts` | 19 | A wrong `?tab=` becomes the not-found page, every tab goes through, and only the built files are left out |
+| `proxyHosts.test.ts` | 31 | Only `127.0.0.1` and `localhost` are answered, no request header switches the check off, the two framing headers |
+| `config/ruleValues.test.ts` | 106 | The form's checks give the API's result on every case of `contracts/value-object-cases.json`; splitting, duplicates, ports typed as text |
+| `server/actions/rules.test.ts` | 76 | The server actions with the real API client: path and body of every type, mode and direction; bad input makes no request; the reads after a write; "already exists"; a text for each failure |
+| `components/writes.test.tsx` | 23 | The add form and the switch and delete buttons: fields per type, wrong values, 100 and 101, one request for a double click, the announcements, the input kept on a failure |
 | `server/firewallApi.test.ts` | 23 | The API client against a real local server: the user header, every failure kind, the 5 s limit, a missing or unknown field, extra fields, an empty set, the answer in the kernel agent's fixture, never a cached answer |
 | `components/rules.test.tsx` | 15 | The rules list and the Overview counts: every type, mode and state, the empty state, each failure text, a value that looks like HTML, the three directions of an IP rule |
 | `components/apiRoutes.test.ts` | 1 | The API Interface tab lists exactly the routes of `node-service` |
@@ -245,6 +249,8 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
+**Stage 13 spec 44, 2026-12-27 (measured with `jest --json`):** the front end has 459 (+236: new `ruleValues` 106, `actions/rules` 76, `proxyHosts` 31, `writes` 23); Node and
+Python are unchanged. Repo total 633 + 459 + 669 = 1761. `npm run test:system` in `frontend/` (3 tests, real broker) is not counted. The note below is the measurement before it.
 **Stage 13 spec 43 after its review, 2026-12-27 (measured with `jest --json`):** the front end has 223 (+8: `tabs` 5, `firewallApi` 21 -> 23, `rules` 14 -> 15); Node and
 Python are unchanged. Repo total 633 + 223 + 669 = 1525. The note below is the measurement before it.
 

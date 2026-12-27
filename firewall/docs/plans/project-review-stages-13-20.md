@@ -137,9 +137,9 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 |---|---|---|---|---|---|
 | R59 | Next.js project with zod `env.ts` | M | Complete (spec 40) | [env.ts](../../frontend/src/server/env.ts) | A wrong setting stops `npm run dev` and `npm start` with exit code 1 |
 | R60 | Winston logger through `instrumentation.ts` | M | Complete (spec 40) | [Logger.ts](../../frontend/src/server/Logger.ts), [instrumentation.ts](../../frontend/src/instrumentation.ts) | None |
-| R61 | Navbar, footer, tabs, main view | M | Complete (spec 42) | [layout/](../../frontend/src/components/layout), [page.tsx](../../frontend/src/app/page.tsx) | The tabs have their content (spec 43); writing is spec 44 |
-| R62 | Add-rule component | M | Missing | – | All |
-| R63 | Rules list with toggle and delete | M | Needs Improvement | List done (spec 43): [RuleList.tsx](../../frontend/src/components/rules/RuleList.tsx) | Toggle and delete (spec 44) |
+| R61 | Navbar, footer, tabs, main view | M | Complete (spec 42) | [layout/](../../frontend/src/components/layout), [page.tsx](../../frontend/src/app/page.tsx) | None |
+| R62 | Add-rule component | M | Complete (spec 44) | [AddRuleForm.tsx](../../frontend/src/components/rules/AddRuleForm.tsx), [actions/rules.ts](../../frontend/src/server/actions/rules.ts) | None; the browser check is M10 |
+| R63 | Rules list with toggle and delete | M | Complete (specs 43, 44) | [RuleList.tsx](../../frontend/src/components/rules/RuleList.tsx), [RuleControls.tsx](../../frontend/src/components/rules/RuleControls.tsx) | None; the browser check is M10 |
 | R64 | Logs & Testing tab showing filter logs | M | Missing | Drops exist only in `dmesg` | The tab and a log source |
 | R65 | Front-end env files | M | Complete (spec 40) | [.env.example](../../frontend/.env.example) | None; `.env.dev` and `.env.prod` are ignored by git |
 | R66 | Tailwind and shadcn | M | Missing | – | All |

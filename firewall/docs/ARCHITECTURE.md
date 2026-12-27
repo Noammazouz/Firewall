@@ -282,21 +282,23 @@ recorded: nothing happened, so nothing is remembered (plan ruling 2).
 
 ## 7. Front end
 
-`frontend/` is a Next.js 16 server on port 3001, separate from the command flow above. So far it shows the layout only; it does not
-call the API yet (specs 43 and 44).
+`frontend/` is a Next.js 16 server on port 3001, separate from the command flow above. It reads and changes rules
+through the API.
 
 | Folder in `frontend/src/` | What | Runs |
 |---|---|---|
 | `app/` | One folder per page, the root layout (skip link, Navbar, page, Footer) and the not-found page | Server |
 | `components/layout/` | `Navbar`, `TabsBar`, `MainView`, `Footer` and their parts | Server, except `CurrentLinkList.tsx` |
 | `components/tabs/` | One component per tab | Server |
+| `components/rules/` | The rules list (server), the add form, the switch and delete buttons (client) | Both |
+| `components/overview/` | The counts on the Overview tab | Server |
 | `config/` | Tabs, links and texts. No secrets: the browser may import it | Both |
-| `server/` | Settings and logger, marked `server-only` | Server |
-| `proxy.ts` | Answers 404 for a wrong `?tab=` before the home page starts | Server |
+| `server/` | Settings, logger and the API client, marked `server-only`; `actions/` holds the server actions (`'use server'`) | Server |
+| `proxy.ts` | Answers 403 for an unknown host name, and 404 for a wrong `?tab=` before the home page starts | Server |
 
 - **Server by default.** The pages are mostly text and data. Rendering them on the server sends finished HTML, keeps the API address and
   the user ID out of the browser, and needs little JavaScript.
-- **One client component, `CurrentLinkList`.** It marks the current page in the navigations. Navbar and Footer are in the root layout, and a
+- **Few client components:** the rule form and controls, and `CurrentLinkList`. The last one marks the current page in the navigations. Navbar and Footer are in the root layout, and a
   layout gets no search parameters and does not render again on navigation. Only the browser knows the new tab there.
 - **The tab is in the address** (`/?tab=rules`), so it can be linked and refreshed. `selectTab` in `config/navigation.ts` looks the value up in
   the fixed list, and is the only rule for what a valid tab is. `/` without a tab shows Overview. The page never prints the value. Next.js
