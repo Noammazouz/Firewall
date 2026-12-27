@@ -34236,3 +34236,6 @@ CHECKED with a temporary test, deleted afterwards: the page as it is -> 1 passed
 BEST PRACTICE: yes. The test does what a keyboard user does, instead of looking at the HTML. No product code or test changed here.
 Q13 and Q15 were explained in the chat; they stay open until the user answers.
 SECURITY AUDIT: planning text only, no code, package or setting changed; the last full run is in the entry above.
+
+Later the same day, USER: "yes to Q13 and Q15, mark them as answered". Both are marked in ralph/fix_plan.md. Q14 had replaced the start page in Q13 b, finding 5 the yellow
+link in Q15 d. No code changed.

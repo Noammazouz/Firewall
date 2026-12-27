@@ -209,14 +209,14 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q12 (spec 42) — answered by the user 2026-12-25: yes, after research.** Criterion 3 ("the value does not appear in the HTML") is read as: it appears nowhere except
   in Next.js's own encoded copy of the address, and no attack text appears raw. Next.js 16 puts the address into its data script on every page; an internal rewrite does
   not remove it, and a redirect breaks the status 200 and cleans only `tab`.
-- **Q13 (spec 42) — open, for information.** My interpretations: (a) the website map is a third navigation, so it has a label and marks the current page too. (b) The logo and the home
+- **Q13 (spec 42) — answered by the user 2026-12-27: yes** ("yes to Q13 and Q15"), all five stand, except that Q14 replaced the start page in (b). My interpretations: (a) the website map is a third navigation, so it has a label and marks the current page too. (b) The logo and the home
   icon lead to `/`, which shows the rules tab, but are never marked: the Firewall Rules link is. (c) `/rules` answers 307, not 308, so that a browser does not
   remember it for ever; other parameters are kept, a `tab` in it is ignored. (d) The browser title names the selected tab. (e) The repository address contains the
   owner's GitHub name; the spec asks for that link.
 - **Q14 (spec 42) — answered by the user 2026-12-25 in M9 step 5:** "yes change it to overview. I think that missing or wrong ?tab= should give error 404 like any webpage no? and yes
   /rules should still open firewallrules". Read as: no `tab` at all opens Overview, because `/` itself has none; a wrong value (empty, unknown, repeated) answers 404. This replaces
   Q13 b (the start page) and "never an error" in item 2. Spec 42 is updated.
-- **Q15 (spec 42, findings) — open, for information.** My interpretations: (a) Only `/` has tabs, so only there a wrong `tab` is a 404; `/profile?tab=nope` still answers 200, and
+- **Q15 (spec 42, findings) — answered by the user 2026-12-27: yes** ("yes to Q13 and Q15"), (a) to (c) stand; finding 5 replaced (d). My interpretations: (a) Only `/` has tabs, so only there a wrong `tab` is a 404; `/profile?tab=nope` still answers 200, and
   `/rules?tab=nope` still leads to `/?tab=rules`. (b) `/?tab` without `=` is an empty value, so 404. (c) On such a 404 page no link is marked as the current one. (d) The focused
   skip link is a yellow box over the Navbar, with an outline in the same yellow instead of the text colour the rest of the page uses.
 - **Q16 (spec 42, finding 5) — answered by the user 2026-12-27: yes** ("yes it is ok, we just need to write it in the readme"; the README has it, under "Decisions and deviations"). (a) The row pushes the page down only while the link has the focus. If someone reaches it with Tab and then clicks something with the
