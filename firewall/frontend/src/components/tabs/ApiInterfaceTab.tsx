@@ -85,8 +85,9 @@ export function ApiInterfaceTab(): ReactElement {
                   <code>{path}</code>
                 </td>
                 <td className={CELL}>{purpose}</td>
+                {/* On one line: a narrow screen scrolls the table instead of cutting words. */}
                 <td className={CELL}>
-                  <code className="break-all">{example}</code>
+                  <code className="whitespace-nowrap">{example}</code>
                 </td>
               </tr>
             ))}
