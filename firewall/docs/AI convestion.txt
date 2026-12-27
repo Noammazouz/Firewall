@@ -36205,3 +36205,7 @@ Carried: C1 (Low), as in the first review.
 Live data: MY TEST CHANGED A RULE OF THE USER. The first double click ran with rule 195 (8.8.8.8) below the test rules and switched it off for about 35 s; it was switched on again through the API and
 read back as active, and the user was told. The later runs blocked every request that names 195. IPs 203.0.113.133 and .134 and ports 59203, 59204 and 59210-59212 were added and deleted;
 python-rule-service was stopped and started for criterion 10.
+
+Later the same day, USER asked "explain to me Q21 and Q22", then "about Q21 tell me what is the best practice. Q22 yes". Q22: the messages name the rule they are about; it is finding 7 in
+ralph/fix_plan.md, and spec 44 (part D, permitted replacements) and PROMPT.md are updated. Q21 was explained and is not answered yet. Correction to Q21 c: in Chrome a click on plain text inside `main`
+focuses `main`, so the focus does not return to the control. No code changed.

@@ -159,6 +159,9 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
        only "Applied.". jsdom has no layout, so no test sees it. *Done when:* the position of the list's rows does not depend on the result and failure messages, neither when one goes nor when one appears, also for
        a message of several lines and at 360 px; findings 2 and 3 stay closed; a double click on a switch while a message is shown sends one request; a test pins what jsdom can see of the solution, and a mutation turns
        it red (output pasted). The log says how it was measured in a browser, or plainly that it was not. **Live tests:** use own rules only, and keep rule 195 (the user's) from being clicked.
+    7. **The messages name the rule** (user, Q22; spec 44, part D, is updated). *Done when:* the outcome of a write, "Applied.", "Accepted, but not applied yet" or a failure, says which rule it is about, for example
+       "Rule 59210: applied."; an add of several values says how many instead of listing them. With two overlapping writes each message names its own rule, with a test; a mutation that drops the name turns a test red
+       (output pasted). Only the expected message texts in `writes.test.tsx` and `ruleListControls.test.tsx` may be replaced; their inputs stay.
     For all: every document with a test count is measured and updated.
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
@@ -283,9 +286,11 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - **Q21 (spec 44, findings).** My interpretations, do they stand? (a) After an add the focus goes to the values box, also when the Add button sent it. (b) After a delete whose row is
   gone it goes to the result message, not to the next rule. (c) "Moved on" means the focus is on another element; a click on plain text does not count, so the focus still returns.
   (d) Finding 4: a 5xx whose body is not the API's error shape keeps the text "does not understand. Check the list", which claims neither.
+  *Seen in Chrome in the second review:* (c) is not what happens inside the page's content. `main` can take the focus (`tabIndex={-1}`, for the skip link), so a click on plain text there focuses `main` and the focus does
+  not return. Not answered yet.
 
-- **Q22 (spec 44, from its second review).** "Applied." does not name the rule. If someone switches two rules shortly after each other, the "Applied." of the first shows while the second still runs. May the
-  messages name what they are about, for example "Rule 59210: applied."? Not part of finding 6 until the user answers.
+- **Q22 (spec 44, from its second review) — answered by the user 2026-12-27: yes** ("Q22 yes"); it is finding 7 now. "Applied." does not name the rule. If someone switches two rules shortly after each other, the "Applied." of the first shows while the second still runs. May the
+  messages name what they are about, for example "Rule 59210: applied."?
 
 ## Notes for the next iteration
 

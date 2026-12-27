@@ -48,6 +48,7 @@ The API answers 202 before anything is stored. A page that simply shows "saved" 
 - Read the rules again once a second, at most 5 times, and stop as soon as the change is visible. The reads happen inside **one** server action
   call, so the browser does not send five.
 - Visible → "Applied". Not visible → "Accepted, but not applied yet", with the operation ID and a link to refresh.
+- The outcome, a failure too, names the rule it is about, for example "Rule 59210: applied."; an add of several values gives their number (user, 2026-12-27, Q22).
 - Adding a value that already exists (also with the other mode) changes nothing in the API. The page compares with the rules it read before sending and
   says "already exists as …" for those values.
 - Results are announced to screen readers (`role="status"`, errors `role="alert"`).
@@ -72,6 +73,8 @@ Permitted test replacements added by the user on 2026-12-27 (Q19 b and c), after
 - `proxy.test.ts`: the requests of `answerTo` carry a `Host` header, because a request without one is now refused.
 - `components/rules.test.tsx`: the list has an eighth column, "Actions", with no text.
 - `components/layout.test.tsx`: the Rules tab has a second heading, "Add rules".
+
+Added by the user on 2026-12-27 (Q22): the expected message texts in `components/writes.test.tsx` and `components/ruleListControls.test.tsx`. Inputs unchanged.
 
 ## Acceptance criteria
 
