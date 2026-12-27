@@ -36937,3 +36937,642 @@ Decision: no knip for now (user). It is on no ruling's package list; it can be l
 Best practice: partial. The check is a search done by hand, not by a tool.
 Applies from the next pass or review; closed specs are not reopened.
 Security audit: text only, no code, package, setting or secret, so the 12 categories are unchanged. npm audit, pip-audit and the test suites were not run.
+
+====================================================================================================
+## SPEC 44: pass 4, review finding 8 (Ralph loop, implementer, Sonnet 5.6, 2026-12-27)
+====================================================================================================
+<base> of the spec = 491a15c; this pass starts at e422eb8.
+
+### What, why, best practice
+What: the switch, the trash button, Delete and Cancel of a rule (frontend/src/components/rules/RuleControls.tsx) do nothing for the second click of a double click
+(`isSecondClick`: `MouseEvent.detail > 1`). Three tests in `writes.test.tsx`. Test counts 488 -> 491, total 1790 -> 1793.
+Why: finding 8. The first click changes the row (the question opens or closes), so the second lands on Delete, Cancel or another rule's switch. Ignoring it does not
+depend on the width, the list or the row; changing the layout would have had to be right for each of them.
+Best practice: yes, `detail` is the browser's own count of clicks in a row; a key press gives 0. Trade-off: Q24. No Next.js API is involved, so no page of its docs was needed.
+A first version wrapped the handlers in a helper; `react-hooks/refs` refused it (a function that uses a ref, passed to a call during render), so each handler checks itself.
+AGENT.md now says that a new control in a row needs the same check.
+
+### Preflight (G1, read with the Read tool this pass)
+AGENT.md (a change to a row needs a look in a browser); FIREWALL_RULES.md (dead code and duplication check); preflight.mdc (verify by executing); CLAUDE.local.md (Security
+Audit is its own step); PROMPT.md (only the named test replacements); frontend/AGENTS.md (this Next.js differs); spec 44 (criterion 8: a double click sends one request).
+
+### Red first
+The three new tests on the old component: `Tests: 3 failed, 44 passed, 47 total`. After the change, the component tests: `Tests: 87 passed, 87 total`.
+
+### Finding 8, measured in headless Chrome
+Stand-in API with rules in memory (the user's rules could not be reached), production build. Saved as `frontend/dblclick.mjs` for the run and removed afterwards;
+`node dblclick.mjs`, then `node dblclick.mjs control`:
+```
+// node dblclick.mjs [control], copied into frontend/ and run there after `npm run build`. Starts a stand-in API (rules in
+// memory), the production build and headless Chrome, and double-clicks the trash button, Delete and Cancel.
+// `control`: the second click says it is a first one (clickCount 1), so the guard cannot see it: what it lands on.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const API = 3999, WEB = 3101, CDP = 9333;
+const CONTROL = process.argv[2] === 'control';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const make = (id, type, value) => ({ id, userId: 1, type, mode: 'blacklist', direction: 'any', value, active: true, expiresAt: null });
+const LISTS = {
+  ports: [59210, 59211, 59212, 59213, 59214].map((v, i) => make(10 + i, 'port', v)),
+  ips: [141, 142, 143, 144, 145].map((v, i) => make(10 + i, 'ip', `203.0.113.${v}`)),
+  domains: ['a', 'b', 'c', 'd', 'e'].map((v, i) => make(10 + i, 'domain', `s13-${v}.example.test`)),
+  mixed: [make(10, 'ip', '203.0.113.141'), make(11, 'domain', 's13-a.example.test'), make(12, 'port', 59210), make(13, 'ip', '203.0.113.142'), make(14, 'domain', 's13-b.example.test')],
+};
+let rules = [], writes = [];
+const group = t => ({ blacklist: rules.filter(r => r.type === t), whitelist: [] });
+const api = createServer(async (req, res) => {
+  let body = '';
+  for await (const c of req) body += c;
+  const send = (s, o) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (req.method === 'GET') return send(200, { ips: group('ip'), domains: group('domain'), ports: group('port') });
+  const b = JSON.parse(body);
+  writes.push(`${req.method} ${JSON.stringify(b)}`);
+  if (req.method === 'PATCH') rules = rules.map(r => (b.ids.includes(r.id) ? { ...r, active: b.active } : r));
+  if (req.method === 'DELETE') rules = rules.filter(r => !b.ids.includes(r.id));
+  send(202, { status: 'accepted', operation_id: '0b4f7f0e-1d1c-4c39-9d59-0f3b9a1c2d3e' });
+}).listen(API, '127.0.0.1');
+const web = spawn(process.execPath, ['scripts/start.mjs'], { stdio: 'ignore', env: { ...process.env, ENV: 'production', PORT: String(WEB), SERVER_URL: `http://127.0.0.1:${API}`, FIREWALL_USER_ID: '1' } });
+const chrome = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${CDP}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'cdp-'))}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+let ws;
+try {
+  const until = async f => { for (let i = 0; i < 200; i++) { try { const v = await f(); if (v) return v; } catch {} await sleep(50); } throw new Error('timeout'); };
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://127.0.0.1:${WEB}/`)).ok) break; } catch {} await sleep(300); }
+  const page = await until(async () => (await (await fetch(`http://127.0.0.1:${CDP}/json`)).json()).find(t => t.type === 'page'));
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise(r => (ws.onopen = r));
+  let n = 0;
+  const waiting = new Map(), problems = [];
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.id) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+    if (m.method === 'Runtime.exceptionThrown' || (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error')) problems.push(JSON.stringify(m.params).slice(0, 300));
+  };
+  const cdp = (method, params = {}) => new Promise(r => { waiting.set(++n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+  const js = async expression => { const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails)); return r.result.value; };
+  await cdp('Runtime.enable');
+  await cdp('Page.enable');
+  const HELP = `
+    window.message = () => [...document.querySelectorAll('main [role=status], main [role=alert]')].filter(e => !e.closest('form')).map(e => e.innerText).join('');
+    window.row = i => document.querySelectorAll('tbody tr')[i];
+    window.question = () => document.querySelector('tbody [role=group]');
+    window.busy = () => !!document.querySelector('tbody button:disabled');
+    window.focused = () => { const a = document.activeElement; return a.getAttribute('aria-label') ?? a.textContent.slice(0, 20) ; };`;
+  let loaded = false;
+  const open = async () => {
+    writes = [];
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${WEB}/?tab=rules` });
+    await sleep(150);
+    await until(() => js(`document.readyState === 'complete' && !!document.querySelector('tbody tr')`));
+    // Hydrated: React has put its props on the buttons.
+    await until(() => js(`Object.keys(document.querySelector('tbody button')).some(k => k.startsWith('__reactProps'))`));
+    await js(HELP);
+    loaded = true;
+  };
+  const click = async (x, y, clickCount = 1) => { for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount }); };
+  const box = sel => js(`(() => { const e = ${sel}; e.scrollIntoView({ block: 'center', inline: 'center' }); const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`);
+  const at = ([x, y, w, h], [fx, fy]) => [x + w * fx, y + h * fy];
+  const PLACES = [[0.5, 0.5], [0.08, 0.5], [0.92, 0.5], [0.5, 0.12], [0.5, 0.88]];
+  const TRASH = i => `row(${i}).querySelector('[aria-label^="Delete rule"]')`;
+  const DELETE = i => `row(${i}).querySelector('[aria-label^="Yes, delete"]')`;
+  const CANCEL = i => `[...row(${i}).querySelectorAll('button')].find(b => b.textContent === 'Cancel')`;
+  const settle = async () => { await sleep(60); if (await js('busy() || message() !== ""')) { await until(() => js(`message() !== '' && !busy()`)); await sleep(100); } };
+
+  const wrong = [];
+  const focusAfter = {};
+  let tries = 0, cancelFocusKept = 0, cancels = 0;
+  for (const width of [1920, 1280, 1024, 900, 768, 640, 360]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    for (const [name, list] of Object.entries(LISTS)) {
+      const counts = { trash: 0, delete: 0, cancel: 0 };
+      loaded = false;
+      for (const index of [0, 2, 4]) {
+        for (const button of ['trash', 'cancel', 'delete']) {
+          for (const place of PLACES) {
+            if (!loaded || writes.length || (await js('message() !== "" || !!question()'))) { rules = list.map(r => ({ ...r })); await open(); }
+            else { rules = list.map(r => ({ ...r })); }
+            if (button !== 'trash') {
+              await click(...at(await box(TRASH(index)), [0.5, 0.5]));
+              await until(() => js('!!question()'));
+            }
+            const sel = button === 'trash' ? TRASH(index) : button === 'cancel' ? CANCEL(index) : DELETE(index);
+            const [x, y] = at(await box(sel), place);
+            await click(x, y);
+            await sleep(120);
+            await click(x, y, CONTROL ? 1 : 2);
+            await settle();
+            tries++;
+            // IDs as the page shows them: newest first.
+            const id = [...list].sort((a, b) => b.id - a.id)[index].id;
+            const expected = button === 'delete' ? [`DELETE {"ids":[${id}]}`] : [];
+            if (JSON.stringify(writes) !== JSON.stringify(expected)) { counts[button]++; wrong.push(`${width} ${name} row ${index} ${button} ${place}: ${writes.join('  ') || 'no request'}`); }
+            if (button === 'cancel') { cancels++; if ((await js('focused()')).startsWith('Delete rule')) cancelFocusKept++; }
+          }
+        }
+      }
+      console.log(`${width} px, ${name.padEnd(7)}: 45 double clicks, wrong requests: trash ${counts.trash}, cancel ${counts.cancel}, delete ${counts.delete}`);
+    }
+  }
+  console.log(`total: ${tries} double clicks, ${wrong.length} wrong`);
+  console.log(wrong.filter((_, i) => i % Math.ceil(wrong.length / 12) === 0).join('\n'));
+  console.log(`focus on a delete button after a double click on Cancel: ${cancelFocusKept} of ${cancels}`);
+
+  // The keyboard (finding 3 stays closed). A key press is not a click of a double click.
+  const KEYS = { Enter: { windowsVirtualKeyCode: 13, text: '\r' }, Tab: { windowsVirtualKeyCode: 9 } };
+  const key = async (k, modifiers = 0) => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: k, code: k, modifiers, ...KEYS[k], ...(type === 'keyUp' ? { text: undefined } : {}) }); await sleep(120); };
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  rules = LISTS.mixed.map(r => ({ ...r }));
+  await open();
+  const trail = async step => console.log(`keyboard, ${step}: focus "${await js('focused()')}", requests ${writes.length ? writes.join(' ') : 0}`);
+  await js(`${TRASH(2)}.focus()`);
+  await key('Enter'); await trail('Enter on the trash');
+  await key('Enter'); await trail('Enter (Cancel)');
+  await key('Enter'); await trail('Enter on the trash');
+  await key('Tab', 8); await trail('Shift+Tab');
+  await key('Tab'); await trail('Tab');
+  await key('Tab', 8); await trail('Shift+Tab');
+  await key('Enter'); await settle(); await trail('Enter (Delete)');
+
+  // Finding 6: a double click on a switch while a message is shown.
+  for (const width of [1280, 360]) {
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    rules = LISTS.ports.map(r => ({ ...r }));
+    await open();
+    const sw = `row(2).querySelector('[role=switch]')`;
+    await click(...at(await box(sw), [0.5, 0.5]));
+    await settle();
+    writes = [];
+    const [x, y] = at(await box(sw), [0.5, 0.5]);
+    await click(x, y); await sleep(120); await click(x, y, CONTROL ? 1 : 2);
+    await sleep(300);
+    await until(() => js(`message() !== '' && !busy()`));
+    console.log(`${width} px, double click on a switch while a message shows: ${writes.length} request(s): ${writes.join('  ')}`);
+  }
+  console.log(`page errors: ${problems.length} ${problems.join('\n')}`);
+} finally {
+  ws?.close(); chrome.kill(); web.kill(); api.closeAllConnections(); api.close();
+}
+process.exit(0);
+```
+`node dblclick.mjs` (the second click has clickCount 2, as a real double click):
+```
+1920 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1920 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1920 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1920 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1280 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1280 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1280 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1280 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1024 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1024 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1024 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1024 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+900 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+900 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+900 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+900 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+768 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+768 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+768 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+768 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+640 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+640 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+640 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+640 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+360 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+360 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+360 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+360 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+total: 1260 double clicks, 0 wrong
+
+focus on a delete button after a double click on Cancel: 82 of 420
+keyboard, Enter on the trash: focus "Cancel", requests 0
+keyboard, Enter (Cancel): focus "Delete rule 59210", requests 0
+keyboard, Enter on the trash: focus "Cancel", requests 0
+keyboard, Shift+Tab: focus "Yes, delete rule 59210", requests 0
+keyboard, Tab: focus "Cancel", requests 0
+keyboard, Shift+Tab: focus "Yes, delete rule 59210", requests 0
+keyboard, Enter (Delete): focus "Rule 59210: applied.", requests DELETE {"ids":[12]}
+1280 px, double click on a switch while a message shows: 1 request(s): PATCH {"ids":[12],"active":true}
+360 px, double click on a switch while a message shows: 1 request(s): PATCH {"ids":[12],"active":true}
+page errors: 0
+```
+`node dblclick.mjs control` (the second click says clickCount 1, so the guard cannot see it: the script finds the bug, and the guard is what stops it). The click count is
+set by the script; no double click of a real mouse was tried (M10).
+```
+1920 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1920 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1920 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1920 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1280 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 3, delete 0
+1280 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 9, delete 0
+1280 px, domains: 45 double clicks, wrong requests: trash 0, cancel 9, delete 0
+1280 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 6, delete 0
+1024 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 3, delete 0
+1024 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+1024 px, domains: 45 double clicks, wrong requests: trash 3, cancel 0, delete 0
+1024 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 1, delete 0
+900 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 0
+900 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 0, delete 5
+900 px, domains: 45 double clicks, wrong requests: trash 0, cancel 0, delete 5
+900 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 2
+768 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 0, delete 5
+768 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 2, delete 2
+768 px, domains: 45 double clicks, wrong requests: trash 0, cancel 1, delete 1
+768 px, mixed  : 45 double clicks, wrong requests: trash 12, cancel 2, delete 0
+640 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 1, delete 1
+640 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 4, delete 0
+640 px, domains: 45 double clicks, wrong requests: trash 0, cancel 5, delete 0
+640 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 3, delete 0
+360 px, ports  : 45 double clicks, wrong requests: trash 0, cancel 4, delete 0
+360 px, ips    : 45 double clicks, wrong requests: trash 0, cancel 3, delete 0
+360 px, domains: 45 double clicks, wrong requests: trash 0, cancel 4, delete 0
+360 px, mixed  : 45 double clicks, wrong requests: trash 0, cancel 4, delete 0
+total: 1260 double clicks, 100 wrong
+1280 ports row 0 cancel 0.92,0.5: PATCH {"ids":[14],"active":false}
+1280 ips row 4 cancel 0.5,0.5: PATCH {"ids":[10],"active":false}
+1280 domains row 4 cancel 0.5,0.5: PATCH {"ids":[10],"active":false}
+1024 ports row 0 cancel 0.08,0.5: PATCH {"ids":[14],"active":false}
+900 ips row 2 delete 0.5,0.12: DELETE {"ids":[12]}  PATCH {"ids":[14],"active":false}
+900 mixed row 4 delete 0.5,0.12: DELETE {"ids":[10]}  PATCH {"ids":[11],"active":false}
+768 ips row 4 delete 0.92,0.5: DELETE {"ids":[10]}  PATCH {"ids":[11],"active":false}
+768 mixed row 2 trash 0.5,0.12: DELETE {"ids":[12]}
+640 ports row 4 delete 0.92,0.5: DELETE {"ids":[10]}  PATCH {"ids":[11],"active":false}
+640 domains row 4 cancel 0.08,0.5: PATCH {"ids":[10],"active":false}
+360 ips row 2 cancel 0.5,0.12: PATCH {"ids":[12],"active":false}
+360 mixed row 4 cancel 0.5,0.12: PATCH {"ids":[10],"active":false}
+focus on a delete button after a double click on Cancel: 0 of 420
+keyboard, Enter on the trash: focus "Cancel", requests 0
+keyboard, Enter (Cancel): focus "Delete rule 59210", requests 0
+keyboard, Enter on the trash: focus "Cancel", requests 0
+keyboard, Shift+Tab: focus "Yes, delete rule 59210", requests 0
+keyboard, Tab: focus "Cancel", requests 0
+keyboard, Shift+Tab: focus "Yes, delete rule 59210", requests 0
+keyboard, Enter (Delete): focus "Rule 59210: applied.", requests DELETE {"ids":[12]}
+1280 px, double click on a switch while a message shows: 1 request(s): PATCH {"ids":[12],"active":true}
+360 px, double click on a switch while a message shows: 1 request(s): PATCH {"ids":[12],"active":true}
+page errors: 0
+```
+### Mutations (finding 8, findings 1-7, criteria 11 and 16)
+`python -I -X utf8 mutate.py` in `frontend/`: the script of the pass 3 entry, with these rows added to `M` and with `\n` matched as CRLF where a file has it:
+```
+ ('8a no guard on the switch', C, "          if (isSecondClick(event)) return;\n          isDeleting.current = false;", "          isDeleting.current = false;"),
+ ('8b no guard on Delete', C, "              if (isSecondClick(event)) return;\n              setConfirming(false);\n              isDeleting", "              setConfirming(false);\n              isDeleting"),
+ ('8c no guard on Cancel', C, "              if (isSecondClick(event)) return;\n              isCancelled", "              isCancelled"),
+ ('8d no guard on the trash button', C, 'if (!isSecondClick(event)) setConfirming(true);', 'setConfirming(true);'),
+ ('8e the guard never fires', C, 'return detail > 1;', 'return detail > 2;'),
+ ('8f the guard refuses every click', C, 'return detail > 1;', 'return detail > 0;'),
+```
+```
+6a the box grows with its text: Tests:       2 failed, 489 passed, 491 total
+6b no fixed height from 640 px: Tests:       2 failed, 489 passed, 491 total
+6c a long text runs out of the box: Tests:       2 failed, 489 passed, 491 total
+6d the result outside the box: Tests:       2 failed, 489 passed, 491 total
+7a results without the name: Tests:       20 failed, 471 passed, 491 total
+7b failures without the name: Tests:       12 failed, 479 passed, 491 total
+7c no answer without the name: Tests:       1 failed, 490 passed, 491 total
+7d existing values counted as sent: Tests:       1 failed, 490 passed, 491 total
+7e only the first of several values: Tests:       3 failed, 488 passed, 491 total
+1a no RuleControls in the list: Tests:       6 failed, 485 passed, 491 total
+1b active={!rule.active}: Tests:       3 failed, 488 passed, 491 total
+1c id={rule.id + 1}: Tests:       6 failed, 485 passed, 491 total
+1d tab without RuleWrites: Tests:       6 failed, 485 passed, 491 total
+2a no clearing: Tests:       8 failed, 483 passed, 491 total
+2b clearing inside the transition: Tests:       8 failed, 483 passed, 491 total
+2c same key for every result: Tests:       1 failed, 490 passed, 491 total
+2d same key for every failure: Tests:       2 failed, 489 passed, 491 total
+3a no return of the focus after a write: Tests:       4 failed, 487 passed, 491 total
+3b no focus after Cancel: Tests:       1 failed, 490 passed, 491 total
+3c no focus when a deleted row goes: Tests:       2 failed, 489 passed, 491 total
+3d focus taken from a user who moved on: Tests:       1 failed, 490 passed, 491 total
+4 a 500 read as a refusal: Tests:       1 failed, 490 passed, 491 total
+5 the old broker text: Tests:       2 failed, 489 passed, 491 total
+11a skip validation of addRules: Tests:       21 failed, 470 passed, 491 total
+11a skip validation of setRuleActive: Tests:       11 failed, 480 passed, 491 total
+11a skip validation of deleteRule: Tests:       9 failed, 482 passed, 491 total
+11b send direction for ports: Tests:       3 failed, 488 passed, 491 total
+11c treat 202 as applied: Tests:       13 failed, 478 passed, 491 total
+16a accept every host: Tests:       13 failed, 478 passed, 491 total
+16b compare the host with startsWith: Tests:       5 failed, 486 passed, 491 total
+16c matcher back to /: Tests:       8 failed, 483 passed, 491 total
+16d remove the framing headers: Tests:       6 failed, 485 passed, 491 total
+8 the switch stays enabled while pending: Tests:       9 failed, 482 passed, 491 total
+6 (spec) send existing values too: Tests:       1 failed, 490 passed, 491 total
+8a no guard on the switch: Tests:       1 failed, 490 passed, 491 total
+8b no guard on Delete: Tests:       1 failed, 490 passed, 491 total
+8c no guard on Cancel: Tests:       1 failed, 490 passed, 491 total
+8d no guard on the trash button: Tests:       1 failed, 490 passed, 491 total
+8e the guard never fires: Tests:       3 failed, 488 passed, 491 total
+8f the guard refuses every click: Tests:       29 failed, 462 passed, 491 total
+```
+`git status --short` afterwards showed only the files of this pass.
+### Criteria, run again in this pass
+1-8 [x] in the 491 tests below. 8 now also in a browser: the run above.
+9 [x] `npm run test:system` in `frontend/`, broker queue before it: `messages=0 consumers=1`:
+```
+ip 203.0.113.130: added {"id":3049,...,"value":"203.0.113.130","direction":"src"}
+ip 203.0.113.130: switched off / switched on / deleted
+domain s13-write.example.test: added {"id":3050,...} / switched off / switched on / deleted
+port 59200: added {"id":3051,...} / switched off / switched on / deleted
+final GET: rules with 203.0.113.130, s13-write.example.test, 59200: []
+Tests:       3 passed, 3 total
+```
+(lines shortened here: each step printed the stored rule.)
+10, 15 [x] `action.sh` (pass 1 entry, unchanged) against the production build on port 3101, then `pending.sh` (unchanged; the action IDs of this build are the same). A
+first try cut `action.sh` out of the wrong code block, a syntax error that sent nothing; `pending.sh` ran then too, with no control rule to delete. Both were run again:
+```
+== foreign origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://evil.test
+   answer: [500] 
+   API requests logged: 0
+== null origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: null
+   answer: [500] 
+   API requests logged: 0
+== foreign host and origin: POST /?tab=rules Host: evil.test Origin: http://evil.test
+   answer: This host name is not allowed. [403] 
+   API requests logged: 0
+== left-out path, foreign: POST /_next/static/x Host: evil.test Origin: http://evil.test
+   answer: [404] 
+   API requests logged: 0
+== left-out path, own host: POST /_next/static/x Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: [404] 
+   API requests logged: 0
+== control, right origin: POST /?tab=rules Host: 127.0.0.1:3001 Origin: http://127.0.0.1:3001
+   answer: {"status":"applied","operationId":"4d1b4b59-3348-4485-a005-329a2f9033df","existing":[]} [200] 
+   API requests logged: 4
+##### pending
+the control's rule: {"id":3053,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59203,"active":true,"expiresAt":null}
+delete 59203: {"status":"applied","operationId":"58b29e2b-e255-45e5-bdef-38c3c734d237","existing":[]}
+ Container firewall-noammazouz-dev-python-rule-service-1 Stopped 
+add 59204 with the consumer stopped: {"status":"pending","operationId":"6ef6e561-7a0b-4e68-bb72-3d5d7043a4d1","existing":[]}
+rules now: []
+ Container firewall-noammazouz-dev-python-rule-service-1 Started 
+after the start: {"id":3054,"userId":1,"type":"port","mode":"blacklist","direction":"any","value":59204,"active":true,"expiresAt":null}
+delete 59204: {"status":"applied","operationId":"6179f53e-c77f-4012-93fc-466ceaa88f35","existing":[]}
+final GET: []
+59203/59204 after: 0
+rule 195 after: "active":true
+messages=0 consumers=1
+```
+13, 14 [x] `hosts.sh` (pass 1 entry, unchanged), dev container `http://127.0.0.1:3001`:
+```
+127.0.0.1:3001         / -> 200
+localhost:3001         / -> 200
+LOCALHOST              / -> 200
+evil.test              /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test              /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+evil.test:3001         /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+127.0.0.1.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /?tab=rules  -> This host name is not allowed. [403] | "evil" in body: 0
+localhost.evil.test    /profile     -> This host name is not allowed. [403] | "evil" in body: 0
+API requests logged during the refused ones: 0
+== curl -D - /
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /profile
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /settings
+HTTP/1.1 200 OK
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+== curl -D - /?tab=nope
+HTTP/1.1 404 Not Found
+X-Frame-Options: DENY
+Content-Security-Policy: frame-ancestors 'none'
+```
+Production build on 3101: the same lines; only the two header names of the 404 were in lower case.
+11, 16 [x] under "Mutations". 12 [x] gates below, coverage 100%.
+Findings 1-7 [x] mutations above; findings 6 and 7 also with `node browser.mjs` (pass 3 entry, unchanged):
+```
+##### 1280 px
+apply: "Rule 59212: applied."
+   message lines 1, box 80 px, content 80 px, page scrolls sideways: false
+   different row positions seen: 1 649,681.5,714.5,747.5,780.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":true}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+pending: "Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test: accepted, but not applied yet. Operation ID: 0b4f7f0e-1d1c-4c39-9d59-0f3b9a1c2d3e |  | Refresh"
+   message lines 3, box 80 px, content 80 px, page scrolls sideways: false
+   different row positions seen: 1 649,711.5,774.5,837.5,900.5,963.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test active
+503: "Rule 59212: The message broker is not reachable. Check the list before you try again."
+   message lines 1, box 80 px, content 80 px, page scrolls sideways: false
+   different row positions seen: 1 649,681.5,714.5,747.5,780.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+500: "Rule 59212: The firewall API reported an error. The change may or may not be applied: check the list before you try again."
+   message lines 1, box 80 px, content 80 px, page scrolls sideways: false
+   different row positions seen: 1 649,681.5,714.5,747.5,780.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+30 existing values: lines 30, different row positions seen: 1, focus: TEXTAREA, requests: 0
+   box: 80 px, content 728 px
+delete: "Rule 59240: applied.", focus: status
+##### 360 px
+apply: "Rule 59212: applied."
+   message lines 1, box 128 px, content 128 px, page scrolls sideways: false
+   different row positions seen: 1 1090,1152.5,1215.5,1278.5,1341.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":true}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+pending: "Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test: accepted, but not applied yet. Operation ID: 0b4f7f0e-1d1c-4c39-9d59-0f3b9a1c2d3e |  | Refresh"
+   message lines 9, box 128 px, content 224 px, page scrolls sideways: false
+   different row positions seen: 1 1090,1152.5,1215.5,1278.5,1341.5,1404.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule s13-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test active
+503: "Rule 59212: The message broker is not reachable. Check the list before you try again."
+   message lines 3, box 128 px, content 128 px, page scrolls sideways: false
+   different row positions seen: 1 1090,1152.5,1215.5,1278.5,1341.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+500: "Rule 59212: The firewall API reported an error. The change may or may not be applied: check the list before you try again."
+   message lines 3, box 128 px, content 128 px, page scrolls sideways: false
+   different row positions seen: 1 1090,1152.5,1215.5,1278.5,1341.5
+   double click while it shows -> 1 request(s): PATCH {"ids":[12],"active":false}; old text gone 120 ms after the first click: true; then "Rule 59212: applied."
+   focus after the single click: Rule 59212 active
+30 existing values: lines 30, different row positions seen: 1, focus: TEXTAREA, requests: 0
+   box: 128 px, content 1448 px
+delete: "Rule 59240: applied.", focus: status
+page errors: 0
+```
+### Full gates (G3). Node and Python at the same time; the front end after them
+```
+== node
+tsc 0
+tsc scripts 0
+
+✖ 10 problems (0 errors, 10 warnings)
+
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Tests:       633 passed, 633 total
+== python
+Success: no issues found in 45 source files
+........................................................................ [ 91%]
+.....................................................                    [100%]
+629 passed in 11.27s
+........................................................................ [ 64%]
+........................................................................ [ 75%]
+........................................................................ [ 86%]
+........................................................................ [ 96%]
+.....................                                                    [100%]
+669 passed in 21.92s
+== frontend
+typecheck 0
+lint 0
+All matched files use Prettier code style!
+All files                 |     100 |      100 |     100 |     100 |
+Test Suites: 19 passed, 19 total
+Tests:       491 passed, 491 total
+npm run build: build 0
+```
+### G6 Security Audit: `bash scripts/audit-g6.sh 491a15c` (changes staged)
+```
+Security audit (G6), diff base 491a15c76aa218a08de081f9c086ae15ccabc298
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 6
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 3
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 2
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 2
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 2
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 0
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 1
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 24 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+```
+- Input Validation: no new input; the server actions and their schemas are unchanged.
+- ReDoS: no pattern added in this pass.
+- Error Leakage: no new text or error path.
+- Injection: none added.
+- Path Traversal: the lines counted are older ones, in tests.
+- XSS: the lines counted are older ones; this pass writes no markup from data.
+- Sensitive Data: 0 in files, diff and history.
+- Rate Limiting: no new request; the guard can only send fewer.
+- CORS: unchanged.
+- Dependencies: none added. 0 in production; the dev-tool findings (19, 22) are the known ones, carried to spec 45.
+- Authentication: T14 (no proof of user) stays carried to stage 15, no worse here.
+- Logging: nothing added.
+Critical 0, High 0 outside dev tools. The guard is a protection against a mistake, not a security control: the server actions still accept any valid call.
+
+### G4, G5, G7, G9
+G4: nothing mocked past a failure; the stand-in API serves the layout measurements only.
+G5: `git diff e422eb8 -- '*test*'`: in `writes.test.tsx` one existing line changed, the import from `@testing-library/react` (adds `fireEvent`); the rest is new tests. No
+assertion or input changed. The `scripts/test-all.*` hits are count comments.
+G7: layers unchanged, no `any`, explicit return types, no error handled or swallowed; `isSecondClick` has four uses in one file, is not exported; no duplication beyond the
+one-line check in each handler; no dead code.
+G9: Q24 in ralph/fix_plan.md.
+
+### G8 stale docs
+`git grep -n -E '\b(488|1790)\b' -- '*.md' 'scripts/*' ':!ralph' ':!docs/AI convestion.txt'`:
+```
+docs/TESTING.md:256:**Stage 13 spec 44 after its second review, 2026-12-27 (measured with `jest --json`):** the front end has 488 (+8: `writes` 36 -> 44); Node and Python are unchanged.
+docs/TESTING.md:257:Repo total 633 + 488 + 669 = 1790. The note below is the measurement before it.
+```
+A dated record. The rows of the front-end table add up to 491; 633 + 491 + 669 = 1793.
+
+### Still open (not mine)
+M10, by the user. The review of this pass.
+
+### G1-G10
+| Gate | Evidence |
+|---|---|
+| G1 | Preflight above |
+| G2 | every criterion and finding above |
+| G3 | 633, 629 + 669, 491; mypy, tsc, lint, format, build |
+| G4 | above |
+| G5 | above |
+| G6 | its own section |
+| G7 | above |
+| G8 | above |
+| G9 | Q24 |
+| G10 | one commit on feature/stage-13-front-end; this entry is one added hunk at the end |

@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactElement,
+} from 'react';
 import { focusIfLost, useWrite } from '@/components/rules/RuleWrites';
 import type { RuleValue } from '@/config/rules';
 import { deleteRule, setRuleActive } from '@/server/actions/rules';
@@ -13,6 +20,14 @@ interface RuleControlsProps {
 }
 
 const BUTTON = 'rounded-md border border-slate-300 px-2 py-0.5 disabled:opacity-50';
+
+/**
+ * The second click of a double click, to be ignored. The first click on these controls can change the row, so the second
+ * one lands on whatever is there now: Delete, Cancel, or the switch of another rule. A key press gives 0 clicks.
+ */
+function isSecondClick({ detail }: MouseEvent): boolean {
+  return detail > 1;
+}
 
 /** The switch and the delete button of one rule. Both are disabled while a request of this rule runs. */
 export function RuleControls({ id, value, active }: RuleControlsProps): ReactElement {
@@ -46,7 +61,8 @@ export function RuleControls({ id, value, active }: RuleControlsProps): ReactEle
         aria-checked={active}
         aria-label={`Rule ${value} active`}
         disabled={isPending}
-        onClick={() => {
+        onClick={event => {
+          if (isSecondClick(event)) return;
           isDeleting.current = false;
           start(
             { values: [value], send: () => setRuleActive({ id, active: !active }) },
@@ -68,7 +84,8 @@ export function RuleControls({ id, value, active }: RuleControlsProps): ReactEle
             type="button"
             aria-label={`Yes, delete rule ${value}`}
             disabled={isPending}
-            onClick={() => {
+            onClick={event => {
+              if (isSecondClick(event)) return;
               setConfirming(false);
               isDeleting.current = true;
               start(
@@ -83,7 +100,8 @@ export function RuleControls({ id, value, active }: RuleControlsProps): ReactEle
           <button
             type="button"
             autoFocus
-            onClick={() => {
+            onClick={event => {
+              if (isSecondClick(event)) return;
               isCancelled.current = true;
               setConfirming(false);
             }}
@@ -99,7 +117,9 @@ export function RuleControls({ id, value, active }: RuleControlsProps): ReactEle
           aria-label={`Delete rule ${value}`}
           title="Delete"
           disabled={isPending}
-          onClick={() => setConfirming(true)}
+          onClick={event => {
+            if (!isSecondClick(event)) setConfirming(true);
+          }}
           className={BUTTON}
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current">

@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { AddRuleForm } from '@/components/rules/AddRuleForm';
 import { RuleControls } from '@/components/rules/RuleControls';
@@ -304,6 +304,35 @@ describe("a rule's controls", () => {
     expect(toggle('203.0.113.130')).toBeDisabled();
     await end(APPLIED);
     expect(status()).toBe('Rule 203.0.113.130: applied.');
+  });
+
+  // jsdom has no layout: what the second click of a double click lands on is only seen in a browser.
+  describe('the second click of a double click', () => {
+    const secondClick = (element: HTMLElement): boolean => fireEvent.click(element, { detail: 2 });
+    const cancel = (): HTMLElement => screen.getByRole('button', { name: 'Cancel' });
+    const question = (): HTMLElement | null =>
+      screen.queryByRole('group', { name: /^Delete rule / });
+
+    it('does not switch a rule', () => {
+      show();
+      secondClick(toggle('59200'));
+      expect(setRuleActive).not.toHaveBeenCalled();
+    });
+
+    it('does not open the delete question', () => {
+      show();
+      secondClick(trash('203.0.113.130'));
+      expect(question()).not.toBeInTheDocument();
+    });
+
+    it('does not answer the delete question', async () => {
+      show();
+      await user.click(trash('203.0.113.130'));
+      secondClick(confirm());
+      secondClick(cancel());
+      expect(deleteRule).not.toHaveBeenCalled();
+      expect(question()).toBeInTheDocument();
+    });
   });
 
   it('shows a failure as an alert', async () => {

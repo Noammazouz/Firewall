@@ -134,7 +134,7 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [ ] Implemented (pass 2, 2026-12-27: findings 1-5; pass 3, 2026-12-27: findings 6 and 7; finding 8 is open)
+  - [x] Implemented (pass 2, 2026-12-27: findings 1-5; pass 3, 2026-12-27: findings 6 and 7; pass 4, 2026-12-27: finding 8)
   - [ ] Manual M10 observed (user) — deferred again in the third review, until finding 8 is fixed: "postpone M10 until the fix is in" (user, 2026-12-27)
   - [ ] Reviewed
   - **Review findings** (evidence in the log, the three entries "SPEC 44 REVIEW: sent back"). Findings 1-7 are closed; 8 is open.
@@ -302,6 +302,10 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   inside it. The other way is a message that floats over the page; it needs no space but can cover the switches. (b) An add of several values says "3 values: applied.", and counts only the values that were sent; a
   failure counts all that were entered. (c) Not changed: on a phone, or far down a long list, the box is out of sight when a switch is pressed (it was so before). Only the row shows the change then.
   (d) Not changed: the line "2 duplicates are counted once." in the form goes when the add is accepted, so the list moves up 24 px plus the form's gap at that moment; the new rows move it anyway.
+- **Q24 (spec 44, finding 8).** My interpretations, do they stand? (a) The row's four controls ignore the second click of a double click (`event.detail > 1`); the layout of
+  the row is unchanged. So two real clicks on the same spot within the system's double-click time count as one. (b) The second press of a double click still moves the focus, as
+  any click does: after a double click on Cancel the focus was still on a delete button in 82 of 420 tries. Read as "a click counts as moving on" (Q21 c). (c) Touch was not
+  measured: a double tap should be counted the same way, but only mouse clicks were tried.
 
 ## Notes for the next iteration
 
