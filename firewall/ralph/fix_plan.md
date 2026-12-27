@@ -237,7 +237,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   mouse, the row goes away on mouse down and the page moves up about 48 px (calculated), so that one click can miss its target; a second click works. It follows from the chosen design.
   Keep it? (b) "Thin" outline is read as the 2 px the rest of the page uses, 2 px away from the button. (c) The button starts 16 px from the left, in line with the logo below it.
 
-- **Q17 (spec 43) — open.** My interpretations: (a) `direction` is required for IP rules only: the kernel agent's fixture, which criterion 2 names, leaves it out on domain and port rules, and the page never shows it there.
+- **Q17 (spec 43) — answered by the user 2026-12-27: yes** ("yes to Q17"), all four stand. My interpretations: (a) `direction` is required for IP rules only: the kernel agent's fixture, which criterion 2 names, leaves it out on domain and port rules, and the page never shows it there.
   (b) For a refused request the page shows one fixed text; the API's `code` is in the log only. (c) "Try again" is a full page load of the Rules tab. (d) The Overview has no link to try again; reloading does it.
 
 ## Notes for the next iteration
@@ -288,3 +288,4 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Review of spec 43, C1 (Low): no test notices when the loading text, or the `Suspense` inside a tab, goes away. The layout still arrives at once, and the live script of criterion 7 shows the text.
 - Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
 - Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.
+- Q17 a, for stage 19: when ports get a real direction, `direction` becomes required for port rules in `firewallApi.ts` too, and the fixed text "destination port" has to go.

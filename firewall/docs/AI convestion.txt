@@ -34553,3 +34553,7 @@ REVIEW.md names no manual check for spec 43 (M9 is spec 42, M10 is spec 44), so 
 ---------- §8 VERDICT ----------
 SENT BACK, 4 findings, in ralph/fix_plan.md. The product does what the spec asks; 1 to 3 are gaps in the tests, 4 is the API table on a phone.
 C1 (Low), carried: no test notices when the loading text or the Suspense inside a tab goes away. Reason: the layout arrives at once either way, and the script of criterion 7 shows the loading text.
+
+Later the same day, USER: "why only IP should have direction as a requiremnt?" Answer: only IP rules are matched by direction today; the kernel checks a port rule against the destination
+port only and does not enforce domains. The API sends the field on every rule, but the kernel agent's fixture leaves it out for domains and ports.
+USER: "yes to Q17, mark it as answered". Marked in ralph/fix_plan.md, with a note for stage 19, when ports get a direction. No code changed.
