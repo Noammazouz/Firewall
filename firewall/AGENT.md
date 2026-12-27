@@ -17,7 +17,7 @@ without rediscovering the toolchain. Three independent projects; each has its ow
 
 ## Run every test in the repo
 
-One command for all 1782 (633 Node + 480 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
+One command for all 1788 (633 Node + 486 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if any suite
 fails. Needs `npm ci` done in `node-service/` and `frontend/`.
 
@@ -72,7 +72,7 @@ npm ci
 npm run typecheck      # tsc --noEmit over src/, tests/ and scripts/, .mjs files included (checkJs) - must be clean, also before the first build
 npm run lint           # 0 problems; `no-console` and explicit return types are errors in src/
 npm run format:check   # Prettier, same settings as node-service
-npm test               # jest - expect 480/480 across 19 suites; needs no API, database or env file
+npm test               # jest - expect 486/486 across 19 suites; needs no API, database or env file
 npm run test:system    # writes real rules: needs the dev stack and the broker; not part of `npm test`
 npm run test:coverage  # must read `All files | 100 |` in % Stmts - `coverageThreshold` in jest.config.ts fails below it
 npm run build          # works with no environment variables set
@@ -108,7 +108,8 @@ npm audit --omit=dev   # 0; the full audit reports only dev tools (the Jest tree
   `'use server'`; texts for the browser are in `src/config/ui.ts`.
 - **Writes:** `src/server/actions/rules.ts` validates every input again, then calls `firewallApi.ts`. The checks of values are in
   `src/config/ruleValues.ts`, shared with the form and tested against `contracts/value-object-cases.json`. In Jest, `next/cache`
-  is `tests/helpers/nextCache.ts`.
+  is `tests/helpers/nextCache.ts`. Messages are shown in a box of fixed height (`RuleWrites.tsx`): if the list moved when one comes or goes, a double click
+  on a switch would also switch the next rule. jsdom has no layout, so a change there needs a look in a browser.
 - **Hosts and frames:** `src/proxy.ts` answers 403 unless `Host` is `127.0.0.1` or `localhost`, on every path but `/_next/static/`;
   `next.config.ts` sends the two framing headers.
 
@@ -149,7 +150,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 | Suite | Docker |
 |---|---|
 | Node, all 633 | not needed (nor a broker) |
-| Front end, all 480 | not needed (nor the API, nor any env var) |
+| Front end, all 486 | not needed (nor the API, nor any env var) |
 | Python unit, 629 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
 
