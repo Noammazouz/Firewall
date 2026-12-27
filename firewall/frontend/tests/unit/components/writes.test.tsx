@@ -397,6 +397,30 @@ describe('the messages', () => {
     expect(shown()).toBe(`Rule 203.0.113.130: ${outcome}`);
   });
 
+  it.each([
+    ['status', APPLIED],
+    ['alert', REFUSED],
+  ])('change the %s region again for an equal message about one rule', async (role, result) => {
+    // An add and a delete of the same value overlap, so nothing is cleared between the two messages.
+    const endFirst = held(addRules);
+    const endSecond = held(deleteRule);
+    show();
+    await type('203.0.113.130');
+    await add();
+    await deleteFirst();
+    await endFirst(result);
+    const region = screen.getByRole(role);
+    const first = region.textContent;
+    expect(first).toMatch(/^Rule 203\.0\.113\.130: /);
+    let changes = 0;
+    const observer = new MutationObserver(records => (changes += records.length));
+    observer.observe(region, { childList: true, subtree: true, characterData: true });
+    await endSecond(result);
+    expect(region.textContent).toBe(first);
+    expect(changes).toBeGreaterThan(0);
+    observer.disconnect();
+  });
+
   it('name the one value that was sent when the other exists already', async () => {
     jest.mocked(addRules).mockResolvedValue({
       ...APPLIED,

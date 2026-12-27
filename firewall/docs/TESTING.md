@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**1788 tests across three projects.** They are separate toolchains with different rules about
+**1790 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `frontend/` | **486** across 19 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
+| `frontend/` | **488** across 19 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -136,7 +136,7 @@ cd node-service && npm run test:system
 
 ---
 
-## Front end — 486 tests, 19 suites
+## Front end — 488 tests, 19 suites
 
 Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` fails below 100% statement coverage of `src/`.
 
@@ -153,7 +153,7 @@ Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` 
 | `proxyHosts.test.ts` | 32 | Only `127.0.0.1` and `localhost` are answered, a request without `Host` is refused, no request header switches the check off, the two framing headers |
 | `config/ruleValues.test.ts` | 106 | The form's checks give the API's result on every case of `contracts/value-object-cases.json`; splitting, duplicates, ports typed as text |
 | `server/actions/rules.test.ts` | 77 | The server actions with the real API client: path and body of every type, mode and direction; bad input makes no request; the reads after a write; "already exists"; a text for each failure |
-| `components/writes.test.tsx` | 42 | The add form and the switch and delete buttons: fields per type, wrong values, 100 and 101, one request for a double click, the announcements, the input kept on a failure, the old result removed when a write starts, the focus after a write, the rule named in each message, the box of fixed height that keeps the list in its place |
+| `components/writes.test.tsx` | 44 | The add form and the switch and delete buttons: fields per type, wrong values, 100 and 101, one request for a double click, the announcements, the input kept on a failure, the old result removed when a write starts, the focus after a write, the rule named in each message, the box of fixed height that keeps the list in its place |
 | `components/ruleListControls.test.tsx` | 6 | From the list as the Rules tab shows it: the switch and the delete button of one rule among several send that rule's own ID and state |
 | `server/firewallApi.test.ts` | 23 | The API client against a real local server: the user header, every failure kind, the 5 s limit, a missing or unknown field, extra fields, an empty set, the answer in the kernel agent's fixture, never a cached answer |
 | `components/rules.test.tsx` | 15 | The rules list and the Overview counts: every type, mode and state, the empty state, each failure text, a value that looks like HTML, the three directions of an IP rule |
@@ -250,8 +250,8 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
-**Stage 13 spec 44 after its second review, 2026-12-27 (measured with `jest --json`):** the front end has 486 (+6: `writes` 36 -> 42); Node and Python are unchanged.
-Repo total 633 + 486 + 669 = 1788. The note below is the measurement before it.
+**Stage 13 spec 44 after its second review, 2026-12-27 (measured with `jest --json`):** the front end has 488 (+8: `writes` 36 -> 44); Node and Python are unchanged.
+Repo total 633 + 488 + 669 = 1790. The note below is the measurement before it.
 
 **Stage 13 spec 44 after its review, 2026-12-27 (measured with `jest --json`):** the front end has 480 (+20: `writes` 23 -> 36, new `ruleListControls` 6, `actions/rules` 76 -> 77);
 Node and Python are unchanged. Repo total 633 + 480 + 669 = 1782. The note below is the measurement before it.
