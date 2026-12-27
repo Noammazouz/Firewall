@@ -116,18 +116,18 @@ Promise: `<promise>LAYOUT-COMPLETE</promise>` · max iterations 15
 Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
   - [x] Approved (user, 2026-12-22)
   - [x] Implemented (pass 2, 2026-12-27: findings 1-4)
-  - [ ] Reviewed
-  - **Review findings** (evidence in the log, "SPEC 43 REVIEW: sent back"). All 12 criteria reproduced; these are gaps beside them.
-    1. **The tabs can lose what the spec asks for and no test notices** (Medium). `RuleList` and `RuleSummary` are tested alone, and the layout and page tests replace them with nothing. With `{null}`
+  - [x] Reviewed (2026-12-27, pass in the second review; findings 1-4 closed; C1 and C2 carried, see Notes)
+  - **Review findings** (evidence in the log, "SPEC 43 REVIEW: sent back"). **All closed.** All 12 criteria reproduced; these are gaps beside them.
+    1. *Closed.* **The tabs can lose what the spec asks for and no test notices** (Medium). `RuleList` and `RuleSummary` are tested alone, and the layout and page tests replace them with nothing. With `{null}`
        instead of `<RuleList />` in `FirewallRulesTab.tsx`, or instead of `<RuleSummary />` in `OverviewTab.tsx`, all tests of `components/`, `app/` and the client pass (68). So they do when the API
        table has no rows, when the Rules tab says that domains and whitelists are "enforced too", without "This page cannot see whether the module is loaded", and without "No log source is
        connected yet" or with a wrong command in the Logs tab. *Done when:* tests of the five tabs turn red for each of these seven mutations (output pasted), restored green.
        The mocks of `RuleList` and `RuleSummary` that this spec added may show a marker instead of `null`; no other line of an existing test changes.
-    2. **No test notices a wrong direction in the list** (Low). With the labels of `dst` and `any` swapped in `src/config/ui.ts` all 68 tests pass: only `src` is tested. *Done when:* the list is tested
+    2. *Closed.* **No test notices a wrong direction in the list** (Low). With the labels of `dst` and `any` swapped in `src/config/ui.ts` all 68 tests pass: only `src` is tested. *Done when:* the list is tested
        with all three directions; the swap turns it red (output pasted), restored green.
-    3. **"Never cached" has no test** (Low; part A). Without `cache: 'no-store'` all 68 tests pass. Today the page is read fresh anyway, because it uses `searchParams`; the line is what keeps it so
+    3. *Closed.* **"Never cached" has no test** (Low; part A). Without `cache: 'no-store'` all 68 tests pass. Today the page is read fresh anyway, because it uses `searchParams`; the line is what keeps it so
        on a static page. *Done when:* a test pins it for `getRules()` and `getHealth()`; removing the line turns it red (output pasted), restored green.
-    4. **On a phone the API table is hard to read** (Low). At 360 px the Example column is 80 px wide and `break-all` cuts the JSON inside words ("bl/acklis/t"): the `POST /ips` row is 284 px high, the table
+    4. *Closed.* **On a phone the API table is hard to read** (Low). At 360 px the Example column is 80 px wide and `break-all` cuts the JSON inside words ("bl/acklis/t"): the `POST /ips` row is 284 px high, the table
        1090 px. *Done when:* at 360 px no example is cut inside a word and the page itself does not scroll sideways (the table may, inside its box); the log says how it was measured, or plainly that
        it was not measured in a browser.
     For all four: every document with a test count is measured and updated.
@@ -239,8 +239,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 - **Q17 (spec 43) — answered by the user 2026-12-27: yes** ("yes to Q17"), all four stand. My interpretations: (a) `direction` is required for IP rules only: the kernel agent's fixture, which criterion 2 names, leaves it out on domain and port rules, and the page never shows it there.
   (b) For a refused request the page shows one fixed text; the API's `code` is in the log only. (c) "Try again" is a full page load of the Rules tab. (d) The Overview has no link to try again; reloading does it.
-- **Q18 (spec 43, finding 4) — open.** (a) Each example of the API Interface tab now stays on one line, so on a narrow screen the table scrolls sideways inside its box.
-  The other way is to add spaces to the JSON so that it wraps between words, with taller rows. Keep one line? (b) Not measured in a browser.
+- **Q18 (spec 43, finding 4) — (a) open, (b) done in the review.** (a) Each example of the API Interface tab now stays on one line, so on a narrow screen the table scrolls sideways inside its box.
+  The other way is to add spaces to the JSON so that it wraps between words, with taller rows. Keep one line? (b) Not measured in a browser. *Measured in the review of 2026-12-27, headless Chrome at 360 px: every example on one line, the page does not
+  scroll sideways, the table does inside its box, also with the keyboard.*
 
 ## Notes for the next iteration
 
@@ -288,6 +289,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Spec 43: the kernel agent does not read `expiresAt`, so an active rule past its expiry is still enforced. Nothing sets an expiry through the API today. For the stage that adds it.
 - Spec 43, for spec 44: `RuleList` is an async server component with its own `Suspense`; layout and page tests mock it. Its `key` per row is the rule ID.
 - Review of spec 43, C1 (Low): no test notices when the loading text, or the `Suspense` inside a tab, goes away. The layout still arrives at once, and the live script of criterion 7 shows the text.
+- Review of spec 43, C2 (Low): no test notices when the scroll box around the API table goes away, when the Kernel Modules tab says the rules travel "over HTTP" instead of Generic Netlink, or when the
+  API Interface tab says that a 202 means "applied". The page is right today. For the next spec that changes these tabs (44 or 45).
 - Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
 - Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.
 - Q17 a, for stage 19: when ports get a real direction, `direction` becomes required for port rules in `firewallApi.ts` too, and the fixed text "destination port" has to go.
