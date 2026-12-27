@@ -35654,3 +35654,6 @@ RESULT: OK (every audit ran, every control and sample matched, none of the 5 val
 | G10 | Committed | `d65e798` and this docs commit |
 
 **Still open:** Q19 a, d, e; M10; the review of spec 44.
+
+**Q19 a, d, e (user, 2026-12-27):** "leave them as they are, but remeber to check them in the future to see if they are still good as they are or we should change them".
+All three stand for now; when to check them again is written under Q19 in `ralph/fix_plan.md`. No code changed.

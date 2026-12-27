@@ -250,6 +250,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   maps `next/cache` to `tests/helpers/nextCache.ts`.
   **User, 2026-12-27: "yes, fix the missing Host check and the buttons column".** (b) and (c) are changed: the controls are in an "Actions" column, "Add rules" is a
   heading, and a request without `Host` is refused (`d65e798`). (a), (d) and (e) are not answered yet.
+  **User, 2026-12-27, on (a), (d) and (e): "leave them as they are, but remember to check them in the future to see if they are still good".** All three stand
+  for now. **Check again at the close-out of each later stage:** (a) sooner if the API can report skipped values or the add routes change (stage 19); (d) sooner when
+  there is a login and the front end is reachable beyond this computer (stage 15); (e) sooner if a browser test tool is allowed (stage 20).
 
 ## Notes for the next iteration
 
