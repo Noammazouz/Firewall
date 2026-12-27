@@ -164,6 +164,13 @@ describe('getRules', () => {
   }, 15_000);
 });
 
+it('lets an error that Next.js uses to stop a render through', async () => {
+  const signal = Object.assign(new Error('stop'), { digest: 'NEXT_HTTP_ERROR_FALLBACK;404' });
+  const fetchSpy = jest.spyOn(global, 'fetch').mockRejectedValueOnce(signal);
+  await expect(getRules()).rejects.toBe(signal);
+  fetchSpy.mockRestore();
+});
+
 describe('getHealth', () => {
   it('reads /health', async () => {
     const seen: unknown[] = [];
