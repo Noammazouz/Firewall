@@ -35657,3 +35657,98 @@ RESULT: OK (every audit ran, every control and sample matched, none of the 5 val
 
 **Q19 a, d, e (user, 2026-12-27):** "leave them as they are, but remeber to check them in the future to see if they are still good as they are or we should change them".
 All three stand for now; when to check them again is written under Q19 in `ralph/fix_plan.md`. No code changed.
+
+
+SESSION - 2026-12-27 - SPEC 44 REVIEW: sent back (4 findings; first review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 44 per ralph/REVIEW.md." Then, on M10: "postpone M10 until the fixes are in".
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (done only when Reviewed is ticked); FIREWALL_RULES.md (the 12 audit categories); preflight.mdc (verify by running); CLAUDE.local.md (the audit is its
+own step); tutor.mdc (suspended for this loop, H2); PROMPT.md (every new guard gets a mutation run); REVIEW.md (manual checks are a stop); stages13-20-ralph-plan.md (ruling 14: never show
+a change the API has not confirmed); spec 44 (results are announced to screen readers); frontend/AGENTS.md (this Next.js differs from what you remember).
+
+---------- §1 ORIENT ----------
+<base> = 491a15c, HEAD = b71a7ef, 9 commits. The full product and test diff, the docs diff, both entries of the implementer and Q19 were read.
+
+---------- §2 RUN AGAIN ----------
+1-8 [ok] in the 460 tests.   9 [ok] npm run test:system: 3 passed; final GET: [].
+10 [ok] production build, consumer stopped: {"status":"pending",...}, rules now []; started: port 59204 appears; deleted; final [].
+11, 16 [ok] the twelve logged mutations, same numbers: 21, 11, 9, 3, 13, 13, 5, 8, 6, 2, 1, 1 failed; restored: 460 passed, git status empty.
+12 [ok] below; R62 and R63 updated.
+13 [ok] dev and production: 127.0.0.1:3001, localhost:3001, LOCALHOST 200; the four foreign names 403 on /?tab=rules and /profile, name not in the answer, 0 API requests; no Host: 403.
+14 [ok] both headers on /, /profile, /settings, /?tab=nope, dev and production; also on an unknown page, /favicon.ico and the 403.
+15 [ok] production: Origin evil.test, null and http://127.0.0.1:9999 -> 500; Host and Origin evil.test -> 403; 0 API requests each. Right origin: applied, 4 API requests.
+Gates, three services at the same time, all exit 0 at the first run:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 629 passed in 9.82s; full 669 passed in 19.75s.
+  Front end: typecheck, lint, format:check, build; 18 suites, 460 passed; coverage 100 / 100 / 100 / 100.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: changed lines of existing tests only in proxy.test.ts, rules.test.tsx and layout.test.tsx, each one permitted in spec 44, part E.
+Tests that cannot fail: my mutations, one each, all 460 tests, `tsc` clean for each, restored:
+    <RuleControls .../> in RuleList -> null: 460 passed, FINDING 1            | active={!rule.active}: 460 passed, FINDING 1
+    id={rule.id + 1}: 460 passed, FINDING 1                                  | FirewallRulesTab without RuleWrites: 460 passed, FINDING 1
+    setAnnouncement(undefined) removed: 460 passed, FINDING 2                | the refused input written to the log: 460 passed, C1
+    no <AddRuleForm />: 1 failed   | a failed write reads again: 6 failed     | the question stays open after the delete: 1 failed
+Changed behaviour: node-service, python-rule-service, ../kernel, compose files and package-lock.json have no diff, so GET /rules is identical.
+Hostile input, actions called directly (production build): no arguments, ID 0, an HTML value, 1e309, "$NaN", numbers mixed with text, a huge ID, a "$n5" ID, a domain of 100000 characters -> the
+  fixed refusal, 0 API requests. Broken JSON and a body of 2 MB -> 500 (Next.js: limit 1 MB). A `__proto__` key next to valid fields -> it is gone before the check, the valid port was added, no harm.
+  Foreign host with X-Forwarded-Host or x-middleware-subrequest, /_next/static/../../ and /_next/image -> 403.
+  X-Forwarded-Host: evil.test with Origin evil.test and the right Host passes the origin check of Next.js. Only a client that sets its own headers can do that; a page needs a preflight, and
+  OPTIONS answers 405 without a CORS header. No finding.
+Two versions of one rule: same patterns as node-service; every contract case is a test.
+Browser leaks: localhost:3000, 127.0.0.1:3000, backend:3000, X-User-Id, FIREWALL_USER_ID, SERVER_URL, api/firewall/rules, operation_id, MESSAGE_BROKER_UNAVAILABLE, winston: 0 files of
+  .next/static; control "Add rules": 1.
+Server and browser split: three new 'use client' files, all with state or context; from src/server/ they import the actions only.
+In headless Chrome, production build, keyboard only (my check, not M10): add, switch off and on, cancel, delete work, the list follows, a repeated value is reported.
+Untrue pages: the message of the write before stays while the next one runs: "Applied." during a delete. A second "Applied." changes nothing in the status region: a MutationObserver saw no
+  change for a switch off, a switch on and a delete; control, a different result: 1 change. FINDING 2. An API error 500 is "refused the request. Nothing was changed.", read in the code: FINDING 4.
+Errors: fixed texts only; a refused input is logged by action name.
+Accessibility: names and roles are right. After add, switch, cancel and delete document.activeElement is `body`: FINDING 3. The next Tab goes to a nearby control (after a switch: that rule's
+  delete button). At 360 px the page does not scroll sideways; the table does inside its box (313 of 595 px).
+Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: 52+12+7+17+8+11+21+19+32+106+76+23+23+15+1+5+13+19 = 460; 633 + 460 + 669 = 1762; old counts only in dated records.
+Prose requirements: part D, "Results are announced to screen readers", is only half true: finding 2.
+Spec defects: part A wants "nothing was changed" for a 503. The API also answers 503 when the connection breaks while it waits for the broker's confirmation
+  (RabbitMqCommandPublisher.publish), and then the command may be queued. Q20.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's first entry has the whole output and a judgement for each category; the second has the output too and groups its judgements. My own run, audit-g6.sh 491a15c: npm audit 19 moderate
+(node-service), 22 (frontend: 18 moderate, 4 high), --omit=dev 0 and 0, pip-audit none; added lines 6 3 0 0 2 0 0 2 0 0 1 0; every secret count 0; RESULT: OK.
+  Input Validation: all three actions check `unknown` with strict schemas; hostile calls above. No finding.
+  ReDoS: no nested repetition; 100000 characters answered in 0.015 s. No finding.
+  Error Leakage: no API message, stack or address on a page. No finding.
+  Injection: JSON.stringify only; no command or query. No finding.
+  Path Traversal: one fixed file name, in the system test. No finding.
+  XSS: values and errors are React text; an HTML value is refused. No finding.
+  Sensitive Data: nothing in the browser files; every secret count 0. No finding.
+  Rate Limiting: one add costs 1 write and up to 6 reads, plus the read of the new page. All visitors share 100 writes and 1000 reads per 15 minutes, the agent the reads too; known. No finding.
+  CORS: unchanged; no allowedOrigins; a preflight gets 405. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: Low, carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15. Whoever can open the page can now change rules, but it listens on 127.0.0.1 only and refuses foreign hosts, origins and frames; ports
+    unchanged. The API on port 3000 allowed the same before. No worse.
+  Logging: action names only. Next.js logs a foreign Origin and a malformed action ID (accepted, Q19 d). With a login, keep the token out of both. C1 is about the missing test. No finding.
+Cross-site requests to the actions: refused by host or origin, proved live. Framing: refused by header.
+Critical 0, High 0 (outside dev tools), Medium 0, Low 0 in security.
+
+---------- §5 RULES ----------
+Layers and import table: fetch only in firewallApi.ts, process.env unchanged.   Types: no any in src/, enums, explicit return types, results as a discriminated union.
+Errors: none swallowed; the one catch in RuleWrites shows a text.   Naming: clear.   Duplication: one copy of the value checks.   Packages: none.
+Ambiguity: Q19, answered.   Docs: committed with the work.   Commits: Conventional, on feature/stage-13-front-end; main untouched, nothing pushed by this review.
+AI log: one added hunk at the end.   G1-G10: present in the first entry; the second has no G6 row, but the audit has its own section there.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R62 "flexible enough to accommodate all the different variations to create new rules ... restrictive enough to not let the user select and create nonsensical" rules | ✅ | criteria 1-4 |
+| R63 a switch that turns each rule on or off, and a delete button | ⚠️ | works live and in Chrome; findings 1 (no test of the wiring), 2 and 3 |
+The review file says "Complete" for both, with M10 open. R63 is complete once the findings are closed.
+
+---------- §7 MANUAL CHECKS ----------
+M10: step 1 was given to the user, who deferred it: "postpone M10 until the fixes are in". No step was observed. It is due in the re-review. The Chrome checks above are mine.
+
+---------- §8 VERDICT ----------
+SENT BACK, 4 findings, in ralph/fix_plan.md. Adding, switching and deleting work, and the host and frame checks hold.
+C1 (Low), carried: no test notices when a refused input is written to the log. Reason: the code does not do it; the comment in invalidRequest says why.
+Live data: ports 59203 and 59204 and IPs 203.0.113.131 and .132 were added and deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched.

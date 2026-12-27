@@ -134,9 +134,25 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [x] Implemented
-  - [ ] Manual M10 observed (user)
+  - [ ] Implemented (pass 1, 2026-12-27; sent back with findings 1-4)
+  - [ ] Manual M10 observed (user) — deferred to the re-review: "postpone M10 until the fixes are in" (user, 2026-12-27)
   - [ ] Reviewed
+  - **Review findings** (evidence in the log, "SPEC 44 REVIEW: sent back"). All 16 criteria reproduced; these are gaps beside them.
+    1. **The list's controls can go missing or act on the wrong rule and no test notices** (Medium; part C). `RuleControls` is tested alone, and the list's tests read only the text of the cells. All 460 tests pass
+       with `null` instead of `<RuleControls />` in `RuleList.tsx`, with `active={!rule.active}`, with `id={rule.id + 1}`, and without `<RuleWrites>` in `FirewallRulesTab.tsx`, where every button then does
+       nothing. *Done when:* tests turn red for each of these four mutations (output pasted), restored green: from the list as the tab shows it, the switch and the delete button of one rule among
+       several send that rule's own ID and state. No existing test is weakened.
+    2. **The result of the write before stays on the page while the next one runs, and a second "Applied." is not announced** (Medium; part D, ruling 14). `RuleWrites.tsx` clears the message inside the
+       transition of the caller, so React shows the cleared state only when the write has ended. Seen in Chrome: "Applied." while a delete was still running, and no change in the
+       `role="status"` region for a second equal result. A failure text comes the same way. *Done when:* once a write starts, neither the old result nor the old failure is shown; two equal results in a row
+       each change the status region; a double click still sends one request; tests pin all three, and removing the clearing turns one red (output pasted). The log says how it was
+       checked in a browser, or plainly that it was not.
+    3. **The keyboard focus is lost after every action** (Low). After add, switch, Cancel and delete `document.activeElement` is `body`. *Done when:* after a switch the focus is on that switch, after Cancel on that
+       rule's delete button, after an add in the form, after a delete on something that still exists and makes sense; it does not take the focus from a user who has moved on meanwhile; tests pin
+       it, and a double click still sends one request.
+    4. **An API error 500 is shown as "The firewall API refused the request. Nothing was changed."** (Low). `writeFailed` treats every error answer but the broker's 503 as a refusal; for a 500 the page cannot know that.
+       *Done when:* a 5xx other than the broker's 503 gets a text that claims neither, with a test; the texts for 400, 429 and 503 stay.
+    For all four: every document with a test count is measured and updated.
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, and part 12, three checks of the tabs, 2026-12-27)
@@ -178,7 +194,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 
 ## Blocked
 
-- **Awaiting review of spec 44** (2026-12-27). Spec 45 does not start before it.
+*(empty)*
 
 ## Questions
 
@@ -254,6 +270,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   for now. **Check again at the close-out of each later stage:** (a) sooner if the API can report skipped values or the add routes change (stage 19); (d) sooner when
   there is a login and the front end is reachable beyond this computer (stage 15); (e) sooner if a browser test tool is allowed (stage 20).
 
+- **Q20 (spec 44, from its review).** Part A wants "nothing was changed" for a 503. The API also answers 503 when its connection to the broker breaks while it waits for the confirmation; the command may then
+  be queued and applied later. Rare. May the text become "The message broker is not reachable. Check the list before you try again."? Not a finding: the page follows the spec. Do not change it before the user answers.
+
 ## Notes for the next iteration
 
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
@@ -307,3 +326,4 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 - Q17 a, for stage 19: when ports get a real direction, `direction` becomes required for port rules in `firewallApi.ts` too, and the fixed text "destination port" has to go.
 - Spec 44, for M10: nothing was looked at in a browser. Check the list after "Applied" (the page is sent again by `refresh()`), the delete question, and the form on a narrow screen.
 - Spec 44: Next.js runs one server action at a time per browser, so a second switch waits until the first has finished its reads (up to about 5 s, more if the API is slow).
+- Review of spec 44, C1 (Low): no test notices when a refused input is written to the log. The code logs the action's name only.
