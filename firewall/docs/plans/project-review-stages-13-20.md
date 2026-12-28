@@ -7,19 +7,19 @@ change its status here in the same commit.
 
 ## 1. Summary
 
-Stages 1–12 are strong and mostly verified. The front end has its foundation and layout (specs 40 to 42) but shows no data yet; authentication and
-packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
+Stages 1–12 are strong and mostly verified. Stage 13 is implemented (specs 38 to 45): the front end lists, adds, switches and deletes rules, and its full manual run
+(M11) is still to be observed. Authentication and packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
 
 | Status | Mandatory (76) | Optional (9) |
 |---|---|---|
-| Complete | 54 | 1 |
+| Complete | 56 | 1 |
 | Partially Complete | 5 | 0 |
 | Needs Improvement | 1 | 0 |
-| Missing | 16 | 7 |
+| Missing | 14 | 7 |
 | Not Verified | 0 | 1 |
 
 The review counted 84 mandatory requirements. Eight are closed by the decisions below, and R4 (GitHub Flow) is
-now complete because this repo has merged PRs. The 16 missing ones are the front end (6), authentication (4),
+now complete because this repo has merged PRs. The 14 missing ones are the front end (4: R64 and R66–R68), authentication (4),
 PCAP analysis (4), the `?type=` names (R83) and separate source and destination port sets (R88).
 
 ### Decisions (user, 2026-12-21)
@@ -138,9 +138,9 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | R59 | Next.js project with zod `env.ts` | M | Complete (spec 40) | [env.ts](../../frontend/src/server/env.ts) | A wrong setting stops `npm run dev` and `npm start` with exit code 1 |
 | R60 | Winston logger through `instrumentation.ts` | M | Complete (spec 40) | [Logger.ts](../../frontend/src/server/Logger.ts), [instrumentation.ts](../../frontend/src/instrumentation.ts) | None |
 | R61 | Navbar, footer, tabs, main view | M | Complete (spec 42) | [layout/](../../frontend/src/components/layout), [page.tsx](../../frontend/src/app/page.tsx) | None |
-| R62 | Add-rule component | M | Complete (spec 44) | [AddRuleForm.tsx](../../frontend/src/components/rules/AddRuleForm.tsx), [actions/rules.ts](../../frontend/src/server/actions/rules.ts) | None; the browser check is M10 |
-| R63 | Rules list with toggle and delete | M | Complete (specs 43, 44) | [RuleList.tsx](../../frontend/src/components/rules/RuleList.tsx), [RuleControls.tsx](../../frontend/src/components/rules/RuleControls.tsx) | None; the browser check is M10 |
-| R64 | Logs & Testing tab showing filter logs | M | Missing | Drops exist only in `dmesg` | The tab and a log source |
+| R62 | Add-rule component | M | Complete (spec 44) | [AddRuleForm.tsx](../../frontend/src/components/rules/AddRuleForm.tsx), [actions/rules.ts](../../frontend/src/server/actions/rules.ts) | None; checked in a browser (M10, 2026-12-28) |
+| R63 | Rules list with toggle and delete | M | Complete (specs 43, 44) | [RuleList.tsx](../../frontend/src/components/rules/RuleList.tsx), [RuleControls.tsx](../../frontend/src/components/rules/RuleControls.tsx) | None; checked in a browser (M10, 2026-12-28) |
+| R64 | Logs & Testing tab showing filter logs | M | Missing | The tab says that no log source is connected and shows the command for the VM (spec 43) | A log source; planned for stage 19 |
 | R65 | Front-end env files | M | Complete (spec 40) | [.env.example](../../frontend/.env.example) | None; `.env.dev` and `.env.prod` are ignored by git |
 | R66 | Tailwind and shadcn | M | Missing | – | All |
 | R67 | `/profile` | M | Missing | – | All |
@@ -189,7 +189,7 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | ID | Task and why | Covers | Where | Verify by | Stage |
 |---|---|---|---|---|---|
 | T1 (A) | Sign-up, login, JWT and roles. Everything per-user depends on it | R43, R75–78 | New auth routes, use cases and middleware; `requestHelpers.ts`; `seed.ts` | No token 401; wrong role 403; hashes differ for equal passwords | 15 |
-| T2 (A) | Next.js app: layout, rules tab, profile, settings, styling | R59–63, R65–68 | New `firewall/frontend/` | Add, toggle and delete a rule in the browser | 13, 14 |
+| T2 (A) | Next.js app: layout, rules tab, profile, settings, styling | R59–63, R65–68 | New `firewall/frontend/` | Add, toggle and delete a rule in the browser — **stage 13 part done (specs 40–44)** | 13, 14 |
 | T3 (A) | Filter logs in the UI. Drops never leave the VM today | R64 | Front end, plus a new path from the agent to the API | A blocked ping appears in the tab | 19 |
 | T4 (A) | PCAP analysis and filtered-packet storage | R79–82 | New route, use case, Alembic migration, download route | Packet totals match Wireshark for a sample | 15 (cap files) |
 
@@ -252,7 +252,7 @@ The brief's `GET /api/users/{user_name}` **returns the password hash**, which le
 | Finding | Where | Planned |
 |---|---|---|
 | The agent reinstalls the ruleset on every poll, even when nothing changed (R58) | `kernel/firewall-agent/src/sync.c` | Optional, stage 19 |
-| Creating a rule that already exists with the other mode is skipped silently; the caller still gets 202 | `postgres_rule_repository.py` (`ON CONFLICT DO NOTHING`) | The rules page must say so (stage 13) |
+| Creating a rule that already exists with the other mode is skipped silently; the caller still gets 202 | `postgres_rule_repository.py` (`ON CONFLICT DO NOTHING`) | Done in spec 44: the page says that the value exists already, and as what |
 | `connectWithRetry` does not close a client that failed to connect | `node-service/src/adapters/database/connectWithRetry.ts` | Close-out |
 | A comment says the dev database has no healthcheck; it has one | `python-rule-service/src/main/__main__.py` | Close-out |
 

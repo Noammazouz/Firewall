@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.0.0] - 2026-12-28
+
+**Stage 13: a front end** (`ralph/specs/38`-`45`, plan `docs/plans/stages13-20-ralph-plan.md`). A website on
+`127.0.0.1:3001` that lists, adds, switches and deletes rules. Major version: some requests that the API accepted before are
+now refused (below). `GET /api/firewall/rules`, which the kernel agent reads, is unchanged. **Production stays blocked**:
+there is no login until stage 15, so `X-User-Id` is still unauthenticated and the website is published on `127.0.0.1` only.
+
+### Changed - API answers (spec 39)
+- **A port outside 1-65535 or a fraction** on `POST /ports` is `400 INVALID_PORT` (was `400 VALIDATION_ERROR`). A value that
+  is not a number stays `VALIDATION_ERROR`.
+- **A domain whose last label is only digits** (`1.2.3.4`, `999.999.999.999`, `example.123`) is `400 INVALID_DOMAIN` (was `202`).
+- **A domain with a label that starts or ends with a hyphen** (`a.-bad-`, `a.-b.com`, `a.b-.com`, `a.com-`) is
+  `400 INVALID_DOMAIN` (was `202` for a label after the first).
+- **`direction` on `POST /domains` or `POST /ports`** is `400 VALIDATION_ERROR` (was `202`, the field dropped).
+- **A port out of range without `X-User-Id`** now answers "User ID is required": the range is checked after the header.
+- The Python service refuses the same domains in a queued command. Rules stored earlier stay and can be listed, switched and deleted.
+
+### Added
+- **`frontend/`** (specs 40-44): Next.js 16 with TypeScript and Tailwind. Tabs Overview, Firewall Rules (add, switch, delete),
+  API Interface, Kernel Modules and Logs & Testing (no log source is connected yet). Only its server talks to the API; it
+  refuses unknown host names and framing. Winston logging, settings validated at start-up, 100% Jest statement coverage.
+- **The `frontend` service** in both compose files (spec 41): `up` starts the whole product.
+- **`scripts/audit-g6.sh`** (specs 38, 38a, 45): the security audit in one command, with a search for the real secrets in the files and the history.
+
+### Fixed
+- The domain timing test no longer depends on how busy the machine is (spec 45).
+
 ## [5.1.0] - 2026-12-16
 
 **Stage 1-12 close-out** (`ralph/specs/26`-`37`, plan `docs/plans/closeout-ralph-plan.md`). JSON errors on every

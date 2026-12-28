@@ -306,3 +306,34 @@ through the API.
 - **A wrong tab is a 404** (empty, unknown or repeated). `proxy.ts` checks it, because the prepared part of the home page is sent first, with
   status 200; `notFound()` in the page itself would be too late to change that.
 - **`Suspense` around what depends on the address:** the rest of the page is prepared at build time and sent at once.
+
+### One read and one write
+
+**A read** (opening the Firewall Rules tab) never touches the broker:
+
+```text
+Browser  GET /?tab=rules
+  -> Next.js server: proxy.ts (known host, valid tab) -> RuleList, a server component
+  -> firewallApi.getRules()  GET /api/firewall/rules, header X-User-Id, never cached
+  -> API -> GetRulesUseCase -> PostgresRuleRepository  SELECT -> database
+  <- the finished HTML
+```
+
+**A write** (adding a rule):
+
+```text
+Browser  submits the form -> server action addRules() on the Next.js server
+  1. validates the input again (an action is a public endpoint)
+  2. reads the rules: a value that exists already is reported and not sent
+  3. POST /api/firewall/ips -> API: format, X-User-Id, value objects -> publish to the broker, wait for its confirm
+     <- 202 {"status":"accepted","operation_id":"..."}
+                broker -> python-rule-service -> one transaction: ledger row + rules row -> database
+  4. reads the rules up to 5 times, one second apart, until the change shows
+  <- "applied", or "accepted, but not applied yet" with the operation ID; the page is sent again with the list
+```
+
+Switching and deleting go the same way without step 2.
+
+**Why the page reads again:** a 202 means that the command is in the queue, not that anything changed (section 4). There is
+no endpoint that says what became of an operation, so the only proof is the rule itself. The page never shows a change that
+the API has not confirmed, and a command that Python rejects ends as "accepted, but not applied yet".

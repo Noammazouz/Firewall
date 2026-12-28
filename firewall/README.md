@@ -1,17 +1,38 @@
 # FireWall API (firewall-Noammazouz)
 
-RESTful API for managing firewall rules (IPs, domains, ports) with blacklist/whitelist support. Built with **TypeScript**, **Node.js**, and **Express**, following **hexagonal architecture** principles.
+A firewall you manage in the browser: a **Next.js** website and a RESTful API for firewall rules (IPs, domains, ports) with
+blacklist/whitelist support, a Python service that stores them, and a Linux kernel module that blocks packets. The API is
+**TypeScript**, **Node.js** and **Express**, following **hexagonal architecture** principles.
 
-Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz)
+Remote: [Noammazouz/Firewall](https://github.com/Noammazouz/Firewall) (this half is its `firewall/` folder).
 
 > **🚫 Not deployable to production yet.** Two carried production blockers are open: `X-User-Id` is an
 > unauthenticated header (any client can act as any user), and the five write routes check the request
 > format before the caller's identity. Both are rows **1** and **1a** of the carried list in
 > [`docs/plans/project9-ralph-plan.md`](docs/plans/project9-ralph-plan.md#after-project-9--the-carried-list-list-only-nothing-here-is-started).
 > Run the dev stack below; do not run the production stack for real users until both rows are closed.
+>
+> **The website has no login until stage 15:** whoever opens it can add, switch and delete rules. It is published on
+> `127.0.0.1` only; do not publish it further.
+
+## The parts
+
+| Folder | What it is |
+|---|---|
+| [`frontend/`](frontend/) | The website (Next.js) |
+| [`node-service/`](node-service/) | Backend: the API |
+| [`python-rule-service/`](python-rule-service/) | Backend: checks the rules and saves them |
+| [`../kernel/`](../kernel/README.md) | The Linux part that blocks the packets |
+
+```text
+Browser → frontend (3001) → node-service (3000) → RabbitMQ → python-rule-service → PostgreSQL
+```
+
+`node-service` reads the rules directly from PostgreSQL, and the kernel agent gets them from `node-service`.
 
 ## Features
 
+- ✅ A website (Next.js) to list, add, switch and delete rules, see [The website](#the-website)
 - ✅ Add/remove firewall rules (IPs, domains, ports)
 - ✅ Blacklist/whitelist mode support
 - ✅ Activate/deactivate rules without deletion
@@ -27,7 +48,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (633 Node + 496 front end + 669 Python = 1798 tests; 100% Jest statement coverage in both npm projects, enforced)
+- ✅ Comprehensive test suite (633 Node + 497 front end + 669 Python = 1799 tests; 100% Jest statement coverage in both npm projects, enforced)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ⚠️ Production-shaped compose stack (`docker-compose.prod.yml`), but **not deployable yet** - see the warning at the top
 
@@ -36,6 +57,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 ## Stack
 
 - **TypeScript** - Type safety
+- **Next.js 16 / React / Tailwind CSS** - The website (`frontend/`)
 - **Node.js 24 LTS** - Runtime (`node:24-alpine` in both Dockerfile stages; maintenance LTS since Oct 2026)
 - **Express** - Web framework
 - **PostgreSQL** - Relational database
@@ -56,8 +78,13 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 
 ## Run it from zero (dev stack)
 
-Every step from a fresh clone to a running stack, in order. Run the commands from the **repo root** in Git
-Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
+Every step from a fresh clone to a running stack, in order. Get the code, then run every command from its **`firewall/`
+folder** (the compose files are there) in Git Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`):
+
+```bash
+git clone https://github.com/Noammazouz/Firewall.git
+cd Firewall/firewall
+```
 
 1. **Prerequisites.** Docker Desktop (or Docker Engine + the Compose plugin) and Git. Nothing else for the
    containerised stack. Only if you also want to run the services or tests on the host: Node.js 24 LTS and
@@ -110,9 +137,9 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md), the Postman collection in [`docs/postman/`](docs/postman/)
    ([Postman](#postman)), and the tests ([Testing](#testing)). To run every test on the host:
    `./scripts/test-all.sh` (Git Bash / Linux) or `.\scripts\test-all.ps1` (Windows PowerShell). Both need the
-   host tools from step 1 - Node.js 24 with `npm install` run in `node-service/` and `frontend/`, and the Python venv in
-   `python-rule-service/venv` with `pip install -r requirements.txt` (see
-   [Running locally](#running-locally-faster-iteration)); they start the dev `db` themselves if it is down.
+   host tools from step 1 - Node.js 24 with `npm ci` run in `node-service/` and `frontend/`, and the Python venv in
+   `python-rule-service/venv` with `pip install -r requirements.txt -r requirements-dev.txt` (`mypy` is in the second
+   file); they start the dev `db` themselves if it is down.
 
 Stop with `docker compose --env-file .env.dev -f docker-compose.dev.yml down` (keeps the `db_data` volume and user 1).
 
@@ -128,6 +155,37 @@ http://192.168.56.1:3000/api/firewall/rules
 port `3000` is the `backend` container's published port. The agent's `GET` counts against the **read** limit
 (1000 requests per 15 minutes per IP, spec 30), separate from the write limit (100), so a 5 s poll (180 requests
 per window) is never starved by write traffic.
+
+## The website
+
+The website in `frontend/` shows the rules and changes them through the API. Its tabs: **Overview** (counts), **Firewall
+Rules** (list, add, switch, delete), **API Interface**, **Kernel Modules** and **Logs & Testing** (no log source is
+connected yet; it shows the command that prints the dropped packets in the VM).
+
+**Address:** <http://127.0.0.1:3001>. It answers only to `127.0.0.1` and `localhost`. **There is no login until stage 15.**
+
+**Start it with the whole stack** (step 4 above), **or alone**, with the rest in Docker and only the website on your
+machine. Both use port 3001, so stop the container first:
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d backend   # the API, with the database and the rule service
+docker compose --env-file .env.dev -f docker-compose.dev.yml stop frontend
+cd frontend && npm ci
+cp -n .env.example .env.dev                                                  # once; keeps a file you already have
+npm run dev                                                                  # http://127.0.0.1:3001
+```
+
+**Settings** (`frontend/.env.dev` or `.env.prod`, all four required; [`frontend/.env.example`](frontend/.env.example) explains them):
+
+| Setting | What it is |
+|---|---|
+| `ENV` | `dev` or `production` |
+| `PORT` | The website's port, 3001 |
+| `SERVER_URL` | Where the API is, for the website's server. The browser never calls it. Compose sets `http://backend:3000` |
+| `FIREWALL_USER_ID` | The user the website acts as until there is a login (the seeded user is `1`) |
+
+A wrong setting stops the server with a message that names it. Its tests need no API and no settings:
+`cd frontend && npm run typecheck && npm test`.
 
 ## Decisions and deviations
 
@@ -205,7 +263,7 @@ Choices this repo makes where the course briefs or the original plan left room, 
       integration/            # API integration tests
       fixtures/                # Test helpers & data
   scripts/                     # test-all.sh / test-all.ps1 - run every suite (node-service, frontend, python-rule-service)
-  frontend/                    # Next.js 16 web front end, port 3001 (stage 13, in progress)
+  frontend/                    # Next.js 16 web front end, port 3001
     .env.dev / .env.prod / .env.example   # its own four settings, never the shared credentials
     Dockerfile                 # targets: development (hot reload), production (standalone server, non-root)
     scripts/                   # launchers behind `npm run dev` and `npm start`
@@ -214,7 +272,7 @@ Choices this repo makes where the course briefs or the original plan left room, 
     src/components/            # layout/ (Navbar, TabsBar, MainView, Footer), tabs/ (one component per tab), rules/ and overview/
     src/app/                   # pages
     src/proxy.ts               # 403 for an unknown host name, 404 for a wrong ?tab= on the home page
-    tests/                     # Jest (496); system/ writes to the dev stack (npm run test:system)
+    tests/                     # Jest (497); system/ writes to the dev stack (npm run test:system)
   python-rule-service/         # Python rule-processing service (Phase 6+) - its own container
     Dockerfile                 # Multi-stage build (builder -> production), non-root
     .dockerignore
@@ -410,13 +468,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db   # databa
 cd node-service && npm run dev                                          # app on the host
 ```
 
-The front end can run on the host too. Stop its container first, both use port 3001:
-
-```bash
-docker compose --env-file .env.dev -f docker-compose.dev.yml stop frontend
-cd frontend && npm ci && cp .env.example .env.dev   # once
-npm run dev                                         # http://127.0.0.1:3001
-```
+The front end can run on the host too, see [The website](#the-website).
 
 The Python consumer can run on the host the same way (Git Bash; `venv/bin/python` outside Windows). `PYTHONPATH=src` is required here - pytest gets it from `pyproject.toml` and the Dockerfile sets it, but a bare `python -m main` does not:
 
@@ -814,7 +866,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **633 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 496 in `frontend/` and 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **633 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 497 in `frontend/` and 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 **System test (needs the live stack, not part of `npm test`):** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `cd node-service && npm run test:system`. It creates, deactivates and deletes one IP rule (`203.0.113.110`) through the real gateway, the CloudAMQP broker, `python-rule-service` and the database, polling `GET /rules` for each result (30 s per step). A step that times out names the step and its 202 `operation_id`, with a hint per step: `self-heal` / `create` ask whether `python-rule-service` is running and bound to the queue; `deactivate` / `delete` say the consumer already applied the create, so the command was published or applied wrongly - look for that `operation_id` in the `python-rule-service` logs (the backend logs the request line, not the id). Every request has a 10 s timeout (`REQUEST_TIMEOUT_MS`): a gateway that accepts the connection and never answers fails with "the gateway did not answer within 10 s", not jest's bare timeout. Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`, the seeded user). It consumes real queue messages.
 

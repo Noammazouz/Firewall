@@ -2,13 +2,13 @@
 
 ## Test Coverage
 
-**1798 tests across three projects.** They are separate toolchains with different rules about
+**1799 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
 | `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `frontend/` | **496** across 19 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
+| `frontend/` | **497** across 19 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
@@ -136,7 +136,7 @@ cd node-service && npm run test:system
 
 ---
 
-## Front end — 496 tests, 19 suites
+## Front end — 497 tests, 19 suites
 
 Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` fails below 100% statement coverage of `src/`.
 
@@ -158,9 +158,9 @@ Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` 
 | `server/firewallApi.test.ts` | 23 | The API client against a real local server: the user header, every failure kind, the 5 s limit, a missing or unknown field, extra fields, an empty set, the answer in the kernel agent's fixture, never a cached answer |
 | `components/rules.test.tsx` | 15 | The rules list and the Overview counts: every type, mode and state, the empty state, each failure text, a value that looks like HTML, the three directions of an IP rule |
 | `components/apiRoutes.test.ts` | 1 | The API Interface tab lists exactly the routes of `node-service` |
-| `components/tabs.test.tsx` | 5 | What each of the five tabs shows: the list, the summary, a row per route with its example on one line, and the texts about the kernel and the logs |
+| `components/tabs.test.tsx` | 5 | What each of the five tabs shows: the list, the summary, a row per route with its example on one line in a box that scrolls, what a 202 means, and the texts about the kernel and the logs |
 | `components/layout.test.tsx` | 13 | Navbar, TabsBar and Footer have every link; each tab is the only one shown and the only one marked in each navigation |
-| `app/pages.test.tsx` | 19 | Every page rendered on the server: one main heading, title, description, landmarks in order, the tabs bar, the skip link's target takes the focus; a wrong value shows no tab and is never printed |
+| `app/pages.test.tsx` | 20 | Every page rendered on the server: one main heading, title, description, landmarks in order, the tabs bar, the Tab key reaches the skip link first and its target takes the focus; a wrong value shows no tab and is never printed |
 
 ## Python service — 669 tests
 
@@ -250,6 +250,9 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
+**Stage 13 spec 45, 2026-12-28 (measured with `jest --json`):** the front end has 497 (+1: `pages` 19 -> 20); Node and Python are unchanged.
+Repo total 633 + 497 + 669 = 1799. The note below is the measurement before it.
+
 **Stage 13 spec 44 after its fourth review, 2026-12-28 (measured with `jest --json`):** the front end has 496 (+5: `writes` 47 -> 52); Node and Python are unchanged.
 Repo total 633 + 496 + 669 = 1798. The note below is the measurement before it.
 
@@ -325,6 +328,7 @@ Spec 22 re-run, 2026-12-02 (review finding 1): +5 tests in `writeRoutes.test.ts`
 | `PublishWriteUseCases.test.ts` | 28 | The four Project 9 publish use cases (spec 22): one command each with the right `command_type` and payload; domains published **normalized**; an invalid domain / port anywhere in the batch publishes nothing; empty lists rejected; a publisher failure propagates; and every `contracts/commands/valid/*.json` (7) rebuilt from its own values by the owning use case deep-equals the file |
 | `GetRulesUseCase.test.ts` | 8 | Empty structure; organised by mode; filtering by type; inactive rules included (seeded through `SeedableRuleRepository`) |
 | `CheckHealthUseCase.test.ts` | 2 | Health check |
+| `application/ports/CreateRulesPayload.types.test.ts` | 1 | The create payload types: a direction only on an IP command |
 
 There are no `AddDomainRules` / `AddPortRules` / `RemoveRules` / `UpdateRuleStatus` use-case tests any more
 (44 tests, deleted with the use cases in spec 22): Node no longer writes rules, so their behaviour - duplicates,

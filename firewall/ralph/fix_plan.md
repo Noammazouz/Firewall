@@ -296,6 +296,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   **User, 2026-12-27, on (a), (d) and (e): "leave them as they are, but remember to check them in the future to see if they are still good".** All three stand
   for now. **Check again at the close-out of each later stage:** (a) sooner if the API can report skipped values or the add routes change (stage 19); (d) sooner when
   there is a login and the front end is reachable beyond this computer (stage 15); (e) sooner if a browser test tool is allowed (stage 20).
+  *Checked at the close-out of stage 13 (2026-12-28):* none of the three events has happened, so all three still hold as written.
 
 - **Q20 (spec 44, from its review) — answered by the user 2026-12-27: yes** ("yes to Q20"); it is finding 5 now. Part A wanted "nothing was changed" for a 503. The API also answers 503 when its connection to the broker breaks while it waits for the confirmation; the command may then
   be queued and applied later. Rare. May the text become "The message broker is not reachable. Check the list before you try again."?
@@ -321,7 +322,17 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (b) The machine was short of memory, so each mutation of pass 5 ran only the test files that import the mutated file (`--findRelatedTests`), not the whole suite; every one turned tests red.
   (c) Finding 10 names one test. Under 14 busy processes it failed in none of 10 runs; one of those runs had older tests over Jest's 5 s limit and a locked temporary folder in `launcher.test.ts`. Not changed.
 
+- **Q26 (spec 45).** My interpretations, do they stand? (a) A name defined twice: neither value is searched for, and the last line says so. (b) The shell characters count only inside
+  the value, not in a comment after it. (c) `"a" * 64 + ".com"` stays in `_HOSTILE` and is only checked for its result. (d) The tab checks of part 12 quote the page's real words
+  ("the complete set of active blacklist rules"), not the spec's shorter ones. (e) Both `package-lock.json` files got the version 6.0.0 too. (f) Beyond the list of part 2, for a
+  newcomer: a clone step and "the `firewall/` folder" in place of "repo root", the repository link (it named the course repository), `npm ci` and `requirements-dev.txt` for the tests.
+  (g) The two `scripts/test-all.*` files changed in a comment only (the test count).
+
 ## Notes for the next iteration
+
+Sorted in spec 45 (2026-12-28).
+
+### Stage 14
 
 - **For the specs of stage 14 (user, 2026-12-28, Q24 b):** after Cancel in the delete question the focus must return to that rule's trash button, also after a double click with the mouse. Proposal: the confirmation dialog of shadcn/ui
   instead of the question in the row, so that the row no longer changes its shape. Keep the check for the second click: it can land on the row when the dialog closes. Measure both in a browser.
@@ -329,59 +340,100 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   can go unnoticed: the row does not change and the message is out of sight. They may not cover the switches or move the list (spec 44, finding 6).
   Seen by the user twice in M10 (2026-12-28), after a switch and after "already exists", where the list does not change at all: "it is easy to miss so we need a better way to show the message in the future".
   Also consider: the text is "Rule 8.8.4.4: applied." after an add, a switch and a delete alike; it could say what was done.
+- Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
+
+### Stage 15
+
 - **For the specs of stage 15 (review of spec 44, C3, Low now):** `next dev` prints the arguments of every server action (`deleteRule({"id":3287})`). A login form would put passwords in the dev log. Switch it off before the login is built:
   look for the setting in the `logging` page of `frontend/node_modules/next/dist/docs/`, and check the log with a real login. The production log does not have it.
-- Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
-- *Now in spec 45, part 11 and criterion 17 (user, 2026-12-27).* Review of spec 42, C1 (Low): the order test in `pages.test.tsx` stays green with `hidden` on the skip link's row or `tabIndex={-1}` on the link, so it does not notice a link the Tab key
-  cannot reach. Fix: press Tab with `user-event` and check that the link has the focus; both mutations must turn red.
-- Spec 42, for spec 43: a slow tab shows an empty `main` until it is ready (the `Suspense` fallback in `src/app/page.tsx`); put the loading text there.
-- *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
-- Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
-- H4 checked by the user on 2026-12-25 in the CloudAMQP console: dev queue empty, one consumer, bound to `.rule.create`, `.rule.delete` and `.rule.status`. Before spec 44 only the message count has to be looked at again.
-- Spec 41: the backend logs `GET /health` every 10 seconds now.
 - Spec 41: the kernel agent and all clients on the host share one read limit, because the API sees the Docker gateway's address for both. Not new.
-- The repo is public. Nothing under `ralph/` or in the AI log may contain an env value, a private address beyond the documented `192.168.56.1`, or personal data.
-- Spec 38: `.claude/ralph-loop.local.md` at the repo root is excluded in the local `.git/info/exclude` (the root `.gitignore` does not cover it), so `git status` stays clean during a loop.
-- Spec 38: `mypy` comes from `requirements-dev.txt`, so the venv needs both requirement files.
-- Spec 38: `npm test` passes but prints "A worker process has failed to exit gracefully". Present on the untouched code; not fixed here.
-- Spec 38: the dev `db`, `backend` and `python-rule-service` containers were already running and were left running.
-- Review of spec 38: `test_the_domain_pattern_is_fast_on_hostile_input` (limit 50 ms) fails while Jest runs beside it and passes alone. Run the Python suites again alone before calling it red.
-- Spec 39: domains have no 253-character total limit (out of scope there).
-- Spec 39: the `INVALID_DOMAIN` message still says only "Must not include protocol, path, or port", also for `1.2.3.4`.
 - Spec 39: T9 is done; the `X-User-Id: 1.5` half of R13 stays open until stage 15.
-- Spec 39: branch coverage is now 94.83 (baseline 94.97); statements stay 100.
-- Spec 39: the dev `backend` and `python-rule-service` containers were not restarted; restart them before a manual check of the new rules.
-- Review of spec 39: the new per-label domain check is linear but about 1.25 times slower in Python (the 50 ms test measures 23 ms alone, 18 ms before), so that test fails a little sooner on a busy machine. Run it alone before calling it red.
-- Review of spec 39, for spec 44: the API's `INVALID_DOMAIN` text ("Must not include protocol, path, or port") does not explain why `1.2.3.4` is refused. The form needs its own text (M10 step 2). API error messages repeat the sent domain, so the page must show them as text, never as HTML.
-- Review of spec 39, C1 (Low), for spec 45: `docs/TESTING.md` section 2 is headed "44 tests", its rows add up to 43; `CreateRulesPayload.types.test.ts` (1) has no row. Sections 3 and 4 still list only the files of Project 9 spec 22, as the note above them says.
-- Spec 38a: the script for criteria 1-7 is in the log. With the cases for the findings (pass 2) it takes about 25 minutes (50 clones, real audits), longer than a 10-minute foreground limit: run it in the background.
-- *Now in spec 45, part 9 and criteria 8-13.* Review of spec 38a, C1 (Low), before the push: if an env file defines a name twice and the last line is not a plain `NAME=` (`export NAME=`, spaces before it, `NAME =`, `NAME:`), Compose uses the last one, but `audit-g6.sh` searches for the plain one and can say OK. The real files define each name once (2026-12-24). Fix: refuse a name with more than one definition in any form, with a case and a mutation.
-- *Now in spec 45, part 9 and criteria 8-13.* Review of spec 38a, C2 (Low): the comment of `env_value` and AGENT.md say that a line Compose and `source` read differently is refused. An unquoted `&`, `;`, `(` or a value `~` is not refused; the script searches for what Compose reads. Decided: refuse those lines too.
-- Spec 40: the full `npm audit` of `frontend/` has 22 findings, all in the Jest tree: 18 moderate (`glob`, `minimatch`) and 4 high (`parse5`, through jsdom). The plan expected
-  moderate only. `--omit=dev` is 0. npm's fix is a downgrade of Jest; look again in spec 45 for a new Jest release.
-- Spec 40, for spec 41: `next start` and `next dev` were tested with `PORT=70000`, the standalone `node server.js` was not. It does not use `launchNext.mjs`: test it (criterion 3 there). `next dev`
-  in the container needs another `-H` than the `127.0.0.1` the launcher sets; passing a later `-H` after it was not tested. There is no `public/` folder yet.
 - Spec 40, for spec 43: `onRequestError` logs the error's message, so messages must not contain user input. In dev, Next.js prints each request line with its query string.
-- Spec 40: `CONSTANTS` in `frontend/src/server/env.ts` is not used before spec 43; a test compares its paths with the routes of `node-service`.
-- Spec 40: `.cursor/rules/FIREWALL_RULES.md` still says it governs two services and names `npm audit` only for `node-service/`. The loop may not edit it.
-- *Now in spec 44, part E and criteria 13-16 (user, 2026-12-27).* Review of spec 40, C1 (Low now), for spec 44: the front end answers 200 to `Host: evil.test` and sends neither `X-Frame-Options` nor a `Content-Security-Policy`. Once
-  it can write rules without a login, a foreign page could frame it (clickjacking) or reach it through DNS rebinding. Spec 44 should refuse unknown hosts and framing.
-- Review of spec 40: after a page is deleted or renamed, `npm run typecheck` (and so `test-all`) fails on the old `.next/types/validator.ts` until the next `npm run build`.
-- Review of spec 40: the domain timing test failed once inside `test-all.sh` (0.062 s against 0.05) and passed on the repeat. Known, see the notes above.
-- Spec 40, pass 2, for spec 41: `launcher.test.ts` pins that `npm run dev` and `npm start` listen on `127.0.0.1`. The container needs another address: give it there, not by
-  changing the launcher's default.
 - Review of spec 40, C2 (Low), for spec 44: for a malformed `Next-Action` header Next.js itself logs a warning with the value it received and a stack, through our logger.
   Not a credential, but it is raw visitor input in the log. Decide there whether to accept it; test the server actions with a malformed ID.
-- Spec 43: the kernel agent does not read `expiresAt`, so an active rule past its expiry is still enforced. Nothing sets an expiry through the API today. For the stage that adds it.
-- Spec 43, for spec 44: `RuleList` is an async server component with its own `Suspense`; layout and page tests mock it. Its `key` per row is the rule ID.
-- Review of spec 43, C1 (Low): no test notices when the loading text, or the `Suspense` inside a tab, goes away. The layout still arrives at once, and the live script of criterion 7 shows the text.
-- *Now in spec 45, part 12 and criterion 18 (user, 2026-12-27).* Review of spec 43, C2 (Low): no test notices when the scroll box around the API table goes away, when the Kernel Modules tab says the rules travel "over HTTP" instead of Generic Netlink, or when the
-  API Interface tab says that a 202 means "applied". The page is right today.
-- Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
 - Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.
+
+### Stage 19
+
 - Q17 a, for stage 19: when ports get a real direction, `direction` becomes required for port rules in `firewallApi.ts` too, and the fixed text "destination port" has to go.
-- *Checked in headless Chrome in the second review, 2026-12-27: it works.* Spec 44 pass 2, for the re-review and M10: the return of the focus was tested in jsdom only, which does not drop the focus of a disabled button. Check it in a browser: switch, Cancel, add, delete.
-- Spec 44, for M10: nothing was looked at in a browser. Check the list after "Applied" (the page is sent again by `refresh()`), the delete question, and the form on a narrow screen.
-- Spec 44: Next.js runs one server action at a time per browser, so a second switch waits until the first has finished its reads (up to about 5 s, more if the API is slow).
+
+### Close-out
+
+- The repo is public. Nothing under `ralph/` or in the AI log may contain an env value, a private address beyond the documented `192.168.56.1`, or personal data.
+- Spec 38: `npm test` passes but prints "A worker process has failed to exit gracefully". Present on the untouched code; not fixed here.
+- Spec 39: domains have no 253-character total limit (out of scope there).
+- Spec 39: the `INVALID_DOMAIN` message still says only "Must not include protocol, path, or port", also for `1.2.3.4`.
+- Spec 40: the full `npm audit` of `frontend/` has 22 findings, all in the Jest tree: 18 moderate (`glob`, `minimatch`) and 4 high (`parse5`, through jsdom). The plan expected
+  moderate only. `--omit=dev` is 0. npm's fix is a downgrade of Jest; look again in spec 45 for a new Jest release.
+- Spec 40: `.cursor/rules/FIREWALL_RULES.md` still says it governs two services and names `npm audit` only for `node-service/`. The loop may not edit it.
+- Review of spec 40: after a page is deleted or renamed, `npm run typecheck` (and so `test-all`) fails on the old `.next/types/validator.ts` until the next `npm run build`.
+- Spec 43: the kernel agent does not read `expiresAt`, so an active rule past its expiry is still enforced. Nothing sets an expiry through the API today. For the stage that adds it.
+- Review of spec 43, C1 (Low): no test notices when the loading text, or the `Suspense` inside a tab, goes away. The layout still arrives at once, and the live script of criterion 7 shows the text.
 - Review of spec 44, C2 (Low): no test notices when "already exists" in `addRules` ignores the rule type. It matters only for a domain stored before spec 39 that looks like an IP. The code is right today.
 - Review of spec 44, C1 (Low): no test notices when a refused input is written to the log. The code logs the action's name only.
+
+### Dropped
+
+- Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
+  **Dropped, because** it only describes how the build behaves.
+- *Now in spec 45, part 11 and criterion 17 (user, 2026-12-27).* Review of spec 42, C1 (Low): the order test in `pages.test.tsx` stays green with `hidden` on the skip link's row or `tabIndex={-1}` on the link, so it does not notice a link the Tab key
+  cannot reach. Fix: press Tab with `user-event` and check that the link has the focus; both mutations must turn red.
+  **Dropped, because** done in spec 45 (part 11).
+- Spec 42, for spec 43: a slow tab shows an empty `main` until it is ready (the `Suspense` fallback in `src/app/page.tsx`); put the loading text there.
+  **Dropped, because** done in spec 43.
+- *Now in spec 45, part 10 and criteria 15-16 (user, 2026-12-25).* Q10 e: the domain timing test. Until then, run it alone before calling it red.
+  **Dropped, because** done in spec 45 (part 10).
+- Spec 41: the production image runs `node --import ./start/checkPort.mjs server.js` (Q10 c), not plain `node server.js` as the spec says.
+  **Dropped, because** AGENT.md says it.
+- H4 checked by the user on 2026-12-25 in the CloudAMQP console: dev queue empty, one consumer, bound to `.rule.create`, `.rule.delete` and `.rule.status`. Before spec 44 only the message count has to be looked at again.
+  **Dropped, because** spec 44 is done.
+- Spec 41: the backend logs `GET /health` every 10 seconds now.
+  **Dropped, because** it is the expected health check.
+- Spec 38: `.claude/ralph-loop.local.md` at the repo root is excluded in the local `.git/info/exclude` (the root `.gitignore` does not cover it), so `git status` stays clean during a loop.
+  **Dropped, because** the local setup is done.
+- Spec 38: `mypy` comes from `requirements-dev.txt`, so the venv needs both requirement files.
+  **Dropped, because** AGENT.md and the README say it.
+- Spec 38: the dev `db`, `backend` and `python-rule-service` containers were already running and were left running.
+  **Dropped, because** it was true for that session only.
+- Review of spec 38: `test_the_domain_pattern_is_fast_on_hostile_input` (limit 50 ms) fails while Jest runs beside it and passes alone. Run the Python suites again alone before calling it red.
+  **Dropped, because** fixed in spec 45 (part 10).
+- Spec 39: branch coverage is now 94.83 (baseline 94.97); statements stay 100.
+  **Dropped, because** a measurement of that day.
+- Spec 39: the dev `backend` and `python-rule-service` containers were not restarted; restart them before a manual check of the new rules.
+  **Dropped, because** the full stage run starts the stack with --build.
+- Review of spec 39: the new per-label domain check is linear but about 1.25 times slower in Python (the 50 ms test measures 23 ms alone, 18 ms before), so that test fails a little sooner on a busy machine. Run it alone before calling it red.
+  **Dropped, because** the timing test no longer measures milliseconds (spec 45).
+- Review of spec 39, for spec 44: the API's `INVALID_DOMAIN` text ("Must not include protocol, path, or port") does not explain why `1.2.3.4` is refused. The form needs its own text (M10 step 2). API error messages repeat the sent domain, so the page must show them as text, never as HTML.
+  **Dropped, because** done in spec 44.
+- Review of spec 39, C1 (Low), for spec 45: `docs/TESTING.md` section 2 is headed "44 tests", its rows add up to 43; `CreateRulesPayload.types.test.ts` (1) has no row. Sections 3 and 4 still list only the files of Project 9 spec 22, as the note above them says.
+  **Dropped, because** the missing row is added in spec 45; the note above sections 3 and 4 says what they list.
+- Spec 38a: the script for criteria 1-7 is in the log. With the cases for the findings (pass 2) it takes about 25 minutes (50 clones, real audits), longer than a 10-minute foreground limit: run it in the background.
+  **Dropped, because** it only says how long the script takes.
+- *Now in spec 45, part 9 and criteria 8-13.* Review of spec 38a, C1 (Low), before the push: if an env file defines a name twice and the last line is not a plain `NAME=` (`export NAME=`, spaces before it, `NAME =`, `NAME:`), Compose uses the last one, but `audit-g6.sh` searches for the plain one and can say OK. The real files define each name once (2026-12-24). Fix: refuse a name with more than one definition in any form, with a case and a mutation.
+  **Dropped, because** done in spec 45 (part 9).
+- *Now in spec 45, part 9 and criteria 8-13.* Review of spec 38a, C2 (Low): the comment of `env_value` and AGENT.md say that a line Compose and `source` read differently is refused. An unquoted `&`, `;`, `(` or a value `~` is not refused; the script searches for what Compose reads. Decided: refuse those lines too.
+  **Dropped, because** done in spec 45 (part 9).
+- Spec 40, for spec 41: `next start` and `next dev` were tested with `PORT=70000`, the standalone `node server.js` was not. It does not use `launchNext.mjs`: test it (criterion 3 there). `next dev`
+  in the container needs another `-H` than the `127.0.0.1` the launcher sets; passing a later `-H` after it was not tested. There is no `public/` folder yet.
+  **Dropped, because** done in spec 41.
+- Spec 40: `CONSTANTS` in `frontend/src/server/env.ts` is not used before spec 43; a test compares its paths with the routes of `node-service`.
+  **Dropped, because** used since spec 43.
+- *Now in spec 44, part E and criteria 13-16 (user, 2026-12-27).* Review of spec 40, C1 (Low now), for spec 44: the front end answers 200 to `Host: evil.test` and sends neither `X-Frame-Options` nor a `Content-Security-Policy`. Once
+  it can write rules without a login, a foreign page could frame it (clickjacking) or reach it through DNS rebinding. Spec 44 should refuse unknown hosts and framing.
+  **Dropped, because** done in spec 44 (part E).
+- Review of spec 40: the domain timing test failed once inside `test-all.sh` (0.062 s against 0.05) and passed on the repeat. Known, see the notes above.
+  **Dropped, because** fixed in spec 45 (part 10).
+- Spec 40, pass 2, for spec 41: `launcher.test.ts` pins that `npm run dev` and `npm start` listen on `127.0.0.1`. The container needs another address: give it there, not by
+  changing the launcher's default.
+  **Dropped, because** done in spec 41.
+- Spec 43, for spec 44: `RuleList` is an async server component with its own `Suspense`; layout and page tests mock it. Its `key` per row is the rule ID.
+  **Dropped, because** AGENT.md says it.
+- *Now in spec 45, part 12 and criterion 18 (user, 2026-12-27).* Review of spec 43, C2 (Low): no test notices when the scroll box around the API table goes away, when the Kernel Modules tab says the rules travel "over HTTP" instead of Generic Netlink, or when the
+  API Interface tab says that a 202 means "applied". The page is right today.
+  **Dropped, because** done in spec 45 (part 12).
+- *Checked in headless Chrome in the second review, 2026-12-27: it works.* Spec 44 pass 2, for the re-review and M10: the return of the focus was tested in jsdom only, which does not drop the focus of a disabled button. Check it in a browser: switch, Cancel, add, delete.
+  **Dropped, because** checked in the second review of spec 44.
+- Spec 44, for M10: nothing was looked at in a browser. Check the list after "Applied" (the page is sent again by `refresh()`), the delete question, and the form on a narrow screen.
+  **Dropped, because** M10 is observed.
+- Spec 44: Next.js runs one server action at a time per browser, so a second switch waits until the first has finished its reads (up to about 5 s, more if the API is slow).
+  **Dropped, because** it is how Next.js works; nothing to change.

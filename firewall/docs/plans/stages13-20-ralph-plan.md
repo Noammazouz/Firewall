@@ -161,4 +161,27 @@ connected and shows the command that prints the drops in the VM.
 
 ## How the loop actually went
 
-*(Written in the close-out.)*
+### Stage 13 (2026-12-22 to 2026-12-28)
+
+| Spec | Implementation passes | Reviews | Findings |
+|---|---|---|---|
+| 38 baseline and audit script | 1 | 1 | 0 (four Low points carried) |
+| 39 API input fixes | 5 (the first was blocked by one existing test) | 4 | 6 |
+| 38a gaps in the audit script | 2 | 2 | 3 |
+| 40 front-end project | 2 | 2 | 2 |
+| 41 Docker | 2 | 1 | 0 |
+| 42 layout | 3 | 3 | 5 |
+| 43 API client and read tabs | 2 | 2 | 4 |
+| 44 write rules | 5 | 5 | 12 |
+| 45 close-out | 1 | – | – |
+
+- **What worked:** the separate reviewer. Most findings were things a green suite and 100% coverage did not show: an unused test
+  path, a page that could lose a part without a test noticing, and clicks that hit the wrong row.
+- **What did not:** jsdom has no layout, so every problem with position, double clicks or focus was found in a browser, late. Spec 44
+  took five passes for that reason.
+- **Ruling 21 was not always followed:** several passes ran on Opus, not on Sonnet (the log names them). The reviews were in fresh chats.
+
+**Change for stage 14:**
+1. A spec that changes something clickable names its browser measurement as a criterion from the start, not after a finding.
+2. A spec that quotes a page's text quotes it word for word.
+3. A time limit in a test is a ratio or is not there.
