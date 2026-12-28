@@ -37666,3 +37666,7 @@ SENT BACK, 4 findings, all Low (numbers 9-12 in ralph/fix_plan.md). Finding 8 is
 Carried: C1 and C2 (Low), as before.
 Live data: port 59203, port 59204 and the three values of the system test were added and deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched and is active.
 No code changed.
+
+Later the same day, USER asked "explain Q24", then "what is the best practice? search the web", and answered "yes to Q24, and improve (b) in stage 14": all three interpretations stand.
+Found (search results, the pages were not read in full): design systems offer a guard against accidental double clicks (GOV.UK, preventDoubleClick), which supports (a); the W3C dialog pattern returns the focus to the
+element that opened the dialog, so (b) is a small gap. It is in the plan's outline of stage 14 and in the Notes of ralph/fix_plan.md. No code changed.

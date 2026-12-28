@@ -139,7 +139,7 @@ R13 stays open until stage 15, where the `X-User-Id` header is replaced (T17).
 
 | Stage | Work | Tasks | To decide at its start |
 |---|---|---|---|
-| **14** | shadcn/ui; `/profile`; `/settings` with `SettingsMenu`; messages of the Firewall Rules tab visible wherever the user has scrolled (user, 2026-12-27, Q23 c of spec 44) | R66–R68 | Which optional items to build (R69–R74) |
+| **14** | shadcn/ui; `/profile`; `/settings` with `SettingsMenu`; messages of the Firewall Rules tab visible wherever the user has scrolled (user, 2026-12-27, Q23 c of spec 44); focus back on the trash button after a double click on Cancel in the delete question (user, 2026-12-28, Q24 b of spec 44) | R66–R68 | Which optional items to build (R69–R74) |
 | **15 authentication** | Sign-up, login, JWT, salted hashes, user and admin roles; a read-only token for the agent; login pages; a first production user; a real `POSTGRES_PASSWORD` in `.env.prod`, which still holds the example value | R43, R75–R78, T14–T19, T27, T29 | `POST /login` instead of the brief's endpoint that returns the hash; which service writes users |
 | **15 cap files** | `POST /api/firewall/analyze-cap`, `pass.cap`, `fail.cap`, filtered-packet table, tests with Wireshark samples | R79–R82 | How long result files are kept |
 | **17** | `?type=ips\|urls\|ports`, one response key; the Docker stack inside the VM | R83, R84, T8, T13, T31 | — |

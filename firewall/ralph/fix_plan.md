@@ -313,13 +313,15 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   inside it. The other way is a message that floats over the page; it needs no space but can cover the switches. (b) An add of several values says "3 values: applied.", and counts only the values that were sent; a
   failure counts all that were entered. (c) Not changed: on a phone, or far down a long list, the box is out of sight when a switch is pressed (it was so before). Only the row shows the change then.
   (d) Not changed: the line "2 duplicates are counted once." in the form goes when the add is accepted, so the list moves up 24 px plus the form's gap at that moment; the new rows move it anyway.
-- **Q24 (spec 44, finding 8).** My interpretations, do they stand? (a) The row's four controls ignore the second click of a double click (`event.detail > 1`); the layout of
+- **Q24 (spec 44, finding 8) — answered by the user 2026-12-28: yes** ("yes to Q24, and improve (b) in stage 14"), all stand; (b) is improved in stage 14, see Notes. My interpretations: (a) The row's four controls ignore the second click of a double click (`event.detail > 1`); the layout of
   the row is unchanged. So two real clicks on the same spot within the system's double-click time count as one. (b) The second press of a double click still moves the focus, as
   any click does: after a double click on Cancel the focus was still on a delete button in 82 of 420 tries. Read as "a click counts as moving on" (Q21 c). (c) Touch was not
   measured: a double tap should be counted the same way, but only mouse clicks were tried. *Measured in the fourth review, 2026-12-28, Chrome with touch emulation: a double tap counts the same way, 252 tries, 0 wrong.*
 
 ## Notes for the next iteration
 
+- **For the specs of stage 14 (user, 2026-12-28, Q24 b):** after Cancel in the delete question the focus must return to that rule's trash button, also after a double click with the mouse. Proposal: the confirmation dialog of shadcn/ui
+  instead of the question in the row, so that the row no longer changes its shape. Keep the check for the second click: it can land on the row when the dialog closes. Measure both in a browser.
 - **For the specs of stage 14 (user, 2026-12-27, Q23 c):** the result and failure messages of the Firewall Rules tab must be visible wherever the user has scrolled. Today a failed switch far down the list, or on a phone,
   can go unnoticed: the row does not change and the message is out of sight. They may not cover the switches or move the list (spec 44, finding 6).
 - Spec 42: in the production build `/profile` and `/settings` are static, so their `aria-current` is set by the browser, not in the HTML. The tabs' mark is in the HTML.
