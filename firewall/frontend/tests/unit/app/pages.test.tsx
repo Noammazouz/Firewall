@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { usePathname, useSearchParams } from 'next/navigation';
 import RootLayout, { metadata } from '@/app/layout';
 import NotFound, { metadata as notFoundMetadata } from '@/app/not-found';
@@ -126,6 +127,23 @@ describe('root layout', () => {
     expect([...page.body.children[0].children]).toEqual([skipLink]);
     expect(skipLink?.textContent).toBe('Skip to content');
     expect(page.querySelector(skipLink?.getAttribute('href') ?? '')?.tagName).toBe('MAIN');
+  });
+
+  // The order test above reads the HTML: it also passes for a link that is hidden or taken out of the Tab order.
+  it('has a skip link that the first press of the Tab key reaches', async () => {
+    const html = await renderOnServer(
+      <RootLayout>
+        <ProfilePage />
+      </RootLayout>
+    );
+    const before = document.body.innerHTML;
+    document.body.innerHTML = parse(html).body.innerHTML;
+    try {
+      await userEvent.tab();
+      expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
+    } finally {
+      document.body.innerHTML = before;
+    }
   });
 
   it('has a skip link whose target can take the focus', () => {
