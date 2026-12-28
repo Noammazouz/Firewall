@@ -38076,3 +38076,93 @@ M10, by the user. The review of this pass.
 | G8 | above |
 | G9 | Q25 |
 | G10 | one commit on feature/stage-13-front-end; this entry is one added hunk at the end |
+
+====================================================================================================
+SESSION - 2026-12-28 - SPEC 44 REVIEW: pass (fifth review, after pass 5; Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 44 per ralph/REVIEW.md." Then the answers to M10, in §7.
+
+---------- §0 PREFLIGHT ----------
+Read with the Read tool: AGENT.md (a new button that writes needs the second-click check); FIREWALL_RULES.md (the Security Audit is its own step); preflight.mdc (verify by executing); CLAUDE.local.md (loaded when
+fix_plan.md was read: §0-§8 are mandatory); tutor.mdc (suspended for this loop, H2); PROMPT.md (only the named test replacements); stages13-20-ralph-plan.md (ruling 14: never show a change the API has not
+confirmed); spec 44 (criterion 8: a double click sends one request); frontend/AGENTS.md (this Next.js differs). REVIEW.md (manual checks are a stop) was printed whole with `cat`, not with the Read tool.
+
+---------- §1 ORIENT ----------
+<base> = 491a15c, HEAD = 65b3034, 28 commits; pass 5 starts after 00d40e0. Read: the whole diff of pass 5, the front end's main sources of the spec as they are now, the removed lines of older tests since the base, the entries of
+pass 5 and of the fourth review. The full diff of the earlier passes was not read again.
+
+---------- §2 RUN AGAIN ----------
+The scripts were cut out of the log and run unchanged; mutate.py from the pass 3 entry with the rows of passes 4 and 5, `--findRelatedTests` as in pass 5, in a clone of HEAD outside the repo.
+1-8 [ok] in the 496 tests; 8 also in Chrome, below.
+9 [ok] npm run test:system: 3 passed, final GET []; queue before it: messages=0 consumers=1.
+10 [ok] pending.sh, production build: 59204 "pending" with the consumer stopped, rules now []; consumer started: it appears; deleted; final [].
+11, 16, findings 1-12 [ok] mutate.py, the 44 logged mutations, all red with the logged numbers: 6a-6d 2 each | 7a-7e 20 12 1 1 3 | 1a-1d 6 3 6 6 | 2a-2d 8 8 1 1 | 3a-3d 4 1 2 1 | 4 1 | 5 1 | 11 21 11 9 3 13 |
+  16 13 5 8 6 | 8 10 | 6(spec) 1 | 8a-8f 2 1 1 2 4 48 | F9 2 | F11 3 | F12a 2 | F12b 8.
+13, 14 [ok] hosts.sh, dev and production: the three own names 200, the four foreign ones 403 without the name, 0 API requests; both headers on all four pages.
+15 [ok] action.sh, production: foreign and null origin 500, foreign host 403, left-out path 404, 0 API requests each; control: applied, 4 API requests.
+Finding 9 [ok] addclick.mjs: 1 request in all 80 tries, then 1 / 2 / 3 after the double click, a later click and Enter; control: 2 and 3 requests when refused (one try gave 1), so the script finds the bug.
+Findings 6, 7 [ok] browser.mjs: the logged output.   Finding 8 [ok] dblclick.mjs, in one run: 1260 double clicks, 0 wrong; the keyboard lines are the logged ones.
+Finding 10 [ok] onload.py: 14 busy processes, 10 of 10 runs 496 passed.
+12 Gates, three services at the same time:
+  Node: tsc, tsc scripts; lint 0 errors, 10 warnings; 43 suites, 633 passed; coverage 100 / 94.83 / 99.42 / 100.
+  Python: mypy no issues, 45 files; unit 629 passed; full 1 failed, 668 passed: the known timing test (52.3 ms against 50; spec 45, part 10). Full suite repeated alone: 669 passed in 17.62s.
+  Front end: typecheck, lint, format:check, build ok; 19 suites, 496 passed; coverage 100 / 100 / 100 / 100.
+No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: pass 5 changes one existing line, the import (adds waitFor), and adds two waits to "leave the list where it is"; against the base only the permitted rows of proxy, rules and layout.
+Tests that cannot fail, 11 mutations of my own, all red: Add stops the event but not the sending 2 | a refused domain not refused 1 | the enum of another failure 2 | form enabled while sending 13 | input cleared on
+  a failure 3 | stored mode not compared 1 | page not sent again 9 | aria-invalid always false 1 | no note for whitelist 1 | trash enabled while pending 10 | a key press counted as a second click 1.
+More clicks on Add, my own script on the stand-in API, 1280 and 360 px, accepted / 400 / 429 / 503: gaps of 30, 60, 250 and 450 ms and a double tap (touch emulation), three tries each: always 1 request. Three clicks
+  with a value that exists, with duplicates above a list of 12 rules, and with a wrong value: 0 writes, no switch, select or question changed. Enter held down while the API refuses: 1 request; the focus is in the values
+  box by then, so the rest are empty lines there.
+Dead code: every export has a use outside its file, except `ParsedValues`, the return type in its own file.   Duplicated code: isSecondClick and the stored form of a domain exist once.
+Changed behaviour: node-service, python-rule-service, ../kernel, contracts, compose files, Dockerfile and package-lock.json have no diff, so GET /rules is identical.
+Hostile input: 19 direct calls to the three actions -> the fixed refusal, 0 API requests, none of the marked input in the production log.
+Two versions of one rule: every contract case is a test.   Browser leaks: ten names, 0 files of .next/static; control "Add rules": 1.   Server and browser split: unchanged.
+Untrue pages: seen in M10, every message was true.   Errors: fixed texts only.   Accessibility: the keyboard run above.   Secrets: every count 0.   Scope: no package, nothing from the fence.
+Stale docs: the table's 19 rows add up to 496; 633 + 496 + 669 = 1798; old counts only in dated records.   Prose requirements: done.   Spec defects: none new.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement for each category. My own run, audit-g6.sh 491a15c: npm audit 19 moderate (node-service), 22 (frontend: 18 moderate, 4 high),
+--omit=dev 0 and 0, pip-audit none; added lines 6 3 0 0 2 2 0 2 0 0 1 0; every secret count 0; RESULT: OK, .env.prod POSTGRES_PASSWORD not checked (placeholder).
+  Input Validation: strict schemas on `unknown`; the 19 calls above. No finding.
+  ReDoS: no new pattern in pass 5; the three of the spec have no nested repetition. No finding.
+  Error Leakage: fixed texts; no API message, status or address. No finding.
+  Injection: JSON.stringify only. No finding.
+  Path Traversal: one fixed file name, in the tests. No finding.
+  XSS: the two lines are a test that reads innerHTML; values are React text. No finding.
+  Sensitive Data: 0 in files, diff, history and browser files. No finding.
+  Rate Limiting: finding 9 is closed, a double click on Add spends one write. No finding.
+  CORS: unchanged, no allowedOrigins. No finding.
+  Dependencies: none added, 0 in production. The Jest tree's findings: carried to spec 45.
+  Authentication: T14 (High) stays carried to stage 15, no worse: 127.0.0.1 only, foreign hosts, origins and frames refused, ports unchanged.
+  Logging: the production log has action names only. C3 (Low now): `next dev` prints the arguments of every server action, for example `deleteRule({"id":3287})`. Harmless for rules; with a login form it would print
+  passwords. Not in the production log. Carried to stage 15.
+Cross-site requests are refused by origin or host, framing by header. Critical 0, High 0 new (outside dev tools), Medium 0, Low 1 (C3, carried).
+
+---------- §5 RULES ----------
+Layers and import table: fetch only in firewallApi.ts, process.env as before.   Types: no any in src/, explicit return types, the enum instead of a text.   Errors: none swallowed.   Naming: clear.   Duplication: none.
+Packages: none.   Ambiguity: Q25, not answered yet; nothing in it blocks.   Docs: committed with the code.
+Commits: Conventional, on feature/stage-13-front-end; nothing on main, nothing pushed by this review.   AI log: one added hunk at the end.   G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| Requirement | Status | Evidence |
+| R62 "flexible enough to accommodate all the different variations to create new rules ... restrictive enough to not let the user select and create nonsensical" rules | ✅ | criteria 1-4; M10 steps 1, 2, 4 |
+| R63 a switch that turns each rule on or off, and a delete button | ✅ | findings 1-12 closed; M10 steps 3, 5, 6 |
+The review file says "Complete" for both. That matches.
+
+---------- §7 MANUAL CHECKS: M10, all six steps observed by the user, 2026-12-28, dev stack ----------
+1. Screenshot: the three rules in the list, "Rule 59250: applied." The IP rule showed "destination" where the step said "source". USER: "I picked destination, I double clicked for the port". The API log has one POST
+   for each add, so a real double click on Add sent one request.
+2. USER: "all three were refused and the messages are clear". No write in the API log.
+3. USER: "switch shows active and inactive the message was rule 20.0.113.150 applied both times, it is easy to miss it if you rule down under the form". Log: six switches, off and on in turn, only of that rule.
+4. USER: "it says it already exists as blacklist, not changed, but again it is easy to miss so we need a better way to show the message in the future". Nothing was sent.
+5. USER: "all three deleted, only 8.8.8.8 left, cancel works". The log has more deletes than three: the user also added five whitelist rules and deleted them; one request for each of the eight.
+6. In the VM, agent active: `ping -c 3 8.8.4.4` 0% loss; rule added in the browser: 100% loss; rule deleted: 0% loss.
+The message that is easy to miss is Q23 c, already planned for stage 14; the note there now has this evidence.
+
+---------- §8 VERDICT ----------
+PASS. Findings 9-12 are closed, no new finding. Carried: C1 and C2 (Low) as before, C3 (Low) to stage 15. Q25 is open for the user.
+Seen beside the spec: the message is "Rule 8.8.4.4: applied." after an add and after a delete, so it does not say what was done. True, and as Q22 asked for; in the note for stage 14.
+Live data: all rules of the review and of M10 were deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched and is active. No code changed.
