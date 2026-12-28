@@ -30,6 +30,12 @@ it('the API Interface tab has a row for each route, with its example on one line
     API_ROUTES.map(({ method, path, purpose, example }) => [method, path, purpose, example])
   );
   expect(rows).toHaveLength(7);
+  // On a phone the table scrolls inside its box, not the whole page.
+  expect(screen.getByRole('table').parentElement).toHaveClass('overflow-x-auto');
+  // A 202 is not a change that was made.
+  expect(document.body).toHaveTextContent(
+    'POST, PATCH and DELETE answer 202: the request is accepted, not yet applied'
+  );
   // Broken where the column ends, an example cannot be read on a phone. The table scrolls instead.
   for (const row of rows) {
     const example = row.children[3]?.querySelector('code');
@@ -40,6 +46,9 @@ it('the API Interface tab has a row for each route, with its example on one line
 
 it('the Kernel Modules tab says that it cannot see the module', () => {
   const { container } = render(<KernelModulesTab />);
+  expect(container).toHaveTextContent(
+    /hands the module the complete set of active blacklist rules for IP addresses and ports over Generic Netlink/
+  );
   expect(container).toHaveTextContent(
     'This page cannot see whether the module is loaded or the agent is running.'
   );
