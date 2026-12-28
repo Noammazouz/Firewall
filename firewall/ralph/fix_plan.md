@@ -183,7 +183,7 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, and part 12, three checks of the tabs, 2026-12-27)
-  - [ ] Implemented
+  - [x] Implemented
   - [ ] Manual M11 observed (user) — with the full stage run; needs the VM
   - [ ] Reviewed
 
