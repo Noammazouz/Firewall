@@ -1,14 +1,7 @@
 'use client';
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactElement,
-} from 'react';
-import { focusIfLost, useWrite } from '@/components/rules/RuleWrites';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { focusIfLost, isSecondClick, useWrite } from '@/components/rules/RuleWrites';
 import type { RuleValue } from '@/config/rules';
 import { deleteRule, setRuleActive } from '@/server/actions/rules';
 
@@ -20,14 +13,6 @@ interface RuleControlsProps {
 }
 
 const BUTTON = 'rounded-md border border-slate-300 px-2 py-0.5 disabled:opacity-50';
-
-/**
- * The second click of a double click, to be ignored. The first click on these controls can change the row, so the second
- * one lands on whatever is there now: Delete, Cancel, or the switch of another rule. A key press gives 0 clicks.
- */
-function isSecondClick({ detail }: MouseEvent): boolean {
-  return detail > 1;
-}
 
 /** The switch and the delete button of one rule. Both are disabled while a request of this rule runs. */
 export function RuleControls({ id, value, active }: RuleControlsProps): ReactElement {

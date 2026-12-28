@@ -34,7 +34,7 @@ banner() { printf '\n\033[1m=== %s ===\033[0m\n' "$1"; }
 banner "node-service (Jest)"
 ( cd node-service && npm test ) || node_status=$?
 
-# ---- Front end: type check, then 491 tests; needs no database and no API ----------------
+# ---- Front end: type check, then 496 tests; needs no database and no API ----------------
 banner "frontend (tsc, Jest)"
 ( cd frontend && npm run typecheck && npm test ) || frontend_status=$?
 

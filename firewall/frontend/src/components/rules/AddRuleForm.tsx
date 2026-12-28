@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, type FormEvent, type ReactElement } from 'react';
-import { useWrite } from '@/components/rules/RuleWrites';
+import { isSecondClick, useWrite } from '@/components/rules/RuleWrites';
 import { normalizeEntry, parseValues, splitValues } from '@/config/ruleValues';
 import { MAX_VALUES_PER_REQUEST, RuleDirection, RuleMode, RuleType } from '@/config/rules';
 import {
@@ -135,6 +135,10 @@ export function AddRuleForm(): ReactElement {
         )}
         <button
           type="submit"
+          // Cancels the sending of the form.
+          onClick={event => {
+            if (isSecondClick(event)) event.preventDefault();
+          }}
           className="rounded-md bg-slate-900 px-3 py-1 text-white disabled:opacity-50"
         >
           {isPending ? 'Sending…' : 'Add'}

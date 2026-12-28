@@ -4,6 +4,7 @@ import { refresh } from 'next/cache';
 import { z } from 'zod';
 import { normalizeRuleValue } from '@/config/ruleValues';
 import {
+  ApiFailureKind,
   MAX_RULE_ID,
   MAX_VALUES_PER_REQUEST,
   RuleDirection,
@@ -70,10 +71,11 @@ const addSchema = z.discriminatedUnion('type', [
     type: z.literal(RuleType.Domain),
     mode,
     values: listOf(
+      // The stored form, made in one place. A refused value gives `undefined`, which is no string.
       z
         .string()
-        .refine(isValid(RuleType.Domain))
-        .transform(value => value.trim().toLowerCase())
+        .transform(value => normalizeRuleValue(RuleType.Domain, value))
+        .pipe(z.string())
     ),
   }),
   z.strictObject({
@@ -98,7 +100,7 @@ function invalidRequest(action: string): WriteResult {
 }
 
 function writeFailed(failure: ApiFailure): WriteResult {
-  if (failure.kind === 'rejected') {
+  if (failure.kind === ApiFailureKind.Rejected) {
     if (failure.code === BROKER_UNAVAILABLE_CODE) return failed(BROKER_UNAVAILABLE_TEXT);
     if (failure.isServerError) return failed(SERVER_ERROR_TEXT);
   }

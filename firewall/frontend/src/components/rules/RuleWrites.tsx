@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useTransition,
+  type MouseEvent,
   type ReactElement,
 } from 'react';
 import { tabHref } from '@/config/navigation';
@@ -36,6 +37,15 @@ const WriteContext = createContext<Writes | undefined>(undefined);
 export function focusIfLost(target: HTMLElement | null | undefined): void {
   const active = document.activeElement;
   if (active === null || active === document.body) target?.focus();
+}
+
+/**
+ * The second click of a double click, or a later one, to be ignored. The first click can change what is under the pointer
+ * (Delete, Cancel, the switch of another rule), and it can have been refused already, so that Add would send again.
+ * A key press gives 0 clicks.
+ */
+export function isSecondClick({ detail }: MouseEvent): boolean {
+  return detail > 1;
 }
 
 interface WriteOptions {

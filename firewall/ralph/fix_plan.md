@@ -134,7 +134,7 @@ Promise: `<promise>READ-TABS-COMPLETE</promise>` · max iterations 20
 - **44** — Add, switch and delete rules → `ralph/specs/44-write-rules.md`
 Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs H3, H4
   - [x] Approved (user, 2026-12-22; part E and criteria 13-16, unknown hosts and foreign frames, 2026-12-27)
-  - [ ] Implemented (pass 2, 2026-12-27: findings 1-5; pass 3, 2026-12-27: findings 6 and 7; pass 4, 2026-12-27: finding 8; findings 9-12 are open)
+  - [x] Implemented (pass 2, 2026-12-27: findings 1-5; pass 3, 2026-12-27: findings 6 and 7; pass 4, 2026-12-27: finding 8; pass 5, 2026-12-28: findings 9-12)
   - [ ] Manual M10 observed (user) — deferred again in the fourth review, until findings 9-12 are fixed: "postpone M10 until the fixes are in" (user, 2026-12-28)
   - [ ] Reviewed
   - **Review findings** (evidence in the log, the four entries "SPEC 44 REVIEW: sent back"). Findings 1-8 are closed; 9-12 are open.
@@ -317,6 +317,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   the row is unchanged. So two real clicks on the same spot within the system's double-click time count as one. (b) The second press of a double click still moves the focus, as
   any click does: after a double click on Cancel the focus was still on a delete button in 82 of 420 tries. Read as "a click counts as moving on" (Q21 c). (c) Touch was not
   measured: a double tap should be counted the same way, but only mouse clicks were tried. *Measured in the fourth review, 2026-12-28, Chrome with touch emulation: a double tap counts the same way, 252 tries, 0 wrong.*
+- **Q25 (spec 44, findings 9-12).** My interpretations, do they stand? (a) Add treats a second click like the row's controls do (Q24 a): two real clicks within the system's double-click time send once.
+  (b) The machine was short of memory, so each mutation of pass 5 ran only the test files that import the mutated file (`--findRelatedTests`), not the whole suite; every one turned tests red.
+  (c) Finding 10 names one test. Under 14 busy processes it failed in none of 10 runs; one of those runs had older tests over Jest's 5 s limit and a locked temporary folder in `launcher.test.ts`. Not changed.
 
 ## Notes for the next iteration
 

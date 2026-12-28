@@ -1,5 +1,5 @@
 /** @jest-environment jsdom */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { AddRuleForm } from '@/components/rules/AddRuleForm';
 import { RuleControls } from '@/components/rules/RuleControls';
@@ -243,6 +243,35 @@ describe('the add form', () => {
     await end(APPLIED);
     expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
   });
+
+  /** The button once the write has ended: until then it says "Sending…" and takes no click. */
+  const idle = (): Promise<HTMLElement> => screen.findByRole('button', { name: 'Add' });
+
+  // The API can refuse before the second click: the button is enabled again by then.
+  it.each([2, 3])('does not send again on click %i of a row of clicks', async detail => {
+    jest.mocked(addRules).mockResolvedValue({ status: WriteStatus.Failed, text: 'No broker.' });
+    show();
+    await type('1.1.1.1');
+    await add();
+    const button = await idle();
+    await act(async () => {
+      fireEvent.click(button, { detail });
+    });
+    expect(addRules).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends again for a later click and for Enter on the button', async () => {
+    jest.mocked(addRules).mockResolvedValue({ status: WriteStatus.Failed, text: 'No broker.' });
+    show();
+    await type('1.1.1.1');
+    await add();
+    await idle();
+    await add();
+    expect(addRules).toHaveBeenCalledTimes(2);
+    (await idle()).focus();
+    await user.keyboard('{Enter}');
+    expect(addRules).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe("a rule's controls", () => {
@@ -333,6 +362,24 @@ describe("a rule's controls", () => {
       expect(deleteRule).not.toHaveBeenCalled();
       expect(question()).toBeInTheDocument();
     });
+
+    it('nor does a third click', () => {
+      show();
+      fireEvent.click(toggle('59200'), { detail: 3 });
+      fireEvent.click(trash('203.0.113.130'), { detail: 3 });
+      expect(setRuleActive).not.toHaveBeenCalled();
+      expect(question()).not.toBeInTheDocument();
+    });
+  });
+
+  it('disables Delete in the question while a request of that rule runs', async () => {
+    const end = held(setRuleActive);
+    show();
+    await user.click(trash('203.0.113.130'));
+    await user.click(toggle('203.0.113.130'));
+    expect(confirm()).toBeDisabled();
+    await end(APPLIED);
+    expect(confirm()).toBeEnabled();
   });
 
   it('shows a failure as an alert', async () => {
@@ -487,6 +534,9 @@ describe('the messages', () => {
     expect(before).not.toBe(document.body.innerHTML);
     await user.click(switchOf('59200'));
     expect(shown()).not.toBe('');
+    // The message can show before the write has ended, with the row's controls still disabled.
+    await waitFor(() => expect(switchOf('59200')).toBeEnabled());
+    await waitFor(() => expect(deleteOf('59200')).toBeEnabled());
     expect(around()).toBe(before);
   });
 });
