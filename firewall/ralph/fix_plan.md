@@ -317,7 +317,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   the row is unchanged. So two real clicks on the same spot within the system's double-click time count as one. (b) The second press of a double click still moves the focus, as
   any click does: after a double click on Cancel the focus was still on a delete button in 82 of 420 tries. Read as "a click counts as moving on" (Q21 c). (c) Touch was not
   measured: a double tap should be counted the same way, but only mouse clicks were tried. *Measured in the fourth review, 2026-12-28, Chrome with touch emulation: a double tap counts the same way, 252 tries, 0 wrong.*
-- **Q25 (spec 44, findings 9-12).** My interpretations, do they stand? (a) Add treats a second click like the row's controls do (Q24 a): two real clicks within the system's double-click time send once.
+- **Q25 (spec 44, findings 9-12) — answered by the user 2026-12-28: yes** ("yes to Q25"), all three stand. My interpretations: (a) Add treats a second click like the row's controls do (Q24 a): two real clicks within the system's double-click time send once.
   (b) The machine was short of memory, so each mutation of pass 5 ran only the test files that import the mutated file (`--findRelatedTests`), not the whole suite; every one turned tests red.
   (c) Finding 10 names one test. Under 14 busy processes it failed in none of 10 runs; one of those runs had older tests over Jest's 5 s limit and a locked temporary folder in `launcher.test.ts`. Not changed.
 

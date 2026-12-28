@@ -38166,3 +38166,5 @@ The message that is easy to miss is Q23 c, already planned for stage 14; the not
 PASS. Findings 9-12 are closed, no new finding. Carried: C1 and C2 (Low) as before, C3 (Low) to stage 15. Q25 is open for the user.
 Seen beside the spec: the message is "Rule 8.8.4.4: applied." after an add and after a delete, so it does not say what was done. True, and as Q22 asked for; in the note for stage 14.
 Live data: all rules of the review and of M10 were deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched and is active. No code changed.
+
+Later the same day, USER asked "explain Q25 for me" and answered "yes to Q25": all three interpretations stand. Recorded in ralph/fix_plan.md. No code changed.
