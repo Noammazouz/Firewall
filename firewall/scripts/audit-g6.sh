@@ -22,12 +22,16 @@
 # The script counts; it does not judge. A match in a category row, or a vulnerability an audit reports, is
 # something for the reader to look at and does not change the exit code.
 #
+# Each real secret is defined once in an env file, on a plain `NAME=value` line, in quotes if it has special
+# characters (single quotes are best: nothing inside them is expanded). The script refuses anything else.
+#
 # Exit: 0 nothing below happened; 2 missing or unknown <base>; 1 if any of these did:
 #   - an audit gave no result
 #   - a control matched nothing, or a sample gave the wrong result
 #   - a real secret was found
 #   - .env.dev is missing, or a value is missing, empty or not readable (see env_value) in .env.dev or in
 #     an existing .env.prod
+#   - .env.dev or an existing .env.prod defines CLOUDAMQP_URL or POSTGRES_PASSWORD more than once
 #   - a search could not run
 # A missing .env.prod is not a failure. The last line names every value that was not searched for.
 
@@ -276,16 +280,27 @@ SAMPLES
 
 # ---- 3. The real secrets ---------------------------------------------------------------------------
 
-# env_value <file> <name> : the value of the last NAME= line, as Compose and `source` read it: without CR,
-# one layer of quotes, spaces after the value, or a comment (a # with a space before it). Prints nothing for a
-# line that needs guessing (escapes, $, quotes inside, tabs, text after a closing quote); check_value then fails.
+# env_value <file> <name> : the value of the NAME= line, as Compose and `source` read it: without CR, one
+# layer of quotes, spaces after the value, or a comment (a # with a space before it). Prints nothing for a
+# line that needs guessing: escapes, $, quotes inside, tabs or text after a closing quote, and, without
+# quotes, a space, & ; | < > ( ) or a ~ at the start or after a : (a shell reads those as syntax or expands
+# them, Compose does not). check_value then fails. The same characters in quotes are read as they are.
 env_value() {
-  local line end='( +#.*| *)$'
+  local line value end='( +#.*| *)$' shell_syntax='[&;|<>()]|(^|:)~'
   local bare="^([^[:space:]\"'\\\\\$\`]*)$end" double="^\"([^\"\\\\\$\`]*)\"$end" single="^'([^'\\\\]*)'$end"
   line="$(sed -n "s/^$2=//p" "$1" | tail -n 1 | tr -d '\r')"
-  if [[ "$line" =~ $bare || "$line" =~ $double || "$line" =~ $single ]]; then
+  if [[ "$line" =~ $bare ]]; then
+    value="${BASH_REMATCH[1]}"
+    if [[ ! "$value" =~ $shell_syntax ]]; then printf '%s' "$value"; fi
+  elif [[ "$line" =~ $double || "$line" =~ $single ]]; then
     printf '%s' "${BASH_REMATCH[1]}"
   fi
+}
+
+# definitions <file> <name> : how many lines define NAME, in every form Compose accepts: NAME=, NAME = and
+# NAME:, each also with spaces or `export` before the name. A comment line is not one.
+definitions() {
+  grep -cE "^[[:space:]]*(export[[:space:]]+)?$2[[:space:]]*[=:]" "$1"
 }
 
 # url_password <url> : the password between "user:" and "@host", or nothing if there is none
@@ -366,6 +381,18 @@ check_value() {
   fi
 }
 
+# defined_once <file> <name> : false, after a FAIL, if the file defines NAME more than once. Which line
+# would win is not worked out: the reader removes the others.
+defined_once() {
+  local count
+  count="$(definitions "$1" "$2")"
+  if [[ "$count" -le 1 ]]; then return 0; fi
+  echo "$1 $2: defined $count times - not checked"
+  fail "$1 defines $2 $count times; it has to be defined once"
+  NOT_CHECKED+=("$1 $2 (defined $count times)")
+  return 1
+}
+
 echo
 echo "== Secrets (lines containing the real value; the value is never printed) =="
 
@@ -388,12 +415,16 @@ for env_file in .env.dev .env.prod; do
     [[ "$env_file" == .env.prod ]] || fail "without $env_file no real value can be searched for"
     continue
   fi
-  url="$(env_value "$env_file" CLOUDAMQP_URL)"
-  password="$(url_password "$url")"
-  check_value "$env_file CLOUDAMQP_URL" "$url" "$example_url"
-  check_value "$env_file CLOUDAMQP_URL (password only)" "$password" "$(url_password "$example_url")" \
-    "$(percent_decode "$password")"
-  check_value "$env_file POSTGRES_PASSWORD" "$(env_value "$env_file" POSTGRES_PASSWORD)" "$example_postgres"
+  if defined_once "$env_file" CLOUDAMQP_URL; then
+    url="$(env_value "$env_file" CLOUDAMQP_URL)"
+    password="$(url_password "$url")"
+    check_value "$env_file CLOUDAMQP_URL" "$url" "$example_url"
+    check_value "$env_file CLOUDAMQP_URL (password only)" "$password" "$(url_password "$example_url")" \
+      "$(percent_decode "$password")"
+  fi
+  if defined_once "$env_file" POSTGRES_PASSWORD; then
+    check_value "$env_file POSTGRES_PASSWORD" "$(env_value "$env_file" POSTGRES_PASSWORD)" "$example_postgres"
+  fi
 done
 
 } >"$WORK/report"
