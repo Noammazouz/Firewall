@@ -326,7 +326,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   the value, not in a comment after it. (c) `"a" * 64 + ".com"` stays in `_HOSTILE` and is only checked for its result. (d) The tab checks of part 12 quote the page's real words
   ("the complete set of active blacklist rules"), not the spec's shorter ones. (e) Both `package-lock.json` files got the version 6.0.0 too. (f) Beyond the list of part 2, for a
   newcomer: a clone step and "the `firewall/` folder" in place of "repo root", the repository link (it named the course repository), `npm ci` and `requirements-dev.txt` for the tests.
-  (g) The two `scripts/test-all.*` files changed in a comment only (the test count).
+  (g) The two `scripts/test-all.*` files changed in a comment only (the test count). (h) **The timing test (part 10) is not the plain comparison.** With "fastest of 9 runs of each" it failed
+  7 of 10 times with every core busy (ratio up to 9.44, on linear code; this CPU has fast and slow cores). Now one timed run parses the short input twice, so both runs last about
+  as long, and sampling goes on, from 9 up to 60 runs, until the ratio is within 3. The limit is still 3. Under load: 10 of 10 pass, at most 2.68; a quadratic check: 3.97 to 4.14.
 
 ## Notes for the next iteration
 
@@ -352,6 +354,7 @@ Sorted in spec 45 (2026-12-28).
 - Review of spec 40, C2 (Low), for spec 44: for a malformed `Next-Action` header Next.js itself logs a warning with the value it received and a stack, through our logger.
   Not a credential, but it is raw visitor input in the log. Decide there whether to accept it; test the server actions with a malformed ID.
 - Review of spec 43, for stage 15: `fetch` in `firewallApi.ts` follows a redirect and sends its headers along (seen on the same host). Refuse redirects once the header is a token.
+- Spec 45, with T27: `docs/SECURITY_AUDIT.md` still shows the domain regex that spec 39 removed, with its "<50ms" line.
 
 ### Stage 19
 

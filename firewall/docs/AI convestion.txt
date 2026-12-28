@@ -38168,3 +38168,1194 @@ Seen beside the spec: the message is "Rule 8.8.4.4: applied." after an add and a
 Live data: all rules of the review and of M10 were deleted; python-rule-service was stopped and started for criterion 10. Rule 195 was not touched and is active. No code changed.
 
 Later the same day, USER asked "explain Q25 for me" and answered "yes to Q25": all three interpretations stand. Recorded in ralph/fix_plan.md. No code changed.
+
+====================================================================================================
+SESSION - 2026-12-28 - SPEC 45 IMPLEMENTATION, pass 1: stage 13 close-out (Sonnet 5.6, ralph loop, iteration 1)
+====================================================================================================
+USER: started the Ralph loop ("Read ralph/PROMPT.md and follow it exactly.", promise STAGE-13-COMPLETE, max 10).
+<base> of the spec and of this pass = 02d5fbf.
+
+---------- WHAT / WHY / BEST PRACTICE ----------
+WHAT
+  part 9   scripts/audit-g6.sh, AGENT.md: a secret defined twice in an env file fails (definitions, defined_once); an unquoted value with a shell
+           character is "not readable" (env_value).
+  part 10  test_value_objects.py: the domain timing test compares each hostile input with one twice as long (ratio at most 3), not with 50 ms.
+  part 11  pages.test.tsx: a test presses Tab and looks for the focus on "Skip to content".
+  part 12  tabs.test.tsx: the scroll box of the API table, the 202 sentence, "over Generic Netlink".
+  parts 2-8  README (the parts, the website, the warning, clone and folder, test commands), root README, ARCHITECTURE (one read, one write), TESTING,
+           QUICK_START, AGENT, CHANGELOG [6.0.0], version 6.0.0 in both npm projects, the review file, the plan ("How the loop actually went"),
+           fix_plan.md (50 notes sorted, Q26, Q19 checked).
+  part 1   nothing to change: the Logs & Testing tab is as spec 43 left it.
+WHY: a newcomer must be able to start the product from the README, and the record must match the code.
+BEST PRACTICE: yes. What cannot be read with certainty fails; a timing test that depends on the machine says nothing about the code.
+Known gaps: M11 (the full stage run, needs the VM) is not done: it is the user's. No login until stage 15 (T14, unchanged).
+
+---------- CRITERIA, all run this pass ----------
+1 DONE  2 DONE  3 DONE  4 DONE  5 DONE (see note)  6 DONE  7 DONE  8 DONE  9 DONE  10 DONE  11 DONE  12 DONE  13 DONE  14 below  15 DONE (see note)
+16 DONE  17 DONE  18 DONE
+
+----- 1: the Logs & Testing tab, from the running dev stack; R64 is "Missing ... planned for stage 19" in the review file -----
+$ curl -s "http://127.0.0.1:3001/?tab=logs"   (the part from the heading to </pre>; HTTP 200; matches of "stage <digit>" on the page: 0)
+<h1 class="text-2xl font-semibold">Logs &amp; Testing</h1><p>No log source is connected yet, so the logs of the packets that the firewall drops are not shown here.</p><p>To see them, run this in the VM where the kernel module is loaded:</p><pre class="overflow-x-auto rounded-md bg-slate-100 p-3"><code>sudo dmesg | grep &#x27;firewall_module: dropped&#x27;</code></pre>
+
+----- 2: every command of the README start section, in order, on the existing volume -----
+Step 1 (Docker, Git) and step 2 (broker with bindings) were in place. Step 3: the four env files existed and were not copied over.
+The first `up -d --build` of step 4 FAILED in this session: npm ci inside the image build, "npm error code ETIMEDOUT ... network read ETIMEDOUT", while two
+runs of audit cases were using the network and memory. The same command, run again after them, succeeded (exit 0):
+$ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build      -> exit 0 (migrate, seed Exited; backend Healthy; frontend Started)
+$ git clone https://github.com/Noammazouz/Firewall.git   (into a new folder outside the repo)
+<home>/AppData/Local/Temp/claude/s/700859872269/scratchpad/clone-1036/firewall
+$ docker compose ... ps -a
+backend: Up 39 seconds (healthy)
+db: Up 7 days (healthy)
+frontend: Up 18 seconds
+migrate: Exited (0) 57 seconds ago
+python-rule-service: Up 57 seconds
+seed: Exited (0) 39 seconds ago
+$ docker compose ... logs backend  (matching line)
+backend-1  | 2026-12-28 17:16:57 [info] : Firewall API listening on port 3000 ...
+$ curl http://localhost:3000/health
+{"status":"ok"} HTTP 200
+$ curl -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules
+{'ips': {'blacklist': 1, 'whitelist': 0}, 'domains': {'blacklist': 0, 'whitelist': 0}, 'ports': {'blacklist': 0, 'whitelist': 0}} HTTP 200
+$ the front end at http://127.0.0.1:3001
+HTTP 200
+Step 6: $ ./scripts/test-all.sh  -> exit 0: node 43 suites / 633, front end 19 suites / 497, mypy "no issues found in 45 source files", pytest 669 passed, "All suites passed."
+"The website", alone:
+$ docker compose ... up -d backend
+ Container firewall-noammazouz-dev-seed-1 Waiting 
+ Container firewall-noammazouz-dev-seed-1 Exited 
+$ docker compose ... stop frontend
+ Container firewall-noammazouz-dev-frontend-1 Stopped 
+$ cd frontend && npm ci
+added 700 packages, and audited 701 packages in 2m
+exit 0
+$ cp -n .env.example .env.dev
+exit 0
+the existing file is unchanged
+$ npm run dev   -> "Local: http://127.0.0.1:3001", "Ready in 2.7s"; curl / -> HTTP 200; /?tab=rules holds "Add rules"; then stopped, port 3001 closed.
+"Stop with down", then the stack was started again as it was found (the one stored rule is still there):
+$ docker compose ... down
+ Container firewall-noammazouz-dev-frontend-1 Removed 
+ Container firewall-noammazouz-dev-backend-1 Removed 
+ Container firewall-noammazouz-dev-seed-1 Removed 
+ Container firewall-noammazouz-dev-python-rule-service-1 Removed 
+ Container firewall-noammazouz-dev-migrate-1 Removed 
+ Container firewall-noammazouz-dev-db-1 Removed 
+ Network firewall-noammazouz-dev_default Removed 
+exit 0
+firewall-noammazouz-dev_db_data
+$ docker compose ... up -d --build
+ Container firewall-noammazouz-dev-db-1 Started 
+ Container firewall-noammazouz-dev-db-1 Healthy 
+ Container firewall-noammazouz-dev-migrate-1 Started 
+ Container firewall-noammazouz-dev-migrate-1 Exited 
+ Container firewall-noammazouz-dev-python-rule-service-1 Started 
+ Container firewall-noammazouz-dev-seed-1 Started 
+ Container firewall-noammazouz-dev-seed-1 Exited 
+ Container firewall-noammazouz-dev-backend-1 Started 
+ Container firewall-noammazouz-dev-backend-1 Healthy 
+ Container firewall-noammazouz-dev-frontend-1 Started 
+exit 0
+backend: Up 42 seconds (healthy)
+db: Up About a minute (healthy)
+frontend: Up 21 seconds
+migrate: Exited (0) 55 seconds ago
+python-rule-service: Up 55 seconds
+seed: Exited (0) 42 seconds ago
+rules HTTP 200
+1
+
+----- 3: stale-doc greps, before (02d5fbf) and after. What is left is dated records: the TESTING.md history, plan "Context (verified 2026-12-22)", the review's decision of 2026-12-21, an old compliance plan -----
+== 02d5fbf
+-- git grep -n -i -E '\b(496|1798)\b' 02d5fbf -- '*.md' 'firewall/scripts/*' 'kernel/scripts/*' (without ralph/ and the AI logs)
+firewall/AGENT.md:20:One command for all 1798 (633 Node + 496 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
+firewall/AGENT.md:75:npm test               # jest - expect 496/496 across 19 suites; needs no API, database or env file
+firewall/AGENT.md:156:| Front end, all 496 | not needed (nor the API, nor any env var) |
+firewall/README.md:30:- ✅ Comprehensive test suite (633 Node + 496 front end + 669 Python = 1798 tests; 100% Jest statement coverage in both npm projects, enforced)
+firewall/README.md:217:    tests/                     # Jest (496); system/ writes to the dev stack (npm run test:system)
+firewall/README.md:817:✅ **633 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails th
+firewall/docs/QUICK_START.md:42:All 1798 (633 Node + 496 front end + 669 Python), one command (`npm ci` first in `node-service/` and `frontend/`) — it starts the databa
+firewall/docs/TESTING.md:5:**1798 tests across three projects.** They are separate toolchains with different rules about
+firewall/docs/TESTING.md:11:| `frontend/` | **496** across 19 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
+firewall/docs/TESTING.md:139:## Front end — 496 tests, 19 suites
+firewall/docs/TESTING.md:253:**Stage 13 spec 44 after its fourth review, 2026-12-28 (measured with `jest --json`):** the front end has 496 (+5: `writes` 47 -> 52); Node a
+firewall/docs/TESTING.md:254:Repo total 633 + 496 + 669 = 1798. The note below is the measurement before it.
+firewall/scripts/test-all.ps1:114:    # ---- Front end: type check, then 496 tests; needs no database and no API ----------
+firewall/scripts/test-all.sh:37:# ---- Front end: type check, then 496 tests; needs no database and no API ----------------
+-- git grep -n -i -E 'no front[- ]?end|in progress|three (long-running )?(containers|services)|foundation and layout' 02d5fbf -- '*.md' 'firewall/scripts/*' 'kernel/scripts/*' (without ralph/ and the AI logs)
+firewall/README.md:208:  frontend/                    # Next.js 16 web front end, port 3001 (stage 13, in progress)
+firewall/docs/plans/pdf-compliance-plan.md:63:| 1, 2, 4 — Front end | **N/A** — this project has no front end (confirmed by the user) |
+firewall/docs/plans/project-review-stages-13-20.md:10:Stages 1–12 are strong and mostly verified. The front end has its foundation and layout (specs 40 to 42) but shows
+firewall/docs/plans/project-review-stages-13-20.md:29:2. A front end is added from stage 13. This replaces the older "this project has no front end".
+firewall/docs/plans/stages13-20-ralph-plan.md:20:| No front end exists; no compose service for one | `docker-compose.dev.yml`, `docker-compose.prod.yml` |
+== working tree
+-- git grep -n -i -E '\b(496|1798)\b'  -- '*.md' 'firewall/scripts/*' 'kernel/scripts/*' (without ralph/ and the AI logs)
+firewall/docs/TESTING.md:256:**Stage 13 spec 44 after its fourth review, 2026-12-28 (measured with `jest --json`):** the front end has 496 (+5: `writes` 47 -> 52); Node a
+firewall/docs/TESTING.md:257:Repo total 633 + 496 + 669 = 1798. The note below is the measurement before it.
+-- git grep -n -i -E 'no front[- ]?end|in progress|three (long-running )?(containers|services)|foundation and layout'  -- '*.md' 'firewall/scripts/*' 'kernel/scripts/*' (without ralph/ and the AI logs)
+firewall/docs/plans/pdf-compliance-plan.md:63:| 1, 2, 4 — Front end | **N/A** — this project has no front end (confirmed by the user) |
+firewall/docs/plans/project-review-stages-13-20.md:29:2. A front end is added from stage 13. This replaces the older "this project has no front end".
+firewall/docs/plans/stages13-20-ralph-plan.md:20:| No front end exists; no compose service for one | `docker-compose.dev.yml`, `docker-compose.prod.yml` |
+
+----- 4, 5, 7, G7, G8 and 6 -----
+== criterion 4
+$ bash count.sh   (awk over the R rows of the review file)
+awk -F'|' '/^\| R[0-9]+ \|/ { gsub(/\\\|/,"/"); m=$4; s=$5; gsub(/ /,"",m); sub(/ \(.*/,"",s); gsub(/^ +| +$/,"",s); n[m" "s]++ }
+     END { for (k in n) print k": "n[k] }' docs/plans/project-review-stages-13-20.md | sort
+M Closed: 8
+M Complete: 56
+M Missing: 14
+M Needs Improvement: 1
+M Partially Complete: 5
+O Complete: 1
+O Missing: 7
+O Not Verified: 1
+| Status | Mandatory (76) | Optional (9) |
+|---|---|---|
+| Complete | 56 | 1 |
+| Partially Complete | 5 | 0 |
+| Needs Improvement | 1 | 0 |
+| Missing | 14 | 7 |
+| Not Verified | 0 | 1 |
+== criterion 5
+$ git diff --stat 02d5fbf HEAD
+ README.md                                          |  7 +-
+ firewall/AGENT.md                                  | 14 ++--
+ firewall/CHANGELOG.md                              | 27 +++++++
+ firewall/README.md                                 | 88 ++++++++++++++++-----
+ firewall/docs/ARCHITECTURE.md                      | 31 ++++++++
+ firewall/docs/QUICK_START.md                       |  2 +-
+ firewall/docs/TESTING.md                           | 14 ++--
+ firewall/docs/plans/project-review-stages-13-20.md | 20 ++---
+ firewall/docs/plans/stages13-20-ralph-plan.md      | 25 +++++-
+ firewall/frontend/package-lock.json                |  4 +-
+ firewall/frontend/package.json                     |  2 +-
+ firewall/frontend/tests/unit/app/pages.test.tsx    | 18 +++++
+ .../frontend/tests/unit/components/tabs.test.tsx   |  9 +++
+ firewall/node-service/package-lock.json            |  4 +-
+ firewall/node-service/package.json                 |  2 +-
+ .../tests/unit/test_value_objects.py               | 76 ++++++++++++------
+ firewall/ralph/fix_plan.md                         | 92 +++++++++++++++++-----
+ firewall/scripts/audit-g6.sh                       | 53 ++++++++++---
+ firewall/scripts/test-all.ps1                      |  2 +-
+ firewall/scripts/test-all.sh                       |  2 +-
+ 20 files changed, 388 insertions(+), 104 deletions(-)
+== criterion 7
+18:## The parts
+20:| Folder | What it is |
+28:Browser → frontend (3001) → node-service (3000) → RabbitMQ → python-rule-service → PostgreSQL
+79:## Run it from zero (dev stack)
+89:1. **Prerequisites.** Docker Desktop (or Docker Engine + the Compose plugin) and Git. Nothing else for the
+../kernel
+frontend
+node-service
+python-rule-service
+== G7
+$ git grep -n -E "definitions|defined_once|_growth|_too_long_label|_seconds_to_parse|_best_of|_MOST_|_FEWEST" -- scripts python-rule-service
+python-rule-service/tests/unit/test_value_objects.py:151:def _too_long_label(_scale: int) -> str:
+python-rule-service/tests/unit/test_value_objects.py:165:    _too_long_label,
+python-rule-service/tests/unit/test_value_objects.py:172:def _seconds_to_parse(*inputs: str) -> float:
+python-rule-service/tests/unit/test_value_objects.py:179:_MOST_GROWTH = 3.0
+python-rule-service/tests/unit/test_value_objects.py:180:_FEWEST_RUNS = 9
+python-rule-service/tests/unit/test_value_objects.py:181:_MOST_RUNS = 60
+python-rule-service/tests/unit/test_value_objects.py:184:def _growth(short: str, long: str) -> float:
+python-rule-service/tests/unit/test_value_objects.py:191:    for run in range(1, _MOST_RUNS + 1):
+python-rule-service/tests/unit/test_value_objects.py:192:        best_short_twice = min(best_short_twice, _seconds_to_pa
+python-rule-service/tests/unit/test_value_objects.py:193:        best_long = min(best_long, _seconds_to_parse(long))
+python-rule-service/tests/unit/test_value_objects.py:195:        if run >= _FEWEST_RUNS and ratio <= _MOST_GROWTH:
+python-rule-service/tests/unit/test_value_objects.py:205:        if shape is _too_long_label:
+python-rule-service/tests/unit/test_value_objects.py:208:        ratios.append(_growth(shape(1), shape(2)))
+python-rule-service/tests/unit/test_value_objects.py:210:    assert max(ratios) <= _MOST_GROWTH
+scripts/audit-g6.sh:300:# definitions <file> <name> : how many lines define NAME, in every form Compose accepts: NAME=, 
+scripts/audit-g6.sh:302:definitions() {
+scripts/audit-g6.sh:384:# defined_once <file> <name> : false, after a FAIL, if the file defines NAME more than once. Whi
+scripts/audit-g6.sh:386:defined_once() {
+scripts/audit-g6.sh:388:  count="$(definitions "$1" "$2")"
+scripts/audit-g6.sh:418:  if defined_once "$env_file" CLOUDAMQP_URL; then
+scripts/audit-g6.sh:425:  if defined_once "$env_file" POSTGRES_PASSWORD; then
+== G8
+$ git grep -n -E '50 ?ms|_best_of|last NAME= line' -- '*.md' 'scripts/*'   (without ralph/ and the AI log)
+docs/SECURITY_AUDIT.md:111:- ✅ Completes in <50ms for all tested inputs
+docs/plans/project9-ralph-plan.md:410:| 24 | Other | `test_the_domain_pattern_is_fast_on_hostile_input` is load-sensitive (failed once at 71.7 ms vs a
+$ python -I links.py 02d5fbf
+relative links: 91, missing: 0
+Note to 5: beyond the list of the criterion, scripts/test-all.sh and .ps1 have one changed comment each (the test count, G8), both package-lock.json
+files have the version, and the docs of parts 2-8 changed. No product code changed. Criterion 7: the table and diagram are at lines 18-28, the first
+setup step at line 89. 6 was run again after this entry, see the end.
+
+----- 8-11: script, run from firewall/ as: bash cases45.sh -----
+# Criteria 8-11 of spec 45. Run from firewall/ as: bash cases45.sh
+# Every case gets its own clone in one temp directory outside the repo, with invented, random credentials.
+REPO="$(git rev-parse --show-toplevel)"; T="$(mktemp -d)"
+export PATH="$REPO/firewall/python-rule-service/venv/Scripts:$PATH"     # pip-audit; a clone has no venv
+r="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+URL="amqps://inv${r}:pw${r}@broker.example.test/vh"; OLD="pgold${r}"; NEW="pgnew${r}"
+printf 'CLOUDAMQP_URL=%s\nPOSTGRES_PASSWORD=%s\n' "$URL" "$OLD" >"$T/dev"
+SCRIPT=scripts/audit-g6.sh
+
+git clone -q "$REPO" "$T/template" && cd "$T/template/firewall" || exit 1
+git config user.name t; git config user.email t@example.test
+
+declare -A CHAR=( [amp]="pg${r}&z" [semi]="pg${r};z" [pipe]="pg${r}|z" [lt]="pg${r}<z" [gt]="pg${r}>z"
+                  [open]="pg${r}(z" [close]="pg${r})z" [tilde]="~pg${r}" [colontilde]="pg${r}:~z" )
+NAMES=(amp semi pipe lt gt open close tilde colontilde)
+
+c() { git add -A . && git commit -q -m test; }                     # commit everything; env files are ignored
+leak() { printf 'x %s\n' "$1" >leak.txt; c; }
+second() { printf "$1\n" "$2" >>.env.dev; }                        # $1: the form of the second definition
+pg_line() { grep -v '^POSTGRES_PASSWORD=' "$T/dev" >.env.dev; printf 'POSTGRES_PASSWORD=%s\n' "$1" >>.env.dev; }
+
+s_plain() { second 'POSTGRES_PASSWORD=%s' "$NEW"; leak "$NEW"; }
+s_export() { second 'export POSTGRES_PASSWORD=%s' "$NEW"; leak "$NEW"; }
+s_indent() { second '  POSTGRES_PASSWORD=%s' "$NEW"; leak "$NEW"; }
+s_spaceeq() { second 'POSTGRES_PASSWORD =%s' "$NEW"; leak "$NEW"; }
+s_colon() { second 'POSTGRES_PASSWORD: %s' "$NEW"; leak "$NEW"; }
+s_same() { second 'POSTGRES_PASSWORD=%s' "$OLD"; }
+s_comment() { second '# POSTGRES_PASSWORD=%s' "$NEW"; }
+s_url_twice() { second 'export CLOUDAMQP_URL=%s' "$URL"; }
+s_prod_twice() { cp "$T/dev" .env.prod; printf 'export POSTGRES_PASSWORD=%s\n' "$NEW" >>.env.prod; }
+for n in "${NAMES[@]}"; do
+  eval "s_bare_$n() { pg_line \"\${CHAR[$n]}\"; leak \"\${CHAR[$n]}\"; }"
+  eval "s_single_$n() { pg_line \"'\${CHAR[$n]}'\"; leak \"\${CHAR[$n]}\"; }"
+  eval "s_unused_$n() { pg_line \"'\${CHAR[$n]}'\"; }"
+done
+s_double() { pg_line "\"${CHAR[amp]}\""; leak "${CHAR[amp]}"; }
+s_bare_unused() { pg_line "${CHAR[amp]}"; }
+
+# run <name> <wanted exit> <setup> [<sed expression that breaks the script>]
+run() (
+  git clone -q "$T/template" "$T/$1" 2>/dev/null; cd "$T/$1/firewall" || exit
+  git config user.name t; git config user.email t@example.test
+  cp "$T/dev" .env.dev
+  if [ -n "$4" ]; then sed -i "$4" $SCRIPT; c; fi
+  mutated="$(git diff --numstat HEAD~1 -- $SCRIPT | cut -f1,2 | tr '\t' '/')"
+  base="$(git rev-parse HEAD)"; "$3"
+  bash $SCRIPT "$base" >"$T/$1.out" 2>&1; got=$?
+  { [ $got = "$2" ] && printf 'as wanted ' || printf 'WRONG     '
+    echo "$1: exit $got (wanted $2)${4:+, script lines changed +/-: $mutated}"
+    grep -hE 'FAIL:|defined [0-9]+ times|not readable - |POSTGRES_PASSWORD: tracked files|^RESULT' "$T/$1.out" |
+      grep -vE 'tracked files 0, diff 0, history 0' | sed 's/^ */      /' | cut -c1-230
+  } >"$T/$1.sum" )
+ORDER=(); go() { ORDER+=("$1"); run "$@" & while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n; done; }
+
+# criterion 8
+for n in plain export indent spaceeq colon same; do go "8-$n" 1 "s_$n"; done
+go 8-comment-line 0 s_comment; go 8-url-twice 1 s_url_twice; go 8-prod-twice 1 s_prod_twice
+# criterion 9
+for n in "${NAMES[@]}"; do go "9-bare-$n" 1 "s_bare_$n"; go "9-single-$n" 1 "s_single_$n"; go "9-unused-$n" 0 "s_unused_$n"; done
+go 9-double-quoted 1 s_double
+# criterion 11: the rule is gone, so exit 0 here is the wrong OK
+go 11-no-C1 0 s_export 's/if \[\[ "$count" -le 1 \]\]; then/if true; then/'
+go 11-no-C2 0 s_bare_unused 's/if \[\[ ! "$value" =~ $shell_syntax \]\]; then/if true; then/'
+wait
+for name in "${ORDER[@]}"; do cat "$T/$name.sum"; done
+echo "wrong: $(cat "$T"/*.sum | grep -c '^WRONG'), as wanted: $(cat "$T"/*.sum | grep -c '^as wanted'), cases: ${#ORDER[@]}"
+echo "criterion 10, lines containing a value over all $(ls "$T"/*.out | wc -l) outputs:"
+total=0
+for v in "$URL" "pw${r}" "$OLD" "$NEW" "${CHAR[@]}"; do n="$(cat "$T"/*.out | grep -cF -- "$v")"; total=$((total + n)); done
+echo "  13 values, matching lines: $total (control, the same search over one env file: $(grep -cF -- "$OLD" "$T/dev"))"
+cd "$REPO/firewall" && python -I -c "import os,shutil,stat,sys; shutil.rmtree(sys.argv[1], onexc=lambda f,p,e:(os.chmod(p,stat.S_IWRITE),f(p)))" "$(cygpath -w "$T")"
+[ -e "$T" ] && echo "clones still there: $T" || echo "clones deleted"
+
+----- 8-11: output. 38 of 39 as wanted; 9-unused-pipe got "this audit did not run" (pip-audit, network), so it was run again alone, below -----
+as wanted 8-plain: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: defined 2 times - not checked
+      FAIL: .env.dev defines POSTGRES_PASSWORD 2 times; it has to be defined once
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (defined 2 times), .env.prod (file not found))
+as wanted 8-export: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: defined 2 times - not checked
+      FAIL: .env.dev defines POSTGRES_PASSWORD 2 times; it has to be defined once
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (defined 2 times), .env.prod (file not found))
+as wanted 8-indent: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: defined 2 times - not checked
+      FAIL: .env.dev defines POSTGRES_PASSWORD 2 times; it has to be defined once
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (defined 2 times), .env.prod (file not found))
+as wanted 8-spaceeq: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: defined 2 times - not checked
+      FAIL: .env.dev defines POSTGRES_PASSWORD 2 times; it has to be defined once
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (defined 2 times), .env.prod (file not found))
+as wanted 8-colon: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: defined 2 times - not checked
+      FAIL: .env.dev defines POSTGRES_PASSWORD 2 times; it has to be defined once
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (defined 2 times), .env.prod (file not found))
+as wanted 8-same: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: defined 2 times - not checked
+      FAIL: .env.dev defines POSTGRES_PASSWORD 2 times; it has to be defined once
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (defined 2 times), .env.prod (file not found))
+as wanted 8-comment-line: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 8-url-twice: exit 1 (wanted 1)
+      .env.dev CLOUDAMQP_URL: defined 2 times - not checked
+      FAIL: .env.dev defines CLOUDAMQP_URL 2 times; it has to be defined once
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev CLOUDAMQP_URL (defined 2 times), .env.prod (file not found))
+as wanted 8-prod-twice: exit 1 (wanted 1)
+      .env.prod POSTGRES_PASSWORD: defined 2 times - not checked
+      FAIL: .env.prod defines POSTGRES_PASSWORD 2 times; it has to be defined once
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod POSTGRES_PASSWORD (defined 2 times))
+as wanted 9-bare-amp: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-amp: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-unused-amp: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 9-bare-semi: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-semi: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-unused-semi: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 9-bare-pipe: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-pipe: exit 1 (wanted 1)
+      FAIL: this audit did not run
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+WRONG     9-unused-pipe: exit 1 (wanted 0)
+      FAIL: this audit did not run
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-bare-lt: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-lt: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-unused-lt: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 9-bare-gt: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-gt: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-unused-gt: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 9-bare-open: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-open: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-unused-open: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 9-bare-close: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-close: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-unused-close: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 9-bare-tilde: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-tilde: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-unused-tilde: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 9-bare-colontilde: exit 1 (wanted 1)
+      FAIL: this audit did not run
+      .env.dev POSTGRES_PASSWORD: missing, empty or not readable - not checked
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable), .env.prod (file not found))
+as wanted 9-single-colontilde: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 9-unused-colontilde: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 9-double-quoted: exit 1 (wanted 1)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod (file not found))
+as wanted 11-no-C1: exit 0 (wanted 0), script lines changed +/-: 1/1
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 11-no-C2: exit 0 (wanted 0), script lines changed +/-: 1/1
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+wrong: 1, as wanted: 38, cases: 39
+criterion 10, lines containing a value over all 39 outputs:
+  13 values, matching lines: 0 (control, the same search over one env file: 1)
+clones deleted
+
+----- 9-unused-pipe again: sed '/^# criterion 8$/,/^wait$/c\go 9-unused-pipe 0 s_unused_pipe\nwait' cases45.sh >rerun45.sh; bash rerun45.sh -----
+as wanted 9-unused-pipe: exit 0 (wanted 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+wrong: 0, as wanted: 1, cases: 1
+criterion 10, lines containing a value over all 1 outputs:
+  13 values, matching lines: 0 (control, the same search over one env file: 1)
+clones deleted
+
+----- 12: the 50 cases of spec 38a. Script: sed -n '30905,31020p' "docs/AI convestion.txt" | tr -d '\r' >cases38a.sh; bash cases38a.sh   (78m37s, beside the other run) -----
+WRONG     5-clean: exit 1 (wanted 0)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      python-rule-service: pip-audit -> NO RESULT: requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0) (exit 1)
+      FAIL: this audit did not run
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 1-removed: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      python-rule-service: pip-audit -> NO RESULT: requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0) (exit 1)
+      FAIL: this audit did not run
+      .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 2
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 1-message: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 1-merge-only: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 3
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 2-password: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      python-rule-service: pip-audit -> NO RESULT: ERROR:pip_audit._cli:Failed to upgrade `pip`: ['<home>\\AppData\\Local\\Temp\\tmpbyam8xrb\\Scripts\\python.exe', '-m', 'pip', 'install', '--upgrade', 'pip', 'wheel', 'se
+      FAIL: this audit did not run
+      .env.dev CLOUDAMQP_URL (password only): tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 2-decoded: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      python-rule-service: pip-audit -> NO RESULT: requests.exceptions.JSONDecodeError: Expecting value: line 1 column 1 (char 0) (exit 1)
+      FAIL: this audit did not run
+      .env.dev CLOUDAMQP_URL (password only): tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 2-utf16: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 2-utf16-removed: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 2
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 4-npm-cannot-run: exit 1 (wanted 1)
+      node-service: npm audit -> NO RESULT: npm error A complete log of this run can be found in: <home>\AppData\Local\npm-cache\_logs\2026-12-28T14_46_18_734Z-debug-0.log (exit 1)
+      FAIL: this audit did not run
+      node-service: npm audit --omit=dev -> NO RESULT: npm error A complete log of this run can be found in: <home>\AppData\Local\npm-cache\_logs\2026-12-28T14_46_19_933Z-debug-0.log (exit 1)
+      FAIL: this audit did not run
+      frontend: npm audit -> NO RESULT: npm error A complete log of this run can be found in: <home>\AppData\Local\npm-cache\_logs\2026-12-28T14_46_19_888Z-debug-0.log (exit 1)
+      FAIL: this audit did not run
+      frontend: npm audit --omit=dev -> NO RESULT: npm error A complete log of this run can be found in: <home>\AppData\Local\npm-cache\_logs\2026-12-28T14_46_20_040Z-debug-0.log (exit 1)
+      FAIL: this audit did not run
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 4-pip-cannot-run: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      python-rule-service: pip-audit -> NO RESULT: cannot start (exit 1)
+      FAIL: this audit did not run
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 4-env-dev-missing: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: without .env.dev no real value can be searched for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev (file not found))
+as wanted 4-postgres-empty: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable))
+as wanted 4-env-prod-missing: exit 0 (wanted 0)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 3 values searched for was found; NOT CHECKED: .env.prod (file not found))
+as wanted 4-env-prod-empty: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.prod POSTGRES_PASSWORD (missing, empty or not readable))
+as wanted 4-url-without-password: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev CLOUDAMQP_URL: tracked files 2, diff 0, history 0
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev CLOUDAMQP_URL (password only) (missing, empty or not readable))
+as wanted 6-formData: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Input Validation] wrong result for the sample: const value = formData.get('value');
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-searchParams: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Input Validation] wrong result for the sample: const { tab } = await searchParams;
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-String: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Error Leakage] wrong result for the sample: const text = String(error); | const text = String(err); | const text = String(e);
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-exec: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Injection] wrong result for the sample: exec(cmd)
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-exec-too-wide: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Injection] wrong result for the sample: pattern.exec(text) | const match = LABEL.exec(value);
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-spawn: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Injection] wrong result for the sample: spawn(cmd) | childProcess.spawnSync(cmd)
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-db-execute: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Injection] wrong result for the sample: await db.execute(query);
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-latest: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Dependencies] wrong result for the sample:     "next": "latest",
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-star: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Dependencies] wrong result for the sample:     "next": "*"
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 6-NEXT_PUBLIC: exit 1 (wanted 1), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: [Sensitive Data] wrong result for the sample: const api = process.env.NEXT_PUBLIC_API_URL;
+      RESULT: FAIL (see the FAIL lines above)
+as wanted 7-no-history-removed: exit 0 (wanted 0), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted 7-no-history-message: exit 0 (wanted 0), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted 7-no-nul-removal: exit 0 (wanted 0), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted 7-no-noresult-rule: exit 0 (wanted 0), script lines changed +/-: 1/1
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      python-rule-service: pip-audit -> NO RESULT: cannot start (exit 1)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f1-comment: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-spaces: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-quoted-comment: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-single-quoted: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-url-comment: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev CLOUDAMQP_URL: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      .env.dev CLOUDAMQP_URL (password only): tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-url-spaces: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev CLOUDAMQP_URL: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      .env.dev CLOUDAMQP_URL (password only): tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-url-quoted-comment: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev CLOUDAMQP_URL: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      .env.dev CLOUDAMQP_URL (password only): tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-hash-in-value: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-hash-in-value-part: exit 0 (wanted 0)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f1-hash-in-quotes: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      .env.dev POSTGRES_PASSWORD: tracked files 1, diff 1, history 1
+      FAIL: a real secret is in the repository, in the diff or in a commit since <base>
+      RESULT: FAIL (see the FAIL lines above)
+as wanted f1-tab-refused: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable))
+as wanted f1-open-quote-refused: exit 1 (wanted 1)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      FAIL: there is no value to search for
+      RESULT: FAIL (see the FAIL lines above; NOT CHECKED: .env.dev POSTGRES_PASSWORD (missing, empty or not readable))
+as wanted f1-mut-whole-line-comment: exit 0 (wanted 0), script lines changed +/-: 2/2
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f1-mut-whole-line-spaces: exit 0 (wanted 0), script lines changed +/-: 2/2
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f1-mut-whole-line-quoted: exit 0 (wanted 0), script lines changed +/-: 2/2
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f1-mut-never-refuse: exit 0 (wanted 0), script lines changed +/-: 3/3
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f2-offline: exit 0 (wanted 0)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f2-omit-dev: exit 0 (wanted 0)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f2-node-env-production: exit 0 (wanted 0)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f2-mut-offline: exit 0 (wanted 0), script lines changed +/-: 2/2
+      node-service: npm audit -> found 0 vulnerabilities (exit 0)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+as wanted f2-mut-production: exit 0 (wanted 0), script lines changed +/-: 1/1
+      node-service: npm audit -> found 0 vulnerabilities (exit 0)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+wrong: 1, as wanted: 49, cases: 50
+criterion 3, lines containing a value over all 50 outputs:
+  URL: 0 (control, in the env file or its decoded form: 1)
+  RAW: 0 (control, in the env file or its decoded form: 1)
+  DEC: 0 (control, in the env file or its decoded form: 1)
+  PG: 0 (control, in the env file or its decoded form: 1)
+  prod values: 0
+clones deleted
+
+----- 12: 5-clean again, alone (first run: pip-audit NO RESULT, requests JSONDecodeError). sed '/^go 5-clean 0 s_clean$/,/^wait$/c\go 5-clean 0 s_clean\nwait' cases38a.sh >rerun38a.sh -----
+as wanted 5-clean: exit 0 (wanted 0)
+      node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+      node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+      frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+      RESULT: OK (every audit ran, every control and sample matched, none of the 6 values searched for was found)
+wrong: 0, as wanted: 1, cases: 1
+criterion 3, lines containing a value over all 1 outputs:
+  URL: 0 (control, in the env file or its decoded form: 1)
+  RAW: 0 (control, in the env file or its decoded form: 1)
+  DEC: 0 (control, in the env file or its decoded form: 1)
+  PG: 0 (control, in the env file or its decoded form: 1)
+  prod values: 0
+clones deleted
+
+----- 13: bash scripts/audit-g6.sh "$(git merge-base HEAD main)", whole output -----
+Security audit (G6), diff base 539c93d8cb907bf3146bdde11ecb59304071ac6d
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 49
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 14
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 10
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 8
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 18
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 11
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 9
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 9
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 2
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 2576
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 46
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 40
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 122 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+exit 0
+
+----- 15: script, run from python-rule-service/ as: bash load.sh -----
+# Part 10, criterion 15. Run from python-rule-service/: one busy process per core, then the test 10 times in a row.
+pids=(); for i in $(seq "$(nproc)"); do venv/Scripts/python -c 'while True: pass' & pids+=($!); done
+trap 'kill "${pids[@]}" 2>/dev/null' EXIT
+echo "busy processes: ${#pids[@]}"
+for i in $(seq 10); do venv/Scripts/python -m pytest tests/unit/test_value_objects.py -k hostile -q -s 2>&1 | grep -E "highest|passed|failed" | paste -sd' '; done
+
+----- 15: output (highest ratio 2.68) -----
+busy processes: 12
+highest ratio: 2.11 1 passed, 56 deselected in 8.80s
+highest ratio: 2.08 1 passed, 56 deselected in 7.03s
+highest ratio: 2.68 1 passed, 56 deselected in 10.18s
+highest ratio: 2.20 1 passed, 56 deselected in 11.15s
+highest ratio: 2.29 1 passed, 56 deselected in 8.11s
+highest ratio: 2.06 1 passed, 56 deselected in 7.44s
+highest ratio: 2.25 1 passed, 56 deselected in 7.63s
+highest ratio: 2.17 1 passed, 56 deselected in 6.53s
+highest ratio: 2.23 1 passed, 56 deselected in 7.65s
+highest ratio: 2.07 1 passed, 56 deselected in 6.29s
+How the test got there, all under the same load: 9 runs of each, as first written: 7 of 10 failed (up to 9.44). Up to 60 runs: 4 of 10 failed. With a 1 ms
+sleep before each run as well: 4 of 10 failed (not kept). The unstable shape was ("a" * 63 + ".") * 1500; on a quiet machine it is linear (2.0, 4.0, 8.6,
+17.2 ms at 1, 2, 4, 8 times). The i5-1235U has fast and slow cores, and the short run more often fell into a fast moment. So the short input is now parsed
+twice in one run. The limit of 3 is not raised. See Q26 (h).
+
+----- 16 -----
+--- mutation: git diff
++    all(trimmed.find("\x00", start) < 0 for start in range(0, len(trimmed), 20))  # MUTATION: quadratic
+--- quiet
+highest ratio: 4.01
+        print(f"highest ratio: {max(ratios):.2f}")
+E       assert 4.006548945889859 <= 3.0
+1 failed, 56 deselected in 38.90s
+--- 12 busy processes
+highest ratio: 3.97         print(f"highest ratio: {max(ratios):.2f}") 1 failed, 56 deselected in 85.45s (0:01:25)
+highest ratio: 4.14         print(f"highest ratio: {max(ratios):.2f}") 1 failed, 56 deselected in 77.08s (0:01:17)
+highest ratio: 4.01         print(f"highest ratio: {max(ratios):.2f}") 1 failed, 56 deselected in 77.01s (0:01:17)
+--- restored
+highest ratio: 2.54
+1 passed, 56 deselected in 3.73s
+Number of Python tests: 629 unit / 669, unchanged.
+
+----- 17 and 18: mut.py, run from frontend/ (replaces one string, runs the test file, restores the file) -----
+# usage (from frontend/): python -I mut.py <src file> <old> <new> <test file>
+import subprocess, sys, re
+path, old, new, test = sys.argv[1:5]
+original = open(path, 'rb').read()
+assert original.count(old.encode()) == 1, (old, original.count(old.encode()))
+open(path, 'wb').write(original.replace(old.encode(), new.encode()))
+try:
+    out = subprocess.run(f'npx jest {test} --no-color', shell=True, capture_output=True, text=True, encoding='utf-8', errors='replace')
+finally:
+    open(path, 'wb').write(original)
+lines = (out.stdout + out.stderr).splitlines()
+print(f'## {path}: {old!r} -> {new!r}  (jest exit {out.returncode})')
+for line in lines:
+    if line.startswith('Tests:') or line.strip().startswith('●') and 'Console' not in line:
+        print('   ' + line.strip())
+----- output -----
+## src/app/layout.tsx: 'className="flex bg-slate-900 px-4 focus-within:py-2"' -> 'hidden className="flex bg-slate-900 px-4 focus-within:py-2"'  (jest exit 1)
+   ● root layout › has a skip link that the first press of the Tab key reaches
+   Tests:       1 failed, 19 passed, 20 total
+## src/app/layout.tsx: 'href={`#${CONTENT_ID}`}' -> 'tabIndex={-1} href={`#${CONTENT_ID}`}'  (jest exit 1)
+   ● root layout › has a skip link that the first press of the Tab key reaches
+   Tests:       1 failed, 19 passed, 20 total
+## src/components/tabs/ApiInterfaceTab.tsx: '<div className="overflow-x-auto">' -> '<div>'  (jest exit 1)
+   ● the API Interface tab has a row for each route, with its example on one line
+   Tests:       1 failed, 4 passed, 5 total
+## src/components/tabs/KernelModulesTab.tsx: 'over Generic Netlink' -> 'over HTTP'  (jest exit 1)
+   ● the Kernel Modules tab says that it cannot see the module
+   Tests:       1 failed, 4 passed, 5 total
+## src/components/tabs/ApiInterfaceTab.tsx: 'accepted, not yet applied' -> 'applied'  (jest exit 1)
+   ● the API Interface tab has a row for each route, with its example on one line
+   Tests:       1 failed, 4 passed, 5 total
+ M AGENT.md
+ M frontend/tests/unit/app/pages.test.tsx
+ M frontend/tests/unit/components/tabs.test.tsx
+ M python-rule-service/tests/unit/test_value_objects.py
+ M scripts/audit-g6.sh
+Front end: 496 -> 497 (pages 19 -> 20). The order test is unchanged. The tabs are unchanged; part 12 quotes their own words, see Q26 (d).
+
+---------- Full gates (the three services at the same time) ----------
+
+----- node-service -----
+$ npx tsc --noEmit
+  -> exit 0
+$ npx tsc -p tsconfig.scripts.json
+  -> exit 0
+$ npm run lint
+✖ 10 problems (0 errors, 10 warnings)
+  -> exit 0
+$ npm test
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+  -> exit 0
+$ npx jest --coverage
+All files                        |     100 |    94.83 |   99.42 |     100 |                   
+Test Suites: 43 passed, 43 total
+Tests:       633 passed, 633 total
+  -> exit 0
+
+----- python-rule-service, env sourced -----
+$ venv/Scripts/python -m mypy src
+Success: no issues found in 45 source files
+  -> exit 0
+$ venv/Scripts/python -m pytest tests/unit -q -rw
+629 passed in 13.95s
+  -> exit 0
+$ venv/Scripts/python -m pytest -q -rw
+669 passed in 25.89s
+  -> exit 0
+$ venv/Scripts/python -m alembic current
+0003_rule_direction (head)
+  -> exit 0
+
+----- frontend -----
+$ npm run typecheck
+  -> exit 0
+$ npm run lint
+  -> exit 0
+$ npm run format:check
+All matched files use Prettier code style!
+  -> exit 0
+$ npm run test:coverage
+All files                 |     100 |      100 |     100 |     100 |                   
+Test Suites: 19 passed, 19 total
+Tests:       497 passed, 497 total
+  -> exit 0
+$ npm run build
+✓ Compiled successfully in 2.1s
+  -> exit 0
+
+---------- GATES ----------
+G1 read this iteration: AGENT.md (before a push, audit from the merge base with main); FIREWALL_RULES.md (the Security Audit is its own step);
+   preflight.mdc (counts are measured); CLAUDE.local.md (tutor mode, suspended by ruling 20, H2); frontend/AGENTS.md (read the bundled Next.js docs
+   before using an API - no Next.js API was used or changed); PROMPT.md (every new guard gets a mutation run).
+G2 every criterion run: above. The spec had no review findings.
+G3 all suites green: above.
+G4 nothing stubbed or mocked past a real failure. The three network failures of this pass (one image build, two audits) were run again, not worked around.
+G5 git diff 02d5fbf -- '*test*', every removed line: test_value_objects.py - the list _HOSTILE (rewritten as functions of a scale, the same ten
+   shapes), _best_of and the 50 ms assertion (the permitted replacement of part 10); test-all.sh/.ps1 - one comment each (496 -> 497). pages.test.tsx
+   and tabs.test.tsx: added lines only.
+G6 output below, from the spec's base. Judgement per category (no product code changed):
+   Input Validation: the one match is test code; the audit script now refuses two more kinds of ambiguous input.
+   ReDoS: nothing added by the pattern; the two new bash/grep expressions have no nested repeats; the domain check is unchanged and timed.
+   Error Leakage: nothing added. Injection: nothing added; the variable names given to grep are two constants of the script.
+   Path Traversal: nothing added. XSS: the three matches set a jsdom document in a test to HTML that React rendered.
+   Sensitive Data: nothing added; no output of the new cases holds a value (0 lines in 39 outputs, control 1); the real values: 0 everywhere.
+   Rate Limiting: nothing added. CORS: nothing added.
+   Dependencies: the six matches are the version lines of package.json / package-lock.json; no package added. 19 moderate (node-service) and 22
+   (frontend: 18 moderate, 4 high), all dev tools, --omit=dev 0 for both, pip-audit none. Jest 30.5.2 is still the newest release (npm view).
+   Authentication: the matches are documentation sentences. There is no login: T14 (High) stays carried to stage 15, unchanged by this spec.
+   Logging: the one match is the print of the highest ratio in a test.
+G7 layers, types, any: no product code. Errors: a name defined twice and an unreadable value fail, they are not skipped. Enums over strings: the
+   test's limits are named constants. Naming: fine. Duplication: none. Dead code: definitions, defined_once, _growth, _too_long_label,
+   _seconds_to_parse and the three constants are used (grep above); _best_of is removed.
+G8 counts 496 -> 497 and 1798 -> 1799 changed in README, AGENT.md, QUICK_START, TESTING and both test-all scripts; 633 + 497 + 669 = 1799. Review
+   table: 56 + 5 + 1 + 14 = 76 mandatory, 1 + 7 + 1 = 9 optional. TESTING application rows 5 + 28 + 8 + 2 + 1 = 44. 91 relative links, 0 missing.
+G9 Q26 in fix_plan.md. Q19 a, d, e checked at this close-out: all still hold.
+G10 Conventional Commits on feature/stage-13-front-end, nothing pushed, nothing on main.
+
+---------- OPEN ----------
+M11 (manual, the user's, needs the VM): the newcomer's start and the full stage run of REVIEW.md section 7. The stage is not done before it.
+The review of spec 45. Q26.
+
+----- scripts/audit-g6.sh 02d5fbf, whole output -----
+Security audit (G6), diff base 02d5fbf5a2148c0b690f822eded418f0423b9896
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 1
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 0
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 3
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 0
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 6
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 1
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 5 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+exit 0
