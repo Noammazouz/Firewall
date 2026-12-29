@@ -39374,3 +39374,111 @@ WHY   The limiter gap was known (CHANGELOG, closeout plan) but was in no stage o
 BEST PRACTICE  Yes: one list, linked from the places the loop reads. Gap: which jobs the workflow runs is still the user's decision.
 
 No code or test changed, so no suite and no audit was run. Tutor mode was switched off by the user for this chat.
+
+====================================================================================================
+SESSION - 2026-12-29 - SPEC 45 REVIEW: sent back (4 findings; first review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 45 per ralph/REVIEW.md." Later: "yes to Q26, write the review and commit it".
+<base> = 02d5fbf, reviewed up to e0457fb. The code, the tests and the audit script hold; the four findings are documentation and evidence.
+
+---------- §0 PREFLIGHT (read with the Read tool or printed whole, this session) ----------
+AGENT.md (audit from the merge base with main before a push) · FIREWALL_RULES.md (the Security Audit is its own step) · preflight.mdc (counts are
+measured) · CLAUDE.local.md and tutor.mdc (tutor mode, suspended by ruling 20, H2) · PROMPT.md (commands pasted in full: finding 3) · REVIEW.md (§7 is a
+stop) · the stage plan (ruling 25: the full manual run) · spec 45 (the limit of the timing test stays 3) · frontend/AGENTS.md (read the bundled docs first).
+
+---------- §1 ORIENT ----------
+Full git diff 02d5fbf..HEAD read: 21 files, no product code. The AI log is one added hunk at the end (1191 lines). First review, no earlier findings.
+
+---------- §2 RUN AGAIN ----------
+Full gates, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · npm test: 43 suites, 633 passed · coverage: 100 | 94.83 | 99.42 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed · alembic: 0003_rule_direction (head)
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline.
+ 1 ok   curl of /?tab=logs: the text and the command as logged; R64 is "Missing", planned for stage 19.
+ 2 ok   by the user in M11 (below), without the clone. See findings 1 and 4 for the README's text.
+ 3 ok   the two greps repeated: only dated records left. But see finding 2.
+ 4 ok   the awk command: M 56/5/1/14 and 8 closed, O 1/0/0/7/1; equal to the table.
+ 5 ok   git diff --stat; the extra files are the ones the log names (Q26 e, g).
+ 6 ok   checked with my own script: 102 links with their anchors in 10 files, 0 missing. links.py itself is not in the log: finding 3.
+ 7 ok   table and diagram at lines 18-28, clone at 85, step 1 at 89; the four folders exist.
+ 8-11 ok  the script of the log, run whole: "wrong: 0, as wanted: 39, cases: 39"; 13 values, 0 matching lines (control 1); clones deleted.
+ 12 ok  the script of spec 38a: "wrong: 0, as wanted: 50, cases: 50"; values 0; clones deleted.
+ 13 ok  audit-g6.sh "$(git merge-base HEAD main)": exit 0, 124 commits, 0 real values.
+ 14 ok  G1-G10 are in the entry. G2 and G8: finding 3.
+ 15 ok  load.sh, 12 busy processes: 10 of 10 passed, ratios 2.09 to 2.50.
+ 16 ok  with my own mutation, see §3.
+ 17 ok  both mutations: only "the first press of the Tab key reaches" is red, 1 failed, 19 passed.
+ 18 ok  the three mutations: 1 failed, 4 passed each. Everything restored, git status --short empty.
+
+---------- §3 HUNT ----------
+Weakened tests: only _HOSTILE and _best_of (the permitted replacement) and one comment in each test-all script.
+Tests that cannot fail, mutations the implementer did not try:
+  - domain.py splits off one label at a time and copies the rest each time (quadratic): red 3 of 3, ratios 3.85, 3.46, 3.55. The repeated sampling (Q26 h)
+    does not hide it. A linear extra loop as control stays green (2.07 to 2.13). A first try, re.search(r"-+$"), is not quadratic for these inputs and proves nothing.
+  - a <button> before the skip link: the new Tab test and the order test are red.
+Changed behaviour: no product code changed. The changelog's API answers sent to the running API (70000, 80.5, "80", 1.2.3.4, example.123, a.-bad-, a.com-, direction on
+  a port, 70000 without X-User-Id): each as the changelog says, none published.
+Hostile input, the new guard of audit-g6.sh: 22 forms of env lines compared between Compose, `source` and the script, invented values. Counted right: tabs, vertical tab,
+  `export NAME:`, a line inside a quoted multi-line value (refused, the safe side). Not counted: a no-break space (U+00A0) before the name. Compose takes that
+  line, the script counts 1 and searches for the other value: C1 below.
+Dead code: definitions, defined_once, _growth, _too_long_label, _seconds_to_parse and the constants are used; _best_of is gone. Duplicated code: none.
+Two versions of one rule, browser leaks, server/browser split, accessibility: nothing changed in src/. Front end still answers 403 to Host: evil.test.
+Untrue pages: none. Errors, secrets: §4 and M11 step 7. Scope: no package, nothing from the fence.
+Stale docs: finding 2. Prose requirements: all twelve parts done; part 2 has finding 1. The notes: 50 before, none lost, 29 dropped each with a reason.
+  The plan's table of passes and reviews agrees with the log's headers. Spec defects: none.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement per category. My runs of scripts/audit-g6.sh: 02d5fbf -> exit 0, merge base with main -> exit 0. npm audit:
+node-service 19 moderate, frontend 22 (18 moderate, 4 high), all dev tools; --omit=dev 0 for both; pip-audit: none.
+  Input Validation  no finding. No new input of the product; the script refuses more. C1 (Low).
+  ReDoS             no finding. The domain check is unchanged, and the new test catches quadratic work. The new shell patterns have no nested repeats.
+  Error Leakage     no finding. The refused requests above answer fixed texts, no stack.
+  Injection         no finding. The names given to grep are two constants of the script.
+  Path Traversal    no finding. No path from input.
+  XSS               no finding. innerHTML only in a jsdom test, with HTML that React rendered.
+  Sensitive Data    no finding. 0 real values in files, diff and history; 0 in 89 case outputs; 0 in 1756 log lines of the stack.
+  Rate Limiting     no finding. Unchanged.
+  CORS              no finding. Unchanged.
+  Dependencies      no new package. The 4 high (parse5, through jsdom) are in the test tools only and are not in an image that runs; carried, close-out.
+  Authentication    T14 (High) stays carried to stage 15 and is not worse: the front end is still on 127.0.0.1:3001 only, no new port. The README now warns.
+  Logging           no finding. `next dev` prints the arguments of server actions (known, note for stage 15).
+
+---------- §5 RULES ----------
+Layers and import table: no product code. Types: the new Python helpers are typed, mypy clean; no any. Errors: an unreadable or doubled value fails. Naming, duplication: fine.
+New packages: none. Ambiguity: Q26. Docs with the code: yes, except the findings. Commits: 7, Conventional, on feature/stage-13-front-end; nothing on main, nothing pushed.
+
+---------- §6 AGAINST THE BRIEF ----------
+| R | Asked | Result | Evidence |
+| R64 | the "Logs & Testing" tab shows the filter's logs | open, stage 19 (Q1) | the tab says that no log source is connected; review file: Missing |
+| R59-R63, R65 | the front end of stage 13 | ✅ | M11 steps 1, 4 and 5; review file: Complete |
+| R12, R28 | input validation; success tests per endpoint | ✅ | live answers above; 633 tests |
+| R21, R24 | front-end image, both compose files | ✅ | M11 step 2 |
+| R13 | status codes | ⚠️ open until stage 15 | X-User-Id: 1.5; review file: Needs Improvement |
+
+---------- §7 MANUAL CHECK M11, 2026-12-29, one step at a time ----------
+Newcomer's start (without the clone: the front end is not on main yet). USER pasted the output of `logs backend` and PowerShell's "Security Warning: Script Execution Risk
+  ... Do you want to continue?" and asked "what does this means?" (finding 4). With curl.exe both answers were right. USER: "the website opened and everything was clear".
+1 Tests       .\scripts\test-all.ps1 -> 633, 497, 669 passed, "All suites passed."
+2 Start       migrate and seed Exited (0), db and backend healthy, frontend and python-rule-service up.
+3 API         Postman: 21 passed, 0 failed, 0 errors; no rule left behind.
+4 Browser     USER: "all good, everything worked in A to E" (pages, three adds, switches, three wrong values, the counts).
+5 Kernel      module loaded, agent running. 8.8.4.4: answers; blacklisted -> 100% loss and three "dropped 10.0.2.15 -> 8.8.4.4 (ip rule: any)"; 1.1.1.1 still
+              answers; switched off -> 8.8.4.4 answers again.
+6 Restart     USER: "all five rules are still there, 8.8.4.4 is still inactive". The agent: "sync recovered after 6 failed poll(s)", after its restart "sync ok: sent=3
+              skipped_inactive=1 skipped_domain=1"; 8.8.8.8 (active rule) 100% loss, 8.8.4.4 (inactive) answers.
+7 Logs        read by the reviewer, 5 hours: no unexpected error, no password. The database errors are the tests' unknown user 999999001 and test-all's pg_isready.
+8 Clean up    USER: "only 8.8.8.8 is left"; confirmed with GET /rules.
+Q26 explained, USER: "yes to Q26": (a) to (h) stand.
+
+---------- §8 VERDICT: SENT BACK ----------
+1 (Medium) README, "The website": `up -d backend` does not start the rule service, as its comment says.
+    $ docker compose -p review45probe --env-file .env.dev -f docker-compose.dev.yml up --dry-run --no-build -d backend
+    -> db, migrate, seed, backend; no python-rule-service. After a `down`, every write from that website ends as "accepted, but not applied yet".
+2 (Low) "repo root" for the folder of the compose files: README.md:373, :430 and docs/QUICK_START.md:5, :7, :139. The start section now says `firewall/`; the repo's root has no compose file.
+3 (Low) links.py (criterion 6) is named in the log, its content is not. Same as finding 4 of spec 39.
+4 (Low) README step 5: plain `curl` stops in Windows PowerShell 5.1 with a security question (`curl.exe` is named once, above step 1), and the line to wait for in
+    `logs backend` is lost among a health check every 10 seconds. Seen by the user in M11.
+Carried: C1 (Low), the no-break space above. Such a line does not come from normal typing, and the real files define each name once.
+M11 is observed and need not be repeated: the findings change documents only. The re-review reads those texts and runs the command of finding 1.
+What / why / best practice: only this entry and ralph/fix_plan.md changed. Partial: the stage works from the website to the kernel, but one documented way to start it does not.

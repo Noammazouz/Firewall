@@ -183,9 +183,19 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, and part 12, three checks of the tabs, 2026-12-27)
-  - [x] Implemented
-  - [ ] Manual M11 observed (user) — with the full stage run; needs the VM
+  - [ ] Implemented (pass 1, 2026-12-28; sent back 2026-12-29)
+  - [x] Manual M11 observed (user, 2026-12-29, the newcomer's start and all eight steps of the full stage run, step 5 in the VM)
   - [ ] Reviewed
+  - **Review findings** (evidence in the log, "SPEC 45 REVIEW: sent back"). All 18 criteria reproduced; these are gaps beside them. Documents and evidence only, no code.
+    1. **The README's way to run the website alone leaves out the rule service** (Medium; part 2). `README.md:171` says that `up -d backend` starts "the API, with the database and the rule service". `backend` does not depend on
+       `python-rule-service`: a dry run starts `db`, `migrate`, `seed` and `backend` only. From a stopped stack every add, switch and delete then ends as "accepted, but not applied yet". *Done when:* the documented command starts the rule
+       service too and its comment is true; the output of the same command with `-p probe45 … up --dry-run --no-build` names `python-rule-service` (pasted). The compose files do not change.
+    2. **Three places still call the folder of the compose files "repo root"** (Low; criterion 3). The start section now says the `firewall/` folder; the root of the repo has no compose file. `README.md:373` and `:430`,
+       `docs/QUICK_START.md:5`, `:7` and `:139`. *Done when:* each names the `firewall/` folder, and `git grep -n -i "repo root" -- README.md docs/QUICK_START.md` is pasted with no wrong use left.
+    3. **`links.py` (criterion 6) is not in the log** (Low; G2). Only the command that runs it is; nobody else has the file. *Done when:* the next entry has the script and its output for the documents this spec and this pass changed.
+    4. **README step 5 trips a Windows user** (Low; seen by the user in M11). In Windows PowerShell 5.1 plain `curl` stops with a security question; `curl.exe` is named only once, above step 1. And `logs backend` buries the line to wait for
+       under a health check every 10 seconds. *Done when:* step 5 has commands that work as they are in Windows PowerShell and in Git Bash, or one for each, both run and pasted, and the command for the log shows the line
+       "Firewall API listening on port 3000" without the health checks.
 
 ## Security, before stage 14 — branch `feature/security-checks`, cut after stage 13 is merged (ruling 22)
 
@@ -212,7 +222,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a approved 2026-12-23 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ✅ 2026-12-25 for 41 · ✅ 2026-12-27 for 44 (0 messages, 1 consumer, 3 bindings) |
-| H5 | Manual checks M8–M11 | ⏳ |
+| H5 | Manual checks M8–M11 | ✅ M8, M9 2026-12-25 · M10 2026-12-28 · M11 2026-12-29 |
 | H6 | Answer Q1 before spec 45 | ✅ 2026-12-22: A, stage 19 |
 
 ## Baseline
@@ -337,7 +347,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (b) The machine was short of memory, so each mutation of pass 5 ran only the test files that import the mutated file (`--findRelatedTests`), not the whole suite; every one turned tests red.
   (c) Finding 10 names one test. Under 14 busy processes it failed in none of 10 runs; one of those runs had older tests over Jest's 5 s limit and a locked temporary folder in `launcher.test.ts`. Not changed.
 
-- **Q26 (spec 45).** My interpretations, do they stand? (a) A name defined twice: neither value is searched for, and the last line says so. (b) The shell characters count only inside
+- **Q26 (spec 45) — answered by the user 2026-12-29: yes** ("yes to Q26"), (a) to (h) stand. My interpretations: (a) A name defined twice: neither value is searched for, and the last line says so. (b) The shell characters count only inside
   the value, not in a comment after it. (c) `"a" * 64 + ".com"` stays in `_HOSTILE` and is only checked for its result. (d) The tab checks of part 12 quote the page's real words
   ("the complete set of active blacklist rules"), not the spec's shorter ones. (e) Both `package-lock.json` files got the version 6.0.0 too. (f) Beyond the list of part 2, for a
   newcomer: a clone step and "the `firewall/` folder" in place of "repo root", the repository link (it named the course repository), `npm ci` and `requirements-dev.txt` for the tests.
@@ -390,6 +400,7 @@ Sorted in spec 45 (2026-12-28).
 - Review of spec 43, C1 (Low): no test notices when the loading text, or the `Suspense` inside a tab, goes away. The layout still arrives at once, and the live script of criterion 7 shows the text.
 - Review of spec 44, C2 (Low): no test notices when "already exists" in `addRules` ignores the rule type. It matters only for a domain stored before spec 39 that looks like an IP. The code is right today.
 - Review of spec 44, C1 (Low): no test notices when a refused input is written to the log. The code logs the action's name only.
+- Review of spec 45, C1 (Low): `audit-g6.sh` does not count a definition with a no-break space (U+00A0) before the name; Compose accepts it. Normal typing does not produce one, and the real files define each name once (2026-12-29).
 
 ### Dropped
 
