@@ -203,7 +203,7 @@ Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
 Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
   - [x] The user has chosen the jobs (table "What goes into the workflow"): 1 to 6, and job 4 also weekly (2026-12-29)
   - [x] Approved (user, 2026-12-29)
-  - [ ] Implemented
+  - [x] Implemented (2026-12-29)
   - [ ] Reviewed
   - [ ] Manual M12 observed
 - **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
@@ -366,6 +366,14 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (b) The errors for a wrong IP, domain or port keep naming the wrong value: a request can hold many, and the caller must know which one. The log keeps the value too, or nobody could find the error; spec 47, part E, makes it safe instead. (c) Two free GitHub settings are off and should be on: secret scanning with
   push protection (stops a known kind of password **before** it is public; `gitleaks` sees it only afterwards) and Dependabot alerts. (d) The branch ends with the full stage run, as ruling 25
   says for every stage; the user may shorten it, because only one error text changes in the product.
+
+- **Q29 (spec 46).** My interpretations, do they stand? (a) Criterion 6 wants as many scanned commits as the clone holds. `gitleaks` scanned 576 of 585: exactly
+  the commits that add text. The rest are 6 merges and 3 commits that add nothing. Read as "the whole history". One gap follows: a secret typed only while
+  resolving a merge conflict is not seen (GitHub's secret scanning, Q28 c, would add a second net). (b) The containers of criterion 2 got 4 CPUs
+  (`--cpuset-cpus 0-3`) like a GitHub runner, after a first `node-service` run failed on time limits and killed workers beside other load on all 12; the
+  workflow itself sets no limit. (c) Dependabot's entries also set the commit prefix `chore`, so its commits follow Conventional Commits. (d) The three audits
+  are one step that remembers a failure. (e) User 1 is added with a few lines of Python, not `psql`, so the step also runs in a plain container. (f) The old
+  example workflow in `docs/TESTING.md` is replaced by a pointer to the real one.
 
 ## Notes for the next iteration
 

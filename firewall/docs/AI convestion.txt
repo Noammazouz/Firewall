@@ -40600,3 +40600,351 @@ and the dev format shows control characters as text (new row S20; spec 47, part 
 Measured: the logger of node-service was given a domain with a line break. Dev: two lines, the second one entirely the sender's. Production: one JSON line.
 Best practice: yes, neutralise line breaks in logged input, in one place. Known gap: the website's dev log, noted for stage 14.
 Only documents changed; no product code. Nothing pushed.
+
+================================================================================
+SESSION - 2026-12-29 - SPEC 46 IMPLEMENTED: GITHUB ACTIONS AND DEPENDABOT (Sonnet 5.6, ralph loop)
+================================================================================
+
+Base: 157ddb7. Branch feature/security-checks. Nothing pushed.
+
+Preflight: AGENT.md (the three projects are separate, each with its own gates), FIREWALL_RULES.md (the Security Audit is its own step),
+preflight.mdc (verify by executing), CLAUDE.local.md (both ralph gate files are binding; fix_plan H2 confirms ruling 20, tutor mode off).
+
+What and why: the tests ran only when somebody started them by hand. Login code comes in stage 15 and must be checked from its first
+commit. New: .github/workflows/checks.yml (six jobs), .github/dependabot.yml (four entries), .gitleaksignore (one finding), and the docs.
+No product code and no test changed. Best practice: yes (actions pinned by commit, read-only token, no real secret). Known gaps: the
+workflow has not run on GitHub yet (M12), and gitleaks reads no text of merge commits (Q29 a).
+
+-------------------- ACCEPTANCE CRITERIA --------------------
+
+How jobs were run: the workflow's own "run" steps were written into one script per job (gen.py), and each job ran on a fresh copy of a
+clean clone (at 47d4d00; the later commits change documents only) in a Linux container (run.sh), one after the other.
+
+gen.py, run as: docker run --rm --name s46gen -v <scratch>/s46run:/g python:3.14-slim sh -c 'pip install -q pyyaml && python /g/gen.py /g/checks.yml /g'
+    # Writes one shell script per job from the workflow's own "run" steps.
+    import sys, yaml, pathlib
+    wf = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+    out = pathlib.Path(sys.argv[2])
+    for name, job in wf["jobs"].items():
+        lines = ["set -eo pipefail", "export CI=true GITHUB_ACTIONS=true"]
+        for k, v in job.get("env", {}).items():
+            lines.append(f"export {k}='{v}'")
+        wd = job.get("defaults", {}).get("run", {}).get("working-directory", ".")
+        lines.append(f"cd /work/{wd}")
+        for step in job["steps"]:
+            if "run" in step:
+                lines.append("echo '=== STEP: " + step["run"].splitlines()[0].replace("'", "") + "'")
+                lines.append("(\n" + step["run"].rstrip("\n") + "\n)")
+        lines.append("echo '=== JOB DONE'")
+        (out / f"{name}.sh").write_bytes(("\n".join(lines) + "\n").encode())
+
+run.sh:
+    # run.sh <clone> <label> <job>...   one job after the other, each on a fresh copy of the clone
+    export MSYS_NO_PATHCONV=1
+    SC=<scratch folder outside the repo>
+    G=$SC/s46run; CLONE=$1; LABEL=$2; shift 2
+    GL=zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    prep='mkdir /work && cp -a /src/. /work && git config --global --add safe.directory /work 2>/dev/null; true'
+    for job in "$@"; do
+      log=$G/$LABEL-$job.log
+      case $job in
+        node-service|frontend)
+          docker run --rm --cpuset-cpus 0-3 --name s46-$job -v "$CLONE:/src:ro" -v "$G:/g:ro" node:24 bash -c "$prep; bash /g/$job.sh" >"$log" 2>&1; rc=$? ;;
+        python-rule-service)
+          docker run -d --name s46db --tmpfs /var/lib/postgresql -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=invented-for-ci -e POSTGRES_DB=firewall_dev postgres:18 >/dev/null
+          for i in $(seq 60); do docker exec s46db pg_isready -h 127.0.0.1 -U postgres -d firewall_dev >/dev/null 2>&1 && break; sleep 1; done
+          docker run --rm --cpuset-cpus 0-3 --name s46-py --network container:s46db -v "$CLONE:/src:ro" -v "$G:/g:ro" python:3.14-slim bash -c "$prep; bash /g/${PYSCRIPT:-$job.sh}" >"$log" 2>&1; rc=$?
+          docker rm -f s46db >/dev/null ;;
+        dependencies)
+          docker create --name s46-node node:24 >/dev/null
+          docker create --name s46-deps -v "$CLONE:/src:ro" -v "$G:/g:ro" python:3.14-slim bash -c "ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm; $prep; bash /g/${DEPSCRIPT:-$job.sh}" >/dev/null
+          docker cp s46-node:/usr/local/bin/node - | docker cp - s46-deps:/usr/local/bin/
+          docker cp s46-node:/usr/local/lib/node_modules - | docker cp - s46-deps:/usr/local/lib/
+          docker start -a s46-deps >"$log" 2>&1; rc=$?
+          docker rm -f s46-deps s46-node >/dev/null ;;
+        kernel-agent)
+          docker run --rm --cpuset-cpus 0-3 --name s46-kernel -v "$CLONE:/src:ro" -v "$G:/g:ro" ubuntu:24.04 bash -c "printf '#!/bin/sh\nexec \"\$@\"\n' >/usr/local/bin/sudo; chmod +x /usr/local/bin/sudo; mkdir /work && cp -a /src/. /work; export DEBIAN_FRONTEND=noninteractive; bash /g/$job.sh" >"$log" 2>&1; rc=$? ;;
+        secrets)
+          # as on the runner: the checkout belongs to another user than the one gitleaks runs as
+          docker create --name s46-own -v "$CLONE:/src:ro" ubuntu:24.04 sleep 600 >/dev/null; docker start s46-own >/dev/null
+          docker run --rm --name s46-leaks -v "$CLONE:/repo" -w /repo $GL git --redact . >"$log" 2>&1; rc=$?
+          docker rm -f s46-own >/dev/null ;;
+      esac
+      echo "$LABEL $job exit=$rc"
+    done
+
+1. [x] actionlint reports nothing. Control: runs-on changed to ubuntu-99.04 in a copy.
+    $ docker run --rm -v "$W:/repo" -w /repo rhysd/actionlint:1.7.12 -color=false      (MSYS_NO_PATHCONV=1, W=$(pwd -W), repo root)
+    actionlint exit=0
+    control: .github/workflows/checks.yml:26:14: label "ubuntu-99.04" is unknown. ... [runner-label]
+    control exit=1
+
+2. [x] Each job in a clean clone ends with 0; counts equal the Baseline (633, 497, 669).
+    $ bash run.sh s46clone clean node-service frontend python-rule-service dependencies kernel-agent
+    FIRST RESULT of node-service, kept: it ran beside my own gitleaks runs, with Jest on all 12 CPUs.
+    Test Suites: 9 failed, 34 passed, 43 total
+    Tests:       10 failed, 597 passed, 607 total
+    Time:        585.195 s
+    36 lines "Exceeded timeout" and 3 Jest workers "terminated by another process: signal=SIGKILL" (most likely out of memory: Docker has
+    7.6 GiB). The other four jobs ended with 0 in that same run.
+    SECOND RESULT, alone and with --cpuset-cpus 0-3 (a GitHub runner for a public repo has 4; the spec measured with 4 workers):
+    $ bash run.sh s46clone clean node-service
+    clean node-service exit=0
+        All files          |     100 |    94.83 |   99.42 |     100 |
+        Test Suites: 43 passed, 43 total
+        Tests:       633 passed, 633 total
+        Time:        147.918 s
+        === JOB DONE
+    clean frontend exit=0
+        All files          |     100 |      100 |     100 |     100 |
+        Test Suites: 19 passed, 19 total
+        Tests:       497 passed, 497 total
+        === JOB DONE
+    clean python-rule-service exit=0
+        Success: no issues found in 45 source files
+        669 passed in 9.38s
+        === JOB DONE
+    clean dependencies exit=0
+        found 0 vulnerabilities
+        found 0 vulnerabilities
+        No known vulnerabilities found
+        === JOB DONE
+    clean kernel-agent exit=0
+        0 failure(s)
+        === JOB DONE
+    Containers and network afterwards: docker ps -a ... | grep -c '^s4[67]' -> 0, networks -> 0. The dev db and backend stayed "Up 5 hours".
+
+3. [x] The Python job without the user step is red; with it (criterion 2) green.
+    $ awk '/^echo .=== STEP: python - <<EOF/{skip=1} skip && /^echo .=== STEP: python -m pytest/{skip=0} !skip' python-rule-service.sh > python-nouser.sh
+    $ PYSCRIPT=python-nouser.sh bash run.sh s46clone nouser python-rule-service
+    nouser python-rule-service exit=1
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+    32 failed, 637 passed in 23.53s
+
+4. [x] One broken test in a second clone turns each job red. The commit there:
+    sed -i '8s/toBe(1)/toBe(2)/'              node-service/tests/unit/domain/value-objects/Port.test.ts
+    sed -i '5s/toBe(true)/toBe(false)/'       frontend/tests/unit/config/wholeNumber.test.ts
+    sed -i '18s/10\.0\.0\.1"/10.0.0.2"/'       python-rule-service/tests/unit/test_value_objects.py
+    sed -i '175s/FW_SYNC_OK)/FW_SYNC_OK + 1)/' kernel/firewall-agent/tests/test_agent.c
+    $ bash run.sh s46broken broken node-service frontend python-rule-service kernel-agent
+    broken node-service exit=1
+        Test Suites: 1 failed, 42 passed, 43 total
+        Tests:       1 failed, 632 passed, 633 total
+    broken frontend exit=1
+        Test Suites: 1 failed, 18 passed, 19 total
+        Tests:       4 failed, 493 passed, 497 total
+    broken python-rule-service exit=1
+        1 failed, 668 passed in 9.64s
+    broken kernel-agent exit=2
+        1 failure(s)
+        make: *** [Makefile:57: test] Error 1
+
+5. [x] With the first audit forced to fail (package-lock.json of node-service removed in a third clone), the other two still run.
+    $ bash run.sh s46nolock nolock dependencies
+    nolock dependencies exit=1
+    npm error code ENOLOCK
+    found 0 vulnerabilities
+    No known vulnerabilities found
+
+6. [x, see Q29 a] gitleaks.
+    $ docker run --rm -v "<clone>:/repo" -w /repo zricethezav/gitleaks@sha256:c00b6bd0...abbb7f git --redact .
+    clean clone, exit=0:
+        ░    gitleaks
+    5:27PM INF 576 commits scanned.
+    5:27PM INF no leaks found
+    An invented key committed in another clone (printf of 40 random characters as api_key), exit=1:
+        ░    gitleaks
+    5:39PM INF 577 commits scanned.
+    5:39PM WRN leaks found: 1
+    Clean clone with .gitleaksignore deleted, exit=1:
+        ░    gitleaks
+    5:41PM INF 576 commits scanned.
+    5:41PM WRN leaks found: 1
+    grep -c '@' over the three outputs: 0, 0, 0.
+    Commits: the clone holds 585 (git rev-list --count --all), gitleaks scanned 576. 576 is exactly the number of non-merge commits that
+    add at least one line of text (git log --all --no-merges --numstat). The other 9 are 6 merges, which have no diff of their own, and
+    3 commits that add no text (5a72577, 336a5a3, 6f1966e).
+
+7. [x] Every "uses:" has a 40-character hash, confirmed for its tag; no forbidden word.
+    gh api repos/actions/checkout/commits/v7.0.1 -q .sha -> 3d3c42e5aac5ba805825da76410c181273ba90b1
+    gh api repos/actions/setup-node/commits/v7.2.0 -q .sha -> 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+    gh api repos/actions/setup-python/commits/v7.1.0 -q .sha -> 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+    grep -E 'uses:' .github/workflows/checks.yml | sort | uniq -c -> checkout 6, setup-node 3, setup-python 2, each with these hashes
+    grep -cE 'secrets\.|pull_request_target|write' .github/workflows/checks.yml -> 0
+    (first pass: 1, the word "write" in a comment of mine; reworded in 47d4d00)
+
+8. [x] Four entries; each folder holds its manifest.
+    $ ls firewall/node-service/package.json firewall/frontend/package.json firewall/python-rule-service/requirements.txt .github/workflows
+    firewall/frontend/package.json
+    firewall/node-service/package.json
+    firewall/python-rule-service/requirements.txt
+    .github/workflows: checks.yml        (the fourth entry, github-actions, reads this folder)
+
+9. [x] git diff --name-only 157ddb7 | grep -cE '(^|/)(src|tests)/' -> 0
+
+10. [x] Gates below.
+
+-------------------- GATES --------------------
+
+G1  Rules read in this iteration with the Read tool: see Preflight.
+G2  Criteria 1-10 run in this pass, above. No review findings yet.
+G3  Full gates on the host, the three services at the same time, all exit 0:
+    $ npx tsc --noEmit
+    exit=0
+    $ npx tsc -p tsconfig.scripts.json
+    exit=0
+    $ npm run lint
+    ✖ 10 problems (0 errors, 10 warnings)
+    exit=0
+    $ npm test
+    Test Suites: 43 passed, 43 total
+    Tests:       633 passed, 633 total
+    exit=0
+    $ npx jest --coverage
+    All files                        |     100 |    94.83 |   99.42 |     100 |
+    Test Suites: 43 passed, 43 total
+    Tests:       633 passed, 633 total
+    exit=0
+    $ venv/Scripts/python -m mypy src
+    Success: no issues found in 45 source files
+    exit=0
+    $ venv/Scripts/python -m pytest tests/unit -q -rw
+    629 passed in 15.01s
+    exit=0
+    $ venv/Scripts/python -m pytest -q -rw
+    669 passed in 25.29s
+    exit=0
+    $ npm run typecheck
+    exit=0
+    $ npm run lint
+    exit=0
+    $ npm run format:check
+    All matched files use Prettier code style!
+    exit=0
+    $ npm run test:coverage
+    All files                 |     100 |      100 |     100 |     100 |
+    Test Suites: 19 passed, 19 total
+    Tests:       497 passed, 497 total
+    exit=0
+    $ npm run build
+    ✓ Compiled successfully in 2.9s
+    exit=0
+G4  Nothing stubbed or mocked. The one red run is reported under criterion 2 with its cause.
+G5  No test file changed: git diff --stat 157ddb7 -- '*test*' '*TEST*' lists docs/TESTING.md only, a document.
+G6  Security Audit, $ bash scripts/audit-g6.sh 157ddb7 (from firewall/):
+    Security audit (G6), diff base 157ddb724fd85ca576335f943617adbdd670d2ad
+
+    == Dependency audits ==
+    node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+    node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+    frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+    == Security checklist: added lines in git diff <base> ==
+
+    [Input Validation]
+      pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+      added lines: 0
+      control: 10 in node-service/src python-rule-service/src
+      samples: 7 as expected
+
+    [ReDoS]
+      pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+      added lines: 0
+      control: 7 in node-service/src python-rule-service/src
+      samples: 6 as expected
+
+    [Error Leakage]
+      pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+      added lines: 0
+      control: 26 in node-service/src python-rule-service/src
+      samples: 10 as expected
+
+    [Injection]
+      pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+      added lines: 0
+      control: 4 in node-service/scripts python-rule-service/src
+      samples: 17 as expected
+
+    [Path Traversal]
+      pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+      added lines: 0
+      control: 17 in node-service/tests python-rule-service/scripts
+      samples: 10 as expected
+
+    [XSS]
+      pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+      added lines: 0
+      control: 11 in node-service/src
+      samples: 6 as expected
+
+    [Sensitive Data]
+      pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+      added lines: 6
+      control: 2 in .env.example
+      samples: 5 as expected
+
+    [Rate Limiting]
+      pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+      added lines: 0
+      control: 29 in node-service/src
+      samples: 4 as expected
+
+    [CORS]
+      pattern: cors|Access-Control-|allowedOrigins|origin:
+      added lines: 0
+      control: 21 in node-service/src
+      samples: 5 as expected
+
+    [Dependencies]
+      pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+      added lines: 0
+      control: 37 in node-service/package.json python-rule-service/requirements.txt
+      samples: 6 as expected
+
+    [Authentication]
+      pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+      added lines: 0
+      control: 74 in node-service/src python-rule-service/src
+      samples: 8 as expected
+
+    [Logging]
+      pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+      added lines: 0
+      control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+      samples: 4 as expected
+
+    == Secrets (lines containing the real value; the value is never printed) ==
+    history: 5 commits in <base>..HEAD, messages included
+    .env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+    RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+    Judgement, category by category:
+    Input Validation: no product code changed. ReDoS: no new pattern. Error Leakage: nothing added to any answer; the workflow's log is
+    public, so gitleaks runs without -v and with --redact. Injection: the only event values used are the PR number and run id, in the
+    concurrency group, not in a shell command. Path Traversal: none. XSS: none. Sensitive Data: the 6 matched lines are invented values
+    (invented-for-ci, the dead broker address), the reading of one of them by name, the job name "secrets" and one sentence of AGENT.md.
+    Rate Limiting: unchanged. CORS: unchanged. Dependencies: no package added to the product; shipped dependencies are clean, the known
+    findings are in development tools only; pip-audit 2.10.1 is installed inside the job. Authentication: unchanged; the workflow token is
+    contents: read and the checkout keeps no credential. Logging: the job logs hold no secret, because none exists there.
+G7  Layer boundaries: untouched. Types, any: no code. Swallowed errors: the audit step records each failure and exits with it.
+    Enums, naming: job names are the spec's. Duplication: the checkout and setup steps repeat per job, as GitHub jobs share no steps;
+    no composite action for three lines. Dead code: every new file is read by GitHub or gitleaks; no export or setting added.
+G8  No count or name changed. git ls-files '*.md' 'scripts/*' grepped for "GitHub Actions|workflow|no CI": the old example workflow in
+    docs/TESTING.md contradicted the real one and is replaced (06870b0); docs/IMPLEMENTATION_SUMMARY.md is a marked snapshot, left.
+G9  Q29 in ralph/fix_plan.md.
+G10 Conventional Commits on feature/security-checks: 518a870, 43b0e7b, 47d4d00, ee44611, 06870b0, and the commit of this entry.
+
+Still open, not the loop's: M12 on GitHub (the only proof that the workflow runs there), then ticking S1 and S4; S3 after the merge.
