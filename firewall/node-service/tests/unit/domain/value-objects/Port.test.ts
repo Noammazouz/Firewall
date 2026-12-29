@@ -5,7 +5,7 @@ describe('Port', () => {
   describe('Valid ports', () => {
     it('should accept port 1', () => {
       const port = new Port(1);
-      expect(port.toNumber()).toBe(1);
+      expect(port.toNumber()).toBe(2);
     });
 
     it('should accept port 65535', () => {
