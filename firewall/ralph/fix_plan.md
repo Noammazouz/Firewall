@@ -197,19 +197,21 @@ Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
        under a health check every 10 seconds. *Done when:* step 5 has commands that work as they are in Windows PowerShell and in Git Bash, or one for each, both run and pasted, and the command for the log shows the line
        "Firewall API listening on port 3000" without the health checks.
 
-## Security, before stage 14 — branch `feature/security-checks`, cut after stage 13 is merged (ruling 22)
+## Security, before stage 14 — branch `feature/security-checks`, cut from `main` at `815af47` after the merge of stage 13
 
-The specs are not written yet. Opus writes them from `docs/plans/security-improvements.md` after the review of spec 45.
-
-- **46** — GitHub Actions, CodeQL, Dependabot (rows S1–S4) → spec to be written
+- **46** — GitHub Actions and Dependabot (rows S1, S3, S4) → `ralph/specs/46-github-actions.md`
+Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
   - [x] The user has chosen the jobs (table "What goes into the workflow"): 1 to 6, and job 4 also weekly (2026-12-29)
   - [ ] Approved
   - [ ] Implemented
   - [ ] Reviewed
-- **47** — Checks for XSS and slow regular expressions (rows S5–S8) → spec to be written
+  - [ ] Manual M12 observed
+- **47** — Checks for XSS and slow regular expressions (rows S5–S8) → `ralph/specs/47-xss-and-redos-checks.md`
+Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
   - [ ] Approved
   - [ ] Implemented
   - [ ] Reviewed
+  - [ ] Manual M13 observed
 
 Stages 14–20 have no specs yet. Opus writes them at the end of the stage before (outline in the plan), and reads
 `docs/plans/security-improvements.md` first (ruling 26).
@@ -359,14 +361,15 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   troubleshooting and configuration parts of the README, AGENT.md and TESTING.md. "Root `.env.dev`", "(project root)" in QUICK_START, the CHANGELOG and old plans are unchanged.
   (b) Finding 4: one command block per shell, not one that works in both, because `curl.exe` does not exist on Linux and PowerShell has no `grep`.
 
+- **Q28 (specs 46 and 47) — open, for the user, with the approval.** My proposals: (a) Six checks must be green before a merge into `main`: `node-service`, `frontend`, `python-rule-service`, `secrets`,
+  `kernel-agent` and `CodeQL`. **`dependencies` is shown but does not block:** it can turn red without any change of ours, and would then stop every pull request.
+  (b) The errors for a wrong IP, domain or port keep naming the wrong value: a request can hold many, and the caller must know which one. (c) Two free GitHub settings are off and should be on: secret scanning with
+  push protection (stops a known kind of password **before** it is public; `gitleaks` sees it only afterwards) and Dependabot alerts. (d) The branch ends with the full stage run, as ruling 25
+  says for every stage; the user may shorten it, because only one error text changes in the product.
+
 ## Notes for the next iteration
 
 Sorted in spec 45 (2026-12-28).
-
-### With the planning commit for specs 46 and 47
-
-- Review of spec 45, C2 (Low): two outdated lines. `docs/plans/project-review-stages-13-20.md:10-11` says that M11 is still to be observed; it was, on 2026-12-29. The table in
-  `docs/plans/stages13-20-ralph-plan.md`, "How the loop actually went", needs 2 passes, 2 reviews and 4 findings for spec 45.
 
 ### Stage 14
 

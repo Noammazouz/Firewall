@@ -8,7 +8,7 @@ change its status here in the same commit.
 ## 1. Summary
 
 Stages 1–12 are strong and mostly verified. Stage 13 is implemented (specs 38 to 45): the front end lists, adds, switches and deletes rules, and its full manual run
-(M11) is still to be observed. Authentication and packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
+(M11) was observed by the user on 2026-12-29. Authentication and packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
 
 | Status | Mandatory (76) | Optional (9) |
 |---|---|---|

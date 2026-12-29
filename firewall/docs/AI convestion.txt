@@ -40562,3 +40562,28 @@ C2 (Low): project-review-stages-13-20.md:10-11 says that M11 "is still to be obs
 review; it is 2 passes, 2 reviews, 4 findings. Not sent back: two lines of record, and the second could not be final before this review. To be corrected with
 the planning commit for specs 46 and 47.
 What / why / best practice: only this entry and ralph/fix_plan.md changed. Yes: stage 13 works from the website to the kernel, and the README starts it as written.
+
+================================================================================
+SESSION - 2026-12-29 - SPECS 46 AND 47 WRITTEN (Opus 5.6)
+================================================================================
+
+User: "lets write spec 46 and 47".
+
+What: ralph/specs/46-github-actions.md (rows S1, S3, S4) and ralph/specs/47-xss-and-redos-checks.md (S5-S8). PROMPT.md: one permitted test replacement and what the loop may run for
+these two specs. REVIEW.md: manual checks M12 and M13. fix_plan.md: queue and Q28. The two outdated lines of the review of spec 45 (C2) are corrected.
+Branch feature/security-checks, cut from origin/main at 815af47 (stage 13 is merged, pull request 4). Nothing pushed. No product code changed.
+
+Measured first, in throwaway Linux containers on a clean checkout of 815af47, with invented settings (removed afterwards; the dev stack was not touched):
+  - node-service: tsc 0 and 0, lint 0 errors, 633 tests, 100% statements. frontend: 497 tests, 100%; typecheck, lint, format:check and build 0.
+  - python: mypy clean, 669 passed with user 1 in the database; 32 failed without it. kernel agent on Ubuntu 24.04: 0 failures.
+  - npm audit --omit=dev: 0 and 0. pip-audit: none. gitleaks 8.30.1 over 571 commits: 1 finding, a Sec-WebSocket-Key in this log, not a secret.
+  - All containers at the same time: 16 Node and 6 frontend tests failed under the load. Alone: none. So the spec runs the jobs one after the other.
+  - GitHub: CodeQL has 0 alerts; main has no protection; secret scanning, push protection and Dependabot alerts are off.
+
+Found while writing, and changed against the plan:
+  - S6: "<script>alert(1)</script>" is refused because it has no dot, not because of "<". The spec adds the same value with ".example.test" behind it.
+  - S8: a really slow pattern does not turn a Jest test red, it hangs it: a regular expression cannot be interrupted. node:vm with a timeout can (tried).
+  - S7: the selectors were tried on ten sample lines; 0 findings in today's src/.
+
+Open: Q28 (a) to (d) and the approval of both specs.
+Best practice: yes. Actions pinned by commit, read-only token, no real secret on GitHub, a required check for main.

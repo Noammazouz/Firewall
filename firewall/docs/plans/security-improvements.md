@@ -69,8 +69,8 @@ CodeQL (S2) needs no job here: it has been on since 2026-12-29 through the repo'
 
 - A full `npm audit` is red today: 19 findings in `node-service` and 22 in `frontend` (2026-12-28), all in development tools. That is why job 4 uses `--omit=dev`.
 - The Python integration tests expect user 1. An empty database has no user, so the job has to add one.
-- The suites have mostly run on Windows. The first run on Linux may find real differences: fix the cause, do not skip the test.
-- `gitleaks` may report the invented passwords in tests. Allow each one by name, never a whole folder.
+- The suites have mostly run on Windows. Tried in Linux containers on 2026-12-29 while writing spec 46: all of them pass.
+- `gitleaks` reports one thing in the whole history (2026-12-29), a random connection key in the AI log, not a password. Spec 46 allows that one by name, never a whole folder.
 
 ---
 
@@ -79,7 +79,7 @@ CodeQL (S2) needs no job here: it has been on since 2026-12-29 through the repo'
 | Done | # | Change | Where | Done when |
 |---|---|---|---|---|
 | ☐ | S5 | **Reflected XSS:** the `?type=` error no longer repeats what was sent | `RulesController.ts` | `?type=<script>alert(1)</script>` answers 400 as JSON with `INVALID_TYPE`, and neither the answer nor the log contains the input |
-| ☐ | S6 | **Stored XSS:** a test that HTML is refused as a domain | `node-service/tests/` | `POST /domains` with `<script>alert(1)</script>` answers 400 and publishes nothing |
+| ☐ | S6 | **Stored XSS:** a test that HTML is refused as a domain | `node-service/tests/` | `POST /domains` with `<script>alert(1)</script>` answers 400 and publishes nothing; the same with `.example.test` behind it, because the first one is refused only for its missing dot |
 | ☐ | S7 | **DOM-based XSS:** lint refuses `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` in `src/` | `frontend/eslint.config.mjs` | Each of the five, added by hand, turns `npm run lint` red |
 | ☐ | S8 | **ReDoS test:** its "malicious" domain is in fact a valid one, so it proves little. Use inputs that are refused at the very end, and compare the time for one length with the time for twice that length | `Domain.ReDoS.test.ts` | A slow pattern, put in by hand, turns the test red |
 
@@ -87,7 +87,7 @@ Already there, nothing to do: the rules list shows a value that looks like HTML 
 
 S8 changes an existing test, so its replacement has to be listed in `ralph/PROMPT.md`.
 
-**To decide:** the errors for a wrong IP, domain or port also repeat the value. Proposal: keep them. They tell the caller which of
+**To decide (Q28 b in `ralph/fix_plan.md`):** the errors for a wrong IP, domain or port also repeat the value. Proposal: keep them. They tell the caller which of
 many values is wrong, they are sent as JSON, and the website shows its own texts.
 
 ---

@@ -89,6 +89,20 @@ each appear, with a true message? (2) Try IP `1.2.3`, port `70000`, domain `1.2.
 
 **M11 — spec 45.** First a newcomer's start: follow only the README's start section. Where did you have to guess? Then the full stage run below.
 
+**M12 — spec 46, the checks on GitHub.** The user does every step; the reviewer reads the results with `gh`.
+(1) Before the push: `bash scripts/audit-g6.sh "$(git merge-base HEAD origin/main)"` → exit 0. Then push `feature/security-checks` and open a **draft** pull request to `main`.
+(2) Are all six jobs green, and CodeQL too? Read one log: is there a password or an e-mail address in it?
+(3) GitHub → Settings → Rules → Rulesets → New branch ruleset for `main`, active, nobody may bypass it: require a pull request (0 approvals), require the status checks that Q28 a names,
+block force pushes. Settings → Advanced Security: switch on what Q28 c names.
+(4) A new branch `probe/red-check` from the feature branch, one test broken on purpose, pushed, a pull request to `main`: is that job red, and is merging blocked? Close the pull request
+**without merging** and delete the branch.
+(5) S1 and S4 are ticked. The draft stays open for spec 47.
+**After the merge into `main`:** Insights → Dependency graph → Dependabot shows a last check for all four entries (S3). Actions → `checks` shows the weekly run after its first day. The planning
+commit of stage 14 ticks S3.
+
+**M13 — spec 47.** (1) Open `http://127.0.0.1:3000/api/firewall/rules?type=<script>alert(1)</script>` in the browser: does it show JSON without your text in it, and no pop-up? (2) Are all checks of the
+draft pull request green after the push? (3) The full stage run below, unless the user shortens it (Q28 d). (4) Mark the pull request as ready and merge it.
+
 ### Full stage run — the last spec of every stage (plan ruling 25)
 
 The user and the reviewer run the **whole** project by hand, not only what the stage changed. One step at a time; record each answer word for word. Any
