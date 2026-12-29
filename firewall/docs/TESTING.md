@@ -591,25 +591,8 @@ module.exports = {
 
 ## CI/CD Integration
 
-Tests should run:
-- ✅ On every commit
-- ✅ Before merging PRs
-- ✅ In GitHub Actions pipeline
-
-Example GitHub Action:
-```yaml
-name: Tests
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
-      - run: npm install
-      - run: npm test
-      - run: npm run test:coverage
-```
+The tests run in GitHub Actions on every pull request and every push to `main`, not on every commit: see "On GitHub" at the
+top of this file.
 
 ## Coverage Goals
 
