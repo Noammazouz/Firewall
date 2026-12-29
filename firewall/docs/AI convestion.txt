@@ -40466,3 +40466,99 @@ G9 ✅ Q27 in fix_plan.md
 G10 ✅ Conventional Commits on feature/stage-13-front-end; status clean; the log is one added hunk at the end since 02d5fbf
 
 Open and not mine: the re-review of spec 45. M11 is observed. Carried: C1 (no-break space) of the first review.
+
+====================================================================================================
+SESSION - 2026-12-29 - SPEC 45 REVIEW: pass (second review, after pass 2; Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 45 per ralph/REVIEW.md." Later: "yes to Q27" and "write the review and commit it when the suite finishes".
+<base> = 02d5fbf, reviewed up to 11513b2. Findings 1-4 of the first review are closed. C1 stays carried, C2 (Low) is new.
+
+---------- §0 PREFLIGHT (Read tool, this session) ----------
+AGENT.md (Ralph work is gated twice) · FIREWALL_RULES.md (the AI log is part of done) · preflight.mdc (verify by executing) · CLAUDE.local.md and tutor.mdc
+(tutor mode, suspended by ruling 20, H2) · PROMPT.md (evidence must not depend on a file outside the repo) · REVIEW.md (check, do not implement) ·
+the stage plan (ruling 25: the full manual run) · spec 45 (no code beyond the list of criterion 5) · frontend/AGENTS.md (read the bundled docs first).
+
+---------- §1 ORIENT ----------
+Full git diff 02d5fbf..HEAD read. Since the first review (6bc52bb) only documents changed: no source, test, script or compose file. Both implementer
+entries and the first review read.
+Finding 1 closed  dry run with -p review45b: db, migrate, seed, python-rule-service and backend start; the comment in the README is true; compose files unchanged.
+Finding 2 closed  git grep -n -i "repo root" -- README.md docs/QUICK_START.md -> nothing, exit 1.
+Finding 3 closed  links.py taken from the log and run: 12 documents, 109 relative links, 0 missing.
+Finding 4 closed  the four PowerShell commands run in 5.1: no security question; the log command shows only the line to wait for. Git Bash: the log and health commands too.
+
+---------- §2 RUN AGAIN ----------
+Full gates, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · 43 suites, 633 passed · coverage: 100 | 94.83 | 99.42 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed · alembic: 0003_rule_direction (head)
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline. The implementer's front-end failure under load (2 tests) did not come back.
+ 1 ok   the tab's text and command as logged, no stage number; R64 is Missing, planned for stage 19.
+ 2 ok   clone, up -d --build, step 5 in both shells, test-all.sh ("All suites passed."), and the website alone (up backend python-rule-service, stop
+        frontend, npm ci, cp -n, npm run dev: 200, "Add rules" on the page). `down` was NOT run again; the stack is up as it was found.
+ 3 ok   the count grep: only the dated records in TESTING.md. But see C2.
+ 4 ok   the awk command: M 56/5/1/14 and 8 closed, O 1/0/0/7/1; equal to the table.
+ 5 ok   git diff --stat: as in the first review, plus documents.
+ 6 ok   links.py, above.
+ 7 ok   table and diagram at lines 18-28, the start section at 79, step 1 at 89; the four folders exist.
+ 8-11 ok  the script of the log: "wrong: 0, as wanted: 39, cases: 39"; 13 values, 0 matching lines (control 1); clones deleted.
+ 12 ok  the script of spec 38a: "wrong: 0, as wanted: 50, cases: 50"; values 0; clones deleted.
+ 13 ok  audit-g6.sh "$(git merge-base HEAD main)": exit 0, 130 commits, 0 real values.
+ 14 ok  G1-G10 are in the entry.
+ 15 ok  load.sh, 12 busy processes: 10 of 10 passed, ratios 2.07 to 2.49.
+ 16 ok  the logged mutation: red, 4.16; restored: green, 2.09.
+ 17, 18 ok  the five mutations: red with the tests the log names; restored: 25 passed.
+
+---------- §3 HUNT ----------
+Weakened tests: none since 6bc52bb; since the base only _HOSTILE, _best_of (permitted) and a comment in each test-all script.
+Tests that cannot fail, mutations of my own:
+  - domain.py copies ever longer prefixes (quadratic): red 2 of 2, 3.87 and 3.85. A linear extra loop as control: green, 2.14.
+  - the skip link without href: 2 tests red. "active blacklist" -> "blacklist" in the Kernel Modules tab: red.
+  - `definitions` without the ":" form: counts 1 instead of 2 for `PW: b`.
+Changed behaviour: no product code. Eight wrong requests to the running API: each 400 as the changelog says, none published. GET /rules is unchanged.
+Hostile input: 21 forms of env lines through env_value and definitions (tabs, export, CRLF, comments, other names, shell characters): all as specified.
+Dead code, duplicated code, server/browser split, accessibility: nothing changed in src/. Two versions of one rule: the contract tests are in the green suites.
+Browser leaks: 0 files in .next/static for the API address, X-User-Id and the settings; the control search matches. Host: evil.test -> 403.
+Untrue pages, scope: none. Errors, secrets: 587 log lines of the stack, 0 passwords; the only database errors are the tests' unknown user.
+Stale docs: C2. Prose requirements: all twelve parts done. Spec defects: none.
+Correction to the first review and to pass 1: both say "nothing pushed". origin/feature/stage-13-front-end is at e0457fb since 2026-12-28 19:38. Who pushed is not
+recorded; main is untouched. The commits after e0457fb are not pushed.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement per category. My runs of scripts/audit-g6.sh: 02d5fbf -> exit 0, merge base with main -> exit 0. npm audit:
+node-service 19 moderate, frontend 22 (18 moderate, 4 high), all dev tools; --omit=dev 0 for both; pip-audit: none.
+  Input Validation  no finding. No new product input; the script refuses more. C1 (Low) stays.
+  ReDoS             no finding. The domain check is unchanged; its test catches quadratic work.
+  Error Leakage     no finding. The refused requests answer fixed texts, no stack.
+  Injection         no finding. grep gets two constants of the script as names.
+  Path Traversal    no finding. No path from input.
+  XSS               no finding. 6 matches: 3 in a jsdom test, the others in documents (the entry calls all of them test code).
+  Sensitive Data    no finding. 0 real values in files, diff and history; 0 in 89 case outputs and in the stack's log.
+  Rate Limiting     no finding. Unchanged; the known gap (limiters after the JSON parser) is T36, stage 15.
+  CORS              no finding. Unchanged; the match is a document.
+  Dependencies      no new package. The 4 high are in the test tools only; carried, close-out.
+  Authentication    T14 (High) stays carried to stage 15 and is not worse: the website is on 127.0.0.1:3001 only, no new port. A visitor without login can
+                    still change rules; the README says so.
+  Logging           no finding. `next dev` prints the arguments of server actions (known, note for stage 15).
+
+---------- §5 RULES ----------
+Layers and import table, types, error handling, naming: no product code; mypy and tsc clean. Duplication: none. New packages: none. Ambiguity: Q26, Q27.
+Docs with the code: yes. Commits: Conventional, on feature/stage-13-front-end; nothing on main; pushes: see §3. The AI log is one added hunk at the end. G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+| R | Asked | Result | Evidence |
+| R64 | the "Logs & Testing" tab shows the filter's logs | open, stage 19 (Q1) | the tab says that no log source is connected; review file: Missing |
+| R59-R63, R65 | the front end of stage 13 | ✅ | M11 steps 1, 4 and 5; review file: Complete |
+| R12, R28 | input validation; success tests per endpoint | ✅ | live answers above; 633 tests |
+| R21, R24 | front-end image, both compose files | ✅ | M11 step 2; up -d --build again today |
+| R13 | status codes | ⚠️ open until stage 15 | X-User-Id: 1.5; review file: Needs Improvement |
+
+---------- §7 MANUAL CHECK ----------
+M11 was observed by the user on 2026-12-29, all steps; the answers are in the first review's entry. Not repeated: only documents changed since, and the changed commands
+were run in this review. Q27 explained, USER: "yes to Q27": (a) and (b) stand.
+
+---------- §8 VERDICT: PASS ----------
+Carried: C1 (Low), the no-break space, from the first review.
+C2 (Low): project-review-stages-13-20.md:10-11 says that M11 "is still to be observed"; it was, on 2026-12-29. stages13-20-ralph-plan.md:180 gives spec 45 one pass and no
+review; it is 2 passes, 2 reviews, 4 findings. Not sent back: two lines of record, and the second could not be final before this review. To be corrected with
+the planning commit for specs 46 and 47.
+What / why / best practice: only this entry and ralph/fix_plan.md changed. Yes: stage 13 works from the website to the kernel, and the README starts it as written.
