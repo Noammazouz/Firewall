@@ -367,7 +367,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   push protection (stops a known kind of password **before** it is public; `gitleaks` sees it only afterwards) and Dependabot alerts. (d) The branch ends with the full stage run, as ruling 25
   says for every stage; the user may shorten it, because only one error text changes in the product.
 
-- **Q29 (spec 46).** My interpretations, do they stand? (a) Criterion 6 wants as many scanned commits as the clone holds. `gitleaks` scanned 576 of 585: exactly
+- **Q29 (spec 46) — answered by the user 2026-12-29: yes** ("yes to Q29"), (a) to (f) stand. My interpretations: (a) Criterion 6 wants as many scanned commits as the clone holds. `gitleaks` scanned 576 of 585: exactly
   the commits that add text. The rest are 6 merges and 3 commits that add nothing. Read as "the whole history". One gap follows: a secret typed only while
   resolving a merge conflict is not seen (GitHub's secret scanning, Q28 c, would add a second net). (b) The containers of criterion 2 got 4 CPUs
   (`--cpuset-cpus 0-3`) like a GitHub runner, after a first `node-service` run failed on time limits and killed workers beside other load on all 12; the
