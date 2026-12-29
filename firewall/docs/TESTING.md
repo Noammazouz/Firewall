@@ -23,7 +23,7 @@ what they need to run — the split matters more than the total.
 
 Either one runs all the suites and the front end's type check, starts the dev database if it is down, waits for `pg_isready`
 rather than sleeping a guessed interval, and exits non-zero if any suite fails. They live
-at the repo root rather than in `package.json` so that running Python tests does not require
+in `scripts/` of the `firewall/` folder rather than in `package.json` so that running Python tests does not require
 npm.
 
 ## Node service — 633 tests, 43 suites

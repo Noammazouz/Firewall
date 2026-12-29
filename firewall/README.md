@@ -122,11 +122,22 @@ cd Firewall/firewall
    `curl: (52) Empty reply from server` or "connection refused" right after `up` means it is not listening yet -
    wait and retry, it is not a failure.
 
+   Git Bash or a Linux shell:
+
    ```bash
    docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a   # migrate and seed: exited (0); backend and db: healthy; frontend, python-rule-service: running
-   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend   # wait for: Firewall API listening on port 3000
+   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend | grep "listening on port"   # nothing yet? wait and run it again
    curl http://localhost:3000/health                                     # {"status":"ok"}
    curl -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules       # 200, the rules grouped by type
+   ```
+
+   Windows PowerShell:
+
+   ```powershell
+   docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a
+   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend | Select-String "listening on port"
+   curl.exe http://localhost:3000/health
+   curl.exe -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules
    ```
 
    The front end is at <http://127.0.0.1:3001> (the Firewall Rules tab adds, switches and deletes rules; the other tabs describe the system). The first request compiles it and can take
@@ -168,7 +179,7 @@ connected yet; it shows the command that prints the dropped packets in the VM).
 machine. Both use port 3001, so stop the container first:
 
 ```bash
-docker compose --env-file .env.dev -f docker-compose.dev.yml up -d backend   # the API, with the database and the rule service
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d backend python-rule-service   # the API and the rule service, with the database
 docker compose --env-file .env.dev -f docker-compose.dev.yml stop frontend
 cd frontend && npm ci
 cp -n .env.example .env.dev                                                  # once; keeps a file you already have
@@ -290,7 +301,7 @@ Choices this repo makes where the course briefs or the original plan left room, 
     venv/                      # gitignored, local only
 ```
 
-`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
+`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay in the `firewall/` folder.
 
 The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes **three command families** from its queue (`src/adapters/inbound/rabbitmq/`): `create_rules` (ip, domain or port), `delete_rules` and `set_rule_status`. Each message is validated with Pydantic, its routing key is checked against its `command_type` (a mismatch is rejected with fixed text; the received key is never logged), it is converted to trusted domain objects, and `dispatch.py` hands it to exactly one use case (`ApplyCreateRulesCommandUseCase`, `ApplyDeleteRulesCommandUseCase`, `ApplySetRuleStatusCommandUseCase`) - no rule behaviour lives in the adapter. The use case writes to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and the message is acknowledged only after the commit. **Ownership:** delete and status are one SQL statement each with `AND user_id = <the command's user>`, so a rule another user owns is indistinguishable from a missing one; when none of the ids are the user's the command fails with `RULES_NOT_FOUND` (fixed text, ids only in the log line, capped at 50), the failure is raised inside the transaction block and the ledger row rolls back with it, and the message is nacked without requeue. Ids repeated in one command count once (`[5, 5]` is one rule). **Size limit:** a command carries at most **100** `values` (a create) or `ids` (a delete / status change), counted as sent; 101 is rejected at the contract as `INVALID_MESSAGE` (field paths only) and never reaches SQL, so an oversized command cannot be requeued as a "temporary" database failure forever. Node enforces the same limit as an HTTP 400 before publishing (spec 22). A semantic failure never stops the consumer; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a malformed message (bad JSON, schema, IPv4, unknown user) is nacked and not requeued; a temporary database failure is nacked **with** requeue and the consumer pauses (cancels its consumer tag, probes `SELECT 1` every 5 s, then resumes); an unexpected error is requeued once and dropped if the redelivery fails too. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
 
@@ -359,7 +370,7 @@ contains broker text. The `operation_id` in the 202 body is the same id logged b
 
 **Docker Compose is the reference way to run this project**, and the only way anything resembling production runs. Postgres always runs in a container. The application itself can additionally be run directly on the host during development, against that containerised database - see [Running locally](#running-locally-faster-iteration) below.
 
-The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, format, database seeding - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the repo root, where the compose and shared env files live.
+The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, format, database seeding - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the `firewall/` folder, where the compose and shared env files live.
 
 ### Prerequisites
 
@@ -370,7 +381,7 @@ The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, i
 
 ### Environment Files
 
-Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **each** of the four locations below (repo root, `node-service/`, `python-rule-service/`, `frontend/`) and fill in real values. For `backend` and `python-rule-service`, `docker-compose.dev.yml`/`.prod.yml` load both the root file and the service's own (`env_file:` accepts a list) so the container sees the union of both. The `frontend` container gets **only** `frontend/.env.dev` / `.env.prod`.
+Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **each** of the four locations below (the `firewall/` folder, `node-service/`, `python-rule-service/`, `frontend/`) and fill in real values. For `backend` and `python-rule-service`, `docker-compose.dev.yml`/`.prod.yml` load both the root file and the service's own (`env_file:` accepts a list) so the container sees the union of both. The `frontend` container gets **only** `frontend/.env.dev` / `.env.prod`.
 
 
 | File                                                                     | Purpose                                                                                                                                                                                                                                               | Committed?   |
@@ -427,7 +438,7 @@ Why parts rather than one URI:
 
 ### Development
 
-Project-level commands are plain `docker compose`, run **from the repo root**. They are
+Project-level commands are plain `docker compose`, run **from the `firewall/` folder**. They are
 not wrapped in npm scripts on purpose: these commands orchestrate Postgres and the Python
 service as well as the Node one, so requiring a Node package manager to start them would
 make `npm` a prerequisite for operating a stack that Docker is supposed to make
@@ -482,7 +493,7 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 633 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
-How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
+How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the `.env.dev` of the `firewall/` folder (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
 ### Debugging (breakpoints and variable inspection)
 
@@ -556,7 +567,7 @@ The `tests/integration` tests need the database up (`up -d db`); the unit tests 
 
 #### Three things that silently break breakpoints
 
-- **Path mapping.** Compose bind-mounts `./node-service` to `/app`, so a Node attach config needs `"localRoot": "${workspaceFolder}/node-service"` — pointing it at the repo root maps `/app/src/...` to a path that does not exist, and every breakpoint stays a hollow grey circle with no error printed anywhere. The Python configs map `python-rule-service/src` to `/app/src` for the same reason (`PYTHONPATH=/app/src`). **A solid red dot means bound; hollow grey means the debugger could not find your file.**
+- **Path mapping.** Compose bind-mounts `./node-service` to `/app`, so a Node attach config needs `"localRoot": "${workspaceFolder}/node-service"` — pointing it at the `firewall/` folder maps `/app/src/...` to a path that does not exist, and every breakpoint stays a hollow grey circle with no error printed anywhere. The Python configs map `python-rule-service/src` to `/app/src` for the same reason (`PYTHONPATH=/app/src`). **A solid red dot means bound; hollow grey means the debugger could not find your file.**
 - **Frozen modules.** CPython 3.11+ ships a precompiled stdlib that `pydevd` cannot instrument, and debugpy warns at startup that it may miss breakpoints. The compose command passes `-Xfrozen_modules=off`.
 - **Wrong interpreter.** The system `C:\Python314` install has none of this project's dependencies. To check which one a shell is using: `python -c "import sys; print(sys.prefix != sys.base_prefix)"` — `True` means a virtualenv is active. Do not judge by `sys.executable` or by paths in a stack trace: a venv reuses the base interpreter's standard library, so `C:\Python314\Lib\...` appears in tracebacks *from inside the venv too*.
 

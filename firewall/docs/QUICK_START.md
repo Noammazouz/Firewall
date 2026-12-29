@@ -2,9 +2,9 @@
 
 ## Run the Server
 
-Copy each `.env.example` to `.env.dev` and fill in real values first - at the repo root (shared database and broker credentials), in `node-service/`, `python-rule-service/` and `frontend/` (each service's own settings). The full from-zero list is the [README's "Run it from zero"](../README.md#run-it-from-zero-dev-stack).
+Copy each `.env.example` to `.env.dev` and fill in real values first - in the `firewall/` folder (shared database and broker credentials), in `node-service/`, `python-rule-service/` and `frontend/` (each service's own settings). The full from-zero list is the [README's "Run it from zero"](../README.md#run-it-from-zero-dev-stack).
 
-From the **repo root**:
+From the **`firewall/` folder**:
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
@@ -136,7 +136,7 @@ node-service/src/
 
 ## Development
 
-Stack commands are plain `docker compose`, run from the **repo root** - they orchestrate
+Stack commands are plain `docker compose`, run from the **`firewall/` folder** - they orchestrate
 Postgres and the Python service too, so they are deliberately not npm scripts:
 
 ```bash

@@ -32,7 +32,7 @@ On Windows the `bash` on `PATH` can be the WSL stub, which fails ("WSL 1 is not 
 no `docker`: run the `.sh` with `C:\Program Files\Git\bin\bash.exe`, or just use the `.ps1`.
 
 Both are kept in step deliberately rather than one shelling out to the other, so neither requires
-the other's shell to be installed. They live at the repo root, not in `node-service/package.json`,
+the other's shell to be installed. They live in `scripts/` of this folder, not in `node-service/package.json`,
 for the same reason as decision log #8 — orchestrating several toolchains plus Postgres should not
 make npm a prerequisite for running Python tests.
 
