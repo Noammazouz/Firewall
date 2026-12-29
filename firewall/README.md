@@ -1,17 +1,38 @@
 # FireWall API (firewall-Noammazouz)
 
-RESTful API for managing firewall rules (IPs, domains, ports) with blacklist/whitelist support. Built with **TypeScript**, **Node.js**, and **Express**, following **hexagonal architecture** principles.
+A firewall you manage in the browser: a **Next.js** website and a RESTful API for firewall rules (IPs, domains, ports) with
+blacklist/whitelist support, a Python service that stores them, and a Linux kernel module that blocks packets. The API is
+**TypeScript**, **Node.js** and **Express**, following **hexagonal architecture** principles.
 
-Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/excellenteam-bootcamp-2026/firewall-Noammazouz)
+Remote: [Noammazouz/Firewall](https://github.com/Noammazouz/Firewall) (this half is its `firewall/` folder).
 
 > **🚫 Not deployable to production yet.** Two carried production blockers are open: `X-User-Id` is an
 > unauthenticated header (any client can act as any user), and the five write routes check the request
 > format before the caller's identity. Both are rows **1** and **1a** of the carried list in
 > [`docs/plans/project9-ralph-plan.md`](docs/plans/project9-ralph-plan.md#after-project-9--the-carried-list-list-only-nothing-here-is-started).
 > Run the dev stack below; do not run the production stack for real users until both rows are closed.
+>
+> **The website has no login until stage 15:** whoever opens it can add, switch and delete rules. It is published on
+> `127.0.0.1` only; do not publish it further.
+
+## The parts
+
+| Folder | What it is |
+|---|---|
+| [`frontend/`](frontend/) | The website (Next.js) |
+| [`node-service/`](node-service/) | Backend: the API |
+| [`python-rule-service/`](python-rule-service/) | Backend: checks the rules and saves them |
+| [`../kernel/`](../kernel/README.md) | The Linux part that blocks the packets |
+
+```text
+Browser → frontend (3001) → node-service (3000) → RabbitMQ → python-rule-service → PostgreSQL
+```
+
+`node-service` reads the rules directly from PostgreSQL, and the kernel agent gets them from `node-service`.
 
 ## Features
 
+- ✅ A website (Next.js) to list, add, switch and delete rules, see [The website](#the-website)
 - ✅ Add/remove firewall rules (IPs, domains, ports)
 - ✅ Blacklist/whitelist mode support
 - ✅ Activate/deactivate rules without deletion
@@ -27,7 +48,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 - ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (585 Node + 653 Python = 1238 tests; 100% Jest statement coverage, enforced)
+- ✅ Comprehensive test suite (633 Node + 497 front end + 669 Python = 1799 tests; 100% Jest statement coverage in both npm projects, enforced)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ⚠️ Production-shaped compose stack (`docker-compose.prod.yml`), but **not deployable yet** - see the warning at the top
 
@@ -36,6 +57,7 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 ## Stack
 
 - **TypeScript** - Type safety
+- **Next.js 16 / React / Tailwind CSS** - The website (`frontend/`)
 - **Node.js 24 LTS** - Runtime (`node:24-alpine` in both Dockerfile stages; maintenance LTS since Oct 2026)
 - **Express** - Web framework
 - **PostgreSQL** - Relational database
@@ -56,8 +78,13 @@ Remote: [excellenteam-bootcamp-2026/firewall-Noammazouz](https://github.com/exce
 
 ## Run it from zero (dev stack)
 
-Every step from a fresh clone to a running stack, in order. Run the commands from the **repo root** in Git
-Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
+Every step from a fresh clone to a running stack, in order. Get the code, then run every command from its **`firewall/`
+folder** (the compose files are there) in Git Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`):
+
+```bash
+git clone https://github.com/Noammazouz/Firewall.git
+cd Firewall/firewall
+```
 
 1. **Prerequisites.** Docker Desktop (or Docker Engine + the Compose plugin) and Git. Nothing else for the
    containerised stack. Only if you also want to run the services or tests on the host: Node.js 24 LTS and
@@ -65,7 +92,7 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
 2. **A message broker.** A CloudAMQP (RabbitMQ) instance with the exchange, the queue and its three bindings
    (`<prefix>.rule.create` / `.rule.delete` / `.rule.status`). Nothing in the code creates them; the steps are in
    [`docs/BROKER_SETUP.md`](docs/BROKER_SETUP.md).
-3. **Three env files**, each copied from the `.env.example` next to it and filled in (the examples hold
+3. **Four env files**, each copied from the `.env.example` next to it and filled in (the examples hold
    placeholders only; never commit the real files, they are gitignored):
 
    | Copy | To | Variables to fill in |
@@ -73,6 +100,7 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    | [`.env.example`](.env.example) | `.env.dev` | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB_DEV`, `POSTGRES_DB_PROD`, `CLOUDAMQP_URL`, `RABBITMQ_EXCHANGE`, `RABBITMQ_QUEUE`, `RABBITMQ_ROUTING_PREFIX` |
    | [`node-service/.env.example`](node-service/.env.example) | `node-service/.env.dev` | `ENV`, `PORT`, `DB_HOST`, `DB_PORT`, `DB_CONNECTION_INTERVAL`, `DB_MAX_RETRIES`, `DB_USE_EXPONENTIAL_BACKOFF` |
    | [`python-rule-service/.env.example`](python-rule-service/.env.example) | `python-rule-service/.env.dev` | `ENV`, `LOG_LEVEL`, `DB_HOST`, `DB_PORT` |
+   | [`frontend/.env.example`](frontend/.env.example) | `frontend/.env.dev` | `ENV`, `PORT`, `SERVER_URL`, `FIREWALL_USER_ID` (the example's values work as they are) |
 
    The names must follow the [start-up rules](#start-up-rules-that-keep-dev-and-production-apart) (for dev: no
    `_prod` / `.prod` / `-prod` suffixes), or both services refuse to start.
@@ -84,7 +112,8 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
 
    This one command is the whole start-up. Once `db` passes its healthcheck, the one-shot `migrate` service
    runs `alembic upgrade head` and exits 0 (spec 29); then the one-shot `seed` service creates dev user `1` if it
-   is missing and exits 0 (spec 33). Only then do `python-rule-service` and `backend` start. **There is no manual
+   is missing and exits 0 (spec 33). Only then do `python-rule-service` and `backend` start, and `frontend` starts
+   once `backend` passes its healthcheck (`GET /health`). **There is no manual
    migration and no manual seed step** - do not run `alembic upgrade head` or `npm run db:seed` by hand in this
    flow. (`npm run db:seed` exists for the host-only flow; it is idempotent.)
 5. **Check it came up.** Give the backend a few seconds after `up -d` returns: the dev `backend` runs ts-node
@@ -93,21 +122,35 @@ Bash or a Linux shell (Windows PowerShell 5.1: use `curl.exe`, not `curl`).
    `curl: (52) Empty reply from server` or "connection refused" right after `up` means it is not listening yet -
    wait and retry, it is not a failure.
 
+   Git Bash or a Linux shell:
+
    ```bash
-   docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a   # migrate and seed: exited (0); backend, db, python-rule-service: running
-   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend   # wait for: Firewall API listening on port 3000
+   docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a   # migrate and seed: exited (0); backend and db: healthy; frontend, python-rule-service: running
+   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend | grep "listening on port"   # nothing yet? wait and run it again
    curl http://localhost:3000/health                                     # {"status":"ok"}
    curl -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules       # 200, the rules grouped by type
    ```
+
+   Windows PowerShell:
+
+   ```powershell
+   docker compose --env-file .env.dev -f docker-compose.dev.yml ps -a
+   docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend | Select-String "listening on port"
+   curl.exe http://localhost:3000/health
+   curl.exe -H "X-User-Id: 1" http://localhost:3000/api/firewall/rules
+   ```
+
+   The front end is at <http://127.0.0.1:3001> (the Firewall Rules tab adds, switches and deletes rules; the other tabs describe the system). The first request compiles it and can take
+   10 s or more.
 
    ⚠️ `python-rule-service` consumes the queue named in `.env.dev` and writes a row for each valid message.
 6. **Next:** the endpoints below ([API Endpoints](#api-endpoints)), the curl walk-through in
    [`docs/API_EXAMPLES.md`](docs/API_EXAMPLES.md), the Postman collection in [`docs/postman/`](docs/postman/)
    ([Postman](#postman)), and the tests ([Testing](#testing)). To run every test on the host:
    `./scripts/test-all.sh` (Git Bash / Linux) or `.\scripts\test-all.ps1` (Windows PowerShell). Both need the
-   host tools from step 1 - Node.js 24 with `npm install` run in `node-service/`, and the Python venv in
-   `python-rule-service/venv` with `pip install -r requirements.txt` (see
-   [Running locally](#running-locally-faster-iteration)); they start the dev `db` themselves if it is down.
+   host tools from step 1 - Node.js 24 with `npm ci` run in `node-service/` and `frontend/`, and the Python venv in
+   `python-rule-service/venv` with `pip install -r requirements.txt -r requirements-dev.txt` (`mypy` is in the second
+   file); they start the dev `db` themselves if it is down.
 
 Stop with `docker compose --env-file .env.dev -f docker-compose.dev.yml down` (keeps the `db_data` volume and user 1).
 
@@ -124,6 +167,37 @@ port `3000` is the `backend` container's published port. The agent's `GET` count
 (1000 requests per 15 minutes per IP, spec 30), separate from the write limit (100), so a 5 s poll (180 requests
 per window) is never starved by write traffic.
 
+## The website
+
+The website in `frontend/` shows the rules and changes them through the API. Its tabs: **Overview** (counts), **Firewall
+Rules** (list, add, switch, delete), **API Interface**, **Kernel Modules** and **Logs & Testing** (no log source is
+connected yet; it shows the command that prints the dropped packets in the VM).
+
+**Address:** <http://127.0.0.1:3001>. It answers only to `127.0.0.1` and `localhost`. **There is no login until stage 15.**
+
+**Start it with the whole stack** (step 4 above), **or alone**, with the rest in Docker and only the website on your
+machine. Both use port 3001, so stop the container first:
+
+```bash
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d backend python-rule-service   # the API and the rule service, with the database
+docker compose --env-file .env.dev -f docker-compose.dev.yml stop frontend
+cd frontend && npm ci
+cp -n .env.example .env.dev                                                  # once; keeps a file you already have
+npm run dev                                                                  # http://127.0.0.1:3001
+```
+
+**Settings** (`frontend/.env.dev` or `.env.prod`, all four required; [`frontend/.env.example`](frontend/.env.example) explains them):
+
+| Setting | What it is |
+|---|---|
+| `ENV` | `dev` or `production` |
+| `PORT` | The website's port, 3001 |
+| `SERVER_URL` | Where the API is, for the website's server. The browser never calls it. Compose sets `http://backend:3000` |
+| `FIREWALL_USER_ID` | The user the website acts as until there is a login (the seeded user is `1`) |
+
+A wrong setting stops the server with a message that names it. Its tests need no API and no settings:
+`cd frontend && npm run typecheck && npm test`.
+
 ## Decisions and deviations
 
 Choices this repo makes where the course briefs or the original plan left room, each written down once:
@@ -133,10 +207,13 @@ Choices this repo makes where the course briefs or the original plan left room, 
 | **202 + `operation_id` instead of 201** | Every write route answers `202 {"status":"accepted","operation_id":"<uuid>"}` | Writes are **accepted, not committed**: Node publishes a command; Python applies it later, so Node cannot return created rows or ids | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#4-why-202-does-not-mean-the-database-has-changed) "Why 202 does not mean the database has changed" |
 | **`user_id` in the command payload** | Node puts the `X-User-Id` value into every command as `user_id` | Python scopes every rule SQL by it (`WHERE ... user_id = :user_id`), so a foreign id behaves like a missing one | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#3-why-there-is-exactly-one-configuration-writer) §3, `postgres_rule_repository.py` |
 | **`DATABASE_URI` built from parts** | No env file holds a connection string; each service assembles it from `POSTGRES_*` + its own `DB_HOST` / `DB_PORT` | One copy of the password, percent-encoded parts, a redacted twin for logs | `node-service/src/main/env.ts`, `python-rule-service/src/main/settings.py`, [Connection strings are assembled](#connection-strings-are-assembled-not-stored) |
-| **stdout logging** | Both services log to stdout only, never to files (plan ruling 2) | `docker compose logs` works the same everywhere; Docker's json-file driver rotates at **10 MB × 3** files per container (both compose files) | [Logging](#logging), `docker-compose.dev.yml` / `docker-compose.prod.yml` `x-logging` |
+| **stdout logging** | All services log to stdout only, never to files (plan ruling 2) | `docker compose logs` works the same everywhere; Docker's json-file driver rotates at **10 MB × 3** files per container (both compose files) | [Logging](#logging), `docker-compose.dev.yml` / `docker-compose.prod.yml` `x-logging` |
 | **`ip` / `domain` / `port` spelling** | `?type=` takes exactly `ip`, `domain`, `port` (plan ruling 1); no rename, no alias | One spelling on both sides of the queue (`RuleType`); an unknown `?type=` is a 400 | [Get Rules](#4-get-rules) |
+| **The front end answers only to `127.0.0.1` and `localhost`** | Any other `Host` gets 403, and every page forbids being framed | There is no login until stage 15, and the page can change rules: this keeps out DNS rebinding and clickjacking | `frontend/src/proxy.ts`, `frontend/src/config/hosts.ts`, `frontend/next.config.ts` |
+| **The add form sends only new values** | A value that exists already is reported as "already exists as …" and not sent; after a write the page reads the rules up to 5 times, a second apart, before it says "Applied" | The API accepts a duplicate and changes nothing, and answers 202 before anything is stored | `frontend/src/server/actions/rules.ts` |
 | **mock data dropped** | There is no mock-data script (plan ruling 3) | Dev data is the seeded user `1` plus whatever you create through the API; the system test and Postman clean up after themselves | [Run it from zero](#run-it-from-zero-dev-stack) step 4 |
 | **direction semantics** | IP rules carry `direction` `src` / `dst` / `any`, default `any` (plan rulings 4-6); **domain and port rules always store `any`** and their payloads must not carry the field; **port rules match the destination port only**; **one IP is one rule** with one direction - the unique key stays `(user_id, type, value)`, so a second create of the same IP with another direction is a skipped duplicate | Existing rules and creates without the field behave as before (`any`); the kernel agent reads the field | [Add IP Rules](#1-add-ip-rules), alembic `0003_rule_direction` |
+| **"Skip to content" row (front end)** | The link has its own row above the Navbar, there only while it has the keyboard focus, so it pushes the page down 48 px. Pressing the mouse button hides the row and the page moves back up, so that one click can miss its target; a second click works | It never covers the logo or the Navbar, and takes no space the rest of the time. It affects only someone who presses Tab and then uses the mouse (accepted by the user, 2026-12-27) | [`layout.tsx`](frontend/src/app/layout.tsx) |
 
 
 
@@ -146,8 +223,8 @@ Choices this repo makes where the course briefs or the original plan left room, 
 /
   README.md                   # Project overview
   CHANGELOG.md                # Version history
-  docker-compose.dev.yml       # orchestrates backend + python-rule-service + db (+ test profiles)
-  docker-compose.prod.yml      # orchestrates backend + python-rule-service + db
+  docker-compose.dev.yml       # orchestrates frontend + backend + python-rule-service + db (+ test profiles)
+  docker-compose.prod.yml      # orchestrates frontend + backend + python-rule-service + db
   .env.dev / .env.prod / .env.example   # shared infra only: POSTGRES_USER/PASSWORD/DB and the broker (CLOUDAMQP_URL, RABBITMQ_EXCHANGE/QUEUE/ROUTING_PREFIX)
   docs/                       # Guides and documentation
     QUICK_START.md
@@ -196,7 +273,17 @@ Choices this repo makes where the course briefs or the original plan left room, 
       unit/                   # Domain & application tests
       integration/            # API integration tests
       fixtures/                # Test helpers & data
-  scripts/                     # test-all.sh / test-all.ps1 - run both services' suites
+  scripts/                     # test-all.sh / test-all.ps1 - run every suite (node-service, frontend, python-rule-service)
+  frontend/                    # Next.js 16 web front end, port 3001
+    .env.dev / .env.prod / .env.example   # its own four settings, never the shared credentials
+    Dockerfile                 # targets: development (hot reload), production (standalone server, non-root)
+    scripts/                   # launchers behind `npm run dev` and `npm start`
+    src/server/                # server-only code: env.ts, Logger.ts, firewallApi.ts (the only caller of the API), actions/ (writes)
+    src/config/                # texts, tabs and links for the browser, and the port rule the launcher shares with env.ts
+    src/components/            # layout/ (Navbar, TabsBar, MainView, Footer), tabs/ (one component per tab), rules/ and overview/
+    src/app/                   # pages
+    src/proxy.ts               # 403 for an unknown host name, 404 for a wrong ?tab= on the home page
+    tests/                     # Jest (497); system/ writes to the dev stack (npm run test:system)
   python-rule-service/         # Python rule-processing service (Phase 6+) - its own container
     Dockerfile                 # Multi-stage build (builder -> production), non-root
     .dockerignore
@@ -210,11 +297,11 @@ Choices this repo makes where the course briefs or the original plan left room, 
       application/             # ports/ + use_cases/
       adapters/inbound/rabbitmq/       # aio-pika consumer, Pydantic message contract, message handler
       adapters/outbound/persistence/   # SQLAlchemy models + PostgresRuleRepository + PostgresProcessedOperationRepository
-    tests/                     # unit/ (613, no db, no broker) + integration/ (40, real Postgres) + fixtures/
+    tests/                     # unit/ (629, no db, no broker) + integration/ (40, real Postgres) + fixtures/
     venv/                      # gitignored, local only
 ```
 
-`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay at the repo root.
+`node-service/` and `python-rule-service/` are independent, separately-dependencied sibling projects, each owning its own `Dockerfile` (its own container) and each wired into both compose stacks. The compose files, `.env.*`, and `docs/` describe the whole *system* - how the independently-built containers run together - and stay in the `firewall/` folder.
 
 The Python container publishes no ports and serves no HTTP traffic: it validates its configuration, confirms Postgres is reachable from inside the compose network, logs `service.ready`, then connects to RabbitMQ (CloudAMQP) and consumes **three command families** from its queue (`src/adapters/inbound/rabbitmq/`): `create_rules` (ip, domain or port), `delete_rules` and `set_rule_status`. Each message is validated with Pydantic, its routing key is checked against its `command_type` (a mismatch is rejected with fixed text; the received key is never logged), it is converted to trusted domain objects, and `dispatch.py` hands it to exactly one use case (`ApplyCreateRulesCommandUseCase`, `ApplyDeleteRulesCommandUseCase`, `ApplySetRuleStatusCommandUseCase`) - no rule behaviour lives in the adapter. The use case writes to Postgres inside one transaction together with its `processed_operations` ledger row (insert-first, keyed on `operation_id`), and the message is acknowledged only after the commit. **Ownership:** delete and status are one SQL statement each with `AND user_id = <the command's user>`, so a rule another user owns is indistinguishable from a missing one; when none of the ids are the user's the command fails with `RULES_NOT_FOUND` (fixed text, ids only in the log line, capped at 50), the failure is raised inside the transaction block and the ledger row rolls back with it, and the message is nacked without requeue. Ids repeated in one command count once (`[5, 5]` is one rule). **Size limit:** a command carries at most **100** `values` (a create) or `ids` (a delete / status change), counted as sent; 101 is rejected at the contract as `INVALID_MESSAGE` (field paths only) and never reaches SQL, so an oversized command cannot be requeued as a "temporary" database failure forever. Node enforces the same limit as an HTTP 400 before publishing (spec 22). A semantic failure never stops the consumer; a redelivered `operation_id` is recognised by the ledger, skips `rules` entirely and is acked; a malformed message (bad JSON, schema, IPv4, unknown user) is nacked and not requeued; a temporary database failure is nacked **with** requeue and the consumer pauses (cancels its consumer tag, probes `SELECT 1` every 5 s, then resumes); an unexpected error is requeued once and dropped if the redelivery fails too. Node stays the only public surface, and a misconfigured rule service fails visibly at startup.
 
@@ -283,7 +370,7 @@ contains broker text. The `operation_id` in the 202 body is the same id logged b
 
 **Docker Compose is the reference way to run this project**, and the only way anything resembling production runs. Postgres always runs in a container. The application itself can additionally be run directly on the host during development, against that containerised database - see [Running locally](#running-locally-faster-iteration) below.
 
-The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, format, database seeding - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the repo root, where the compose and shared env files live.
+The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, isolated from the Python service in `python-rule-service/`). Its `npm` scripts cover only this service's own work - build, test, lint, format, database seeding - and run from inside `node-service/`. Anything that orchestrates the *stack* is a plain `docker compose` command run from the `firewall/` folder, where the compose and shared env files live.
 
 ### Prerequisites
 
@@ -294,16 +381,17 @@ The Node.js API lives in `[node-service/](node-service/)` (own `package.json`, i
 
 ### Environment Files
 
-Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **each** of the three locations below (repo root, `node-service/`, `python-rule-service/`) and fill in real values. `docker-compose.dev.yml`/`.prod.yml` load both files per service (`env_file:` accepts a list) so the container sees the union of both.
+Each service manages its own config - copy each `.env.example` to `.env.dev` (and `.env.prod` before deploying) at **each** of the four locations below (the `firewall/` folder, `node-service/`, `python-rule-service/`, `frontend/`) and fill in real values. For `backend` and `python-rule-service`, `docker-compose.dev.yml`/`.prod.yml` load both the root file and the service's own (`env_file:` accepts a list) so the container sees the union of both. The `frontend` container gets **only** `frontend/.env.dev` / `.env.prod`.
 
 
 | File                                                                     | Purpose                                                                                                                                                                                                                                               | Committed?   |
 | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `.env.example` / `node-service/.env.example` / `python-rule-service/.env.example` | Document every variable with placeholder values, for onboarding                                                                                                                                                                                       | ✅ committed  |
+| `.env.example` / `node-service/.env.example` / `python-rule-service/.env.example` / `frontend/.env.example` | Document every variable with placeholder values, for onboarding                                                                                                                                                                                       | ✅ committed  |
 | `.env.dev`                                                               | **Shared** credentials and broker settings - `POSTGRES_USER`/`POSTGRES_PASSWORD` plus both database names `POSTGRES_DB_DEV`/`POSTGRES_DB_PROD`, and `CLOUDAMQP_URL` (a credential) with `RABBITMQ_EXCHANGE`/`RABBITMQ_QUEUE`/`RABBITMQ_ROUTING_PREFIX`, read by the `db` container and by **both** services' config modules. Dev and production use different queues and prefixes. The single copy of each secret in the repo | ❌ gitignored |
 | `node-service/.env.dev`                                                  | This service's **own** config - `PORT`, retry settings, and its `DB_HOST`/`DB_PORT`                                                                                                                                                                   | ❌ gitignored |
+| `frontend/.env.dev`                                                      | The front end's four settings, explained in `frontend/.env.example`. It never receives the shared credentials. Compose overrides `SERVER_URL` with `http://backend:3000` | ❌ gitignored |
 | `python-rule-service/.env.dev`                                           | Same idea for the Python service - `LOG_LEVEL` and its own `DB_HOST`/`DB_PORT`                                                                                                                                                                        | ❌ gitignored |
-| `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists                                                                                                | ❌ gitignored |
+| `.env.prod` / `node-service/.env.prod` / `python-rule-service/.env.prod` / `frontend/.env.prod` | Same split, production values (`ENV=production`, `DB_USE_EXPONENTIAL_BACKOFF=true`); the password is a placeholder until a real prod deployment exists                                                                                                | ❌ gitignored |
 
 
 
@@ -350,14 +438,14 @@ Why parts rather than one URI:
 
 ### Development
 
-Project-level commands are plain `docker compose`, run **from the repo root**. They are
+Project-level commands are plain `docker compose`, run **from the `firewall/` folder**. They are
 not wrapped in npm scripts on purpose: these commands orchestrate Postgres and the Python
 service as well as the Node one, so requiring a Node package manager to start them would
 make `npm` a prerequisite for operating a stack that Docker is supposed to make
 self-sufficient.
 
 ```bash
-docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build   # backend + db, on http://localhost:3000
+docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build   # everything: API on http://localhost:3000, front end on http://127.0.0.1:3001
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db        # just the database
 docker compose --env-file .env.dev -f docker-compose.dev.yml down            # stop (keeps the db_data volume)
 docker compose --env-file .env.dev -f docker-compose.dev.yml run --rm test   # Node suite in a one-off container - can time out under load, see Testing
@@ -371,6 +459,8 @@ get a running container with the wrong database. Setting these as Compose defaul
 root `.env` does not work either - `COMPOSE_ENV_FILES` *replaces* `.env` rather than
 redirecting it, so `COMPOSE_FILE` stops being read the moment you set it.
 `docker-compose.dev.yml` targets the Dockerfile's `builder` stage (full dev toolchain) and bind-mounts the whole project into the container, so any edit - source, tests, lint/jest config - takes effect immediately. `nodemon --legacy-watch` handles the hot reload (`--legacy-watch` because Docker's bind-mount file events don't reliably reach the default watcher, especially on Windows hosts). Postgres is reachable from the host at `localhost:5433` (DBeaver, pgAdmin, etc.) to avoid colliding with a locally-installed Postgres. **In pgAdmin, register the server as host `localhost`, port `5433`** - not the default 5432: a native Postgres on 5432 can hold an old `firewall_dev` (drizzle-built, without `processed_operations`), and you would be looking at the wrong database (found during the Project 9 end-to-end trace).
+
+The `frontend` container works the same way: `./frontend` is mounted over `/app`, and a saved change shows up after a few seconds. Next.js finds it by polling, which only this compose file switches on (`WATCH_POLLING`). `node_modules` and `.next` are anonymous volumes, so after a change to `frontend/package-lock.json` run `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build -V frontend`.
 
 Since `node-service/` is bind-mounted, every `package.json` script is runnable against the live dev container, not just `dev`/`test`. The mount is `./node-service:/app`, so `/app` *is* the service directory and the container's `WORKDIR` already points at the `package.json` - no `-w` needed:
 
@@ -389,6 +479,8 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d db   # databa
 cd node-service && npm run dev                                          # app on the host
 ```
 
+The front end can run on the host too, see [The website](#the-website).
+
 The Python consumer can run on the host the same way (Git Bash; `venv/bin/python` outside Windows). `PYTHONPATH=src` is required here - pytest gets it from `pyproject.toml` and the Dockerfile sets it, but a bare `python -m main` does not:
 
 ```bash
@@ -399,9 +491,9 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 ⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them. An *unreachable* broker is different: Node logs `Message broker unavailable at startup - starting degraded`, starts anyway, answers `POST /api/firewall/ips` with **503** `MESSAGE_BROKER_UNAVAILABLE`, and reconnects on the next publish (one attempt per request, 5 s timeout, no backoff).
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 585 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 633 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
-How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the repo-root `.env.dev` (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
+How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the `.env.dev` of the `firewall/` folder (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
 ### Debugging (breakpoints and variable inspection)
 
@@ -468,14 +560,14 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml --profile debug rm 
 **Route B — step through the domain logic under a test.** This is where the interesting variable flow lives (`domain/entities.py`, `main/boundary.py`, and the message handler in `adapters/inbound/rabbitmq/handler.py`, which is tested with a fake message and no broker), and it needs no containers except the database:
 
 1. Ctrl+Shift+P → **Python: Select Interpreter** → `python-rule-service/venv/Scripts/python.exe`. `settings.json` already names it, but the venv sits one level below the workspace root so automatic discovery never finds it — select it once by hand.
-2. Open the **Testing** panel (flask icon). 653 tests appear under `tests/unit` and `tests/integration`.
+2. Open the **Testing** panel (flask icon). 669 tests appear under `tests/unit` and `tests/integration`.
 3. Right-click any test → **Debug Test**. Breakpoints in the source it calls will hit.
 
 The `tests/integration` tests need the database up (`up -d db`); the unit tests need nothing.
 
 #### Three things that silently break breakpoints
 
-- **Path mapping.** Compose bind-mounts `./node-service` to `/app`, so a Node attach config needs `"localRoot": "${workspaceFolder}/node-service"` — pointing it at the repo root maps `/app/src/...` to a path that does not exist, and every breakpoint stays a hollow grey circle with no error printed anywhere. The Python configs map `python-rule-service/src` to `/app/src` for the same reason (`PYTHONPATH=/app/src`). **A solid red dot means bound; hollow grey means the debugger could not find your file.**
+- **Path mapping.** Compose bind-mounts `./node-service` to `/app`, so a Node attach config needs `"localRoot": "${workspaceFolder}/node-service"` — pointing it at the `firewall/` folder maps `/app/src/...` to a path that does not exist, and every breakpoint stays a hollow grey circle with no error printed anywhere. The Python configs map `python-rule-service/src` to `/app/src` for the same reason (`PYTHONPATH=/app/src`). **A solid red dot means bound; hollow grey means the debugger could not find your file.**
 - **Frozen modules.** CPython 3.11+ ships a precompiled stdlib that `pydevd` cannot instrument, and debugpy warns at startup that it may miss breakpoints. The compose command passes `-Xfrozen_modules=off`.
 - **Wrong interpreter.** The system `C:\Python314` install has none of this project's dependencies. To check which one a shell is using: `python -c "import sys; print(sys.prefix != sys.base_prefix)"` — `True` means a virtualenv is active. Do not judge by `sys.executable` or by paths in a stack trace: a venv reuses the base interpreter's standard library, so `C:\Python314\Lib\...` appears in tracebacks *from inside the venv too*.
 
@@ -491,13 +583,13 @@ Every debugger port is published as `127.0.0.1:<port>:<port>`, not `<port>:<port
 > "After Project 9" (`docs/plans/project9-ralph-plan.md`, rows 1 and 1a).
 
 ```bash
-docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build   # backend + db on http://localhost:3000
+docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build   # API on http://localhost:3000, front end on http://127.0.0.1:3001
 docker compose --env-file .env.prod -f docker-compose.prod.yml down            # stop and remove the containers; the db_data volume stays (only `down -v` removes it)
 ```
 
 Before any production run, `.env.prod` needs a **real, unique** `POSTGRES_PASSWORD` - a copied `.env.example` keeps its placeholder, and nothing checks for it.
 
-`docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, runs the one-shot `migrate` service before `backend` and `python-rule-service` start (see "Database schema" below), applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly.
+`docker-compose.prod.yml` targets the `production` stage (no dev tooling, no source mount, runs as a non-root user), sets `restart: unless-stopped`, gates `backend`'s startup on a real Postgres healthcheck (`pg_isready`) in addition to the app's own connection-retry logic, runs the one-shot `migrate` service before `backend` and `python-rule-service` start (see "Database schema" below), applies modest CPU/memory limits, and does **not** expose Postgres's port to the host - nothing outside the Docker network should reach production Postgres directly. `frontend` starts after `backend` is healthy and is published on `127.0.0.1` only, because it has no login yet.
 
 ### Database schema (alembic)
 
@@ -595,7 +687,7 @@ Queue IPv4 addresses for the blacklist or whitelist. The request is validated, p
 }
 ```
 
-`direction` (optional, IP rules only) is `"src"`, `"dst"` or `"any"` and defaults to `"any"`; anything else is **400** before anything is published. Domain and port rules have no direction. `GET /rules` returns `direction` on every rule.
+`direction` (optional, IP rules only) is `"src"`, `"dst"` or `"any"` and defaults to `"any"`; anything else is **400** before anything is published. Domain and port rules have no direction: a `direction` sent to `/domains` or `/ports`, whatever its value, is **400** `VALIDATION_ERROR`. `GET /rules` returns `direction` on every rule.
 
 **Response (202 Accepted):**
 
@@ -745,7 +837,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 - **mode**: Must be `"blacklist"` or `"whitelist"`
 - **values**: Non-empty array of at most **100** items, counted as sent (duplicates count)
 - **IPs**: Valid IPv4 format (e.g., `192.168.1.1`)
-- **Domains**: Must have extension, no protocol/path/port (e.g., `example.com`)
+- **Domains**: Two or more labels separated by dots, each 1-63 letters, digits or hyphens and not starting or ending with a hyphen; the last label is not only digits, so `1.2.3.4` is refused; no protocol/path/port (e.g., `example.com`)
 - **Ports**: Integer between 1 and 65535
 - **ids**: Non-empty array of at most **100** integers, each in 1..2 147 483 647 (`rules.id` is a Postgres `serial`)
 - **active**: Boolean (`true` or `false`)
@@ -785,13 +877,13 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **585 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 653 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **633 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 497 in `frontend/` and 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 **System test (needs the live stack, not part of `npm test`):** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `cd node-service && npm run test:system`. It creates, deactivates and deletes one IP rule (`203.0.113.110`) through the real gateway, the CloudAMQP broker, `python-rule-service` and the database, polling `GET /rules` for each result (30 s per step). A step that times out names the step and its 202 `operation_id`, with a hint per step: `self-heal` / `create` ask whether `python-rule-service` is running and bound to the queue; `deactivate` / `delete` say the consumer already applied the create, so the command was published or applied wrongly - look for that `operation_id` in the `python-rule-service` logs (the backend logs the request line, not the id). Every request has a 10 s timeout (`REQUEST_TIMEOUT_MS`): a gateway that accepts the connection and never answers fails with "the gateway did not answer within 10 s", not jest's bare timeout. Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`, the seeded user). It consumes real queue messages.
 
-- **Domain layer**: 136 tests (value objects validation, incl. the 82-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
-- **Application layer**: 45 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)
-- **Integration/E2E API tests**: 217 tests (full request/response cycle; a malformed or oversized body -> 400 `INVALID_JSON` / 413 `PAYLOAD_TOO_LARGE`, an unknown route -> 404 `ROUTE_NOT_FOUND`, never echoing input; every write route: 202 + `operation_id`, 400 + nothing published for each malformed case, the 100-item bound incl. the five `*_too_many*.json` contract files, 503 on a failed publish, and the routing key per command family through the real publisher; `GET /rules` rejecting an unknown `?type=` or a missing identity with 400; a foreign `Origin` -> 403 `CORS_ORIGIN_DENIED` on every method incl. the `OPTIONS` preflight, no CORS header, nothing published, logged at `warn` without the origin)
+- **Domain layer**: 147 tests (value objects validation, incl. the 93-case cross-language contract `contracts/value-object-cases.json` shared with the Python service)
+- **Application layer**: 44 tests (`GetRulesUseCase`, and the five `Publish…UseCase`s: every value validated before an id is generated, domains normalized, each built command deep-equal to its `contracts/commands/valid/` file)
+- **Integration/E2E API tests**: 255 tests (full request/response cycle; a malformed or oversized body -> 400 `INVALID_JSON` / 413 `PAYLOAD_TOO_LARGE`, an unknown route -> 404 `ROUTE_NOT_FOUND`, never echoing input; every write route: 202 + `operation_id`, 400 + nothing published for each malformed case, the 100-item bound incl. the five `*_too_many*.json` contract files, 503 on a failed publish, and the routing key per command family through the real publisher; `GET /rules` rejecting an unknown `?type=` or a missing identity with 400; a foreign `Origin` -> 403 `CORS_ORIGIN_DENIED` on every method incl. the `OPTIONS` preflight, no CORS header, nothing published, logged at `warn` without the origin)
 - **HTTP adapter**: 15 tests (`isBodyParserError` - accepts only the two body-parser error types it answers; `CorsOriginDeniedError` - fixed code and message)
 - **Persistence**: 30 tests (`PostgresRuleRepository` row-to-rule mapping incl. `direction`; the `Database` singleton guard and `init()` idempotence; the connection retry loop - fixed and exponential waits, giving up after `DB_MAX_RETRIES` - and non-empty connection-failure messages; `QueryLogger` logging no parameter values; the Drizzle `rules` foreign key and unique index)
 - **Messaging adapter**: 41 tests (`RabbitMqCommandPublisher` with `amqplib` mocked - no broker connection; lazy single-flight reconnect, a failed attempt closes the connection it opened, `error`/`close` events, connect timeout, `mandatory` + `messageId`, an unroutable `basic.return` -> 503 matched by `messageId`, one routing key per command type; a late event from a replaced channel is ignored, a stale connection that will not close is only warned about)
@@ -810,7 +902,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm ru
 ```
 
 **The test gate is the host run** - `cd node-service && npm test`, or `./scripts/test-all.sh` / `.\scripts\test-all.ps1`
-for both services. The containerised `run --rm test` runs the same 585 Node tests, but on Windows bind mounts it
+for all projects. The containerised `run --rm test` runs the same 633 Node tests, but on Windows bind mounts it
 can show a few wall-clock timeouts under load (measured 2026-12-16: 584/585, 580/584, 584/585 - every failing
 suite passes alone; carried, user ruling Q26). Treat a red container run as "re-run on the host", not as a failure.
 

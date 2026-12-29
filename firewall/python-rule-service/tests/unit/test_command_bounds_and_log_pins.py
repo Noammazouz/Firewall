@@ -28,6 +28,7 @@ from domain.entities import FirewallRule
 from domain.enums import RuleMode, RuleType
 from domain.non_empty_list import NonEmptyList
 from domain.value_objects.domain import Domain
+from domain.value_objects.ip_address import IPv4Address
 from domain.value_objects.rule_id import RuleId
 from fixtures.fake_processed_operation_repository import FakeProcessedOperationRepository
 from fixtures.fake_rule_repository import FakeRuleRepository
@@ -303,15 +304,16 @@ def test_a_stored_domain_is_a_duplicate_of_the_same_domain_and_is_not_stored_aga
     assert len(repository.stored) == 1
 
 
-def test_an_ip_rule_does_not_block_a_domain_that_looks_like_the_same_ipv4() -> None:
-    ip_rule = _rule(7)
-    ip_rule.value = "1.2.3.4"
-    repository = FakeRuleRepository(stored=[ip_rule])
-    domains = NonEmptyList(Domain.parse("1.2.3.4").unwrap(), ())
+def test_a_stored_domain_that_looks_like_an_ipv4_does_not_block_the_same_ip() -> None:
+    # A domain such as 1.2.3.4 can no longer be created (plan ruling 18), but one stored before stays.
+    old_domain_rule = _rule(7, rule_type=RuleType.DOMAIN)
+    old_domain_rule.value = "1.2.3.4"
+    repository = FakeRuleRepository(stored=[old_domain_rule])
+    addresses = NonEmptyList(IPv4Address.parse("1.2.3.4").unwrap(), ())
 
-    saved = AddRulesUseCase(repository).execute(domains, RuleMode.BLACKLIST, _USER)
+    saved = AddRulesUseCase(repository).execute(addresses, RuleMode.BLACKLIST, _USER)
 
-    assert [(rule.type, rule.value) for rule in saved] == [(RuleType.DOMAIN, "1.2.3.4")]
+    assert [(rule.type, rule.value) for rule in saved] == [(RuleType.IP, "1.2.3.4")]
     assert sorted(rule.type.value for rule in repository.stored) == ["domain", "ip"]
 
 

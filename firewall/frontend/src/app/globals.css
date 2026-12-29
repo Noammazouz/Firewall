@@ -1,0 +1,9 @@
+@import 'tailwindcss';
+
+@layer base {
+  /* The text colour: whatever the background is, the outline is as visible as the text on it. */
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+}

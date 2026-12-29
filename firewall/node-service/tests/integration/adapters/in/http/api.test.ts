@@ -165,7 +165,7 @@ describe('Firewall API E2E Tests', () => {
         .expect(400);
 
       expect(response.body.status).toBe('error');
-      expect(response.body.code).toBe('VALIDATION_ERROR');
+      expect(response.body.code).toBe('INVALID_PORT');
     });
 
     it('should reject port 0', async () => {

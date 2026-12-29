@@ -8,12 +8,13 @@ from domain.enums import RuleType
 from domain.errors import ApplicationError, ErrorCode
 from domain.value_objects._bounded import bounded_repr
 
-# Same rule as the Node service's Domain (node-service/src/domain/value-objects/Domain.ts):
-# 1-63 chars per label, no leading/trailing hyphen on the first label, at least one dot.
-# Node's pattern is ported with the repeated group made non-capturing (identical matches, no
-# per-repetition capture bookkeeping on a 100 000-character input), so the two services accept
-# exactly the same set - the cross-language contract (ruling 10) is what proves it.
-_DOMAIN_PATTERN = re.compile(r"(?!-)[a-zA-Z0-9-]{1,63}(?<!-)(?:\.[a-zA-Z0-9-]{1,63})+")
+# Same rule as the Node service's Domain (node-service/src/domain/value-objects/Domain.ts): at
+# least one dot; every label is 1-63 letters, digits or hyphens and neither starts nor ends with
+# a hyphen; the last label is not only digits, so nothing shaped like an IPv4 address is a
+# domain. Checked label by label, so the time grows linearly with the input. The cross-language
+# contract (ruling 10) proves the two services accept the same set.
+_LABEL_PATTERN = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
+_DIGITS_ONLY_PATTERN = re.compile(r"[0-9]+")
 
 # ECMAScript WhiteSpace + LineTerminator (ECMA-262 section 12.2 and 12.3): exactly what
 # JavaScript's String.prototype.trim() removes - which Node's Domain uses. Python's
@@ -32,12 +33,13 @@ def _js_trim(text: str) -> str:
 
 
 def _is_valid(trimmed: str) -> bool:
-    if not trimmed:
-        return False
-    if "://" in trimmed or "/" in trimmed or ":" in trimmed:
-        return False
+    labels = trimmed.split(".")
     # fullmatch, not match: Python's `$` would also accept a trailing newline.
-    return bool(_DOMAIN_PATTERN.fullmatch(trimmed))
+    return (
+        len(labels) > 1
+        and all(_LABEL_PATTERN.fullmatch(label) for label in labels)
+        and not _DIGITS_ONLY_PATTERN.fullmatch(labels[-1])
+    )
 
 
 @dataclass(frozen=True)

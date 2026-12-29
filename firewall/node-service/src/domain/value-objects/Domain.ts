@@ -1,6 +1,10 @@
 import { ValidationError } from '../errors/ValidationError';
 
 export class Domain {
+  /** 1-63 letters, digits or hyphens, neither starting nor ending with a hyphen. */
+  private static readonly LABEL = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+  private static readonly DIGITS_ONLY = /^[0-9]+$/;
+
   private readonly value: string;
 
   constructor(domain: string) {
@@ -16,17 +20,14 @@ export class Domain {
 
   static isValid(domain: string): boolean {
     const trimmed = domain.trim();
-    if (!trimmed || trimmed.length === 0) {
-      return false;
-    }
-
-    if (trimmed.includes('://') || trimmed.includes('/') || trimmed.includes(':')) {
-      return false;
-    }
-
-    // Must contain at least one dot and have valid labels
-    const domainRegex = /^(?!-)[a-zA-Z0-9-]{1,63}(?<!-)(\.[a-zA-Z0-9-]{1,63})+$/;
-    return domainRegex.test(trimmed);
+    // At least one dot, every label valid (which also refuses a scheme, path or port), and a
+    // last label that is not only digits, so nothing shaped like an IPv4 address is a domain.
+    const labels = trimmed.split('.');
+    return (
+      labels.length > 1 &&
+      labels.every(label => Domain.LABEL.test(label)) &&
+      !Domain.DIGITS_ONLY.test(labels[labels.length - 1])
+    );
   }
 
   toString(): string {

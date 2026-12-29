@@ -2,13 +2,14 @@
 
 ## Test Coverage
 
-**1238 tests across two services.** They are separate toolchains with different rules about
+**1799 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **585** across 41 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
-| `python-rule-service/` | **613** unit | pytest | ❌ no — nor a broker, nor any environment variable |
+| `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `frontend/` | **497** across 19 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
+| `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
 
 ### Run everything at once
@@ -20,12 +21,12 @@ what they need to run — the split matters more than the total.
 .\scripts\test-all.ps1     # Windows PowerShell 5.1
 ```
 
-Either one runs both suites, starts the dev database if it is down, waits for `pg_isready`
-rather than sleeping a guessed interval, and exits non-zero if either suite fails. They live
-at the repo root rather than in `package.json` so that running Python tests does not require
+Either one runs all the suites and the front end's type check, starts the dev database if it is down, waits for `pg_isready`
+rather than sleeping a guessed interval, and exits non-zero if any suite fails. They live
+in `scripts/` of the `firewall/` folder rather than in `package.json` so that running Python tests does not require
 npm.
 
-## Node service — 585 tests, 41 suites
+## Node service — 633 tests, 43 suites
 
 ### Test Structure
 
@@ -83,6 +84,8 @@ node-service/tests/
     ├── unknownRoute.test.ts         # Spec 27: any unmatched path or method -> JSON 404 ROUTE_NOT_FOUND, path never echoed
     ├── rateLimits.test.ts           # Spec 30: separate read (1000) and write (100) counters, 429 body, each write method counts as a write
     ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
+    ├── inputRules.test.ts           # Spec 39: refused ports, domains and `direction`, with the accepted limits
+    ├── successCases.test.ts         # Spec 39 (R28): varied successful input for domains, ports, delete, status and GET
     ├── writeRoutes.test.ts          # All five write routes: 202 / 400 + nothing published / 503, the 100-item bound
     ├── writeRoutesRouting.test.ts   # Real adapter: one routing key per command family; unroutable return -> 503
     ├── brokerUnavailable.test.ts    # Real adapter, amqplib always rejecting: degraded start still answers 503
@@ -133,7 +136,33 @@ cd node-service && npm run test:system
 
 ---
 
-## Python service — 653 tests
+## Front end — 497 tests, 19 suites
+
+Run with `npm test` or `npm run test:coverage` in `frontend/`. `jest.config.ts` fails below 100% statement coverage of `src/`.
+
+| File in `frontend/tests/unit/` | Tests | What it pins |
+|---|---|---|
+| `server/env.test.ts` | 52 | Each variable valid, missing, of the wrong type and at both limits; every wrong name in one message, no value in it; the API paths equal the routes `node-service` registers |
+| `server/Logger.test.ts` | 12 | Format and level for dev and production, the `console.*` takeover, one instance when the module loads twice, stacks, circular objects, no endless loop |
+| `instrumentation.test.ts` | 7 | The start line, `exit(1)` on wrong settings, a failed request logged without headers or query string |
+| `config/wholeNumber.test.ts` | 17 | The number rule shared by `env.ts` and `checkPort.mjs` |
+| `config/checkPort.test.ts` | 8 | A missing or wrong `PORT` ends the process with exit code 1 before the server starts, loaded with `node --import` as in the production image |
+| `scripts/launcher.test.ts` | 11 | `npm run dev` / `npm start` as real processes: a missing `.env.dev`, a wrong `PORT`, the exit code of Next.js, listening on `127.0.0.1` only |
+| `config/navigation.test.ts` | 21 | Which tab a value of `?tab=` selects: Overview when it is missing, none when it is empty, repeated, unknown or hostile; the links, the `/rules` redirect |
+| `proxy.test.ts` | 19 | A wrong `?tab=` becomes the not-found page, every tab goes through, and only the built files are left out |
+| `proxyHosts.test.ts` | 32 | Only `127.0.0.1` and `localhost` are answered, a request without `Host` is refused, no request header switches the check off, the two framing headers |
+| `config/ruleValues.test.ts` | 106 | The form's checks give the API's result on every case of `contracts/value-object-cases.json`; splitting, duplicates, ports typed as text |
+| `server/actions/rules.test.ts` | 77 | The server actions with the real API client: path and body of every type, mode and direction; bad input makes no request; the reads after a write; "already exists"; a text for each failure |
+| `components/writes.test.tsx` | 52 | The add form and the switch and delete buttons: fields per type, wrong values, 100 and 101, one request for a double click, the announcements, the input kept on a failure, the old result removed when a write starts, the focus after a write, the rule named in each message, the box of fixed height that keeps the list in its place, the second and later clicks ignored, on Add too, and Delete in the question disabled while its rule has a request |
+| `components/ruleListControls.test.tsx` | 6 | From the list as the Rules tab shows it: the switch and the delete button of one rule among several send that rule's own ID and state |
+| `server/firewallApi.test.ts` | 23 | The API client against a real local server: the user header, every failure kind, the 5 s limit, a missing or unknown field, extra fields, an empty set, the answer in the kernel agent's fixture, never a cached answer |
+| `components/rules.test.tsx` | 15 | The rules list and the Overview counts: every type, mode and state, the empty state, each failure text, a value that looks like HTML, the three directions of an IP rule |
+| `components/apiRoutes.test.ts` | 1 | The API Interface tab lists exactly the routes of `node-service` |
+| `components/tabs.test.tsx` | 5 | What each of the five tabs shows: the list, the summary, a row per route with its example on one line in a box that scrolls, what a 202 means, and the texts about the kernel and the logs |
+| `components/layout.test.tsx` | 13 | Navbar, TabsBar and Footer have every link; each tab is the only one shown and the only one marked in each navigation |
+| `app/pages.test.tsx` | 20 | Every page rendered on the server: one main heading, title, description, landmarks in order, the tabs bar, the Tab key reaches the skip link first and its target takes the focus; a wrong value shows no tab and is never printed |
+
+## Python service — 669 tests
 
 ```
 python-rule-service/tests/
@@ -141,7 +170,7 @@ python-rule-service/tests/
 │   ├── fake_rule_repository.py          # In-memory stand-in for RuleRepositoryPort
 │   ├── fake_processed_operation_repository.py # Records record_if_new calls; False for a seen id
 │   └── fake_session.py                  # Session stand-in recording commit/rollback
-├── unit/                                # 613 tests - no database, no broker
+├── unit/                                # 629 tests - no database, no broker
 │   ├── test_settings.py                 # Config validation, dev/prod split (database and broker), redaction
 │   ├── test_ip_address.py               # IPv4 value object
 │   ├── test_add_ip_rules_use_case.py    # Use case against the fake repository
@@ -186,8 +215,8 @@ problem you would assume:
 ```bash
 cd python-rule-service
 set -a; source ../.env.dev; source .env.dev; set +a
-./venv/Scripts/python.exe -m pytest -v          # all 653; needs the database
-./venv/Scripts/python.exe -m pytest tests/unit  # 613; needs no database or broker
+./venv/Scripts/python.exe -m pytest -v          # all 669; needs the database
+./venv/Scripts/python.exe -m pytest tests/unit  # 629; needs no database or broker
 ```
 
 In a container, against the containerised database:
@@ -221,6 +250,47 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
+**Stage 13 spec 45, 2026-12-28 (measured with `jest --json`):** the front end has 497 (+1: `pages` 19 -> 20); Node and Python are unchanged.
+Repo total 633 + 497 + 669 = 1799. The note below is the measurement before it.
+
+**Stage 13 spec 44 after its fourth review, 2026-12-28 (measured with `jest --json`):** the front end has 496 (+5: `writes` 47 -> 52); Node and Python are unchanged.
+Repo total 633 + 496 + 669 = 1798. The note below is the measurement before it.
+
+**Stage 13 spec 44 after its third review, 2026-12-27 (measured with `jest --json`):** the front end has 491 (+3: `writes` 44 -> 47); Node and Python are unchanged.
+Repo total 633 + 491 + 669 = 1793. The note below is the measurement before it.
+
+**Stage 13 spec 44 after its second review, 2026-12-27 (measured with `jest --json`):** the front end has 488 (+8: `writes` 36 -> 44); Node and Python are unchanged.
+Repo total 633 + 488 + 669 = 1790. The note below is the measurement before it.
+
+**Stage 13 spec 44 after its review, 2026-12-27 (measured with `jest --json`):** the front end has 480 (+20: `writes` 23 -> 36, new `ruleListControls` 6, `actions/rules` 76 -> 77);
+Node and Python are unchanged. Repo total 633 + 480 + 669 = 1782. The note below is the measurement before it.
+
+**Stage 13 spec 44, after Q19 b and c, 2026-12-27:** the front end has 460 (+1: `proxyHosts` 31 -> 32); Node and Python are unchanged.
+Repo total 633 + 460 + 669 = 1762. The note below is the measurement before it.
+**Stage 13 spec 44, 2026-12-27 (measured with `jest --json`):** the front end has 459 (+236: new `ruleValues` 106, `actions/rules` 76, `proxyHosts` 31, `writes` 23); Node and
+Python are unchanged. Repo total 633 + 459 + 669 = 1761. `npm run test:system` in `frontend/` (3 tests, real broker) is not counted. The note below is the measurement before it.
+**Stage 13 spec 43 after its review, 2026-12-27 (measured with `jest --json`):** the front end has 223 (+8: `tabs` 5, `firewallApi` 21 -> 23, `rules` 14 -> 15); Node and
+Python are unchanged. Repo total 633 + 223 + 669 = 1525. The note below is the measurement before it.
+
+**Stage 13 spec 43, 2026-12-27 (measured with `jest --json`):** the front end has 215 (+36: `firewallApi` 21, `rules` 14, `apiRoutes` 1); Node and
+Python are unchanged. Repo total 633 + 215 + 669 = 1517. The note below is the measurement before it.
+
+**Stage 13 spec 42 after its review, 2026-12-25 (measured with `jest --json`):** the front end has 179 (+21: `proxy` 19, `pages` 17 -> 19); Node and
+Python are unchanged. Repo total 633 + 179 + 669 = 1481. The note below is the measurement before it.
+
+**Stage 13 spec 42, 2026-12-25 (measured with `jest --json`):** the front end has 158 (+48: `navigation` 21, `layout` 13, `pages` 3 -> 17); Node
+and Python are unchanged. Repo total 633 + 158 + 669 = 1460. The note below is the measurement before it.
+
+**Stage 13 spec 41, 2026-12-25 (measured with `jest`):** the front end has 110 (+8, `checkPort`); Node and Python are unchanged. Repo total
+633 + 110 + 669 = 1412. The note below is the measurement before it.
+
+**Stage 13 spec 40, 2026-12-24 (measured with `jest --json`):** the front end adds 102; Node and Python are unchanged. Repo total
+633 + 102 + 669 = 1404. The note below is the measurement before it.
+
+**Stage 13 spec 39, 2026-12-23 (measured with `jest --json` and `pytest --collect-only`):** Node 633 = Domain 147 +
+Application 44 + HTTP integration 255 + the other 187, unchanged; Python 669 = 629 unit + 40 integration. Repo total
+633 + 669 = 1302. Rows of section 5 that changed are updated. The note below is the measurement before it.
+
 **Close-out spec 37, 2026-12-16 (measured with `jest --json` and `pytest --collect-only`):** Node 585 = Domain 136 +
 Application 45 + HTTP integration 217 + HTTP adapter 15 + Persistence 30 + Messaging 41 + Broker startup 6 +
 Configuration 47 + Logger 19 + Rate-limit constants 3 + Routing contract 6 + Architecture guard 11 + Postman files 9
@@ -240,7 +310,7 @@ Spec 22, 2026-12-02 (measured with `jest --json` and `pytest --collect-only`): N
 (+2 `test_routing_key_contract.py`), plus 30 integration = 604; the repo total is 1048.)
 Spec 22 re-run, 2026-12-02 (review finding 1): +5 tests in `writeRoutes.test.ts` (one per write route: the `X-User-Id` header value reaches `payload.user_id`): Node 136 + 43 + 114 + 156 = 449 (HTTP/E2E 151 -> 156, measured with `jest --json`; `writeRoutes.test.ts` 82 -> 87); Python unchanged at 574 unit + 30 integration = 604; the repo total is 449 + 604 = 1053.
 
-### 1. Domain layer - 136 tests (pure logic, no mocks)
+### 1. Domain layer - 147 tests (pure logic, no mocks)
 
 | File | Tests | What it covers |
 |---|---|---|
@@ -248,9 +318,9 @@ Spec 22 re-run, 2026-12-02 (review finding 1): +5 tests in `writeRoutes.test.ts`
 | `Domain.test.ts` | 21 | Valid domains, case handling, protocol / path / port rejection, hyphen rules |
 | `Domain.ReDoS.test.ts` | 2 | The domain regex does not backtrack catastrophically on hostile input |
 | `Port.test.ts` | 11 | 1-65535, 0 / negative / > 65535 / non-integer rejection |
-| `valueObjectContract.test.ts` | 82 | **Cross-language contract (Project 9, spec 20):** `IPv4Address` / `Domain` / `Port` against every case in `contracts/value-object-cases.json` (20 + 45 + 16, plus one "at least 15 per type" check) - the same file `test_value_object_contract.py` asserts for Python |
+| `valueObjectContract.test.ts` | 93 | **Cross-language contract (Project 9, spec 20):** `IPv4Address` / `Domain` / `Port` against every case in `contracts/value-object-cases.json` (20 + 56 + 16, plus one "at least 15 per type" check) - the same file `test_value_object_contract.py` asserts for Python |
 
-### 2. Application layer - 43 tests (use cases against test doubles, no HTTP)
+### 2. Application layer - 44 tests (use cases against test doubles, no HTTP)
 
 | File | Tests | What it covers |
 |---|---|---|
@@ -258,6 +328,7 @@ Spec 22 re-run, 2026-12-02 (review finding 1): +5 tests in `writeRoutes.test.ts`
 | `PublishWriteUseCases.test.ts` | 28 | The four Project 9 publish use cases (spec 22): one command each with the right `command_type` and payload; domains published **normalized**; an invalid domain / port anywhere in the batch publishes nothing; empty lists rejected; a publisher failure propagates; and every `contracts/commands/valid/*.json` (7) rebuilt from its own values by the owning use case deep-equals the file |
 | `GetRulesUseCase.test.ts` | 8 | Empty structure; organised by mode; filtering by type; inactive rules included (seeded through `SeedableRuleRepository`) |
 | `CheckHealthUseCase.test.ts` | 2 | Health check |
+| `application/ports/CreateRulesPayload.types.test.ts` | 1 | The create payload types: a direction only on an IP command |
 
 There are no `AddDomainRules` / `AddPortRules` / `RemoveRules` / `UpdateRuleStatus` use-case tests any more
 (44 tests, deleted with the use cases in spec 22): Node no longer writes rules, so their behaviour - duplicates,
@@ -290,20 +361,20 @@ The "nothing published" tests are only meaningful because the 202 test asserts t
 exactly one command - without that positive control a recorder that was never wired in would pass
 every negative test.
 
-### 5. Python service - 653 tests
+### 5. Python service - 669 tests
 
 | Group | Tests | Needs |
 |---|---|---|
 | `test_settings.py` | 48 | nothing |
-| `test_rabbitmq_handler.py` | 73 | nothing - fake message, no broker; spec 21 adds every command family end to end, routing-key mismatch, rollback on `Err`, the log fields and the 50-id cap |
+| `test_rabbitmq_handler.py` | 79 | nothing - fake message, no broker; spec 21 adds every command family end to end, routing-key mismatch, rollback on `Err`, the log fields and the 50-id cap |
 | `test_ip_address.py` | 18 | nothing - includes the trailing-newline regression found by the Project 7 audit |
 | `test_rabbitmq_messages.py` | 17 | nothing - strict contract, `extra="forbid"` |
 | `test_rule_command_messages.py` | 21 | nothing - the three command messages: discrimination per branch, strict rejections, hostile inputs (5000-deep nesting, a 100 000-id list rejected by the bound, duplicate keys) |
-| `test_command_contract.py` | 89 | nothing - every file in `contracts/commands/` (8 valid, 32 invalid; spec 32 added `valid/create_ip_with_direction.json`, +3) through the Python contract, through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) and, since spec 21, through `handle_message` (valid -> `APPLIED`; invalid -> `REJECTED` with `expected_code`) |
+| `test_command_contract.py` | 88 | nothing - every file in `contracts/commands/` (7 valid, 33 invalid; spec 39 moved the IPv4-looking domain to `invalid/`; spec 32 added `valid/create_ip_with_direction.json`, +3) through the Python contract, through `to_trusted_command` (valid -> its command class; `rejected_by: domain` -> `Err` with `expected_code`) and, since spec 21, through `handle_message` (valid -> `APPLIED`; invalid -> `REJECTED` with `expected_code`) |
 | `test_handler_outcome_table.py` | 41 | nothing - every `contracts/commands/` file through the handler = its table row (spec 21 changed 13 rows: 6 valid files now `APPLIED`, 7 `rejected_by: domain` files now carry the value object's code; the spec 21 re-run added 3 rows for the over-the-bound files; the spec 22 amendment, 2026-12-02, added 2 more - ip / domain; spec 31 added 2 more - `ip_direction_up`, `port_with_direction`; spec 32 added 1 - `create_ip_with_direction`) |
 | `test_command_bounds_and_log_pins.py` | 24 | nothing - the bound of 100 per command (101 rejected at the contract for every family and never reaching SQL, exactly 100 applied, counted as sent, the 65 535-id and 11 000-port probes), the `not_found_*` fields on a `RULES_NOT_FOUND` rejection, and pins for duplicate lookup by type, `values_received` and status-id de-duplication |
 | `test_value_objects.py` | 57 | nothing - `IPv4Address` / `Domain` / `Port` / `RuleId` `parse` Ok and Err, `bool` rejected, `_js_trim` vs `str.strip`, bounded error text (a huge int included), the `Port` / `RuleId` constructor guards, ReDoS timing on 10 hostile inputs |
-| `test_value_object_contract.py` | 82 | nothing - the Python half of the cross-language contract (`contracts/value-object-cases.json`) |
+| `test_value_object_contract.py` | 93 | nothing - the Python half of the cross-language contract (`contracts/value-object-cases.json`) |
 | `test_conversion.py` | 20 | nothing - `to_trusted_command`: every Ok class (with the `operation_id`, `user_id` and `mode` actually sent), every Err code, first error short-circuits, the defensive empty branch, driven through `to_trusted_command` for all five message kinds |
 | `test_option_dependency.py` | 6 | nothing - the `option` API this phase uses, on Python 3.14, with `file:line` citations |
 | `test_non_empty_list.py` / `test_commands.py` / `test_error_code.py` | 7 / 6 / 2 | nothing - `NonEmptyList`, the frozen trusted commands (all three classes), `ErrorCode` |

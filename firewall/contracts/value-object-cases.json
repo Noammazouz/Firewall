@@ -392,6 +392,72 @@
       "valid": false,
       "normalized": null,
       "note": "non-ASCII letter (IDN needs punycode)"
+    },
+    {
+      "input": "1.2.3.4",
+      "valid": false,
+      "normalized": null,
+      "note": "looks like IPv4: last label is only digits"
+    },
+    {
+      "input": "999.999.999.999",
+      "valid": false,
+      "normalized": null,
+      "note": "out-of-range IPv4 look-alike"
+    },
+    {
+      "input": "a.-bad-",
+      "valid": false,
+      "normalized": null,
+      "note": "later label starts and ends with a hyphen"
+    },
+    {
+      "input": "a.-b.com",
+      "valid": false,
+      "normalized": null,
+      "note": "middle label starts with a hyphen"
+    },
+    {
+      "input": "a.b-.com",
+      "valid": false,
+      "normalized": null,
+      "note": "middle label ends with a hyphen"
+    },
+    {
+      "input": "a.com-",
+      "valid": false,
+      "normalized": null,
+      "note": "last label ends with a hyphen"
+    },
+    {
+      "input": "example.123",
+      "valid": false,
+      "normalized": null,
+      "note": "last label is only digits"
+    },
+    {
+      "input": "123.com",
+      "valid": true,
+      "normalized": "123.com",
+      "note": "digits-only first label"
+    },
+    {
+      "input": "1.2.3.com",
+      "valid": true,
+      "normalized": "1.2.3.com",
+      "note": "digits-only labels before a named one"
+    },
+    {
+      "input": "xn--mnchen-3ya.de",
+      "valid": true,
+      "normalized": "xn--mnchen-3ya.de",
+      "note": "punycode label with double hyphen"
+    },
+    {
+      "input": "a.b1",
+      "valid": true,
+      "normalized": "a.b1",
+      "note": "last label with one non-digit"
     }
   ],
   "port": [

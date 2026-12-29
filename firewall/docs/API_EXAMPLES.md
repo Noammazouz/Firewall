@@ -32,7 +32,7 @@ Response — **202 Accepted** (the command was validated and confirmed by the me
 > **Breaking change:** this endpoint used to return `201` with the created rules and their ids. The `operation_id` is the same id the Python service logs as `message.received` / `message.persisted`. To see the result, read the rules back (`GET /rules?type=ip`) once the consumer has processed the message. If the message broker is down the response is `503` with code `MESSAGE_BROKER_UNAVAILABLE`.
 
 ### Add IPs with a direction (IP rules only)
-`direction` says which side of a connection the rule matches: `"src"`, `"dst"` or `"any"`. It is optional and defaults to `"any"`; any other value (`"up"`, `"SRC"`, `null`, a number) is a `400 VALIDATION_ERROR` and nothing is published. Domain and port rules have no direction - a `direction` sent to `POST /domains` or `/ports` is ignored.
+`direction` says which side of a connection the rule matches: `"src"`, `"dst"` or `"any"`. It is optional and defaults to `"any"`; any other value (`"up"`, `"SRC"`, `null`, a number) is a `400 VALIDATION_ERROR` and nothing is published. Domain and port rules have no direction - a `direction` sent to `POST /domains` or `/ports`, whatever its value, is a `400 VALIDATION_ERROR` (`direction is supported only for IP rules`) and nothing is published.
 ```bash
 curl -X POST http://localhost:3000/api/firewall/ips   -H "x-user-id: 1"   -H "Content-Type: application/json"   -d '{"values": ["203.0.113.90"], "mode": "blacklist", "direction": "src"}'
 ```
@@ -221,8 +221,14 @@ curl -X POST http://localhost:3000/api/firewall/ports \
     "mode": "blacklist"
   }'
 ```
-Response: **400** `VALIDATION_ERROR` (the port range is checked by the request schema before the `Port` value
-object runs, so the code is `VALIDATION_ERROR`, not `INVALID_PORT`). Nothing is published.
+Response: **400** - nothing is published. A value that is not a number at all (`"80"`, `null`) is `VALIDATION_ERROR`.
+```json
+{
+  "status": "error",
+  "code": "INVALID_PORT",
+  "message": "Invalid port: 70000. Ports must be integers between 1 and 65535."
+}
+```
 
 ### Invalid Mode
 ```bash

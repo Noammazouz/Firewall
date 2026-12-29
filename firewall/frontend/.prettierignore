@@ -1,0 +1,7 @@
+node_modules/
+.next/
+coverage/
+package-lock.json
+next-env.d.ts
+# Written by `next dev` itself, so formatting it would only be undone.
+AGENTS.md

@@ -2,9 +2,9 @@
 
 ## Run the Server
 
-Copy each `.env.example` to `.env.dev` and fill in real values first - at the repo root (shared database and broker credentials), in `node-service/` and in `python-rule-service/` (each service's own settings). The full from-zero list is the [README's "Run it from zero"](../README.md#run-it-from-zero-dev-stack).
+Copy each `.env.example` to `.env.dev` and fill in real values first - in the `firewall/` folder (shared database and broker credentials), in `node-service/`, `python-rule-service/` and `frontend/` (each service's own settings). The full from-zero list is the [README's "Run it from zero"](../README.md#run-it-from-zero-dev-stack).
 
-From the **repo root**:
+From the **`firewall/` folder**:
 
 ```bash
 docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
@@ -12,12 +12,12 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build
 
 Both flags are required every time: `-f` because the compose files are not named `compose.yaml`, and `--env-file` because the `db` service interpolates `${POSTGRES_DB_DEV}`. Leaving `--env-file` off does not fail - it silently creates a database with the wrong name.
 
-Server starts on `http://localhost:3000`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, tests, logs, and the faster host-side dev loop).
+The API starts on `http://localhost:3000`, the front end on `http://127.0.0.1:3001`. See the [README's Getting Started section](../README.md#getting-started) for the full workflow (prod stack, tests, logs, and the faster host-side dev loop).
 
-That command brings up **three** long-running containers: `backend` (the API), `db` (Postgres), and
+That command brings up **four** long-running containers: `frontend` (the web page), `backend` (the API), `db` (Postgres), and
 `python-rule-service`. Two more are one-shot. Once `db` is healthy, `migrate` runs
 `alembic upgrade head` and exits 0; then `seed` creates dev user 1 if it is missing and exits 0. Only
-then do `python-rule-service` (after `migrate`) and `backend` (after both) start, so there is no manual
+then do `python-rule-service` (after `migrate`) and `backend` (after both) start, and `frontend` once `backend` is healthy, so there is no manual
 schema or seed step. `ps -a` lists both as `exited 0`, which is expected. The Python service publishes no ports and serves no traffic — it validates
 its configuration, confirms Postgres is reachable, logs `service.ready`, then connects to RabbitMQ
 (CloudAMQP, via `CLOUDAMQP_URL` in the root `.env.dev`) and consumes the three command families (`create_rules`, `delete_rules`, `set_rule_status`). It
@@ -35,10 +35,11 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml logs python-rule-se
 > **Do not run `npm run dev` while the `backend` container is up.** Both bind port 3000, so the
 > host copy fails with `EADDRINUSE`. Stop the container first:
 > `docker compose --env-file .env.dev -f docker-compose.dev.yml stop backend`
+> The front end is the same with port 3001: `stop frontend` first.
 
 ## Run the tests
 
-All 1238 (585 Node + 653 Python), both services, one command — it starts the database if it is down:
+All 1799 (633 Node + 497 front end + 669 Python), one command (`npm ci` first in `node-service/` and `frontend/`) — it starts the database if it is down:
 
 ```bash
 ./scripts/test-all.sh      # Git Bash / Linux / CI
@@ -135,7 +136,7 @@ node-service/src/
 
 ## Development
 
-Stack commands are plain `docker compose`, run from the **repo root** - they orchestrate
+Stack commands are plain `docker compose`, run from the **`firewall/` folder** - they orchestrate
 Postgres and the Python service too, so they are deliberately not npm scripts:
 
 ```bash
@@ -172,7 +173,7 @@ git push -u origin feature/my-feature
 ## Common Issues
 
 ### Server won't start
-- Check if port 3000 (backend) or 5433 (Postgres) is already in use on the host
+- Check if port 3000 (backend), 3001 (front end) or 5433 (Postgres) is already in use on the host
 - Run `docker compose --env-file .env.dev -f docker-compose.dev.yml logs backend` to see the connection-retry logs
 
 ### Validation errors

@@ -761,10 +761,9 @@ def _run(message: _FakeMessage, repository: FakeRuleRepository, session: FakeSes
     [
         ("ip", ["203.0.113.80"], RuleType.IP, "203.0.113.80"),
         ("domain", ["P9-Example.COM"], RuleType.DOMAIN, "p9-example.com"),
-        ("domain", ["1.2.3.4"], RuleType.DOMAIN, "1.2.3.4"),  # looks like an IP; it is a domain
         ("port", [59001], RuleType.PORT, "59001"),
     ],
-    ids=["ip", "domain", "domain-ipv4-looking", "port"],
+    ids=["ip", "domain", "port"],
 )
 def test_each_create_type_is_applied_and_stored_as_its_own_type(
     payload_type: str, values: list[Any], stored_type: RuleType, stored_value: str
@@ -777,6 +776,22 @@ def test_each_create_type_is_applied_and_stored_as_its_own_type(
     assert outcome is MessageOutcome.APPLIED
     assert [(rule.type, rule.value) for rule in repository.stored] == [(stored_type, stored_value)]
     assert (message.ack_calls, message.nack_calls) == (1, [])
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["1.2.3.4", "999.999.999.999", "a.-bad-", "a.-b.com", "a.b-.com", "a.com-", "example.123"],
+)
+def test_an_invalid_domain_message_is_rejected_and_writes_nothing(value: str) -> None:
+    message = _FakeMessage(_create_body("domain", [value]))
+    repository = FakeRuleRepository()
+
+    outcome = _run(message, repository)
+
+    assert outcome is MessageOutcome.REJECTED
+    assert repository.received_batches == []
+    assert repository.stored == []
+    assert (message.ack_calls, message.nack_calls) == (0, [False])
 
 
 def test_a_set_rule_status_message_is_applied() -> None:
