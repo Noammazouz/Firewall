@@ -202,13 +202,13 @@ Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
 - **46** — GitHub Actions and Dependabot (rows S1, S3, S4) → `ralph/specs/46-github-actions.md`
 Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
   - [x] The user has chosen the jobs (table "What goes into the workflow"): 1 to 6, and job 4 also weekly (2026-12-29)
-  - [ ] Approved
+  - [x] Approved (user, 2026-12-29)
   - [ ] Implemented
   - [ ] Reviewed
   - [ ] Manual M12 observed
-- **47** — Checks for XSS and slow regular expressions (rows S5–S8) → `ralph/specs/47-xss-and-redos-checks.md`
+- **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
 Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
-  - [ ] Approved
+  - [x] Approved (user, 2026-12-29)
   - [ ] Implemented
   - [ ] Reviewed
   - [ ] Manual M13 observed
@@ -221,7 +221,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | # | Step | Status |
 |---|---|---|
 | H1 | Stage branch exists, planning files committed | ✅ 2026-12-22, `feature/stage-13-front-end` from `dev/feature` |
-| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a approved 2026-12-23 |
+| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a approved 2026-12-23; 46 and 47 approved 2026-12-29 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ✅ 2026-12-25 for 41 · ✅ 2026-12-27 for 44 (0 messages, 1 consumer, 3 bindings) |
 | H5 | Manual checks M8–M11 | ✅ M8, M9 2026-12-25 · M10 2026-12-28 · M11 2026-12-29 |
@@ -361,9 +361,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   troubleshooting and configuration parts of the README, AGENT.md and TESTING.md. "Root `.env.dev`", "(project root)" in QUICK_START, the CHANGELOG and old plans are unchanged.
   (b) Finding 4: one command block per shell, not one that works in both, because `curl.exe` does not exist on Linux and PowerShell has no `grep`.
 
-- **Q28 (specs 46 and 47) — open, for the user, with the approval.** My proposals: (a) Six checks must be green before a merge into `main`: `node-service`, `frontend`, `python-rule-service`, `secrets`,
+- **Q28 (specs 46 and 47) — answered by the user 2026-12-29: yes** ("yes to all the specs and Q"), all four stand: (a) Six checks must be green before a merge into `main`: `node-service`, `frontend`, `python-rule-service`, `secrets`,
   `kernel-agent` and `CodeQL`. **`dependencies` is shown but does not block:** it can turn red without any change of ours, and would then stop every pull request.
-  (b) The errors for a wrong IP, domain or port keep naming the wrong value: a request can hold many, and the caller must know which one. (c) Two free GitHub settings are off and should be on: secret scanning with
+  (b) The errors for a wrong IP, domain or port keep naming the wrong value: a request can hold many, and the caller must know which one. The log keeps the value too, or nobody could find the error; spec 47, part E, makes it safe instead. (c) Two free GitHub settings are off and should be on: secret scanning with
   push protection (stops a known kind of password **before** it is public; `gitleaks` sees it only afterwards) and Dependabot alerts. (d) The branch ends with the full stage run, as ruling 25
   says for every stage; the user may shorten it, because only one error text changes in the product.
 
@@ -372,6 +372,9 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
 Sorted in spec 45 (2026-12-28).
 
 ### Stage 14
+
+- With its planning commit: tick S3 of `security-improvements.md` once Dependabot shows a last check for all four entries (M12).
+- Writing spec 47 (Low): the website's dev log also prints a line break in a message as it is. It prints error stacks over several lines on purpose, so the fix of spec 47 does not fit there as it is.
 
 - **For the specs of stage 14 (user, 2026-12-28, Q24 b):** after Cancel in the delete question the focus must return to that rule's trash button, also after a double click with the mouse. Proposal: the confirmation dialog of shadcn/ui
   instead of the question in the row, so that the row no longer changes its shape. Keep the check for the second click: it can land on the row when the dialog closes. Measure both in a browser.

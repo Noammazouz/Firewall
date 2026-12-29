@@ -2,7 +2,7 @@
 
 **Completion promise:** `<promise>SECURITY-CHECKS-COMPLETE</promise>` · **Max iterations:** 10
 
-**Depends on:** spec 46 Reviewed. **Plan rulings:** 24, 25, 26. **Closes:** rows S5–S8 of `docs/plans/security-improvements.md`. **Manual check:** M13.
+**Depends on:** spec 46 Reviewed. **Plan rulings:** 24, 25, 26. **Closes:** rows S5–S8 and S20 of `docs/plans/security-improvements.md`. **Manual check:** M13.
 
 ## Why
 
@@ -25,7 +25,7 @@ it to the log.
    `malformedBody.test.ts:143` for how a test watches the logger.
 4. `GET /rules` with a valid type, or with none, stays identical: the kernel agent reads it.
 
-The errors for a wrong IP, domain or port keep the value they name (Q28 b).
+The errors for a wrong IP, domain or port keep the value they name, in the answer and in the log (Q28 b). Part E makes the log safe for it.
 
 ### B. S6 — HTML is refused as a domain
 
@@ -71,12 +71,25 @@ characters. Replace both (permitted in `PROMPT.md`). `Domain.ts` does not change
    `node:vm` with a `timeout` of 2 seconds, which does interrupt it (tried 2026-12-29). This does not measure speed: today's calls take at most 5 ms.
    It only turns "hangs" into "red".
 
-### E. Docs and close-out
+### E. S20 — a sent line break cannot fake a log line
 
-1. Tick S5–S8, each in the commit of its part.
+`POST /domains` with a line break in the value writes it as it is into the dev log, because the message holds the value. What follows the break looks like a log line of its own
+(seen 2026-12-29). The production log is JSON and already writes `\n`.
+
+1. The dev format in `node-service/src/main/Logger.ts` shows control characters in the text it prints as visible escapes: `\n`, `\r`, `\t`, `\u001b` and so on. That means U+0000–U+001F,
+   U+007F–U+009F, U+2028 and U+2029, in the message and in the metadata behind it. One entry is always one line. Nothing else changes: the value stays readable, and the colour
+   that winston gives the level stays.
+2. Only there, not in `errorHandler` or in single messages: a message added later is then safe too. The production format does not change.
+3. New tests in `node-service/tests/unit/main/Logger.test.ts`: a message with a line break and an invented second log line is one line and still holds the whole value; the
+   same for a colour code (`\u001b[31m`), for U+2028 and for a value in the metadata; ordinary text, with `ü` and `<`, is unchanged.
+
+### F. Docs and close-out
+
+1. Tick S5–S8 and S20, each in the commit of its part.
 2. `docs/TESTING.md`, `AGENT.md`, `README.md`, `scripts/test-all.*`: the new counts, measured. `docs/TESTING.md` describes the new ReDoS test truthfully.
-3. CHANGELOG `[6.0.1]`: the changed message of `INVALID_TYPE`; GitHub Actions, CodeQL and Dependabot (spec 46); the new checks. The same version in both `package.json` and
-   both `package-lock.json`. Move the known "`INVALID_TYPE` messages (log forging)" point to done only where a document lists it as open; dated records stay.
+3. CHANGELOG `[6.0.1]`: the changed message of `INVALID_TYPE`; the dev log; GitHub Actions, CodeQL and Dependabot (spec 46); the new checks. The same version in both `package.json` and
+   both `package-lock.json`. Row 15 of the table in `docs/plans/project9-ralph-plan.md` (log forging) gets a closing remark: closed by this spec, and not by logging the
+   code alone but by making control characters visible, so that the log still says what was wrong (user, 2026-12-29). Dated records stay.
 4. Plan: a short "How the loop actually went" for specs 46 and 47. `fix_plan.md`: sort the open Notes.
 
 ## Acceptance criteria
@@ -93,17 +106,20 @@ characters. Replace both (permitted in `PROMPT.md`). `Domain.ts` does not change
    the limit is needed; (c) a quadratic check that stays under 2 s → red because of the ratio, about 4.
 7. ☐ D: the test file 10 times while every core is busy: 10 green, highest ratio pasted.
 8. ☐ D: the two old tests at `<base>` stay green with mutation (a), or they hang: paste which. It is the reason for the replacement.
-9. ☐ S1–S8: every row that this branch can close is ticked; the open ones (S3, and S1 or S4 if M12 is not finished) are named.
-10. ☐ The jobs of `checks.yml` that this spec touches (`node-service`, `frontend`) pass in a clean clone in Linux containers, one after the other.
-11. ☐ G1–G10.
+9. ☐ E: the dev API gets a domain with a line break and an invented log line behind it. `docker compose … logs backend` shows **one** line with the whole value (pasted).
+10. ☐ E, mutation: the escaping removed → the new tests are red. The production output for the same entry is identical at `<base>` and HEAD, apart from the time.
+11. ☐ S1–S8 and S20: every row that this branch can close is ticked; the open ones (S3, and S1 or S4 if M12 is not finished) are named.
+12. ☐ The jobs of `checks.yml` that this spec touches (`node-service`, `frontend`) pass in a clean clone in Linux containers, one after the other.
+13. ☐ G1–G10.
 
 **Commits:** `fix: do not repeat the type parameter in the error`, `test: check that HTML is refused as a domain`, `chore(frontend): refuse raw HTML in the lint`,
-`test: make the ReDoS test able to fail`, `docs: record the security checks`
+`test: make the ReDoS test able to fail`, `fix: show control characters in the dev log as text`, `docs: record the security checks`
 
 ## Out of scope
 
 Security headers and a Content-Security-Policy (S15, S16, stage 15); the texts of the other errors; the Python timing test, which has no hard end either (a Note, if
-you agree it needs one); new cases in `contracts/value-object-cases.json`; any change to `Domain.ts`.
+you agree it needs one); new cases in `contracts/value-object-cases.json`; any change to `Domain.ts`; the website's dev log
+(`frontend/src/server/Logger.ts`), which prints error stacks over several lines on purpose (a Note in `fix_plan.md`).
 
 ## If blocked
 

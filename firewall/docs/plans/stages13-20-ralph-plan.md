@@ -145,7 +145,7 @@ Branch `feature/security-checks`. Written 2026-12-29.
 | Spec | What | Closes | Manual check |
 |---|---|---|---|
 | **46** | GitHub Actions (six jobs) and Dependabot | T23, S1, S3, S4 | M12 |
-| **47** | Checks for XSS and slow regular expressions; CHANGELOG 6.0.1 | S5–S8 | M13 |
+| **47** | Checks for XSS and slow regular expressions; the dev log; CHANGELOG 6.0.1 | S5–S8, S20 | M13 |
 
 ## Later stages (outline, not specs)
 

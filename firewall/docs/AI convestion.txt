@@ -40587,3 +40587,16 @@ Found while writing, and changed against the plan:
 
 Open: Q28 (a) to (d) and the approval of both specs.
 Best practice: yes. Actions pinned by commit, read-only token, no real secret on GitHub, a required check for main.
+
+================================================================================
+SESSION - 2026-12-29 - SPECS 46 AND 47 APPROVED, THE DEV LOG ADDED TO 47 (Opus 5.6)
+================================================================================
+
+User, on Q28 b: "but if we change the log how can we know where the error is?" and "what is the best practice?". Then: "yes, add the Logger.ts change to spec 47, and yes to all the
+specs and Q".
+
+Decided: both specs are approved and Q28 a to d stand as proposed. Row 15 of the Project 9 plan wanted only the error code in the log. That would hide what was wrong, so the value stays
+and the dev format shows control characters as text (new row S20; spec 47, part E).
+Measured: the logger of node-service was given a domain with a line break. Dev: two lines, the second one entirely the sender's. Production: one JSON line.
+Best practice: yes, neutralise line breaks in logged input, in one place. Known gap: the website's dev log, noted for stage 14.
+Only documents changed; no product code. Nothing pushed.
