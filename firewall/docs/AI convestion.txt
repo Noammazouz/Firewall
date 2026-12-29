@@ -39482,3 +39482,15 @@ Q26 explained, USER: "yes to Q26": (a) to (h) stand.
 Carried: C1 (Low), the no-break space above. Such a line does not come from normal typing, and the real files define each name once.
 M11 is observed and need not be repeated: the findings change documents only. The re-review reads those texts and runs the command of finding 1.
 What / why / best practice: only this entry and ralph/fix_plan.md changed. Partial: the stage works from the website to the kernel, but one documented way to start it does not.
+
+====================================================================================================
+SESSION - 2026-12-29 - CODEQL IS ON, ROW S2 TICKED (Opus 5.6)
+====================================================================================================
+USER switched CodeQL on, asked "can you check if the codeQL is on?", then: "yes, tick S2 and commit it".
+
+WHAT  Row S2 of docs/plans/security-improvements.md is ticked, ahead of spec 46. Read from GitHub: default setup "configured" (C/C++,
+      JavaScript/TypeScript, Python; weekly), first run on main succeeded, 0 results in each language, no open alert.
+WHY   The row's condition is met: the first scan has finished and there is no alert to handle.
+BEST PRACTICE  Yes. Gap: only main was scanned. The stage 13 code is scanned when its pull request into main is opened.
+
+Documents only: no suite and no audit was run.
