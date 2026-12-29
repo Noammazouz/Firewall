@@ -183,7 +183,7 @@ Promise: `<promise>WRITE-RULES-COMPLETE</promise>` · max iterations 20 · needs
 - **45** — Stage close-out → `ralph/specs/45-stage-13-closeout.md`
 Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-22; part 9, the audit script fixes, added on the user's request 2026-12-24; part 10, the timing test, 2026-12-25; part 11, the skip link test, and part 12, three checks of the tabs, 2026-12-27)
-  - [ ] Implemented (pass 1, 2026-12-28; sent back 2026-12-29)
+  - [x] Implemented (pass 1, 2026-12-28; pass 2, 2026-12-29: findings 1-4)
   - [x] Manual M11 observed (user, 2026-12-29, the newcomer's start and all eight steps of the full stage run, step 5 in the VM)
   - [ ] Reviewed
   - **Review findings** (evidence in the log, "SPEC 45 REVIEW: sent back"). All 18 criteria reproduced; these are gaps beside them. Documents and evidence only, no code.
@@ -354,6 +354,10 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   (g) The two `scripts/test-all.*` files changed in a comment only (the test count). (h) **The timing test (part 10) is not the plain comparison.** With "fastest of 9 runs of each" it failed
   7 of 10 times with every core busy (ratio up to 9.44, on linear code; this CPU has fast and slow cores). Now one timed run parses the short input twice, so both runs last about
   as long, and sampling goes on, from 9 up to 60 runs, until the ratio is within 3. The limit is still 3. Under load: 10 of 10 pass, at most 2.68; a quadratic check: 3.97 to 4.14.
+
+- **Q27 (spec 45, findings).** My interpretations, do they stand? (a) Finding 2 named five places. I changed every "repo root" that meant the folder of the compose files, also in the
+  troubleshooting and configuration parts of the README, AGENT.md and TESTING.md. "Root `.env.dev`", "(project root)" in QUICK_START, the CHANGELOG and old plans are unchanged.
+  (b) Finding 4: one command block per shell, not one that works in both, because `curl.exe` does not exist on Linux and PowerShell has no `grep`.
 
 ## Notes for the next iteration
 
