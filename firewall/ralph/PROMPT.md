@@ -6,6 +6,7 @@ conversation — **read the repo, do not assume.**
 
 The plan of record is `docs/plans/stages13-20-ralph-plan.md`. Its numbered rulings are decided: **execute them, do
 not revisit them.** The requirements (R) and tasks (T) are in `docs/plans/project-review-stages-13-20.md`.
+From spec 46 on, also read `docs/plans/security-improvements.md` (ruling 26). If your spec closes a row there, tick it in the same commit.
 
 You are the **implementer** (Sonnet). A separate reviewer (Opus) checks every spec with `ralph/REVIEW.md` after you
 finish. You cannot skip that gate. Checks that need a browser, the VM or a human are in REVIEW.md §7 and are **not

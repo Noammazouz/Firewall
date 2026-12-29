@@ -108,6 +108,9 @@ because they depend on what that stage builds. The user approves every spec, one
 25. **Every stage ends with a full manual run of the whole project** by the user and the reviewer (user, 2026-12-22: "so we will check that is working and
     nothing is broken"). It is a manual check of the stage's last spec; the stage is not done, and its branch not merged, before it is observed.
     Steps: `ralph/REVIEW.md` §7, "Full stage run".
+26. **Security work is listed in [`security-improvements.md`](./security-improvements.md)** (user, 2026-12-29). After spec 45 come spec 46 (GitHub
+    Actions) and spec 47 (small checks), before stage 14. Whoever writes the specs of a later stage reads that file first and puts every open
+    row of that stage into a spec. A stage's last spec is not done while a row of its stage is open.
 
 ---
 
@@ -139,14 +142,15 @@ R13 stays open until stage 15, where the `X-User-Id` header is replaced (T17).
 
 | Stage | Work | Tasks | To decide at its start |
 |---|---|---|---|
+| **Security, before 14** | Specs 46 and 47: GitHub Actions; checks for XSS and slow regular expressions. Rows S1–S8 of [`security-improvements.md`](./security-improvements.md) | T23 | Which jobs the workflow runs |
 | **14** | shadcn/ui; `/profile`; `/settings` with `SettingsMenu`; messages of the Firewall Rules tab visible wherever the user has scrolled (user, 2026-12-27, Q23 c of spec 44); focus back on the trash button after a double click on Cancel in the delete question (user, 2026-12-28, Q24 b of spec 44) | R66–R68 | Which optional items to build (R69–R74) |
-| **15 authentication** | Sign-up, login, JWT, salted hashes, user and admin roles; a read-only token for the agent; login pages; a first production user; a real `POSTGRES_PASSWORD` in `.env.prod`, which still holds the example value | R43, R75–R78, T14–T19, T27, T29 | `POST /login` instead of the brief's endpoint that returns the hash; which service writes users |
+| **15 authentication** | Sign-up, login, JWT, salted hashes, user and admin roles; a read-only token for the agent; login pages; a first production user; a real `POSTGRES_PASSWORD` in `.env.prod`, which still holds the example value; rate limiters before the JSON parser and a stricter one for login; rows S9–S18 of [`security-improvements.md`](./security-improvements.md) | R43, R75–R78, T14–T19, T27, T29, T36 | `POST /login` instead of the brief's endpoint that returns the hash; which service writes users |
 | **15 cap files** | `POST /api/firewall/analyze-cap`, `pass.cap`, `fail.cap`, filtered-packet table, tests with Wireshark samples | R79–R82 | How long result files are kept |
 | **17** | `?type=ips\|urls\|ports`, one response key; the Docker stack inside the VM | R83, R84, T8, T13, T31 | — |
 | **18** | Nothing to build: already met | R86 | — |
 | **19** | Port direction in both services, UI, agent and module; whitelists; both in one protocol v3. Filter logs from the agent to the API and the Logs & Testing tab | R64, R87, R88, R90, R92, T3 | Whether to skip unchanged rulesets (R58) |
 | **20** | System test covers source ports and whitelists | R93, T24 | — |
-| **Close-out** | Unused code, `updated_at`, `expires_at`, readiness check, CI | T12, T20, T21, T23, T32 | Implement or drop `expires_at` |
+| **Close-out** | Unused code, `updated_at`, `expires_at`, readiness check; row S19 of [`security-improvements.md`](./security-improvements.md) | T12, T20, T21, T32 | Implement or drop `expires_at` |
 
 Whitelists belong to stage 20 in the brief. They move to stage 19 so the kernel protocol changes once.
 

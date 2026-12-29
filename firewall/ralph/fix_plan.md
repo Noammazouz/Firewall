@@ -187,7 +187,22 @@ Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
   - [ ] Manual M11 observed (user) — with the full stage run; needs the VM
   - [ ] Reviewed
 
-Stages 14–20 have no specs yet. Opus writes them at the end of the stage before (outline in the plan).
+## Security, before stage 14 — branch `feature/security-checks`, cut after stage 13 is merged (ruling 22)
+
+The specs are not written yet. Opus writes them from `docs/plans/security-improvements.md` after the review of spec 45.
+
+- **46** — GitHub Actions, CodeQL, Dependabot (rows S1–S4) → spec to be written
+  - [ ] The user has chosen the jobs (table "What goes into the workflow")
+  - [ ] Approved
+  - [ ] Implemented
+  - [ ] Reviewed
+- **47** — Checks for XSS and slow regular expressions (rows S5–S8) → spec to be written
+  - [ ] Approved
+  - [ ] Implemented
+  - [ ] Reviewed
+
+Stages 14–20 have no specs yet. Opus writes them at the end of the stage before (outline in the plan), and reads
+`docs/plans/security-improvements.md` first (ruling 26).
 
 ## Human prerequisites
 
@@ -346,6 +361,7 @@ Sorted in spec 45 (2026-12-28).
 
 ### Stage 15
 
+- **For the specs of stage 15 (user, 2026-12-29):** rows S9–S18 of `docs/plans/security-improvements.md`, with the rate limiter fix (S10).
 - **For the specs of stage 15 (review of spec 44, C3, Low now):** `next dev` prints the arguments of every server action (`deleteRule({"id":3287})`). A login form would put passwords in the dev log. Switch it off before the login is built:
   look for the setting in the `logging` page of `frontend/node_modules/next/dist/docs/`, and check the log with a real login. The production log does not have it.
 - Spec 41: the kernel agent and all clients on the host share one read limit, because the API sees the Docker gateway's address for both. Not new.

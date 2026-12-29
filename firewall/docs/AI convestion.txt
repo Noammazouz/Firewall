@@ -39359,3 +39359,18 @@ history: 5 commits in <base>..HEAD, messages included
 
 RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
 exit 0
+
+====================================================================================================
+SESSION - 2026-12-29 - SECURITY IMPROVEMENTS PLANNED (Opus 5.6)
+====================================================================================================
+USER asked what the code and the security audit check, how to test for the three types of XSS, whether later stages fix the gaps found,
+and what GitHub Actions is. Then: "write me a new md file that says all the changes that we need to do in the security to improve it",
+to be used after spec 45; "I agree with putting rate limiter at stage 15 and to add github actions".
+
+WHAT  New docs/plans/security-improvements.md (rows S1-S19). The plan has ruling 26, a stage row for specs 46 and 47, and the rows of stage 15
+      and the close-out. The review file has T36 (rate limiter) and T23 moved forward. fix_plan.md lists 46 and 47, not approved and not
+      written. PROMPT.md names the new file.
+WHY   The limiter gap was known (CHANGELOG, closeout plan) but was in no stage of 13-20. T14 and T17 already were in stage 15.
+BEST PRACTICE  Yes: one list, linked from the places the loop reads. Gap: which jobs the workflow runs is still the user's decision.
+
+No code or test changed, so no suite and no audit was run. Tutor mode was switched off by the user for this chat.

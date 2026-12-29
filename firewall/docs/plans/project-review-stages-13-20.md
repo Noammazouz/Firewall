@@ -217,6 +217,9 @@ section of the brief is superseded and left out. "Ran" means the behaviour was o
 | T16 (S) | Dev API and Postgres listen on all interfaces ([compose:210](../../docker-compose.dev.yml#L210)) | Medium | Others on your network may reach them; makes T14 worse | Bind Postgres to `127.0.0.1`, the API to localhost and `192.168.56.1` | 15 |
 | T17 (S) | Header accepts `1.5`, `-4`, `Infinity` | Medium | 500 on reads such as `1.5`; writes return 202, then are discarded | Require an integer from 1 to 2147483647 | 15 |
 | T18 (S) | No Helmet, `X-Powered-By` sent, no TLS | Low now, High with login | Passwords and tokens would travel in clear text | Helmet, plus a TLS proxy in production | 15 |
+| T36 (S) | `express.json()` runs before the rate limiters, so a request with broken JSON is never counted | Medium | Unlimited requests; with login, a weaker guard against guessing passwords | Limiters first, and a stricter one for login | 15 |
+
+All open security work, with its order: [`security-improvements.md`](./security-improvements.md).
 
 The brief's `GET /api/users/{user_name}` **returns the password hash**, which lets anyone collect hashes to crack offline. Recommended instead: `POST /login`. The user decides at the start of stage 15.
 
@@ -231,7 +234,7 @@ The brief's `GET /api/users/{user_name}` **returns the password hash**, which le
 | ID | Task and why | Covers | Verify by | Stage |
 |---|---|---|---|---|
 | T22 (A) | Tests for each new feature, keeping 100% statement coverage | R28, R30, R81 | Coverage run passes | every stage |
-| T23 (S) | Add CI for lint, types and tests; there is none | – | Checks appear on a PR | close-out |
+| T23 (S) | Add CI for lint, types and tests; there is none | – | Checks appear on a PR | spec 46, before 14 |
 | T24 (S) | `system_test.py` still hints at the old 100-request limit; reads now allow 1000 | – | Hint matches `env.ts` | 20 |
 
 ### Documentation
