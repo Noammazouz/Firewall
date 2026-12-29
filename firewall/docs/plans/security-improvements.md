@@ -37,14 +37,14 @@ Specs 46 and 47 come before login so that the login code is checked automaticall
 
 ### What goes into the workflow
 
-The user decides before spec 46 is written. **Recommended: jobs 1 to 6.**
+**Decided by the user (2026-12-29): jobs 1 to 6, and job 4 also runs once a week.**
 
 | # | Job | Commands | Why | Include? |
 |---|---|---|---|---|
 | 1 | `node-service` | `npm ci`, both `tsc` checks, `npm run lint`, `npx jest --coverage` | The API; needs no database | Yes |
 | 2 | `frontend` | `npm ci`, `typecheck`, `lint`, `format:check`, `test:coverage`, `build` | The website; needs no API | Yes |
 | 3 | `python-rule-service` | `mypy src`, `alembic upgrade head`, `pytest` | Needs a temporary Postgres with user 1 in it, and invented settings | Yes |
-| 4 | `dependencies` | `npm audit --omit=dev` in both npm folders, `pip-audit -r requirements.txt` | Known vulnerabilities in what is shipped | Yes |
+| 4 | `dependencies` | `npm audit --omit=dev` in both npm folders, `pip-audit -r requirements.txt` | Known vulnerabilities in what is shipped. Weekly too: new ones become known while the code stays the same | Yes, and weekly |
 | 5 | `secrets` | `gitleaks` over the whole history | The repo is public | Yes |
 | 6 | `kernel-agent` | `make -C kernel/firewall-agent test` | C code; its tests run with memory checks (ASan, UBSan) | Yes |
 | 7 | Build the Docker images | `docker compose build` | Finds a broken Dockerfile, but is slow | Later |
@@ -58,7 +58,7 @@ CodeQL (S2) needs no job here: it has been on since 2026-12-29 through the repo'
 ### Rules for the workflow
 
 - **Place:** `.github/` in the root of the combined repo, not in `firewall/`. GitHub looks nowhere else.
-- **Triggers:** `pull_request`, and `push` to `main`. Never `pull_request_target`: it can give a stranger's code access to the repo.
+- **Triggers:** `pull_request`, `push` to `main`, and a weekly `schedule` that runs job 4 only. GitHub runs a schedule only from the default branch, so it starts after the merge into `main`. Never `pull_request_target`: it can give a stranger's code access to the repo.
 - **`permissions: contents: read`** for the whole workflow. A job gets more only with a written reason.
 - **No real secret,** in the file or in the GitHub settings. Postgres and the broker URL get invented values.
 - **Every action is pinned to a full commit hash,** with the version in a comment. A tag can be moved to other code.

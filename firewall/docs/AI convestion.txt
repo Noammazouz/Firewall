@@ -39494,3 +39494,16 @@ WHY   The row's condition is met: the first scan has finished and there is no al
 BEST PRACTICE  Yes. Gap: only main was scanned. The stage 13 code is scanned when its pull request into main is opened.
 
 Documents only: no suite and no audit was run.
+
+====================================================================================================
+SESSION - 2026-12-29 - THE JOBS OF THE GITHUB ACTIONS WORKFLOW ARE CHOSEN (Opus 5.6)
+====================================================================================================
+USER asked what else GitHub Actions can do, then: "yes, record the six jobs plus the weekly run and commit".
+
+WHAT  docs/plans/security-improvements.md: jobs 1 to 6 are decided, and job 4 (dependencies) also runs once a week; the trigger rule
+      says so. The stage plan has the decision, and ralph/fix_plan.md has the choice under item 46 ticked. Spec 46 itself is not written
+      and not approved.
+WHY   New vulnerabilities become known while the code stays the same, so a check on pull requests alone misses them.
+BEST PRACTICE  Yes: a small workflow first. Left for later: Docker image build and scan, browser tests, compiling the kernel module.
+
+Documents only: no suite and no audit was run.

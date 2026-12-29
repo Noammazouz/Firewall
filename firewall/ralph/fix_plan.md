@@ -202,7 +202,7 @@ Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
 The specs are not written yet. Opus writes them from `docs/plans/security-improvements.md` after the review of spec 45.
 
 - **46** — GitHub Actions, CodeQL, Dependabot (rows S1–S4) → spec to be written
-  - [ ] The user has chosen the jobs (table "What goes into the workflow")
+  - [x] The user has chosen the jobs (table "What goes into the workflow"): 1 to 6, and job 4 also weekly (2026-12-29)
   - [ ] Approved
   - [ ] Implemented
   - [ ] Reviewed
