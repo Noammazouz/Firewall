@@ -234,7 +234,7 @@ The brief's `GET /api/users/{user_name}` **returns the password hash**, which le
 | ID | Task and why | Covers | Verify by | Stage |
 |---|---|---|---|---|
 | T22 (A) | Tests for each new feature, keeping 100% statement coverage | R28, R30, R81 | Coverage run passes | every stage |
-| T23 (S) | Add CI for lint, types and tests; there is none — **workflow written in spec 46, to be seen on a pull request (M12)** | – | Checks appear on a PR | spec 46, before 14 |
+| T23 (S) | Add CI for lint, types and tests; there was none — **done in spec 46** | – | Checks appear on a PR | spec 46, before 14 |
 | T24 (S) | `system_test.py` still hints at the old 100-request limit; reads now allow 1000 | – | Hint matches `env.ts` | 20 |
 
 ### Documentation

@@ -40948,3 +40948,98 @@ G9  Q29 in ralph/fix_plan.md.
 G10 Conventional Commits on feature/security-checks: 518a870, 43b0e7b, 47d4d00, ee44611, 06870b0, and the commit of this entry.
 
 Still open, not the loop's: M12 on GitHub (the only proof that the workflow runs there), then ticking S1 and S4; S3 after the merge.
+
+====================================================================================================
+SESSION - 2026-12-29 - SPEC 46 REVIEW: pass (first review; Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 46 per ralph/REVIEW.md." Later: "yes to Q29", and the steps of M12 (§7).
+<base> = 157ddb7, reviewed up to 4867489; ca72475 after it only records the answer to Q29. No finding to send back. C1 (Low) is new and carried.
+
+---------- §0 PREFLIGHT (Read tool, this session) ----------
+AGENT.md (git diff does not see untracked files) · FIREWALL_RULES.md (the AI log is part of done) · preflight.mdc (verify by executing, never push) ·
+CLAUDE.local.md (the audit is its own step) and tutor.mdc (tutor mode, suspended by ruling 20, H2) · PROMPT.md (spec 46 permits no test replacement) ·
+REVIEW.md (M12 comes before a verdict) · the stage plan (ruling 22: the loop never pushes) · security-improvements.md (actions pinned to a full hash) ·
+spec 46 (the implementer does not tick S1, S3, S4) · frontend/AGENTS.md (read the bundled docs before writing code; none was written).
+
+---------- §1 ORIENT ----------
+Full git diff 157ddb7..HEAD read: 9 files, no product code and no test. The implementer's entry read whole.
+
+---------- §2 RUN AGAIN ----------
+gen.py and run.sh taken from the log, on a clean clone of 4867489 (the implementer's clone was 47d4d00), one job after the other.
+ 1 ok   actionlint 1.7.12: nothing, exit 0. Control, ubuntu-99.04: reported at line 26, exit 1.
+ 2 ok   node-service, frontend, python-rule-service, dependencies, kernel-agent: all exit 0; 633, 497 and 669 passed, 0 failure(s), audits clean.
+        node-service took 128 s with 4 CPUs. Containers afterwards: 0; the dev stack stayed up.
+ 3 ok   without user 1: 32 failed, 637 passed, exit 1.
+ 4 ok   the four broken tests: exit 1, 1, 1 and 2.
+ 5 ok   first audit forced to fail: the other two ran, exit 1.
+ 6 ok   gitleaks: 579 commits scanned, no leaks, exit 0 (3 commits more than in the log, 588 in the clone). Invented key: 1 leak, exit 1. Without
+        .gitleaksignore: 1 leak, exit 1. Lines with "@" in the three outputs: 0.
+ 7 ok   the three hashes confirmed with gh api; 6 + 3 + 2 uses: lines, all with these hashes; forbidden words: 0.
+ 8 ok   four entries, the manifests exist. Added: dependabot.yml against the public schema (schemastore): 0 errors; control with a wrong interval: reported.
+ 9 ok   changed paths under src/ or tests/: 0.
+10 ok   G1-G10 are in the entry.
+Full gates on the host, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · 43 suites, 633 passed · coverage: 100 | 94.83 | 99.42 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: no test file changed.
+Tests that cannot fail, mutations of my own: a type error only in node-service/scripts/ -> exit 2; a badly formatted line in frontend/src -> exit 1; a wrong return
+type in domain.py -> mypy, exit 1; the second audit fails -> exit 1; the third (jinja2 2.10 added) -> 12 vulnerabilities, exit 1. The other audits ran each time.
+gitleaks on a checkout that belongs to another user, as on the runner: works. The log's run.sh claims to test this, but its container s46-own only sleeps and
+changes no owner; I tried it with a volume owned by 1001, and GitHub has shown it since.
+C1 (Low, new, carried): if git itself fails, gitleaks prints an error, "0 commits scanned" and "no leaks found", and ends with 0, so the job would be green without having
+looked. Seen in an empty folder. After a successful checkout it is unlikely, and the real run scanned 580 commits. Note under "Close-out".
+Changed behaviour: git diff --stat over node-service, python-rule-service, frontend, contracts and kernel is empty, so GET /rules cannot have changed; no
+requests compared for that reason. Hostile input: the only new boundary is a pull request itself: read-only token, no secret, no event text in a shell command.
+Dead code: every new file is read by GitHub or gitleaks. Duplicated code: the repeated checkout and setup steps; accepted, jobs share no steps.
+Two versions of one rule, server/browser split, untrue pages, accessibility: nothing changed there.
+Browser leaks: 0 files in .next/static for X-User-Id, the setting names, the API address and amqps; the control search matches.
+Errors, secrets: §7 step 2. Scope: nothing beyond the spec. Stale docs: the grep for CI and workflow words finds nothing outdated except
+IMPLEMENTATION_SUMMARY.md, a marked snapshot; T23 updated in this review. Both gitleaks commands of AGENT.md (Git Bash and PowerShell) run and work.
+Prose requirements: all done. Spec defects: none; Q29 a explains the commit count.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement per category. My run of scripts/audit-g6.sh 157ddb7 -> exit 0; from the merge base with origin/main -> exit 0,
+mine and the user's. npm audit: node-service 19 moderate, frontend 22 (18 moderate, 4 high), all dev tools; --omit=dev 0 for both; pip-audit: none.
+  Input Validation  no finding. No product input changed.
+  ReDoS             no finding. No pattern added.
+  Error Leakage     no finding in the product. The job logs are public now; read in §7: nothing internal.
+  Injection         no finding. Only the pull request number and the run id are used, in the concurrency group. No title or branch name reaches a shell.
+  Path Traversal    no finding. No path from input.
+  XSS               no finding. No page or answer changed.
+  Sensitive Data    no finding. 0 real values in files, diff and history. The 6 matches are invented values and words. C1 (Low) weakens one check, not the data.
+  Rate Limiting     no finding. Unchanged; T36 stays for stage 15.
+  CORS              no finding. Unchanged.
+  Dependencies      no new package in the product. Three official actions pinned by hash, gitleaks by digest. GitHub shows 6 medium alerts, all development tools.
+  Authentication    T14 (High) stays carried to stage 15 and is not worse: no port or address changed. A visitor without login can still change rules.
+  Logging           no finding. No product log changed; gitleaks runs without -v, with --redact.
+
+---------- §5 RULES ----------
+Layers and import table, types, error handling: no product code; mypy and tsc clean. Swallowed errors: the audit step remembers a failure. Naming: the job names are the
+spec's. Duplication: §3. New packages: none. Ambiguity: Q29, answered. Docs with the code: yes. Commits: Conventional, on feature/security-checks; nothing on main; the
+loop pushed nothing, the user pushed in M12. The AI log is one added hunk at the end. G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+No R number: the task is a suggestion of the review (T23) and three rows of security-improvements.md.
+| Requirement | Status | Evidence |
+| T23 "Add CI for lint, types and tests" | ok | six green jobs on pull request #5; row updated |
+| S1 all jobs green on a real pull request, a broken test turns its job red | ok | #5 and #6; ticked |
+| S3 GitHub shows the last check of each Dependabot entry | open | only after the merge into main |
+| S4 a pull request with a red job cannot be merged | ok | #6 blocked; ticked |
+
+---------- §7 MANUAL CHECK M12 ----------
+Step 1, the user: audit-g6.sh from the merge base with origin/main -> "exit=0" (8 commits; ca72475 came after it and changes one line of fix_plan.md, which I read).
+  Then the push and draft pull request #5.
+Step 2, read with gh: all six jobs and CodeQL green (node-service 1m1s, the longest). Logs of all six jobs: no real password (the four values of the env files: 0 lines), no
+  e-mail address. 633, 497 and 669 passed, 0 failure(s), 580 commits scanned.
+Step 3, the user sent screenshots and asked "is this good for A?". Read back with gh api: ruleset active, default branch, bypass list empty, pull request with 0 approvals,
+  the six checks of Q28 a, no force push, no deletion. Dependabot alerts, secret scanning and push protection are on. The ruleset is called "protect maon"; harmless.
+Step 4, the user: branch probe/red-check, Port.test.ts broken, pull request #6. node-service red (1 failed, 632 passed), all others green, merge state BLOCKED. The user's
+  screenshot: "Required checks failing", the merge button grey. Closed without merging, branch deleted.
+Step 5: S1 and S4 ticked. #5 stays a draft for spec 47.
+Still open: S3 and the first weekly run, both after the merge.
+
+VERDICT: pass.

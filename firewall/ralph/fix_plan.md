@@ -204,8 +204,8 @@ Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
   - [x] The user has chosen the jobs (table "What goes into the workflow"): 1 to 6, and job 4 also weekly (2026-12-29)
   - [x] Approved (user, 2026-12-29)
   - [x] Implemented (2026-12-29)
-  - [ ] Reviewed
-  - [ ] Manual M12 observed
+  - [x] Reviewed (2026-12-29, pass)
+  - [x] Manual M12 observed (2026-12-29)
 - **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
 Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-29)
@@ -224,7 +224,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a approved 2026-12-23; 46 and 47 approved 2026-12-29 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ✅ 2026-12-25 for 41 · ✅ 2026-12-27 for 44 (0 messages, 1 consumer, 3 bindings) |
-| H5 | Manual checks M8–M11 | ✅ M8, M9 2026-12-25 · M10 2026-12-28 · M11 2026-12-29 |
+| H5 | Manual checks M8–M12 | ✅ M8, M9 2026-12-25 · M10 2026-12-28 · M11, M12 2026-12-29 |
 | H6 | Answer Q1 before spec 45 | ✅ 2026-12-22: A, stage 19 |
 
 ## Baseline
@@ -424,6 +424,8 @@ Sorted in spec 45 (2026-12-28).
 - Review of spec 44, C2 (Low): no test notices when "already exists" in `addRules` ignores the rule type. It matters only for a domain stored before spec 39 that looks like an IP. The code is right today.
 - Review of spec 44, C1 (Low): no test notices when a refused input is written to the log. The code logs the action's name only.
 - Review of spec 45, C1 (Low): `audit-g6.sh` does not count a definition with a no-break space (U+00A0) before the name; Compose accepts it. Normal typing does not produce one, and the real files define each name once (2026-12-29).
+- Review of spec 46, C1 (Low): if git itself fails, `gitleaks` scans 0 commits and still ends with 0, so the `secrets` job would be green without having looked. Unlikely after a successful
+  checkout; the first real run scanned 580 commits. A fix would make the job fail when the number of scanned commits is 0.
 
 ### Dropped
 

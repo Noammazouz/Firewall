@@ -30,10 +30,10 @@ Specs 46 and 47 come before login so that the login code is checked automaticall
 
 | Done | # | Change | Done when |
 |---|---|---|---|
-| ☐ | S1 | A workflow that runs the checks on every pull request | All chosen jobs are green on a real pull request, and a test broken on purpose turns its job red |
+| ☑ | S1 | A workflow that runs the checks on every pull request | All chosen jobs are green on a real pull request, and a test broken on purpose turns its job red |
 | ☑ | S2 | CodeQL: follows user input through the code to dangerous calls, and finds slow regular expressions | The first scan has finished and each alert is fixed or has a written reason |
 | ☐ | S3 | Dependabot for npm (two folders), pip and the actions themselves | GitHub shows the last check of each one |
-| ☐ | S4 | `main` accepts a pull request only when the required jobs are green (a repo setting; the user does it) | A pull request with a red job cannot be merged |
+| ☑ | S4 | `main` accepts a pull request only when the required jobs are green (a repo setting; the user does it) | A pull request with a red job cannot be merged |
 
 ### What goes into the workflow
 
