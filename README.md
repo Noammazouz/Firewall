@@ -20,6 +20,12 @@ network and installs the active rules in the kernel through Generic Netlink.
 
 Details, tests and design decisions are in each folder's README.
 
+## Automatic checks
+
+GitHub Actions ([`checks.yml`](.github/workflows/checks.yml)) runs the tests, lint, type checks, dependency audits and a secret
+scan on every pull request, and Dependabot proposes updates once a week. How to run each check yourself:
+[`firewall/AGENT.md`](firewall/AGENT.md), "GitHub Actions".
+
 ## History
 
 Both folders were imported with `git subtree add` from the course repositories

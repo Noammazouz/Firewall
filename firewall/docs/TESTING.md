@@ -26,6 +26,12 @@ rather than sleeping a guessed interval, and exits non-zero if any suite fails. 
 in `scripts/` of the `firewall/` folder rather than in `package.json` so that running Python tests does not require
 npm.
 
+### On GitHub
+
+Every pull request and every push to `main` runs the three test suites, and the kernel agent's tests, in
+GitHub Actions (`.github/workflows/checks.yml`, in the root of the combined repo). The system tests are not part of it: they
+need the real message broker. See "GitHub Actions" in [`AGENT.md`](../AGENT.md).
+
 ## Node service — 633 tests, 43 suites
 
 ### Test Structure
