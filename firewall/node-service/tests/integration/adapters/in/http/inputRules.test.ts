@@ -76,6 +76,42 @@ describe('input rules of the create routes (spec 39)', () => {
     });
   });
 
+  // Spec 47 B (row S6): stored XSS needs HTML to be stored, and the domain rule is what stops it.
+  describe('HTML is not a domain', () => {
+    const VALID = 's13-html.example.test';
+
+    it.each([
+      // No dot: refused for that, not for its `<`. The next three have a dot and are refused only
+      // because of their characters.
+      '<script>alert(1)</script>',
+      '<script>alert(1)</script>.example.test',
+      '<b>s13</b>.example.test',
+      '"onerror=alert(1).example.test',
+    ])('domain %s -> 400 INVALID_DOMAIN and nothing published', async domain => {
+      const response = await post('domains', { values: [domain], mode: 'blacklist' }).expect(400);
+
+      expect(response.body.code).toBe('INVALID_DOMAIN');
+      expect(publisher.calls).toHaveLength(0);
+    });
+
+    it('one HTML value in a list with a valid domain publishes nothing', async () => {
+      const response = await post('domains', {
+        values: [VALID, '<b>s13</b>.example.test'],
+        mode: 'blacklist',
+      }).expect(400);
+
+      expect(response.body.code).toBe('INVALID_DOMAIN');
+      expect(publisher.calls).toHaveLength(0);
+    });
+
+    it('positive control: the valid domain alone is published', async () => {
+      await post('domains', { values: [VALID], mode: 'blacklist' }).expect(202);
+
+      expect(publisher.calls).toHaveLength(1);
+      expect(publisher.calls[0].payload).toMatchObject({ type: 'domain', values: [VALID] });
+    });
+  });
+
   describe.each([
     ['domains', 's13-input.example.test'],
     ['ports', 59200],
