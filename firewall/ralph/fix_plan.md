@@ -209,7 +209,7 @@ Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
 - **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
 Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-29)
-  - [ ] Implemented
+  - [x] Implemented (2026-12-30)
   - [ ] Reviewed
   - [ ] Manual M13 observed
 

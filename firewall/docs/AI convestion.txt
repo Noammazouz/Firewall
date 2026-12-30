@@ -41043,3 +41043,291 @@ Step 5: S1 and S4 ticked. #5 stays a draft for spec 47.
 Still open: S3 and the first weekly run, both after the merge.
 
 VERDICT: pass.
+
+
+================================================================================
+SPEC 47: checks for XSS and slow regular expressions (implementer, 2026-12-30)
+================================================================================
+
+<base> = 4e1efc905102efb10bc91567d4ddf648a6fef9ff (4e1efc9, "docs(ralph): review spec 46 - pass"). Branch feature/security-checks.
+
+PREFLIGHT (read with the Read tool in this session)
+- AGENT.md: "Hexagonal boundaries" - nothing here crosses a layer.
+- .cursor/rules/FIREWALL_RULES.md: the Security Audit is its own step (G6 below).
+- .cursor/rules/preflight.mdc: verify by executing, paste real output.
+- CLAUDE.local.md: tutor mode applies unless suspended; fix_plan.md H2 confirms ruling 20.
+- ralph/PROMPT.md: every new guard gets a mutation run.
+- frontend/AGENTS.md: Next.js differs from memory; only the ESLint configuration changed, no Next.js API was used.
+
+WHAT AND WHY (rows S5-S8 and S20 of docs/plans/security-improvements.md)
+A. The INVALID_TYPE message is fixed text built from RuleType; the sent value reaches neither the answer nor the log.
+B. Tests that HTML is refused as a domain. No product change.
+C. The website's lint refuses raw HTML (no-restricted-syntax, src/ only, no new package).
+D. The two ReDoS tests, which could not fail for backtracking, are replaced by a ratio test with a hard end per call.
+E. The dev log format shows control characters as text. Production format unchanged.
+F. Version 6.0.1, CHANGELOG, counts, TESTING.md, row 15 of project9-ralph-plan.md, plan table, Notes, Q30.
+Commits: 63b319f, 9383b96, ecf397b, 1fac2db, 4d30045, 6f96d8a, and the commit of this entry.
+Best practice: yes. Known gaps: Q30, and the two Notes (website dev log; Python timing test without a hard end).
+
+CRITERIA
+
+1. [x] A, the running dev API:
+   $ since=$(date -u +%Y-%m-%dT%H:%M:%SZ); sleep 8
+   $ curl -s -i -H 'X-User-Id: 1' 'http://localhost:3000/api/firewall/rules?type=%3Cscript%3Ealert(1)%3C%2Fscript%3E' | grep -E -i '^HTTP|^content-type|^\{'
+   HTTP/1.1 400 Bad Request
+   Content-Type: application/json; charset=utf-8
+   {"status":"error","code":"INVALID_TYPE","message":"Invalid type parameter. Must be one of: ip, domain, port"}
+   $ dc="docker compose --env-file .env.dev -f docker-compose.dev.yml"
+   $ $dc logs --since $since backend 2>&1 | grep -c script          -> 0
+   $ $dc logs --since $since backend 2>&1 | grep -c INVALID_TYPE    -> 1   (control)
+   $ $dc logs --since $since backend 2>&1 | grep -v '/health'
+   backend-1  | 2026-12-30 11:10:05 [info] : GET /api/firewall/rules {"method":"GET","path":"/api/firewall/rules","ip":"::ffff:172.18.0.1"}
+   backend-1  | 2026-12-30 11:10:05 [warn] : Invalid type parameter. Must be one of: ip, domain, port {"code":"INVALID_TYPE"}
+   (colour codes left out)
+
+2. [x] A, mutation:
+   $ sed -i 's/Invalid type parameter\. Must/Invalid type parameter: ${typeParam}. Must/' src/adapters/in/http/controllers/RulesController.ts
+   $ npx jest getRulesAndCors
+   * answers HTML with the fixed message and repeats none of it
+   * answers a value with a line break with the fixed message and repeats none of it
+   * answers type sent twice with the fixed message and repeats none of it
+   Tests:       3 failed, 7 passed, 10 total
+   restored: Tests: 10 passed, 10 total
+
+3. [x] A: before any edit (the dev API ran <base>) and after A, for q in "" "?type=ip" "?type=domain" "?type=port":
+   $ curl -s -H 'X-User-Id: 1' "http://localhost:3000/api/firewall/rules$q" -o <scratch>/{base,head}_rules_<n>.json ; cmp base head
+   200 / identical    (all four)    No later part touches this route.
+
+4. [x] B, mutation:
+   $ sed -i 's|LABEL = .*|LABEL = /^[a-zA-Z0-9<>()/"=](?:[a-zA-Z0-9<>()/"=-]{0,61}[a-zA-Z0-9<>()/"=])?$/;|' src/domain/value-objects/Domain.ts
+   $ sed -i 's|<>()/"=|<>()\\/"=|g' src/domain/value-objects/Domain.ts
+   $ npx jest inputRules
+   * domain <script>alert(1)</script>.example.test -> 400 INVALID_DOMAIN and nothing published
+   * domain <b>s13</b>.example.test -> 400 INVALID_DOMAIN and nothing published
+   * domain "onerror=alert(1).example.test -> 400 INVALID_DOMAIN and nothing published
+   * one HTML value in a list with a valid domain publishes nothing
+   Tests:       4 failed, 28 passed, 32 total
+   restored: Tests: 32 passed, 32 total
+   The row without a dot, <script>alert(1)</script>, stays green: it is one label, and a domain needs two. That is why the three with a dot exist.
+
+5. [x] C. Each form alone in src/config/zz_probe.tsx, `npx eslint src/config/zz_probe.tsx` (exit, matches of no-restricted-syntax):
+   <div dangerouslySetInnerHTML={{ __html: v }} />                   1, 1
+   el.innerHTML = v                                                  1, 1
+   el.outerHTML = v                                                  1, 1
+   el.insertAdjacentHTML('beforeend', v)                             1, 1
+   document.write(v)                                                 1, 1
+   document.writeln(v)                                               1, 1
+   const p = { dangerouslySetInnerHTML: { __html: v } }; <div {...p} />   1, 1
+   el['innerHTML'] = v                                               1, 1
+   window.document.write(v)                                          1, 1
+   return ['innerHTML', el, v]                                       0, 0
+   process.stdout.write(v)                                           0, 0
+   All nine in one file, with process.stdout.write('innerHTML') beside them, under `npm run lint`:
+   2:15  3:3  4:3  5:3  6:3  7:3  8:3  9:3  13:12   error  Raw HTML can run injected script. ...  no-restricted-syntax
+   9 problems (9 errors, 0 warnings), exit 1
+   Probe removed: `npm run lint` exit 0; git status --short showed only eslint.config.mjs (the part itself, committed next).
+
+6. [x] D, mutations of Domain.LABEL. J="node node_modules/jest/bin/jest.js --runInBand Domain.ReDoS --verbose"
+   (a) $ sed -i 's|LABEL = .*|LABEL = /^(?:[a-zA-Z0-9]+-?)+$/;|' src/domain/value-objects/Domain.ts ; timeout -s KILL 90 $J
+       Script execution timed out after 2000ms
+       Tests:       2 failed, 3 passed, 5 total
+       Time:        27.357 s      (30 s wall, ended by itself)
+   (b) the same pattern, $ sed -i 's|{ timeout: HANG_LIMIT_MS }|{}|' <test> ; timeout -s KILL 60 $J
+       Killed, exit 137 after 60s, no result: without the limit the run does not end.
+   (c) quadratic, under 2 s per call, added before `const labels` in isValid:
+         let dots = 0;
+         for (let i = 0; i < trimmed.length; i += 25)
+           for (let j = i; j < trimmed.length; j += 25) dots += trimmed.charCodeAt(j) === 46 ? 1 : 0;
+         if (dots < 0) return false;
+       Received: 4.183  3.968  4.069  4.290  4.255   (Expected: <= 3)
+       Tests:       5 failed, 5 total          Time: 131 s
+       With step 10 instead of 25, two shapes were red by ratio (4.20, 3.98) and three by the 2 s limit.
+       A first try, `for (i += 10) trimmed.indexOf('#', i);`, stayed green (highest ratio 2.75): see Q30 b.
+   Restored: Tests: 5 passed, highest ratio 2.50. Unmutated, three runs: 2.26, 2.11, 2.10.
+
+7. [x] D under load, 12 cores, 12 busy loops:
+   $ for i in $(seq $(nproc)); do node -e "const e=Date.now()+900000; while(Date.now()<e){}" & done
+   $ for r in $(seq 10); do node node_modules/jest/bin/jest.js --runInBand Domain.ReDoS; done
+   run:            1     2     3     4     5     6     7     8     9     10
+   highest ratio:  2.12  2.19  2.56  2.21  2.35  2.44  2.39  2.21  2.26  2.09     each 5 passed, 36-57 s
+   Highest: 2.56. The loops were then stopped by their process ids.
+
+8. [x] D, the old tests at <base> with mutation (a):
+   $ git show 4e1efc9:firewall/node-service/<test> > <test> ; $J
+   * Domain - ReDoS Security Test > should handle very long invalid domain efficiently
+     Expected: false    Received: true
+   Tests:       1 failed, 1 passed, 2 total          Time: 17 s
+   Neither "both green" nor "hang": the "malicious input" test stays green; the other one is red because the
+   mutated pattern accepts a label of 1000 characters, not because anything was slow (Q30 a).
+
+9. [x] E, the running dev API:
+   $ printf '%s' '{"values":["s13-a.example.test\n2026-12-30 12:00:00 [info] : FORGED"],"mode":"blacklist"}' > <scratch>/lb.json
+   $ curl -s -w " %{http_code}\n" -H 'X-User-Id: 1' -H 'Content-Type: application/json' --data-binary @<scratch>/lb.json localhost:3000/api/firewall/domains
+   ... 400, INVALID_DOMAIN
+   $ $dc logs --since $since backend 2>&1 | grep -v '/health'
+   backend-1  | 2026-12-30 11:39:44 [info] : POST /api/firewall/domains {"method":"POST","path":"/api/firewall/domains","ip":"::ffff:172.18.0.1"}
+   backend-1  | 2026-12-30 11:39:44 [warn] : Invalid domain: s13-a.example.test\n2026-12-30 12:00:00 [info] : FORGED. Must not include protocol, path, or port. {"code":"INVALID_DOMAIN"}
+   lines with FORGED: 1; lines starting with the forged date: 0
+
+10. [x] E, mutation and production:
+   $ sed -i 's/\${printable(text)}`/${text}`/' src/main/Logger.ts ; npx jest tests/unit/main/Logger
+   Tests:       6 failed, 20 passed, 26 total      (all six "control characters" cases)
+   restored: Tests: 26 passed, 26 total
+   Production: the Logger of <base> (copied to src/main/zzBaseLogger.ts) and of HEAD, each loaded by `node -r ts-node/register zz_prod.js`
+   with ENV=production and invented settings, logging
+     log.warn('Validation error', { code: 'INVALID_DOMAIN', message: 'a\nb\tc\u001b[31md\u2028e\u0085f ü <b>' }); console.log('x\nFORGED');
+   timestamps replaced by sed: cmp says identical, 2 lines. Both probe files removed.
+
+11. [x] Ticked: S1, S2, S4 (spec 46), S5, S6, S7, S8, S20. Open: S3 only (Dependabot's last check of all four entries; see the Stage 14 note).
+
+12. [x] Clean clone of 6f96d8a (git clone -q -c core.autocrlf=false), in node:24 containers with 4 CPUs, one after the other:
+   $ docker run --rm --cpuset-cpus 0-3 --name s47-<job> -v "<clone>:/src:ro" node:24 bash -c "mkdir /work && cp -a /src/. /work && cd /work/firewall/<job> && <cmds>"
+   node-service: npm ci && npx tsc --noEmit && npx tsc -p tsconfig.scripts.json && npm run lint && npx jest --coverage
+     exit 0; 0 errors, 10 warnings; highest ratio 2.47; 43 suites, 652 passed; All files 100 | 94.88 | 99.43 | 100
+   frontend: npm ci && npm run typecheck && npm run lint && npm run format:check && npm run test:coverage && npm run build
+     exit 0; 19 suites, 497 passed; All files 100 | 100 | 100 | 100; Compiled successfully
+   No s47 container left.
+
+13. [x] G1-G10 below.
+
+FULL GATES (the three services at the same time, all exit 0)
+  npx tsc --noEmit; npx tsc -p tsconfig.scripts.json     exit 0
+  npm run lint (node)                                    0 errors, 10 warnings (baseline)
+  npm test                                               Tests: 652 passed, 652 total; 43 suites
+  npx jest --coverage                                    All files | 100 | 94.88 | 99.43 | 100
+  python -m mypy src                                     Success: no issues found in 45 source files
+  python -m pytest tests/unit -q -rw                     629 passed
+  python -m pytest -q -rw                                669 passed
+  npm run typecheck; lint; format:check (frontend)       exit 0
+  npm run test:coverage                                  497 passed; All files | 100 |
+  npm run build                                          Compiled successfully
+
+GATES
+G1  Rules read: see Preflight.
+G2  Every criterion run in this pass: above. No review findings yet.
+G3  All suites green: "Full gates".
+G4  Nothing stubbed or mocked past a failure; nothing Blocked.
+G5  git diff 4e1efc9..HEAD -- '*test*': getRulesAndCors, inputRules, Logger tests only add lines. Removed lines are all in Domain.ReDoS.test.ts,
+    both old tests (permitted: PROMPT.md, spec 47 part D). test-all.sh/.ps1 changed in a count comment only.
+G6  Security Audit, below.
+G7  Layers: controller (adapter), main/Logger, lint config; domain unchanged. Types: no `any`; `printable(text: string): string`. No error swallowed.
+    Enum: the message is built from RuleType. Naming and duplication: nothing duplicated in the product; `growth` repeats the method of
+    Python's `_growth` in another language, as the spec asks. Dead code: the new names (UNPRINTABLE, SHORT_ESCAPES, printable,
+    RAW_HTML_MESSAGE, RAW_HTML_SELECTORS) are each used in their own file; none is exported; nothing stopped being used.
+G8  git grep for "255 tests|19 tests|147 tests|1799|633|6.0.0" over *.md and scripts/* without ralph/, plans and this log: only the
+    CHANGELOG's [6.0.0] heading and dated records in TESTING.md. Sums: Node 150+44+264+15+30+41+6+47+26+3+6+11+9 = 652;
+    total 652 + 497 + 669 = 1818.
+G9  Q30 in fix_plan.md.
+G10 Conventional Commits on feature/security-checks; git status --short empty after the commit of this entry.
+
+G6. SECURITY AUDIT: bash scripts/audit-g6.sh 4e1efc9 (run at 6f96d8a, exit 0), whole output:
+
+Security audit (G6), diff base 4e1efc905102efb10bc91567d4ddf648a6fef9ff
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 3
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 9
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 3
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 1
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 6 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+Judgement per category:
+- Input Validation: no new input; one message no longer carries input. Fine.
+- ReDoS: the 3 lines are the anchored lint selectors, run on our own source; no product pattern but UNPRINTABLE, a single character class.
+- Error Leakage: less than before (INVALID_TYPE). The other value errors still name the value (Q28 b, decided).
+- Injection: nothing added.
+- Path Traversal: nothing added.
+- XSS: the 9 lines are the lint rule and documents; the change narrows what can reach a page.
+- Sensitive Data: no secret in the files, the diff or the history.
+- Rate Limiting: unchanged; the open ordering defect is S10, stage 15.
+- CORS: unchanged; the 3 lines are documents.
+- Dependencies: no new package (the 6 lines are version numbers); npm audit findings are the known dev-only ones, --omit=dev 0, pip-audit clean.
+- Authentication: unchanged (a test sends X-User-Id); still unauthenticated until stage 15.
+- Logging: control characters can no longer start a line in the API's dev log; the website's dev log still prints line breaks (Note).
+
+STILL OPEN, not the implementer's: the review, and the manual check M13.
