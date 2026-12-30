@@ -209,7 +209,7 @@ Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
 - **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
 Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-29)
-  - [ ] Implemented (pass 1, 2026-12-30; sent back with 2 findings)
+  - [x] Implemented (pass 1, 2026-12-30; pass 2, 2026-12-30: findings 1 and 2)
   - [ ] Reviewed
   - [ ] Manual M13 observed (steps 1 and 2 and parts 1 and 2 of the full stage run on 2026-12-30; the rest postponed by the user until the findings are fixed, part 1 is repeated then)
   - **Review findings** (evidence in the log, "SPEC 47 REVIEW: sent back"). All 13 criteria reproduced; these are gaps beside them.
@@ -384,11 +384,14 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   are one step that remembers a failure. (e) User 1 is added with a few lines of Python, not `psql`, so the step also runs in a plain container. (f) The old
   example workflow in `docs/TESTING.md` is replaced by a pointer to the real one.
 
-- **Q30 (spec 47) — open: (a), (c) and (e) wait for the user; (b) and (d) are replaced by review findings 1 and 2.** My interpretations, do they stand? (a) Criterion 8 expects the old tests to stay green or to hang with mutation (a). They did neither: the first stayed green, the second turned red,
+- **Q30 (spec 47) — open: (a), (c), (e), (f) and (g) wait for the user; (b) and (d) are replaced by review findings 1 and 2.** My interpretations, do they stand? (a) Criterion 8 expects the old tests to stay green or to hang with mutation (a). They did neither: the first stayed green, the second turned red,
   but because the mutated pattern lost the limit of 63 characters per label, not because of speed. The old tests still say nothing about backtracking. (b) Criterion 6c: my first quadratic check
   (`indexOf` from every 10th position) stayed **green**, highest ratio 2.75, because it is too cheap beside the linear work. A plain double loop turns all five shapes red (3.97 to 4.29). So the test
   notices quadratic work only when it is a real part of the time at 50,000 to 200,000 characters. (c) Criterion 6a says "red within 30 s": the test file took 27 s, with Jest's start 30 s. (d) The lint
   also refuses **reading** `innerHTML`, not only writing it. It does not see `el[`innerHTML`]` with backticks or `Object.assign(el, { innerHTML })`; neither is asked for. (e) The HTML tests of part B are in `inputRules.test.ts`.
+  Added in pass 2: (f) finding 2: the lint refuses the keys `innerHTML`, `outerHTML` and `insertAdjacentHTML` in **any** object in `src/`, not only inside
+  `Object.assign`, because a syntax rule cannot tell where an object goes. (g) Still allowed, because no finding asks for them: a name built at run time,
+  `const d = document; d.write(v)` and `frame.contentDocument.write(v)`.
 
 ## Notes for the next iteration
 
