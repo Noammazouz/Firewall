@@ -209,9 +209,18 @@ Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
 - **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
 Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-29)
-  - [x] Implemented (2026-12-30)
+  - [ ] Implemented (pass 1, 2026-12-30; sent back with 2 findings)
   - [ ] Reviewed
-  - [ ] Manual M13 observed
+  - [ ] Manual M13 observed (steps 1 and 2 and parts 1 and 2 of the full stage run on 2026-12-30; the rest postponed by the user until the findings are fixed, part 1 is repeated then)
+  - **Review findings** (evidence in the log, "SPEC 47 REVIEW: sent back"). All 13 criteria reproduced; these are gaps beside them.
+    1. **The ReDoS test misses a catastrophic pattern that keeps the 63-character limit** (Medium; part D, row S8). With `LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/` all five cases pass (highest ratio 2.13), although
+       28 letters and a `!` take 2.7 s and each further letter about doubles that. The whole suite fails 8 tests, all for the hyphen rules, none for time. No input has a long label that is refused and still
+       fits into 63 characters. The comment of the test and `docs/TESTING.md` promise more than that. The product is not affected: today's pattern needs 0.06 ms.
+       *Done when:* a case checks that `'a' × 62 + '!.com'` is refused, through the 2 s limit (no ratio: such a label cannot be doubled); this mutation turns that case red and Jest ends by itself
+       (output pasted), restored it is green; the comment and `docs/TESTING.md` say what the test covers; every document with a test count is measured and updated. `Domain.ts` does not change.
+    2. **The lint lets four forms of raw HTML through** (Low; part C, row S7): ``el[`innerHTML`] = v``, `Object.assign(el, { innerHTML: v })`, `window['document'].write(v)` and `el.ownerDocument.write(v)`. None is in `src/` today.
+       The user wants the first two closed. *Done when:* each of the four, added by hand to a file in `src/`, makes `npm run lint` red (output pasted); the forms of criterion 5 still do; the plain text `'innerHTML'` and
+       `process.stdout.write` do not; probe removed: lint 0. No new package. Reading `innerHTML` may stay refused.
 
 Stages 14–20 have no specs yet. Opus writes them at the end of the stage before (outline in the plan), and reads
 `docs/plans/security-improvements.md` first (ruling 26).
@@ -375,7 +384,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   are one step that remembers a failure. (e) User 1 is added with a few lines of Python, not `psql`, so the step also runs in a plain container. (f) The old
   example workflow in `docs/TESTING.md` is replaced by a pointer to the real one.
 
-- **Q30 (spec 47).** My interpretations, do they stand? (a) Criterion 8 expects the old tests to stay green or to hang with mutation (a). They did neither: the first stayed green, the second turned red,
+- **Q30 (spec 47) — open: (a), (c) and (e) wait for the user; (b) and (d) are replaced by review findings 1 and 2.** My interpretations, do they stand? (a) Criterion 8 expects the old tests to stay green or to hang with mutation (a). They did neither: the first stayed green, the second turned red,
   but because the mutated pattern lost the limit of 63 characters per label, not because of speed. The old tests still say nothing about backtracking. (b) Criterion 6c: my first quadratic check
   (`indexOf` from every 10th position) stayed **green**, highest ratio 2.75, because it is too cheap beside the linear work. A plain double loop turns all five shapes red (3.97 to 4.29). So the test
   notices quadratic work only when it is a real part of the time at 50,000 to 200,000 characters. (c) Criterion 6a says "red within 30 s": the test file took 27 s, with Jest's start 30 s. (d) The lint
@@ -390,6 +399,8 @@ Sorted in spec 45 (2026-12-28).
 - With its planning commit: tick S3 of `security-improvements.md` once Dependabot shows a last check for all four entries (M12).
 - Spec 47 (Low): `test_the_domain_pattern_is_fast_on_hostile_input` (Python) has no hard end either: a catastrophic pattern would hang the `python-rule-service` job instead of turning it red. The job's own time limit is the
   only stop. A limit per call needs a way to interrupt Python's `re`, for example a child process.
+- Review of spec 47 (Low): `_HOSTILE` in `test_value_objects.py` has no long refused label within 63 characters either, so the Python test probably misses the pattern of finding 1 too (not run). Add the case together with the hard end above.
+- Review of spec 47 (Low): the production log of `node-service` leaves U+2028 and U+2029 as they are inside its JSON. A viewer that breaks lines there could show one entry as two.
 - Writing spec 47 (Low): the website's dev log also prints a line break in a message as it is. It prints error stacks over several lines on purpose, so the fix of spec 47 does not fit there as it is.
 
 - **For the specs of stage 14 (user, 2026-12-28, Q24 b):** after Cancel in the delete question the focus must return to that rule's trash button, also after a double click with the mouse. Proposal: the confirmation dialog of shadcn/ui

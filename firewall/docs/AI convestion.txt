@@ -41331,3 +41331,100 @@ Judgement per category:
 - Logging: control characters can no longer start a line in the API's dev log; the website's dev log still prints line breaks (Note).
 
 STILL OPEN, not the implementer's: the review, and the manual check M13.
+
+
+====================================================================================================
+SESSION - 2026-12-30 - SPEC 47 REVIEW: sent back (2 findings; first review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 47 per ralph/REVIEW.md." Later: "yes, send it back and postpone the rest".
+<base> = 4e1efc9, reviewed up to 8370ec6. The product code holds. The ReDoS test misses a really slow pattern, and the lint has gaps.
+How finding 1 was found: not by this reviewer's first pass, which had called the spec clean. The user asked about Q30, the implementer planted a slow pattern
+that keeps the 63-character limit, and the user brought the result here. Reproduced independently, see §3.
+
+---------- §0 PREFLIGHT (read with the Read tool, this session) ----------
+AGENT.md (audit from the merge base before a push) · FIREWALL_RULES.md (the Security Audit is its own step) · preflight.mdc (counts are measured) ·
+CLAUDE.local.md (GET /rules must keep the agent working) and tutor.mdc (tutor mode, suspended by ruling 20, H2) · PROMPT.md (only the two ReDoS tests may be
+replaced) · REVIEW.md (§7 is a stop) · the stage plan (ruling 25) · spec 47 (Domain.ts does not change) · frontend/AGENTS.md (no Next.js API was touched).
+
+---------- §1 ORIENT ----------
+Full git diff 4e1efc9..HEAD read: 23 files; product code: RulesController.ts (one message) and main/Logger.ts. The AI log is one added hunk at the end.
+
+---------- §2 RUN AGAIN ----------
+Full gates, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · npm test: 43 suites, 652 passed · coverage: 100 | 94.88 | 99.43 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline.
+ 1 ok   400, application/json, the fixed message; log since then: script 0, INVALID_TYPE found.
+ 2 ok   old message back: 3 failed, 7 passed.
+ 3 ok   with <base> in its own container on 127.0.0.1:3100: the four answers are the same.
+ 4 ok   4 failed, 28 passed; the row without a dot stays green.
+ 5 ok   the listed forms are red, the plain text and process.stdout.write are not; lint 0 afterwards. See finding 2 for other forms.
+ 6 ok   (a) 2 failed, 3 passed, 16 s, ended by itself; (b) killed after 60 s; (c) 5 failed, ratios 3.91 to 4.32. But see finding 1.
+ 7 ok   10 of 10 green, highest ratio 2.26. The 12 busy loops ended by themselves after 580 s, so the last run may have been partly without load.
+ 8 ok   as logged: one green, one red for the label length and not for time.
+ 9 ok   one line with the whole value, for a domain and for an IP.
+10 ok   no escaping: 6 failed, 20 passed. Production output of <base> and HEAD: cmp identical.
+11 ok   S5-S8 and S20 ticked, each in the commit of its part; open: S3.
+12 ok   clean clone, node:24, 4 CPUs: node-service 652 passed, frontend 497 passed and built, both exit 0. No s47 container left.
+13 ok   G1-G10 are in the entry.
+
+---------- §3 HUNT ----------
+Weakened tests: only the permitted replacement in Domain.ReDoS.test.ts. The old test also noticed a missing 63-character limit; valueObjectContract.test.ts
+  ("64-char label") still does: 1 failed, 651 passed without the limit.
+Tests that cannot fail, mutations of my own:
+  - metadata not escaped: 1 failed · U+2028/U+2029 dropped from the class: 2 failed · trim() replaced by replace(/\s+$/, ''): red through the 2 s limit.
+  - LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/ (in a separate clone). For letters and a "!": 24 letters 193 ms, 26 730 ms, 28 2715 ms, about double per letter.
+    New test: 5 passed, highest ratio 2.13. Old tests: 2 passed. Whole suite: 8 failed, all for the hyphen rules, none for time.
+    With one more case, 'a' x 62 + '!.com', run through interruptible(): red ("Script execution timed out after 2000ms"); with today's LABEL 6 passed. FINDING 1.
+    Today's LABEL needs 0.06 ms for that label: the product is not affected.
+Changed behaviour: 16 requests to <base> and HEAD. Only the INVALID_TYPE text differs. <base> does print the forged line on a line of its own.
+Hostile input: type empty, repeated, __proto__, constructor, IP, %00, CR LF, 6000 characters; \r, ESC, U+009B, U+2028 and U+0000 in a domain; %0a in a path. No
+  extra log line, no input in an INVALID_TYPE answer.
+Lint, more forms: el[`innerHTML`] = v, Object.assign(el, { innerHTML: v }), window['document'].write(v), el.ownerDocument.write(v): all allowed. FINDING 2.
+Dead code: the five new names are each used in their own file, none exported. Duplicated code: `growth` repeats Python's `_growth` in another language, as asked.
+Two versions of one rule: Domain.ts unchanged, the contract tests are green in all three projects.
+Browser leaks: API address, X-User-Id and setting names in .next/static: 0 files (control "Firewall": 1). Server/browser split, accessibility: no component changed.
+Untrue pages: none changed. The comment of Domain.ReDoS.test.ts and TESTING.md say a catastrophic pattern turns the test red: not true for every one, finding 1.
+Errors: the wrong-value errors keep the value (Q28 b). Secrets: none. Scope: no new package. Stale docs: 652, 1818 and the 13 subtotals measured and right.
+Prose: F1-F4 done. Spec defect: the shapes of part D ("at least these") have no refused label within 63 characters. Finding 1 adds it.
+Carried, Low: the production log leaves U+2028 as it is inside the JSON. Not new, and the spec keeps that format.
+
+---------- §4 SECURITY AUDIT ----------
+bash scripts/audit-g6.sh 4e1efc9: exit 0. bash scripts/audit-g6.sh "$(git merge-base HEAD origin/main)": exit 0, 17 commits, 0 real values, .env.prod POSTGRES_PASSWORD
+is the placeholder. The implementer's entry has the whole output and 12 judgements.
+ 1 Input Validation  no new input; the type check is unchanged. OK
+ 2 ReDoS             product OK: LABEL is linear, UNPRINTABLE is one character class. The guard is weaker than it says: finding 1 (Medium)
+ 3 Error Leakage     better: INVALID_TYPE no longer repeats the input. OK
+ 4 Injection         nothing added. OK
+ 5 Path Traversal    nothing added. OK
+ 6 XSS               answers are JSON; HTML is refused as a domain; the lint has gaps, none used in src/: finding 2 (Low)
+ 7 Sensitive Data    0 real values in files, diff and history. OK
+ 8 Rate Limiting     unchanged; S10 stays open for stage 15 (Medium, known)
+ 9 CORS              unchanged. OK
+10 Dependencies      --omit=dev 0 in both, pip-audit clean; the full audits (19 and 22) are dev tools, as before
+11 Authentication    X-User-Id without proof (T14, High) known, stage 15; no port or address added, so no worse
+12 Logging           the API's dev log cannot be forged with control characters any more; the website's dev log still can (Low, Note)
+Server actions unchanged. No Critical, no new High.
+
+---------- §5 RULES COMPLIANCE ----------
+Layers: a controller, main/Logger.ts and lint config; domain untouched; import table kept · types: no any, explicit return types, the list comes from RuleType ·
+errors: none swallowed · naming and duplication fine · no new package · ambiguity: Q30 · docs with the code · seven Conventional Commits on
+feature/security-checks, nothing on main, pushed only by the user · AI log one hunk · G1-G10 present.
+
+---------- §6 AGAINST THE BRIEF ----------
+No R number; the rows of security-improvements.md:
+S5 ok · S6 ok · S7 "each of the five, added by hand, turns npm run lint red": ok, gaps beside it (finding 2) · S8 "a slow pattern, put in by hand, turns the test
+red": PARTLY, not for the pattern of §3 (finding 1) · S20 ok.
+
+---------- §7 MANUAL CHECK M13 ----------
+(1) Screenshot by the user: JSON with the fixed message, none of the sent text, no pop-up. OK
+(2) "pushed, all checks are green, full run". Read with gh at 8370ec6: six jobs and CodeQL SUCCESS, 0 open CodeQL alerts, 588 commits scanned, no leaks, the user's
+    e-mail address not in the log.
+(3) Full stage run: part 1 "all tests passed" · part 2, output pasted: migrate and seed Exited (0), db and backend healthy, frontend and python-rule-service up.
+    Parts 3 to 8: postponed by the user until the findings are fixed: "yes, send it back and postpone the rest". Part 1 is repeated then, because the tests change.
+(4) Merge: open. The pull request stays a draft.
+Q30: discussed, not answered. (b) and (d) are replaced by findings 1 and 2; (a), (c) and (e) still need the user's answer.
+
+---------- §8 VERDICT ----------
+SENT BACK, 2 findings (1 Medium, 1 Low), in ralph/fix_plan.md. "Implemented" unticked.
