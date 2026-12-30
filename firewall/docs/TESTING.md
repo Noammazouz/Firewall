@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**1818 tests across three projects.** They are separate toolchains with different rules about
+**1819 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **652** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **653** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `frontend/` | **497** across 19 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
@@ -32,7 +32,7 @@ Every pull request and every push to `main` runs the three test suites, and the 
 GitHub Actions (`.github/workflows/checks.yml`, in the root of the combined repo). The system tests are not part of it: they
 need the real message broker. See "GitHub Actions" in [`AGENT.md`](../AGENT.md).
 
-## Node service — 652 tests, 43 suites
+## Node service — 653 tests, 43 suites
 
 ### Test Structure
 
@@ -48,7 +48,7 @@ node-service/tests/
 │   ├── domain/value-objects/        # Domain layer - pure validation logic
 │   │   ├── IPv4Address.test.ts
 │   │   ├── Domain.test.ts
-│   │   ├── Domain.ReDoS.test.ts     # ReDoS: refused inputs, twice as long takes at most 3 times as long
+│   │   ├── Domain.ReDoS.test.ts     # ReDoS: refused inputs, twice as long takes at most 3 times as long; a hard end per call
 │   │   ├── ../valueObjectContract.test.ts # Shared IPv4/Domain/Port cases (contracts/value-object-cases.json)
 │   │   └── Port.test.ts
 │   ├── application/use-cases/       # Business logic, against in-memory doubles
@@ -257,7 +257,8 @@ brief's *"development must never accidentally connect to production resources"*.
 ## Test Categories
 
 **Spec 47, 2026-12-30 (measured with `jest --json`):** Node has 652 (+19: `getRulesAndCors` 7 -> 10, `inputRules` 26 -> 32, `Domain.ReDoS` 2 -> 5,
-`Logger` 19 -> 26); the front end and Python are unchanged. Repo total 652 + 497 + 669 = 1818. The note below is the measurement before it.
+`Logger` 19 -> 26); the front end and Python are unchanged. Repo total 652 + 497 + 669 = 1818. After the review of spec 47: Node 653 (+1: `Domain.ReDoS` 5 -> 6), repo total
+653 + 497 + 669 = 1819. The note below is the measurement before it.
 
 **Stage 13 spec 45, 2026-12-28 (measured with `jest --json`):** the front end has 497 (+1: `pages` 19 -> 20); Node and Python are unchanged.
 Repo total 633 + 497 + 669 = 1799. The note below is the measurement before it.
@@ -319,13 +320,13 @@ Spec 22, 2026-12-02 (measured with `jest --json` and `pytest --collect-only`): N
 (+2 `test_routing_key_contract.py`), plus 30 integration = 604; the repo total is 1048.)
 Spec 22 re-run, 2026-12-02 (review finding 1): +5 tests in `writeRoutes.test.ts` (one per write route: the `X-User-Id` header value reaches `payload.user_id`): Node 136 + 43 + 114 + 156 = 449 (HTTP/E2E 151 -> 156, measured with `jest --json`; `writeRoutes.test.ts` 82 -> 87); Python unchanged at 574 unit + 30 integration = 604; the repo total is 449 + 604 = 1053.
 
-### 1. Domain layer - 150 tests (pure logic, no mocks)
+### 1. Domain layer - 151 tests (pure logic, no mocks)
 
 | File | Tests | What it covers |
 |---|---|---|
 | `IPv4Address.test.ts` | 20 | Valid addresses, every octet bound, leading-zero rejection (octal injection), equality, `isValid` |
 | `Domain.test.ts` | 21 | Valid domains, case handling, protocol / path / port rejection, hyphen rules |
-| `Domain.ReDoS.test.ts` | 5 | Five shapes of input that are refused only at the very end (one long label, many short or full labels, hyphens, spaces for `trim()`): an input twice as long may take at most 3 times as long. Each call runs under a 2 s limit in `node:vm`, so a catastrophic pattern turns the test red instead of hanging it |
+| `Domain.ReDoS.test.ts` | 6 | Five shapes of input that are refused only at the very end (one long label, many short or full labels, hyphens, spaces for `trim()`): an input twice as long may take at most 3 times as long. Each call runs under a 2 s limit in `node:vm`, so a pattern that is catastrophic on one of these inputs turns the test red instead of hanging it. One more case is a refused label that fits in the 63 characters (62 letters and a `!`), for a pattern that keeps that limit and backtracks inside it. It covers these inputs only: a pattern that is slow on another shape passes |
 | `Port.test.ts` | 11 | 1-65535, 0 / negative / > 65535 / non-integer rejection |
 | `valueObjectContract.test.ts` | 93 | **Cross-language contract (Project 9, spec 20):** `IPv4Address` / `Domain` / `Port` against every case in `contracts/value-object-cases.json` (20 + 56 + 16, plus one "at least 15 per type" check) - the same file `test_value_object_contract.py` asserts for Python |
 

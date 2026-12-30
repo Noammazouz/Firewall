@@ -10,6 +10,12 @@ import { Domain } from '../../../../src/domain/value-objects/Domain';
  * in milliseconds, so the machine's speed and load do not matter: linear work takes about 2 times as long
  * for an input twice as long, quadratic work about 4. The same method as `_growth` in
  * `python-rule-service/tests/unit/test_value_objects.py`.
+ *
+ * A pattern can also keep the limit of 63 characters per label and still backtrack catastrophically inside
+ * it. The long shapes are then refused for their length at once, so one more case checks a refused label
+ * that fits in the limit. It cannot be doubled, so it has no ratio, only the hard end of `HANG_LIMIT_MS`.
+ *
+ * What this covers is these inputs. A pattern that is slow only on another shape passes.
  */
 const HOSTILE: readonly (readonly [string, (k: number) => string])[] = [
   ['one long label', (k): string => 'a'.repeat(50_000 * k) + '!.com'],
@@ -18,6 +24,9 @@ const HOSTILE: readonly (readonly [string, (k: number) => string])[] = [
   ['hyphens, the optional middle of the pattern', (k): string => 'a-'.repeat(50_000 * k) + '.com'],
   ['spaces, for trim()', (k): string => 'a' + ' '.repeat(50_000 * k) + '!.com'],
 ];
+
+/** The longest a label may be, less one for the `!` that gets it refused. */
+const REFUSED_LABEL_WITHIN_LIMIT = 'a'.repeat(62) + '!.com';
 
 const MOST_GROWTH = 3;
 const FEWEST_RUNS = 9;
@@ -72,6 +81,10 @@ describe('Domain - ReDoS', () => {
 
   afterAll(() => {
     process.stdout.write(`highest ratio: ${Math.max(...ratios).toFixed(2)}\n`);
+  });
+
+  it('a long label within the 63 characters: refused before the hard end', () => {
+    expect(interruptible(() => Domain.isValid(REFUSED_LABEL_WITHIN_LIMIT))).toBe(false);
   });
 
   it.each(HOSTILE)(

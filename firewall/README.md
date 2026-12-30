@@ -48,7 +48,7 @@ Browser → frontend (3001) → node-service (3000) → RabbitMQ → python-rule
 - ✅ Rate limiting, two independent limiters per IP (spec 30): **writes** (POST / PATCH / DELETE) 100 requests per 15 min, **reads** (GET / HEAD, incl. `/health` and unknown GET routes) 1000 per 15 min, so the kernel agent polling `GET /rules` is never starved by write traffic. Constants: `CONSTANTS.RATE_LIMIT.WRITE` / `.READ` in `src/main/env.ts`
 - ✅ ESLint + Prettier for code quality
 - ✅ **Every write is asynchronous (Project 7 for IPs, Project 9 for the rest):** `POST /ips`, `POST /domains`, `POST /ports`, `DELETE /rules` and `PATCH /rules/status` validate, publish a command to RabbitMQ (CloudAMQP) and return **202** with an `operation_id`; the Python service is the single writer to PostgreSQL
-- ✅ Comprehensive test suite (652 Node + 497 front end + 669 Python = 1818 tests; 100% Jest statement coverage in both npm projects, enforced)
+- ✅ Comprehensive test suite (653 Node + 497 front end + 669 Python = 1819 tests; 100% Jest statement coverage in both npm projects, enforced)
 - ✅ Hexagonal architecture (Ports & Adapters)
 - ⚠️ Production-shaped compose stack (`docker-compose.prod.yml`), but **not deployable yet** - see the warning at the top
 
@@ -491,7 +491,7 @@ PYTHONPATH=src venv/Scripts/python -m main      # Ctrl+C stops it cleanly, exit 
 
 ⚠️ With the real `.env.dev` this connects to CloudAMQP and **consumes whatever is in the queue, writing rows** - check the queue's *Ready* count in the management UI first. Both services need the four broker settings, and Node refuses to start without them. An *unreachable* broker is different: Node logs `Message broker unavailable at startup - starting degraded`, starts anyway, answers `POST /api/firewall/ips` with **503** `MESSAGE_BROKER_UNAVAILABLE`, and reconnects on the next publish (one attempt per request, 5 s timeout, no backoff).
 
-Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 652 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
+Why bother: the same Windows bind-mount slowness that forces `--legacy-watch` also makes everything else slow. The full test suite takes **~107s on the host versus ~433s in the container** - the same suite, 4x the wall clock (measured when it was 155 tests; it is 653 now). The tests need no database at all (`POSTGRES_`* are optional, and the config tests construct their own environment), so `npm test` runs on the host with no setup whatsoever.
 
 How the configuration works in both places: `[src/main/env.ts](node-service/src/main/env.ts)` loads the `.env.dev` of the `firewall/` folder (shared credentials) and `node-service/.env.dev` (this service's `DB_HOST`/`DB_PORT`), which is why `DB_HOST=localhost` and `DB_PORT=5433` live in the latter - the host-side view of the db container. Inside Compose those same two values are overridden to `db` and `5432` by the compose file's `environment:` block, and **dotenv never overwrites a variable that is already set**, so the container keeps Compose's values and the host gets the file's. One set of files, both environments, no duplicated password.
 
@@ -877,7 +877,7 @@ Queue an activate / deactivate of rules by ID - published as a `set_rule_status`
 
 ## Testing
 
-✅ **652 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 497 in `frontend/` and 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
+✅ **653 Node tests** covering all layers, at **100% statement coverage** (`npx jest --coverage`; `coverageThreshold` in `jest.config.js` fails the run below 100) (plus 497 in `frontend/` and 669 in `python-rule-service/` — see [TESTING.md](docs/TESTING.md)):
 
 **System test (needs the live stack, not part of `npm test`):** `docker compose --env-file .env.dev -f docker-compose.dev.yml up -d --build`, then `cd node-service && npm run test:system`. It creates, deactivates and deletes one IP rule (`203.0.113.110`) through the real gateway, the CloudAMQP broker, `python-rule-service` and the database, polling `GET /rules` for each result (30 s per step). A step that times out names the step and its 202 `operation_id`, with a hint per step: `self-heal` / `create` ask whether `python-rule-service` is running and bound to the queue; `deactivate` / `delete` say the consumer already applied the create, so the command was published or applied wrongly - look for that `operation_id` in the `python-rule-service` logs (the backend logs the request line, not the id). Every request has a 10 s timeout (`REQUEST_TIMEOUT_MS`): a gateway that accepts the connection and never answers fails with "the gateway did not answer within 10 s", not jest's bare timeout. Env: `SYSTEM_TEST_BASE_URL` (default `http://localhost:3000`), `SYSTEM_TEST_USER_ID` (default `1`, the seeded user). It consumes real queue messages.
 
@@ -902,7 +902,7 @@ docker compose --env-file .env.dev -f docker-compose.dev.yml exec backend npm ru
 ```
 
 **The test gate is the host run** - `cd node-service && npm test`, or `./scripts/test-all.sh` / `.\scripts\test-all.ps1`
-for all projects. The containerised `run --rm test` runs the same 652 Node tests, but on Windows bind mounts it
+for all projects. The containerised `run --rm test` runs the same 653 Node tests, but on Windows bind mounts it
 can show a few wall-clock timeouts under load (measured 2026-12-16: 584/585, 580/584, 584/585 - every failing
 suite passes alone; carried, user ruling Q26). Treat a red container run as "re-run on the host", not as a failure.
 

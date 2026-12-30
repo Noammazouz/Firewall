@@ -17,7 +17,7 @@ without rediscovering the toolchain. Three independent projects; each has its ow
 
 ## Run every test in the repo
 
-One command for all 1818 (652 Node + 497 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
+One command for all 1819 (653 Node + 497 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if any suite
 fails. Needs `npm ci` done in `node-service/` and `frontend/`.
 
@@ -43,7 +43,7 @@ cd node-service
 npm ci                  # dev tools too - the suites cannot run on a production-only install
 npx tsc --noEmit       # typecheck — must be clean
 npx tsc -p tsconfig.scripts.json   # typecheck src/ + scripts/ (seed, test-connection) — must be clean
-npm test               # jest — expect 652/652 across 43 suites  (incl. tests/unit/docs/postmanCollection.test.ts, spec 36: docs/postman/ structure)
+npm test               # jest — expect 653/653 across 43 suites  (incl. tests/unit/docs/postmanCollection.test.ts, spec 36: docs/postman/ structure)
 npm run test:system    # live-stack happy flow (spec 35): needs `up -d --build` first, uses the real broker; not part of `npm test` or test-all
 npx jest --coverage    # must read `All files | 100 |` in % Stmts - jest.config.js `coverageThreshold` fails below it (spec 34)
 npm run lint           # 0 errors; 10 `no-console` warnings in scripts/ (stage 13 baseline)
@@ -152,7 +152,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 | Suite | Docker |
 |---|---|
-| Node, all 652 | not needed (nor a broker) |
+| Node, all 653 | not needed (nor a broker) |
 | Front end, all 497 | not needed (nor the API, nor any env var) |
 | Python unit, 629 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
