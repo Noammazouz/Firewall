@@ -210,8 +210,8 @@ Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
 Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-29)
   - [x] Implemented (pass 1, 2026-12-30; pass 2, 2026-12-30: findings 1 and 2; pass 3, 2026-12-30: finding 3)
-  - [ ] Reviewed
-  - [ ] Manual M13 observed (steps 1 and 2 and parts 1 and 2 of the full stage run on 2026-12-30; the rest postponed by the user, again on 2026-12-30, until finding 3 is fixed; part 1 is repeated then)
+  - [x] Reviewed (2026-12-30, pass; third review)
+  - [x] Manual M13 observed (2026-12-30; the merge follows)
   - **Review findings** (evidence in the log, "SPEC 47 REVIEW: sent back" and "SPEC 47 RE-REVIEW: sent back"). **All closed.**
     1. *Closed, the rest is finding 3.* **The ReDoS test misses a catastrophic pattern that keeps the 63-character limit** (Medium; part D, row S8). With `LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/` all five cases pass (highest ratio 2.13), although
        28 letters and a `!` take 2.7 s and each further letter about doubles that. The whole suite fails 8 tests, all for the hyphen rules, none for time. No input has a long label that is refused and still
@@ -237,7 +237,7 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a approved 2026-12-23; 46 and 47 approved 2026-12-29 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ✅ 2026-12-25 for 41 · ✅ 2026-12-27 for 44 (0 messages, 1 consumer, 3 bindings) |
-| H5 | Manual checks M8–M12 | ✅ M8, M9 2026-12-25 · M10 2026-12-28 · M11, M12 2026-12-29 |
+| H5 | Manual checks M8–M13 | ✅ M8, M9 2026-12-25 · M10 2026-12-28 · M11, M12 2026-12-29 · M13 2026-12-30 |
 | H6 | Answer Q1 before spec 45 | ✅ 2026-12-22: A, stage 19 |
 
 ## Baseline
@@ -397,7 +397,7 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   `Object.assign`, because a syntax rule cannot tell where an object goes. (g) Still allowed, because no finding asks for them: a name built at run time,
   `const d = document; d.write(v)` and `frame.contentDocument.write(v)`. Seen in the second review, the same kind: `document!.write(v)`, `(document as Document).write(v)` and
   `const { write } = document`. Accepted with a second layer in stage 15: Trusted Types, see Notes.
-- **Q31 (spec 47, finding 3).** My interpretation: "the passes, reviews and findings so far" counts pass 3 itself, so the plan's row says 3 passes,
+- **Q31 (spec 47, finding 3) — answered by the user 2026-12-30: yes** ("yes to Q31"). My interpretation: "the passes, reviews and findings so far" counts pass 3 itself, so the plan's row says 3 passes,
   2 reviews (both sent back), 3 findings. The next review adds to it.
 
 ## Notes for the next iteration
@@ -406,12 +406,15 @@ Sorted in spec 45 (2026-12-28).
 
 ### Stage 14
 
+- With its planning commit: add the third review of spec 47 to its row in "How the loop actually went" (`docs/plans/stages13-20-ralph-plan.md`), which says 2 reviews (Q31).
 - With its planning commit: tick S3 of `security-improvements.md` once Dependabot shows a last check for all four entries (M12).
 - Spec 47 (Low): `test_the_domain_pattern_is_fast_on_hostile_input` (Python) has no hard end either: a catastrophic pattern would hang the `python-rule-service` job instead of turning it red. The job's own time limit is the
   only stop. A limit per call needs a way to interrupt Python's `re`, for example a child process.
 - Review of spec 47 (Low): `_HOSTILE` in `test_value_objects.py` has no long refused label within 63 characters either, so the Python test probably misses the pattern of finding 1 too (not run). Add the case together with the hard end above.
 - Second review of spec 47 (Low): the ReDoS test of `node-service` misses a pattern that is slow only on many hyphens within 63 characters, for example `/^(?=.{1,63}$)[a-zA-Z0-9]+(?:-?[a-z0-9]?-?)*[a-zA-Z0-9]$|^[a-zA-Z0-9]$/`
   (24 hyphens: 24 s). Its comment says that other shapes pass, and today's pattern is fast there. One more case, `'a' + '-' × 61 + '!.com'`, would close it; add it together with the Python case above.
+- Third review of spec 47 (Low): `growth` in `Domain.ReDoS.test.ts` stops at the first ratio within the limit, so a quadratic check can slip through on one shape by luck (one of five, in one of four runs; the test
+  was red each time). Its comment "stays near 4 however often it is timed" is a little too strong. Look at it together with the cases above.
 - Review of spec 47 (Low): the production log of `node-service` leaves U+2028 and U+2029 as they are inside its JSON. A viewer that breaks lines there could show one entry as two.
 - Writing spec 47 (Low): the website's dev log also prints a line break in a message as it is. It prints error stacks over several lines on purpose, so the fix of spec 47 does not fit there as it is.
 
@@ -460,6 +463,9 @@ Sorted in spec 45 (2026-12-28).
 - Review of spec 44, C2 (Low): no test notices when "already exists" in `addRules` ignores the rule type. It matters only for a domain stored before spec 39 that looks like an IP. The code is right today.
 - Review of spec 44, C1 (Low): no test notices when a refused input is written to the log. The code logs the action's name only.
 - Review of spec 45, C1 (Low): `audit-g6.sh` does not count a definition with a no-break space (U+00A0) before the name; Compose accepts it. Normal typing does not produce one, and the real files define each name once (2026-12-29).
+- Third review of spec 47 (user, 2026-12-30: "yes add them"), Low: no test reaches the case in `RabbitMqCommandPublisher.releaseConnection` (line 233) where the lost connection is no longer the current one.
+  It is real reconnect behaviour: the newer connection must stay. A test should turn red when the check is removed.
+- Third review of spec 47 (user, 2026-12-30: "yes add them"), Low: the coverage of `python-rule-service` is not measured. It needs a package that no ruling lists (`pytest-cov`), so a ruling first; then measure, and decide on a limit.
 - Review of spec 46, C1 (Low): if git itself fails, `gitleaks` scans 0 commits and still ends with 0, so the `secrets` job would be green without having looked. Unlikely after a successful
   checkout; the first real run scanned 580 commits. A fix would make the job fail when the number of scanned commits is 0.
 
