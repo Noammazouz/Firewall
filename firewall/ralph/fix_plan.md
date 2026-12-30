@@ -209,10 +209,10 @@ Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
 - **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
 Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-29)
-  - [ ] Implemented (pass 1, 2026-12-30; pass 2, 2026-12-30: findings 1 and 2; sent back with finding 3)
+  - [x] Implemented (pass 1, 2026-12-30; pass 2, 2026-12-30: findings 1 and 2; pass 3, 2026-12-30: finding 3)
   - [ ] Reviewed
   - [ ] Manual M13 observed (steps 1 and 2 and parts 1 and 2 of the full stage run on 2026-12-30; the rest postponed by the user, again on 2026-12-30, until finding 3 is fixed; part 1 is repeated then)
-  - **Review findings** (evidence in the log, "SPEC 47 REVIEW: sent back" and "SPEC 47 RE-REVIEW: sent back"). Open: 3.
+  - **Review findings** (evidence in the log, "SPEC 47 REVIEW: sent back" and "SPEC 47 RE-REVIEW: sent back"). **All closed.**
     1. *Closed, the rest is finding 3.* **The ReDoS test misses a catastrophic pattern that keeps the 63-character limit** (Medium; part D, row S8). With `LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/` all five cases pass (highest ratio 2.13), although
        28 letters and a `!` take 2.7 s and each further letter about doubles that. The whole suite fails 8 tests, all for the hyphen rules, none for time. No input has a long label that is refused and still
        fits into 63 characters. The comment of the test and `docs/TESTING.md` promise more than that. The product is not affected: today's pattern needs 0.06 ms.
@@ -221,7 +221,7 @@ Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
     2. *Closed.* **The lint lets four forms of raw HTML through** (Low; part C, row S7): ``el[`innerHTML`] = v``, `Object.assign(el, { innerHTML: v })`, `window['document'].write(v)` and `el.ownerDocument.write(v)`. None is in `src/` today.
        The user wants the first two closed. *Done when:* each of the four, added by hand to a file in `src/`, makes `npm run lint` red (output pasted); the forms of criterion 5 still do; the plain text `'innerHTML'` and
        `process.stdout.write` do not; probe removed: lint 0. No new package. Reading `innerHTML` may stay refused.
-    3. **One test count in the README was missed, and the plan's table is behind** (Low; G8, the last point of finding 1). `README.md:884` says "Domain layer: 150 tests"; measured with `jest --json`: 151. The rows of that list add up to 652,
+    3. *Closed.* **One test count in the README was missed, and the plan's table is behind** (Low; G8, the last point of finding 1). `README.md:884` says "Domain layer: 150 tests"; measured with `jest --json`: 151. The rows of that list add up to 652,
        the heading above them says 653, although the log gives 653 as the sum. In `docs/plans/stages13-20-ralph-plan.md`, "How the loop actually went", spec 47 still has 1 pass, "not yet" reviewed and no findings.
        *Done when:* the row has the measured number and the README's own rows add up to the heading (the command that adds them up and its output pasted); the plan's row has the passes, reviews and findings so far.
        No code or test changes.
@@ -397,6 +397,8 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   `Object.assign`, because a syntax rule cannot tell where an object goes. (g) Still allowed, because no finding asks for them: a name built at run time,
   `const d = document; d.write(v)` and `frame.contentDocument.write(v)`. Seen in the second review, the same kind: `document!.write(v)`, `(document as Document).write(v)` and
   `const { write } = document`. Accepted with a second layer in stage 15: Trusted Types, see Notes.
+- **Q31 (spec 47, finding 3).** My interpretation: "the passes, reviews and findings so far" counts pass 3 itself, so the plan's row says 3 passes,
+  2 reviews (both sent back), 3 findings. The next review adds to it.
 
 ## Notes for the next iteration
 
@@ -420,6 +422,9 @@ Sorted in spec 45 (2026-12-28).
   Seen by the user twice in M10 (2026-12-28), after a switch and after "already exists", where the list does not change at all: "it is easy to miss so we need a better way to show the message in the future".
   Also consider: the text is "Rule 8.8.4.4: applied." after an add, a switch and a delete alike; it could say what was done.
 - Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
+- Spec 47, pass 3 (Low): unmutated and without busy loops, the ReDoS test's highest ratio was 2.92 once (right after a 76 s mutation run) and 2.82 in a
+  4-CPU container; the limit is 3. Criterion 7 under load gave at most 2.31. If it turns red without a code change, look here first; do not raise the limit
+  without asking.
 
 ### Stage 15
 
