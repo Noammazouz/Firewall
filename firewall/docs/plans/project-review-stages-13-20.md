@@ -8,7 +8,7 @@ change its status here in the same commit.
 ## 1. Summary
 
 Stages 1–12 are strong and mostly verified. Stage 13 is implemented (specs 38 to 45): the front end lists, adds, switches and deletes rules, and its full manual run
-(M11) is still to be observed. Authentication and packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
+(M11) was observed by the user on 2026-12-29. Authentication and packet-capture (PCAP) analysis do not exist yet, and the kernel side still needs source ports and whitelists.
 
 | Status | Mandatory (76) | Optional (9) |
 |---|---|---|
@@ -234,7 +234,7 @@ The brief's `GET /api/users/{user_name}` **returns the password hash**, which le
 | ID | Task and why | Covers | Verify by | Stage |
 |---|---|---|---|---|
 | T22 (A) | Tests for each new feature, keeping 100% statement coverage | R28, R30, R81 | Coverage run passes | every stage |
-| T23 (S) | Add CI for lint, types and tests; there is none | – | Checks appear on a PR | spec 46, before 14 |
+| T23 (S) | Add CI for lint, types and tests; there was none — **done in spec 46** | – | Checks appear on a PR | spec 46, before 14 |
 | T24 (S) | `system_test.py` still hints at the old 100-request limit; reads now allow 1000 | – | Hint matches `env.ts` | 20 |
 
 ### Documentation

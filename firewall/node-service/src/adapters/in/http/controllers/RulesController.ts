@@ -45,7 +45,7 @@ export class RulesController {
       if (typeParam) {
         if (!Object.values(RuleType).includes(typeParam as RuleType)) {
           throw new ValidationError(
-            `Invalid type parameter: ${typeParam}. Must be one of: ip, domain, port`,
+            `Invalid type parameter. Must be one of: ${Object.values(RuleType).join(', ')}`,
             'INVALID_TYPE'
           );
         }

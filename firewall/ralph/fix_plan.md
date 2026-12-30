@@ -197,19 +197,34 @@ Promise: `<promise>STAGE-13-COMPLETE</promise>` · max iterations 10
        under a health check every 10 seconds. *Done when:* step 5 has commands that work as they are in Windows PowerShell and in Git Bash, or one for each, both run and pasted, and the command for the log shows the line
        "Firewall API listening on port 3000" without the health checks.
 
-## Security, before stage 14 — branch `feature/security-checks`, cut after stage 13 is merged (ruling 22)
+## Security, before stage 14 — branch `feature/security-checks`, cut from `main` at `815af47` after the merge of stage 13
 
-The specs are not written yet. Opus writes them from `docs/plans/security-improvements.md` after the review of spec 45.
-
-- **46** — GitHub Actions, CodeQL, Dependabot (rows S1–S4) → spec to be written
+- **46** — GitHub Actions and Dependabot (rows S1, S3, S4) → `ralph/specs/46-github-actions.md`
+Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
   - [x] The user has chosen the jobs (table "What goes into the workflow"): 1 to 6, and job 4 also weekly (2026-12-29)
-  - [ ] Approved
-  - [ ] Implemented
-  - [ ] Reviewed
-- **47** — Checks for XSS and slow regular expressions (rows S5–S8) → spec to be written
-  - [ ] Approved
-  - [ ] Implemented
-  - [ ] Reviewed
+  - [x] Approved (user, 2026-12-29)
+  - [x] Implemented (2026-12-29)
+  - [x] Reviewed (2026-12-29, pass)
+  - [x] Manual M12 observed (2026-12-29)
+- **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
+Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
+  - [x] Approved (user, 2026-12-29)
+  - [x] Implemented (pass 1, 2026-12-30; pass 2, 2026-12-30: findings 1 and 2; pass 3, 2026-12-30: finding 3)
+  - [x] Reviewed (2026-12-30, pass; third review)
+  - [x] Manual M13 observed (2026-12-30; the merge follows)
+  - **Review findings** (evidence in the log, "SPEC 47 REVIEW: sent back" and "SPEC 47 RE-REVIEW: sent back"). **All closed.**
+    1. *Closed, the rest is finding 3.* **The ReDoS test misses a catastrophic pattern that keeps the 63-character limit** (Medium; part D, row S8). With `LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/` all five cases pass (highest ratio 2.13), although
+       28 letters and a `!` take 2.7 s and each further letter about doubles that. The whole suite fails 8 tests, all for the hyphen rules, none for time. No input has a long label that is refused and still
+       fits into 63 characters. The comment of the test and `docs/TESTING.md` promise more than that. The product is not affected: today's pattern needs 0.06 ms.
+       *Done when:* a case checks that `'a' × 62 + '!.com'` is refused, through the 2 s limit (no ratio: such a label cannot be doubled); this mutation turns that case red and Jest ends by itself
+       (output pasted), restored it is green; the comment and `docs/TESTING.md` say what the test covers; every document with a test count is measured and updated. `Domain.ts` does not change.
+    2. *Closed.* **The lint lets four forms of raw HTML through** (Low; part C, row S7): ``el[`innerHTML`] = v``, `Object.assign(el, { innerHTML: v })`, `window['document'].write(v)` and `el.ownerDocument.write(v)`. None is in `src/` today.
+       The user wants the first two closed. *Done when:* each of the four, added by hand to a file in `src/`, makes `npm run lint` red (output pasted); the forms of criterion 5 still do; the plain text `'innerHTML'` and
+       `process.stdout.write` do not; probe removed: lint 0. No new package. Reading `innerHTML` may stay refused.
+    3. *Closed.* **One test count in the README was missed, and the plan's table is behind** (Low; G8, the last point of finding 1). `README.md:884` says "Domain layer: 150 tests"; measured with `jest --json`: 151. The rows of that list add up to 652,
+       the heading above them says 653, although the log gives 653 as the sum. In `docs/plans/stages13-20-ralph-plan.md`, "How the loop actually went", spec 47 still has 1 pass, "not yet" reviewed and no findings.
+       *Done when:* the row has the measured number and the README's own rows add up to the heading (the command that adds them up and its output pasted); the plan's row has the passes, reviews and findings so far.
+       No code or test changes.
 
 Stages 14–20 have no specs yet. Opus writes them at the end of the stage before (outline in the plan), and reads
 `docs/plans/security-improvements.md` first (ruling 26).
@@ -219,10 +234,10 @@ Stages 14–20 have no specs yet. Opus writes them at the end of the stage befor
 | # | Step | Status |
 |---|---|---|
 | H1 | Stage branch exists, planning files committed | ✅ 2026-12-22, `feature/stage-13-front-end` from `dev/feature` |
-| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a approved 2026-12-23 |
+| H2 | Approve each spec (tick "Approved") **and confirm ruling 20: tutor mode is suspended for this loop** | ✅ ruling 20 confirmed by the user 2026-12-22 ("tutor mode off") · specs 38-45 all approved 2026-12-22; 38a approved 2026-12-23; 46 and 47 approved 2026-12-29 |
 | H3 | Docker Desktop is running | ⏳ each session |
 | H4 | Before specs 41 and 44: the queue in the CloudAMQP console is empty and has its bindings | ✅ 2026-12-25 for 41 · ✅ 2026-12-27 for 44 (0 messages, 1 consumer, 3 bindings) |
-| H5 | Manual checks M8–M11 | ✅ M8, M9 2026-12-25 · M10 2026-12-28 · M11 2026-12-29 |
+| H5 | Manual checks M8–M13 | ✅ M8, M9 2026-12-25 · M10 2026-12-28 · M11, M12 2026-12-29 · M13 2026-12-30 |
 | H6 | Answer Q1 before spec 45 | ✅ 2026-12-22: A, stage 19 |
 
 ## Baseline
@@ -359,16 +374,49 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   troubleshooting and configuration parts of the README, AGENT.md and TESTING.md. "Root `.env.dev`", "(project root)" in QUICK_START, the CHANGELOG and old plans are unchanged.
   (b) Finding 4: one command block per shell, not one that works in both, because `curl.exe` does not exist on Linux and PowerShell has no `grep`.
 
+- **Q28 (specs 46 and 47) — answered by the user 2026-12-29: yes** ("yes to all the specs and Q"), all four stand: (a) Six checks must be green before a merge into `main`: `node-service`, `frontend`, `python-rule-service`, `secrets`,
+  `kernel-agent` and `CodeQL`. **`dependencies` is shown but does not block:** it can turn red without any change of ours, and would then stop every pull request.
+  (b) The errors for a wrong IP, domain or port keep naming the wrong value: a request can hold many, and the caller must know which one. The log keeps the value too, or nobody could find the error; spec 47, part E, makes it safe instead. (c) Two free GitHub settings are off and should be on: secret scanning with
+  push protection (stops a known kind of password **before** it is public; `gitleaks` sees it only afterwards) and Dependabot alerts. (d) The branch ends with the full stage run, as ruling 25
+  says for every stage; the user may shorten it, because only one error text changes in the product.
+
+- **Q29 (spec 46) — answered by the user 2026-12-29: yes** ("yes to Q29"), (a) to (f) stand. My interpretations: (a) Criterion 6 wants as many scanned commits as the clone holds. `gitleaks` scanned 576 of 585: exactly
+  the commits that add text. The rest are 6 merges and 3 commits that add nothing. Read as "the whole history". One gap follows: a secret typed only while
+  resolving a merge conflict is not seen (GitHub's secret scanning, Q28 c, would add a second net). (b) The containers of criterion 2 got 4 CPUs
+  (`--cpuset-cpus 0-3`) like a GitHub runner, after a first `node-service` run failed on time limits and killed workers beside other load on all 12; the
+  workflow itself sets no limit. (c) Dependabot's entries also set the commit prefix `chore`, so its commits follow Conventional Commits. (d) The three audits
+  are one step that remembers a failure. (e) User 1 is added with a few lines of Python, not `psql`, so the step also runs in a plain container. (f) The old
+  example workflow in `docs/TESTING.md` is replaced by a pointer to the real one.
+
+- **Q30 (spec 47) — answered by the user 2026-12-30: yes** ("yes to a,c,e", then "yes to both" for (f) and (g)), all five stand; (b) and (d) are replaced by review findings 1 and 2. My interpretations, do they stand? (a) Criterion 8 expects the old tests to stay green or to hang with mutation (a). They did neither: the first stayed green, the second turned red,
+  but because the mutated pattern lost the limit of 63 characters per label, not because of speed. The old tests still say nothing about backtracking. (b) Criterion 6c: my first quadratic check
+  (`indexOf` from every 10th position) stayed **green**, highest ratio 2.75, because it is too cheap beside the linear work. A plain double loop turns all five shapes red (3.97 to 4.29). So the test
+  notices quadratic work only when it is a real part of the time at 50,000 to 200,000 characters. (c) Criterion 6a says "red within 30 s": the test file took 27 s, with Jest's start 30 s. (d) The lint
+  also refuses **reading** `innerHTML`, not only writing it. It does not see `el[`innerHTML`]` with backticks or `Object.assign(el, { innerHTML })`; neither is asked for. (e) The HTML tests of part B are in `inputRules.test.ts`.
+  Added in pass 2: (f) finding 2: the lint refuses the keys `innerHTML`, `outerHTML` and `insertAdjacentHTML` in **any** object in `src/`, not only inside
+  `Object.assign`, because a syntax rule cannot tell where an object goes. (g) Still allowed, because no finding asks for them: a name built at run time,
+  `const d = document; d.write(v)` and `frame.contentDocument.write(v)`. Seen in the second review, the same kind: `document!.write(v)`, `(document as Document).write(v)` and
+  `const { write } = document`. Accepted with a second layer in stage 15: Trusted Types, see Notes.
+- **Q31 (spec 47, finding 3) — answered by the user 2026-12-30: yes** ("yes to Q31"). My interpretation: "the passes, reviews and findings so far" counts pass 3 itself, so the plan's row says 3 passes,
+  2 reviews (both sent back), 3 findings. The next review adds to it.
+
 ## Notes for the next iteration
 
 Sorted in spec 45 (2026-12-28).
 
-### With the planning commit for specs 46 and 47
-
-- Review of spec 45, C2 (Low): two outdated lines. `docs/plans/project-review-stages-13-20.md:10-11` says that M11 is still to be observed; it was, on 2026-12-29. The table in
-  `docs/plans/stages13-20-ralph-plan.md`, "How the loop actually went", needs 2 passes, 2 reviews and 4 findings for spec 45.
-
 ### Stage 14
+
+- With its planning commit: add the third review of spec 47 to its row in "How the loop actually went" (`docs/plans/stages13-20-ralph-plan.md`), which says 2 reviews (Q31).
+- With its planning commit: tick S3 of `security-improvements.md` once Dependabot shows a last check for all four entries (M12).
+- Spec 47 (Low): `test_the_domain_pattern_is_fast_on_hostile_input` (Python) has no hard end either: a catastrophic pattern would hang the `python-rule-service` job instead of turning it red. The job's own time limit is the
+  only stop. A limit per call needs a way to interrupt Python's `re`, for example a child process.
+- Review of spec 47 (Low): `_HOSTILE` in `test_value_objects.py` has no long refused label within 63 characters either, so the Python test probably misses the pattern of finding 1 too (not run). Add the case together with the hard end above.
+- Second review of spec 47 (Low): the ReDoS test of `node-service` misses a pattern that is slow only on many hyphens within 63 characters, for example `/^(?=.{1,63}$)[a-zA-Z0-9]+(?:-?[a-z0-9]?-?)*[a-zA-Z0-9]$|^[a-zA-Z0-9]$/`
+  (24 hyphens: 24 s). Its comment says that other shapes pass, and today's pattern is fast there. One more case, `'a' + '-' × 61 + '!.com'`, would close it; add it together with the Python case above.
+- Third review of spec 47 (Low): `growth` in `Domain.ReDoS.test.ts` stops at the first ratio within the limit, so a quadratic check can slip through on one shape by luck (one of five, in one of four runs; the test
+  was red each time). Its comment "stays near 4 however often it is timed" is a little too strong. Look at it together with the cases above.
+- Review of spec 47 (Low): the production log of `node-service` leaves U+2028 and U+2029 as they are inside its JSON. A viewer that breaks lines there could show one entry as two.
+- Writing spec 47 (Low): the website's dev log also prints a line break in a message as it is. It prints error stacks over several lines on purpose, so the fix of spec 47 does not fit there as it is.
 
 - **For the specs of stage 14 (user, 2026-12-28, Q24 b):** after Cancel in the delete question the focus must return to that rule's trash button, also after a double click with the mouse. Proposal: the confirmation dialog of shadcn/ui
   instead of the question in the row, so that the row no longer changes its shape. Keep the check for the second click: it can land on the row when the dialog closes. Measure both in a browser.
@@ -377,12 +425,17 @@ Sorted in spec 45 (2026-12-28).
   Seen by the user twice in M10 (2026-12-28), after a switch and after "already exists", where the list does not change at all: "it is easy to miss so we need a better way to show the message in the future".
   Also consider: the text is "Rule 8.8.4.4: applied." after an add, a switch and a delete alike; it could say what was done.
 - Review of spec 43, for stage 14 (filter bar): the list has no paging. 10000 rules give a page of 11.7 MB that takes 6 s.
+- Spec 47, pass 3 (Low): unmutated and without busy loops, the ReDoS test's highest ratio was 2.92 once (right after a 76 s mutation run) and 2.82 in a
+  4-CPU container; the limit is 3. Criterion 7 under load gave at most 2.31. If it turns red without a code change, look here first; do not raise the limit
+  without asking.
 
 ### Stage 15
 
 - **For the specs of stage 15 (user, 2026-12-29):** rows S9–S18 of `docs/plans/security-improvements.md`, with the rate limiter fix (S10).
 - **For the specs of stage 15 (review of spec 44, C3, Low now):** `next dev` prints the arguments of every server action (`deleteRule({"id":3287})`). A login form would put passwords in the dev log. Switch it off before the login is built:
   look for the setting in the `logging` page of `frontend/node_modules/next/dist/docs/`, and check the log with a real login. The production log does not have it.
+- **For the specs of stage 15 (user, 2026-12-30, Q30 g):** with the Content-Security-Policy (S16), try Trusted Types (`require-trusted-types-for 'script'`), first in report-only mode. The browser then refuses plain text in
+  `innerHTML` or `document.write` however the code is written, which the lint of spec 47 cannot do. Check first that Next.js, in dev and in production, works with it, and which browsers enforce it.
 - Spec 41: the kernel agent and all clients on the host share one read limit, because the API sees the Docker gateway's address for both. Not new.
 - Spec 39: T9 is done; the `X-User-Id: 1.5` half of R13 stays open until stage 15.
 - Spec 40, for spec 43: `onRequestError` logs the error's message, so messages must not contain user input. In dev, Next.js prints each request line with its query string.
@@ -410,6 +463,11 @@ Sorted in spec 45 (2026-12-28).
 - Review of spec 44, C2 (Low): no test notices when "already exists" in `addRules` ignores the rule type. It matters only for a domain stored before spec 39 that looks like an IP. The code is right today.
 - Review of spec 44, C1 (Low): no test notices when a refused input is written to the log. The code logs the action's name only.
 - Review of spec 45, C1 (Low): `audit-g6.sh` does not count a definition with a no-break space (U+00A0) before the name; Compose accepts it. Normal typing does not produce one, and the real files define each name once (2026-12-29).
+- Third review of spec 47 (user, 2026-12-30: "yes add them"), Low: no test reaches the case in `RabbitMqCommandPublisher.releaseConnection` (line 233) where the lost connection is no longer the current one.
+  It is real reconnect behaviour: the newer connection must stay. A test should turn red when the check is removed.
+- Third review of spec 47 (user, 2026-12-30: "yes add them"), Low: the coverage of `python-rule-service` is not measured. It needs a package that no ruling lists (`pytest-cov`), so a ruling first; then measure, and decide on a limit.
+- Review of spec 46, C1 (Low): if git itself fails, `gitleaks` scans 0 commits and still ends with 0, so the `secrets` job would be green without having looked. Unlikely after a successful
+  checkout; the first real run scanned 580 commits. A fix would make the job fail when the number of scanned commits is 0.
 
 ### Dropped
 

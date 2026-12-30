@@ -138,6 +138,15 @@ WebSockets; mock data. If a spec seems to need one of these, write a Question.
 
 R13 stays open until stage 15, where the `X-User-Id` header is replaced (T17).
 
+## Specs — security, before stage 14
+
+Branch `feature/security-checks`. Written 2026-12-29.
+
+| Spec | What | Closes | Manual check |
+|---|---|---|---|
+| **46** | GitHub Actions (six jobs) and Dependabot | T23, S1, S3, S4 | M12 |
+| **47** | Checks for XSS and slow regular expressions; the dev log; CHANGELOG 6.0.1 | S5–S8, S20 | M13 |
+
 ## Later stages (outline, not specs)
 
 | Stage | Work | Tasks | To decide at its start |
@@ -165,6 +174,13 @@ connected and shows the command that prints the drops in the VM.
 
 ## How the loop actually went
 
+### Security, before stage 14 (2026-12-29 to 2026-12-30)
+
+| Spec | Implementation passes | Reviews | Findings |
+|---|---|---|---|
+| 46 GitHub Actions and Dependabot | 1 | 1 | 0 (one Low point carried) |
+| 47 XSS and ReDoS checks | 3 | 2 (both sent back) | 3 |
+
 ### Stage 13 (2026-12-22 to 2026-12-28)
 
 | Spec | Implementation passes | Reviews | Findings |
@@ -177,7 +193,7 @@ connected and shows the command that prints the drops in the VM.
 | 42 layout | 3 | 3 | 5 |
 | 43 API client and read tabs | 2 | 2 | 4 |
 | 44 write rules | 5 | 5 | 12 |
-| 45 close-out | 1 | – | – |
+| 45 close-out | 2 | 2 | 4 |
 
 - **What worked:** the separate reviewer. Most findings were things a green suite and 100% coverage did not show: an unused test
   path, a page that could lose a part without a test noticing, and clicks that hit the wrong row.

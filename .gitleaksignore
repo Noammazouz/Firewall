@@ -1,0 +1,3 @@
+# One finding per line, never a whole file, folder or rule. Look at a new finding first: a real secret is replaced, not listed here.
+# A Sec-WebSocket-Key header pasted into the AI log: a random number for one connection, not a password.
+06a147aeb913274d29ac60f407796f7fa5dea7d6:firewall/docs/AI convestion.txt:generic-api-key:32629

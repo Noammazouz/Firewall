@@ -105,6 +105,8 @@ belong to the spec, inside this repo; commit; `docker compose build`, `up -d`, `
 `run --rm` for the **dev** stack; `build` for the prod stack; create and drop a probe database **you created**;
 install the packages plan ruling 16 lists, in `frontend/` only; `npm ci` and `pip install -r requirements.txt`.
 Publishing real messages to the broker is allowed only where the spec says so.
+**Specs 46 and 47 only:** pull and run the images the spec names, in containers and one network whose names start with `s46` or `s47`, and remove those
+again; clone this repo to a temporary folder outside it and commit there; create `.github/` and `.gitleaksignore` in the root of the combined repo.
 
 **Off-limits:**
 
@@ -142,7 +144,10 @@ Publishing real messages to the broker is allowed only where the spec says so.
 > - `python-rule-service/tests/unit/test_value_objects.py`, `test_the_domain_pattern_is_fast_on_hostile_input` and its helper `_best_of`: the limit of 50 ms
 >   becomes a ratio of at most 3 between an input and one twice as long. Every shape in `_HOSTILE` stays.
 >
-> **Other specs** of this stage: none.
+> **Spec 47**, part D:
+> - `node-service/tests/unit/domain/value-objects/Domain.ReDoS.test.ts`: both tests are replaced. The spec says why, and by what.
+>
+> **All other specs**, spec 46 included: none.
 
 ## Architecture
 

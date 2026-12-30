@@ -1,0 +1,43 @@
+# Dependabot only proposes updates; a person merges them.
+# Minor and patch updates of one entry arrive as one pull request, each major version on its own.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /firewall/node-service
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /firewall/frontend
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: pip
+    directory: /firewall/python-rule-service
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

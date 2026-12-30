@@ -40562,3 +40562,1516 @@ C2 (Low): project-review-stages-13-20.md:10-11 says that M11 "is still to be obs
 review; it is 2 passes, 2 reviews, 4 findings. Not sent back: two lines of record, and the second could not be final before this review. To be corrected with
 the planning commit for specs 46 and 47.
 What / why / best practice: only this entry and ralph/fix_plan.md changed. Yes: stage 13 works from the website to the kernel, and the README starts it as written.
+
+================================================================================
+SESSION - 2026-12-29 - SPECS 46 AND 47 WRITTEN (Opus 5.6)
+================================================================================
+
+User: "lets write spec 46 and 47".
+
+What: ralph/specs/46-github-actions.md (rows S1, S3, S4) and ralph/specs/47-xss-and-redos-checks.md (S5-S8). PROMPT.md: one permitted test replacement and what the loop may run for
+these two specs. REVIEW.md: manual checks M12 and M13. fix_plan.md: queue and Q28. The two outdated lines of the review of spec 45 (C2) are corrected.
+Branch feature/security-checks, cut from origin/main at 815af47 (stage 13 is merged, pull request 4). Nothing pushed. No product code changed.
+
+Measured first, in throwaway Linux containers on a clean checkout of 815af47, with invented settings (removed afterwards; the dev stack was not touched):
+  - node-service: tsc 0 and 0, lint 0 errors, 633 tests, 100% statements. frontend: 497 tests, 100%; typecheck, lint, format:check and build 0.
+  - python: mypy clean, 669 passed with user 1 in the database; 32 failed without it. kernel agent on Ubuntu 24.04: 0 failures.
+  - npm audit --omit=dev: 0 and 0. pip-audit: none. gitleaks 8.30.1 over 571 commits: 1 finding, a Sec-WebSocket-Key in this log, not a secret.
+  - All containers at the same time: 16 Node and 6 frontend tests failed under the load. Alone: none. So the spec runs the jobs one after the other.
+  - GitHub: CodeQL has 0 alerts; main has no protection; secret scanning, push protection and Dependabot alerts are off.
+
+Found while writing, and changed against the plan:
+  - S6: "<script>alert(1)</script>" is refused because it has no dot, not because of "<". The spec adds the same value with ".example.test" behind it.
+  - S8: a really slow pattern does not turn a Jest test red, it hangs it: a regular expression cannot be interrupted. node:vm with a timeout can (tried).
+  - S7: the selectors were tried on ten sample lines; 0 findings in today's src/.
+
+Open: Q28 (a) to (d) and the approval of both specs.
+Best practice: yes. Actions pinned by commit, read-only token, no real secret on GitHub, a required check for main.
+
+================================================================================
+SESSION - 2026-12-29 - SPECS 46 AND 47 APPROVED, THE DEV LOG ADDED TO 47 (Opus 5.6)
+================================================================================
+
+User, on Q28 b: "but if we change the log how can we know where the error is?" and "what is the best practice?". Then: "yes, add the Logger.ts change to spec 47, and yes to all the
+specs and Q".
+
+Decided: both specs are approved and Q28 a to d stand as proposed. Row 15 of the Project 9 plan wanted only the error code in the log. That would hide what was wrong, so the value stays
+and the dev format shows control characters as text (new row S20; spec 47, part E).
+Measured: the logger of node-service was given a domain with a line break. Dev: two lines, the second one entirely the sender's. Production: one JSON line.
+Best practice: yes, neutralise line breaks in logged input, in one place. Known gap: the website's dev log, noted for stage 14.
+Only documents changed; no product code. Nothing pushed.
+
+================================================================================
+SESSION - 2026-12-29 - SPEC 46 IMPLEMENTED: GITHUB ACTIONS AND DEPENDABOT (Sonnet 5.6, ralph loop)
+================================================================================
+
+Base: 157ddb7. Branch feature/security-checks. Nothing pushed.
+
+Preflight: AGENT.md (the three projects are separate, each with its own gates), FIREWALL_RULES.md (the Security Audit is its own step),
+preflight.mdc (verify by executing), CLAUDE.local.md (both ralph gate files are binding; fix_plan H2 confirms ruling 20, tutor mode off).
+
+What and why: the tests ran only when somebody started them by hand. Login code comes in stage 15 and must be checked from its first
+commit. New: .github/workflows/checks.yml (six jobs), .github/dependabot.yml (four entries), .gitleaksignore (one finding), and the docs.
+No product code and no test changed. Best practice: yes (actions pinned by commit, read-only token, no real secret). Known gaps: the
+workflow has not run on GitHub yet (M12), and gitleaks reads no text of merge commits (Q29 a).
+
+-------------------- ACCEPTANCE CRITERIA --------------------
+
+How jobs were run: the workflow's own "run" steps were written into one script per job (gen.py), and each job ran on a fresh copy of a
+clean clone (at 47d4d00; the later commits change documents only) in a Linux container (run.sh), one after the other.
+
+gen.py, run as: docker run --rm --name s46gen -v <scratch>/s46run:/g python:3.14-slim sh -c 'pip install -q pyyaml && python /g/gen.py /g/checks.yml /g'
+    # Writes one shell script per job from the workflow's own "run" steps.
+    import sys, yaml, pathlib
+    wf = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+    out = pathlib.Path(sys.argv[2])
+    for name, job in wf["jobs"].items():
+        lines = ["set -eo pipefail", "export CI=true GITHUB_ACTIONS=true"]
+        for k, v in job.get("env", {}).items():
+            lines.append(f"export {k}='{v}'")
+        wd = job.get("defaults", {}).get("run", {}).get("working-directory", ".")
+        lines.append(f"cd /work/{wd}")
+        for step in job["steps"]:
+            if "run" in step:
+                lines.append("echo '=== STEP: " + step["run"].splitlines()[0].replace("'", "") + "'")
+                lines.append("(\n" + step["run"].rstrip("\n") + "\n)")
+        lines.append("echo '=== JOB DONE'")
+        (out / f"{name}.sh").write_bytes(("\n".join(lines) + "\n").encode())
+
+run.sh:
+    # run.sh <clone> <label> <job>...   one job after the other, each on a fresh copy of the clone
+    export MSYS_NO_PATHCONV=1
+    SC=<scratch folder outside the repo>
+    G=$SC/s46run; CLONE=$1; LABEL=$2; shift 2
+    GL=zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    prep='mkdir /work && cp -a /src/. /work && git config --global --add safe.directory /work 2>/dev/null; true'
+    for job in "$@"; do
+      log=$G/$LABEL-$job.log
+      case $job in
+        node-service|frontend)
+          docker run --rm --cpuset-cpus 0-3 --name s46-$job -v "$CLONE:/src:ro" -v "$G:/g:ro" node:24 bash -c "$prep; bash /g/$job.sh" >"$log" 2>&1; rc=$? ;;
+        python-rule-service)
+          docker run -d --name s46db --tmpfs /var/lib/postgresql -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=invented-for-ci -e POSTGRES_DB=firewall_dev postgres:18 >/dev/null
+          for i in $(seq 60); do docker exec s46db pg_isready -h 127.0.0.1 -U postgres -d firewall_dev >/dev/null 2>&1 && break; sleep 1; done
+          docker run --rm --cpuset-cpus 0-3 --name s46-py --network container:s46db -v "$CLONE:/src:ro" -v "$G:/g:ro" python:3.14-slim bash -c "$prep; bash /g/${PYSCRIPT:-$job.sh}" >"$log" 2>&1; rc=$?
+          docker rm -f s46db >/dev/null ;;
+        dependencies)
+          docker create --name s46-node node:24 >/dev/null
+          docker create --name s46-deps -v "$CLONE:/src:ro" -v "$G:/g:ro" python:3.14-slim bash -c "ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm; $prep; bash /g/${DEPSCRIPT:-$job.sh}" >/dev/null
+          docker cp s46-node:/usr/local/bin/node - | docker cp - s46-deps:/usr/local/bin/
+          docker cp s46-node:/usr/local/lib/node_modules - | docker cp - s46-deps:/usr/local/lib/
+          docker start -a s46-deps >"$log" 2>&1; rc=$?
+          docker rm -f s46-deps s46-node >/dev/null ;;
+        kernel-agent)
+          docker run --rm --cpuset-cpus 0-3 --name s46-kernel -v "$CLONE:/src:ro" -v "$G:/g:ro" ubuntu:24.04 bash -c "printf '#!/bin/sh\nexec \"\$@\"\n' >/usr/local/bin/sudo; chmod +x /usr/local/bin/sudo; mkdir /work && cp -a /src/. /work; export DEBIAN_FRONTEND=noninteractive; bash /g/$job.sh" >"$log" 2>&1; rc=$? ;;
+        secrets)
+          # as on the runner: the checkout belongs to another user than the one gitleaks runs as
+          docker create --name s46-own -v "$CLONE:/src:ro" ubuntu:24.04 sleep 600 >/dev/null; docker start s46-own >/dev/null
+          docker run --rm --name s46-leaks -v "$CLONE:/repo" -w /repo $GL git --redact . >"$log" 2>&1; rc=$?
+          docker rm -f s46-own >/dev/null ;;
+      esac
+      echo "$LABEL $job exit=$rc"
+    done
+
+1. [x] actionlint reports nothing. Control: runs-on changed to ubuntu-99.04 in a copy.
+    $ docker run --rm -v "$W:/repo" -w /repo rhysd/actionlint:1.7.12 -color=false      (MSYS_NO_PATHCONV=1, W=$(pwd -W), repo root)
+    actionlint exit=0
+    control: .github/workflows/checks.yml:26:14: label "ubuntu-99.04" is unknown. ... [runner-label]
+    control exit=1
+
+2. [x] Each job in a clean clone ends with 0; counts equal the Baseline (633, 497, 669).
+    $ bash run.sh s46clone clean node-service frontend python-rule-service dependencies kernel-agent
+    FIRST RESULT of node-service, kept: it ran beside my own gitleaks runs, with Jest on all 12 CPUs.
+    Test Suites: 9 failed, 34 passed, 43 total
+    Tests:       10 failed, 597 passed, 607 total
+    Time:        585.195 s
+    36 lines "Exceeded timeout" and 3 Jest workers "terminated by another process: signal=SIGKILL" (most likely out of memory: Docker has
+    7.6 GiB). The other four jobs ended with 0 in that same run.
+    SECOND RESULT, alone and with --cpuset-cpus 0-3 (a GitHub runner for a public repo has 4; the spec measured with 4 workers):
+    $ bash run.sh s46clone clean node-service
+    clean node-service exit=0
+        All files          |     100 |    94.83 |   99.42 |     100 |
+        Test Suites: 43 passed, 43 total
+        Tests:       633 passed, 633 total
+        Time:        147.918 s
+        === JOB DONE
+    clean frontend exit=0
+        All files          |     100 |      100 |     100 |     100 |
+        Test Suites: 19 passed, 19 total
+        Tests:       497 passed, 497 total
+        === JOB DONE
+    clean python-rule-service exit=0
+        Success: no issues found in 45 source files
+        669 passed in 9.38s
+        === JOB DONE
+    clean dependencies exit=0
+        found 0 vulnerabilities
+        found 0 vulnerabilities
+        No known vulnerabilities found
+        === JOB DONE
+    clean kernel-agent exit=0
+        0 failure(s)
+        === JOB DONE
+    Containers and network afterwards: docker ps -a ... | grep -c '^s4[67]' -> 0, networks -> 0. The dev db and backend stayed "Up 5 hours".
+
+3. [x] The Python job without the user step is red; with it (criterion 2) green.
+    $ awk '/^echo .=== STEP: python - <<EOF/{skip=1} skip && /^echo .=== STEP: python -m pytest/{skip=0} !skip' python-rule-service.sh > python-nouser.sh
+    $ PYSCRIPT=python-nouser.sh bash run.sh s46clone nouser python-rule-service
+    nouser python-rule-service exit=1
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+                    # Don't re-raise the passed in exception. (issue27122)
+    32 failed, 637 passed in 23.53s
+
+4. [x] One broken test in a second clone turns each job red. The commit there:
+    sed -i '8s/toBe(1)/toBe(2)/'              node-service/tests/unit/domain/value-objects/Port.test.ts
+    sed -i '5s/toBe(true)/toBe(false)/'       frontend/tests/unit/config/wholeNumber.test.ts
+    sed -i '18s/10\.0\.0\.1"/10.0.0.2"/'       python-rule-service/tests/unit/test_value_objects.py
+    sed -i '175s/FW_SYNC_OK)/FW_SYNC_OK + 1)/' kernel/firewall-agent/tests/test_agent.c
+    $ bash run.sh s46broken broken node-service frontend python-rule-service kernel-agent
+    broken node-service exit=1
+        Test Suites: 1 failed, 42 passed, 43 total
+        Tests:       1 failed, 632 passed, 633 total
+    broken frontend exit=1
+        Test Suites: 1 failed, 18 passed, 19 total
+        Tests:       4 failed, 493 passed, 497 total
+    broken python-rule-service exit=1
+        1 failed, 668 passed in 9.64s
+    broken kernel-agent exit=2
+        1 failure(s)
+        make: *** [Makefile:57: test] Error 1
+
+5. [x] With the first audit forced to fail (package-lock.json of node-service removed in a third clone), the other two still run.
+    $ bash run.sh s46nolock nolock dependencies
+    nolock dependencies exit=1
+    npm error code ENOLOCK
+    found 0 vulnerabilities
+    No known vulnerabilities found
+
+6. [x, see Q29 a] gitleaks.
+    $ docker run --rm -v "<clone>:/repo" -w /repo zricethezav/gitleaks@sha256:c00b6bd0...abbb7f git --redact .
+    clean clone, exit=0:
+        ░    gitleaks
+    5:27PM INF 576 commits scanned.
+    5:27PM INF no leaks found
+    An invented key committed in another clone (printf of 40 random characters as api_key), exit=1:
+        ░    gitleaks
+    5:39PM INF 577 commits scanned.
+    5:39PM WRN leaks found: 1
+    Clean clone with .gitleaksignore deleted, exit=1:
+        ░    gitleaks
+    5:41PM INF 576 commits scanned.
+    5:41PM WRN leaks found: 1
+    grep -c '@' over the three outputs: 0, 0, 0.
+    Commits: the clone holds 585 (git rev-list --count --all), gitleaks scanned 576. 576 is exactly the number of non-merge commits that
+    add at least one line of text (git log --all --no-merges --numstat). The other 9 are 6 merges, which have no diff of their own, and
+    3 commits that add no text (5a72577, 336a5a3, 6f1966e).
+
+7. [x] Every "uses:" has a 40-character hash, confirmed for its tag; no forbidden word.
+    gh api repos/actions/checkout/commits/v7.0.1 -q .sha -> 3d3c42e5aac5ba805825da76410c181273ba90b1
+    gh api repos/actions/setup-node/commits/v7.2.0 -q .sha -> 8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+    gh api repos/actions/setup-python/commits/v7.1.0 -q .sha -> 6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+    grep -E 'uses:' .github/workflows/checks.yml | sort | uniq -c -> checkout 6, setup-node 3, setup-python 2, each with these hashes
+    grep -cE 'secrets\.|pull_request_target|write' .github/workflows/checks.yml -> 0
+    (first pass: 1, the word "write" in a comment of mine; reworded in 47d4d00)
+
+8. [x] Four entries; each folder holds its manifest.
+    $ ls firewall/node-service/package.json firewall/frontend/package.json firewall/python-rule-service/requirements.txt .github/workflows
+    firewall/frontend/package.json
+    firewall/node-service/package.json
+    firewall/python-rule-service/requirements.txt
+    .github/workflows: checks.yml        (the fourth entry, github-actions, reads this folder)
+
+9. [x] git diff --name-only 157ddb7 | grep -cE '(^|/)(src|tests)/' -> 0
+
+10. [x] Gates below.
+
+-------------------- GATES --------------------
+
+G1  Rules read in this iteration with the Read tool: see Preflight.
+G2  Criteria 1-10 run in this pass, above. No review findings yet.
+G3  Full gates on the host, the three services at the same time, all exit 0:
+    $ npx tsc --noEmit
+    exit=0
+    $ npx tsc -p tsconfig.scripts.json
+    exit=0
+    $ npm run lint
+    ✖ 10 problems (0 errors, 10 warnings)
+    exit=0
+    $ npm test
+    Test Suites: 43 passed, 43 total
+    Tests:       633 passed, 633 total
+    exit=0
+    $ npx jest --coverage
+    All files                        |     100 |    94.83 |   99.42 |     100 |
+    Test Suites: 43 passed, 43 total
+    Tests:       633 passed, 633 total
+    exit=0
+    $ venv/Scripts/python -m mypy src
+    Success: no issues found in 45 source files
+    exit=0
+    $ venv/Scripts/python -m pytest tests/unit -q -rw
+    629 passed in 15.01s
+    exit=0
+    $ venv/Scripts/python -m pytest -q -rw
+    669 passed in 25.29s
+    exit=0
+    $ npm run typecheck
+    exit=0
+    $ npm run lint
+    exit=0
+    $ npm run format:check
+    All matched files use Prettier code style!
+    exit=0
+    $ npm run test:coverage
+    All files                 |     100 |      100 |     100 |     100 |
+    Test Suites: 19 passed, 19 total
+    Tests:       497 passed, 497 total
+    exit=0
+    $ npm run build
+    ✓ Compiled successfully in 2.9s
+    exit=0
+G4  Nothing stubbed or mocked. The one red run is reported under criterion 2 with its cause.
+G5  No test file changed: git diff --stat 157ddb7 -- '*test*' '*TEST*' lists docs/TESTING.md only, a document.
+G6  Security Audit, $ bash scripts/audit-g6.sh 157ddb7 (from firewall/):
+    Security audit (G6), diff base 157ddb724fd85ca576335f943617adbdd670d2ad
+
+    == Dependency audits ==
+    node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+    node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+    frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+    python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+    == Security checklist: added lines in git diff <base> ==
+
+    [Input Validation]
+      pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+      added lines: 0
+      control: 10 in node-service/src python-rule-service/src
+      samples: 7 as expected
+
+    [ReDoS]
+      pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+      added lines: 0
+      control: 7 in node-service/src python-rule-service/src
+      samples: 6 as expected
+
+    [Error Leakage]
+      pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+      added lines: 0
+      control: 26 in node-service/src python-rule-service/src
+      samples: 10 as expected
+
+    [Injection]
+      pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+      added lines: 0
+      control: 4 in node-service/scripts python-rule-service/src
+      samples: 17 as expected
+
+    [Path Traversal]
+      pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+      added lines: 0
+      control: 17 in node-service/tests python-rule-service/scripts
+      samples: 10 as expected
+
+    [XSS]
+      pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+      added lines: 0
+      control: 11 in node-service/src
+      samples: 6 as expected
+
+    [Sensitive Data]
+      pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+      added lines: 6
+      control: 2 in .env.example
+      samples: 5 as expected
+
+    [Rate Limiting]
+      pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+      added lines: 0
+      control: 29 in node-service/src
+      samples: 4 as expected
+
+    [CORS]
+      pattern: cors|Access-Control-|allowedOrigins|origin:
+      added lines: 0
+      control: 21 in node-service/src
+      samples: 5 as expected
+
+    [Dependencies]
+      pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+      added lines: 0
+      control: 37 in node-service/package.json python-rule-service/requirements.txt
+      samples: 6 as expected
+
+    [Authentication]
+      pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+      added lines: 0
+      control: 74 in node-service/src python-rule-service/src
+      samples: 8 as expected
+
+    [Logging]
+      pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+      added lines: 0
+      control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+      samples: 4 as expected
+
+    == Secrets (lines containing the real value; the value is never printed) ==
+    history: 5 commits in <base>..HEAD, messages included
+    .env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+    .env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+    .env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+    RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+    Judgement, category by category:
+    Input Validation: no product code changed. ReDoS: no new pattern. Error Leakage: nothing added to any answer; the workflow's log is
+    public, so gitleaks runs without -v and with --redact. Injection: the only event values used are the PR number and run id, in the
+    concurrency group, not in a shell command. Path Traversal: none. XSS: none. Sensitive Data: the 6 matched lines are invented values
+    (invented-for-ci, the dead broker address), the reading of one of them by name, the job name "secrets" and one sentence of AGENT.md.
+    Rate Limiting: unchanged. CORS: unchanged. Dependencies: no package added to the product; shipped dependencies are clean, the known
+    findings are in development tools only; pip-audit 2.10.1 is installed inside the job. Authentication: unchanged; the workflow token is
+    contents: read and the checkout keeps no credential. Logging: the job logs hold no secret, because none exists there.
+G7  Layer boundaries: untouched. Types, any: no code. Swallowed errors: the audit step records each failure and exits with it.
+    Enums, naming: job names are the spec's. Duplication: the checkout and setup steps repeat per job, as GitHub jobs share no steps;
+    no composite action for three lines. Dead code: every new file is read by GitHub or gitleaks; no export or setting added.
+G8  No count or name changed. git ls-files '*.md' 'scripts/*' grepped for "GitHub Actions|workflow|no CI": the old example workflow in
+    docs/TESTING.md contradicted the real one and is replaced (06870b0); docs/IMPLEMENTATION_SUMMARY.md is a marked snapshot, left.
+G9  Q29 in ralph/fix_plan.md.
+G10 Conventional Commits on feature/security-checks: 518a870, 43b0e7b, 47d4d00, ee44611, 06870b0, and the commit of this entry.
+
+Still open, not the loop's: M12 on GitHub (the only proof that the workflow runs there), then ticking S1 and S4; S3 after the merge.
+
+====================================================================================================
+SESSION - 2026-12-29 - SPEC 46 REVIEW: pass (first review; Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 46 per ralph/REVIEW.md." Later: "yes to Q29", and the steps of M12 (§7).
+<base> = 157ddb7, reviewed up to 4867489; ca72475 after it only records the answer to Q29. No finding to send back. C1 (Low) is new and carried.
+
+---------- §0 PREFLIGHT (Read tool, this session) ----------
+AGENT.md (git diff does not see untracked files) · FIREWALL_RULES.md (the AI log is part of done) · preflight.mdc (verify by executing, never push) ·
+CLAUDE.local.md (the audit is its own step) and tutor.mdc (tutor mode, suspended by ruling 20, H2) · PROMPT.md (spec 46 permits no test replacement) ·
+REVIEW.md (M12 comes before a verdict) · the stage plan (ruling 22: the loop never pushes) · security-improvements.md (actions pinned to a full hash) ·
+spec 46 (the implementer does not tick S1, S3, S4) · frontend/AGENTS.md (read the bundled docs before writing code; none was written).
+
+---------- §1 ORIENT ----------
+Full git diff 157ddb7..HEAD read: 9 files, no product code and no test. The implementer's entry read whole.
+
+---------- §2 RUN AGAIN ----------
+gen.py and run.sh taken from the log, on a clean clone of 4867489 (the implementer's clone was 47d4d00), one job after the other.
+ 1 ok   actionlint 1.7.12: nothing, exit 0. Control, ubuntu-99.04: reported at line 26, exit 1.
+ 2 ok   node-service, frontend, python-rule-service, dependencies, kernel-agent: all exit 0; 633, 497 and 669 passed, 0 failure(s), audits clean.
+        node-service took 128 s with 4 CPUs. Containers afterwards: 0; the dev stack stayed up.
+ 3 ok   without user 1: 32 failed, 637 passed, exit 1.
+ 4 ok   the four broken tests: exit 1, 1, 1 and 2.
+ 5 ok   first audit forced to fail: the other two ran, exit 1.
+ 6 ok   gitleaks: 579 commits scanned, no leaks, exit 0 (3 commits more than in the log, 588 in the clone). Invented key: 1 leak, exit 1. Without
+        .gitleaksignore: 1 leak, exit 1. Lines with "@" in the three outputs: 0.
+ 7 ok   the three hashes confirmed with gh api; 6 + 3 + 2 uses: lines, all with these hashes; forbidden words: 0.
+ 8 ok   four entries, the manifests exist. Added: dependabot.yml against the public schema (schemastore): 0 errors; control with a wrong interval: reported.
+ 9 ok   changed paths under src/ or tests/: 0.
+10 ok   G1-G10 are in the entry.
+Full gates on the host, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · 43 suites, 633 passed · coverage: 100 | 94.83 | 99.42 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline.
+
+---------- §3 HUNT ----------
+Weakened tests: no test file changed.
+Tests that cannot fail, mutations of my own: a type error only in node-service/scripts/ -> exit 2; a badly formatted line in frontend/src -> exit 1; a wrong return
+type in domain.py -> mypy, exit 1; the second audit fails -> exit 1; the third (jinja2 2.10 added) -> 12 vulnerabilities, exit 1. The other audits ran each time.
+gitleaks on a checkout that belongs to another user, as on the runner: works. The log's run.sh claims to test this, but its container s46-own only sleeps and
+changes no owner; I tried it with a volume owned by 1001, and GitHub has shown it since.
+C1 (Low, new, carried): if git itself fails, gitleaks prints an error, "0 commits scanned" and "no leaks found", and ends with 0, so the job would be green without having
+looked. Seen in an empty folder. After a successful checkout it is unlikely, and the real run scanned 580 commits. Note under "Close-out".
+Changed behaviour: git diff --stat over node-service, python-rule-service, frontend, contracts and kernel is empty, so GET /rules cannot have changed; no
+requests compared for that reason. Hostile input: the only new boundary is a pull request itself: read-only token, no secret, no event text in a shell command.
+Dead code: every new file is read by GitHub or gitleaks. Duplicated code: the repeated checkout and setup steps; accepted, jobs share no steps.
+Two versions of one rule, server/browser split, untrue pages, accessibility: nothing changed there.
+Browser leaks: 0 files in .next/static for X-User-Id, the setting names, the API address and amqps; the control search matches.
+Errors, secrets: §7 step 2. Scope: nothing beyond the spec. Stale docs: the grep for CI and workflow words finds nothing outdated except
+IMPLEMENTATION_SUMMARY.md, a marked snapshot; T23 updated in this review. Both gitleaks commands of AGENT.md (Git Bash and PowerShell) run and work.
+Prose requirements: all done. Spec defects: none; Q29 a explains the commit count.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and a judgement per category. My run of scripts/audit-g6.sh 157ddb7 -> exit 0; from the merge base with origin/main -> exit 0,
+mine and the user's. npm audit: node-service 19 moderate, frontend 22 (18 moderate, 4 high), all dev tools; --omit=dev 0 for both; pip-audit: none.
+  Input Validation  no finding. No product input changed.
+  ReDoS             no finding. No pattern added.
+  Error Leakage     no finding in the product. The job logs are public now; read in §7: nothing internal.
+  Injection         no finding. Only the pull request number and the run id are used, in the concurrency group. No title or branch name reaches a shell.
+  Path Traversal    no finding. No path from input.
+  XSS               no finding. No page or answer changed.
+  Sensitive Data    no finding. 0 real values in files, diff and history. The 6 matches are invented values and words. C1 (Low) weakens one check, not the data.
+  Rate Limiting     no finding. Unchanged; T36 stays for stage 15.
+  CORS              no finding. Unchanged.
+  Dependencies      no new package in the product. Three official actions pinned by hash, gitleaks by digest. GitHub shows 6 medium alerts, all development tools.
+  Authentication    T14 (High) stays carried to stage 15 and is not worse: no port or address changed. A visitor without login can still change rules.
+  Logging           no finding. No product log changed; gitleaks runs without -v, with --redact.
+
+---------- §5 RULES ----------
+Layers and import table, types, error handling: no product code; mypy and tsc clean. Swallowed errors: the audit step remembers a failure. Naming: the job names are the
+spec's. Duplication: §3. New packages: none. Ambiguity: Q29, answered. Docs with the code: yes. Commits: Conventional, on feature/security-checks; nothing on main; the
+loop pushed nothing, the user pushed in M12. The AI log is one added hunk at the end. G1-G10: present.
+
+---------- §6 AGAINST THE BRIEF ----------
+No R number: the task is a suggestion of the review (T23) and three rows of security-improvements.md.
+| Requirement | Status | Evidence |
+| T23 "Add CI for lint, types and tests" | ok | six green jobs on pull request #5; row updated |
+| S1 all jobs green on a real pull request, a broken test turns its job red | ok | #5 and #6; ticked |
+| S3 GitHub shows the last check of each Dependabot entry | open | only after the merge into main |
+| S4 a pull request with a red job cannot be merged | ok | #6 blocked; ticked |
+
+---------- §7 MANUAL CHECK M12 ----------
+Step 1, the user: audit-g6.sh from the merge base with origin/main -> "exit=0" (8 commits; ca72475 came after it and changes one line of fix_plan.md, which I read).
+  Then the push and draft pull request #5.
+Step 2, read with gh: all six jobs and CodeQL green (node-service 1m1s, the longest). Logs of all six jobs: no real password (the four values of the env files: 0 lines), no
+  e-mail address. 633, 497 and 669 passed, 0 failure(s), 580 commits scanned.
+Step 3, the user sent screenshots and asked "is this good for A?". Read back with gh api: ruleset active, default branch, bypass list empty, pull request with 0 approvals,
+  the six checks of Q28 a, no force push, no deletion. Dependabot alerts, secret scanning and push protection are on. The ruleset is called "protect maon"; harmless.
+Step 4, the user: branch probe/red-check, Port.test.ts broken, pull request #6. node-service red (1 failed, 632 passed), all others green, merge state BLOCKED. The user's
+  screenshot: "Required checks failing", the merge button grey. Closed without merging, branch deleted.
+Step 5: S1 and S4 ticked. #5 stays a draft for spec 47.
+Still open: S3 and the first weekly run, both after the merge.
+
+VERDICT: pass.
+
+
+================================================================================
+SPEC 47: checks for XSS and slow regular expressions (implementer, 2026-12-30)
+================================================================================
+
+<base> = 4e1efc905102efb10bc91567d4ddf648a6fef9ff (4e1efc9, "docs(ralph): review spec 46 - pass"). Branch feature/security-checks.
+
+PREFLIGHT (read with the Read tool in this session)
+- AGENT.md: "Hexagonal boundaries" - nothing here crosses a layer.
+- .cursor/rules/FIREWALL_RULES.md: the Security Audit is its own step (G6 below).
+- .cursor/rules/preflight.mdc: verify by executing, paste real output.
+- CLAUDE.local.md: tutor mode applies unless suspended; fix_plan.md H2 confirms ruling 20.
+- ralph/PROMPT.md: every new guard gets a mutation run.
+- frontend/AGENTS.md: Next.js differs from memory; only the ESLint configuration changed, no Next.js API was used.
+
+WHAT AND WHY (rows S5-S8 and S20 of docs/plans/security-improvements.md)
+A. The INVALID_TYPE message is fixed text built from RuleType; the sent value reaches neither the answer nor the log.
+B. Tests that HTML is refused as a domain. No product change.
+C. The website's lint refuses raw HTML (no-restricted-syntax, src/ only, no new package).
+D. The two ReDoS tests, which could not fail for backtracking, are replaced by a ratio test with a hard end per call.
+E. The dev log format shows control characters as text. Production format unchanged.
+F. Version 6.0.1, CHANGELOG, counts, TESTING.md, row 15 of project9-ralph-plan.md, plan table, Notes, Q30.
+Commits: 63b319f, 9383b96, ecf397b, 1fac2db, 4d30045, 6f96d8a, and the commit of this entry.
+Best practice: yes. Known gaps: Q30, and the two Notes (website dev log; Python timing test without a hard end).
+
+CRITERIA
+
+1. [x] A, the running dev API:
+   $ since=$(date -u +%Y-%m-%dT%H:%M:%SZ); sleep 8
+   $ curl -s -i -H 'X-User-Id: 1' 'http://localhost:3000/api/firewall/rules?type=%3Cscript%3Ealert(1)%3C%2Fscript%3E' | grep -E -i '^HTTP|^content-type|^\{'
+   HTTP/1.1 400 Bad Request
+   Content-Type: application/json; charset=utf-8
+   {"status":"error","code":"INVALID_TYPE","message":"Invalid type parameter. Must be one of: ip, domain, port"}
+   $ dc="docker compose --env-file .env.dev -f docker-compose.dev.yml"
+   $ $dc logs --since $since backend 2>&1 | grep -c script          -> 0
+   $ $dc logs --since $since backend 2>&1 | grep -c INVALID_TYPE    -> 1   (control)
+   $ $dc logs --since $since backend 2>&1 | grep -v '/health'
+   backend-1  | 2026-12-30 11:10:05 [info] : GET /api/firewall/rules {"method":"GET","path":"/api/firewall/rules","ip":"::ffff:172.18.0.1"}
+   backend-1  | 2026-12-30 11:10:05 [warn] : Invalid type parameter. Must be one of: ip, domain, port {"code":"INVALID_TYPE"}
+   (colour codes left out)
+
+2. [x] A, mutation:
+   $ sed -i 's/Invalid type parameter\. Must/Invalid type parameter: ${typeParam}. Must/' src/adapters/in/http/controllers/RulesController.ts
+   $ npx jest getRulesAndCors
+   * answers HTML with the fixed message and repeats none of it
+   * answers a value with a line break with the fixed message and repeats none of it
+   * answers type sent twice with the fixed message and repeats none of it
+   Tests:       3 failed, 7 passed, 10 total
+   restored: Tests: 10 passed, 10 total
+
+3. [x] A: before any edit (the dev API ran <base>) and after A, for q in "" "?type=ip" "?type=domain" "?type=port":
+   $ curl -s -H 'X-User-Id: 1' "http://localhost:3000/api/firewall/rules$q" -o <scratch>/{base,head}_rules_<n>.json ; cmp base head
+   200 / identical    (all four)    No later part touches this route.
+
+4. [x] B, mutation:
+   $ sed -i 's|LABEL = .*|LABEL = /^[a-zA-Z0-9<>()/"=](?:[a-zA-Z0-9<>()/"=-]{0,61}[a-zA-Z0-9<>()/"=])?$/;|' src/domain/value-objects/Domain.ts
+   $ sed -i 's|<>()/"=|<>()\\/"=|g' src/domain/value-objects/Domain.ts
+   $ npx jest inputRules
+   * domain <script>alert(1)</script>.example.test -> 400 INVALID_DOMAIN and nothing published
+   * domain <b>s13</b>.example.test -> 400 INVALID_DOMAIN and nothing published
+   * domain "onerror=alert(1).example.test -> 400 INVALID_DOMAIN and nothing published
+   * one HTML value in a list with a valid domain publishes nothing
+   Tests:       4 failed, 28 passed, 32 total
+   restored: Tests: 32 passed, 32 total
+   The row without a dot, <script>alert(1)</script>, stays green: it is one label, and a domain needs two. That is why the three with a dot exist.
+
+5. [x] C. Each form alone in src/config/zz_probe.tsx, `npx eslint src/config/zz_probe.tsx` (exit, matches of no-restricted-syntax):
+   <div dangerouslySetInnerHTML={{ __html: v }} />                   1, 1
+   el.innerHTML = v                                                  1, 1
+   el.outerHTML = v                                                  1, 1
+   el.insertAdjacentHTML('beforeend', v)                             1, 1
+   document.write(v)                                                 1, 1
+   document.writeln(v)                                               1, 1
+   const p = { dangerouslySetInnerHTML: { __html: v } }; <div {...p} />   1, 1
+   el['innerHTML'] = v                                               1, 1
+   window.document.write(v)                                          1, 1
+   return ['innerHTML', el, v]                                       0, 0
+   process.stdout.write(v)                                           0, 0
+   All nine in one file, with process.stdout.write('innerHTML') beside them, under `npm run lint`:
+   2:15  3:3  4:3  5:3  6:3  7:3  8:3  9:3  13:12   error  Raw HTML can run injected script. ...  no-restricted-syntax
+   9 problems (9 errors, 0 warnings), exit 1
+   Probe removed: `npm run lint` exit 0; git status --short showed only eslint.config.mjs (the part itself, committed next).
+
+6. [x] D, mutations of Domain.LABEL. J="node node_modules/jest/bin/jest.js --runInBand Domain.ReDoS --verbose"
+   (a) $ sed -i 's|LABEL = .*|LABEL = /^(?:[a-zA-Z0-9]+-?)+$/;|' src/domain/value-objects/Domain.ts ; timeout -s KILL 90 $J
+       Script execution timed out after 2000ms
+       Tests:       2 failed, 3 passed, 5 total
+       Time:        27.357 s      (30 s wall, ended by itself)
+   (b) the same pattern, $ sed -i 's|{ timeout: HANG_LIMIT_MS }|{}|' <test> ; timeout -s KILL 60 $J
+       Killed, exit 137 after 60s, no result: without the limit the run does not end.
+   (c) quadratic, under 2 s per call, added before `const labels` in isValid:
+         let dots = 0;
+         for (let i = 0; i < trimmed.length; i += 25)
+           for (let j = i; j < trimmed.length; j += 25) dots += trimmed.charCodeAt(j) === 46 ? 1 : 0;
+         if (dots < 0) return false;
+       Received: 4.183  3.968  4.069  4.290  4.255   (Expected: <= 3)
+       Tests:       5 failed, 5 total          Time: 131 s
+       With step 10 instead of 25, two shapes were red by ratio (4.20, 3.98) and three by the 2 s limit.
+       A first try, `for (i += 10) trimmed.indexOf('#', i);`, stayed green (highest ratio 2.75): see Q30 b.
+   Restored: Tests: 5 passed, highest ratio 2.50. Unmutated, three runs: 2.26, 2.11, 2.10.
+
+7. [x] D under load, 12 cores, 12 busy loops:
+   $ for i in $(seq $(nproc)); do node -e "const e=Date.now()+900000; while(Date.now()<e){}" & done
+   $ for r in $(seq 10); do node node_modules/jest/bin/jest.js --runInBand Domain.ReDoS; done
+   run:            1     2     3     4     5     6     7     8     9     10
+   highest ratio:  2.12  2.19  2.56  2.21  2.35  2.44  2.39  2.21  2.26  2.09     each 5 passed, 36-57 s
+   Highest: 2.56. The loops were then stopped by their process ids.
+
+8. [x] D, the old tests at <base> with mutation (a):
+   $ git show 4e1efc9:firewall/node-service/<test> > <test> ; $J
+   * Domain - ReDoS Security Test > should handle very long invalid domain efficiently
+     Expected: false    Received: true
+   Tests:       1 failed, 1 passed, 2 total          Time: 17 s
+   Neither "both green" nor "hang": the "malicious input" test stays green; the other one is red because the
+   mutated pattern accepts a label of 1000 characters, not because anything was slow (Q30 a).
+
+9. [x] E, the running dev API:
+   $ printf '%s' '{"values":["s13-a.example.test\n2026-12-30 12:00:00 [info] : FORGED"],"mode":"blacklist"}' > <scratch>/lb.json
+   $ curl -s -w " %{http_code}\n" -H 'X-User-Id: 1' -H 'Content-Type: application/json' --data-binary @<scratch>/lb.json localhost:3000/api/firewall/domains
+   ... 400, INVALID_DOMAIN
+   $ $dc logs --since $since backend 2>&1 | grep -v '/health'
+   backend-1  | 2026-12-30 11:39:44 [info] : POST /api/firewall/domains {"method":"POST","path":"/api/firewall/domains","ip":"::ffff:172.18.0.1"}
+   backend-1  | 2026-12-30 11:39:44 [warn] : Invalid domain: s13-a.example.test\n2026-12-30 12:00:00 [info] : FORGED. Must not include protocol, path, or port. {"code":"INVALID_DOMAIN"}
+   lines with FORGED: 1; lines starting with the forged date: 0
+
+10. [x] E, mutation and production:
+   $ sed -i 's/\${printable(text)}`/${text}`/' src/main/Logger.ts ; npx jest tests/unit/main/Logger
+   Tests:       6 failed, 20 passed, 26 total      (all six "control characters" cases)
+   restored: Tests: 26 passed, 26 total
+   Production: the Logger of <base> (copied to src/main/zzBaseLogger.ts) and of HEAD, each loaded by `node -r ts-node/register zz_prod.js`
+   with ENV=production and invented settings, logging
+     log.warn('Validation error', { code: 'INVALID_DOMAIN', message: 'a\nb\tc\u001b[31md\u2028e\u0085f ü <b>' }); console.log('x\nFORGED');
+   timestamps replaced by sed: cmp says identical, 2 lines. Both probe files removed.
+
+11. [x] Ticked: S1, S2, S4 (spec 46), S5, S6, S7, S8, S20. Open: S3 only (Dependabot's last check of all four entries; see the Stage 14 note).
+
+12. [x] Clean clone of 6f96d8a (git clone -q -c core.autocrlf=false), in node:24 containers with 4 CPUs, one after the other:
+   $ docker run --rm --cpuset-cpus 0-3 --name s47-<job> -v "<clone>:/src:ro" node:24 bash -c "mkdir /work && cp -a /src/. /work && cd /work/firewall/<job> && <cmds>"
+   node-service: npm ci && npx tsc --noEmit && npx tsc -p tsconfig.scripts.json && npm run lint && npx jest --coverage
+     exit 0; 0 errors, 10 warnings; highest ratio 2.47; 43 suites, 652 passed; All files 100 | 94.88 | 99.43 | 100
+   frontend: npm ci && npm run typecheck && npm run lint && npm run format:check && npm run test:coverage && npm run build
+     exit 0; 19 suites, 497 passed; All files 100 | 100 | 100 | 100; Compiled successfully
+   No s47 container left.
+
+13. [x] G1-G10 below.
+
+FULL GATES (the three services at the same time, all exit 0)
+  npx tsc --noEmit; npx tsc -p tsconfig.scripts.json     exit 0
+  npm run lint (node)                                    0 errors, 10 warnings (baseline)
+  npm test                                               Tests: 652 passed, 652 total; 43 suites
+  npx jest --coverage                                    All files | 100 | 94.88 | 99.43 | 100
+  python -m mypy src                                     Success: no issues found in 45 source files
+  python -m pytest tests/unit -q -rw                     629 passed
+  python -m pytest -q -rw                                669 passed
+  npm run typecheck; lint; format:check (frontend)       exit 0
+  npm run test:coverage                                  497 passed; All files | 100 |
+  npm run build                                          Compiled successfully
+
+GATES
+G1  Rules read: see Preflight.
+G2  Every criterion run in this pass: above. No review findings yet.
+G3  All suites green: "Full gates".
+G4  Nothing stubbed or mocked past a failure; nothing Blocked.
+G5  git diff 4e1efc9..HEAD -- '*test*': getRulesAndCors, inputRules, Logger tests only add lines. Removed lines are all in Domain.ReDoS.test.ts,
+    both old tests (permitted: PROMPT.md, spec 47 part D). test-all.sh/.ps1 changed in a count comment only.
+G6  Security Audit, below.
+G7  Layers: controller (adapter), main/Logger, lint config; domain unchanged. Types: no `any`; `printable(text: string): string`. No error swallowed.
+    Enum: the message is built from RuleType. Naming and duplication: nothing duplicated in the product; `growth` repeats the method of
+    Python's `_growth` in another language, as the spec asks. Dead code: the new names (UNPRINTABLE, SHORT_ESCAPES, printable,
+    RAW_HTML_MESSAGE, RAW_HTML_SELECTORS) are each used in their own file; none is exported; nothing stopped being used.
+G8  git grep for "255 tests|19 tests|147 tests|1799|633|6.0.0" over *.md and scripts/* without ralph/, plans and this log: only the
+    CHANGELOG's [6.0.0] heading and dated records in TESTING.md. Sums: Node 150+44+264+15+30+41+6+47+26+3+6+11+9 = 652;
+    total 652 + 497 + 669 = 1818.
+G9  Q30 in fix_plan.md.
+G10 Conventional Commits on feature/security-checks; git status --short empty after the commit of this entry.
+
+G6. SECURITY AUDIT: bash scripts/audit-g6.sh 4e1efc9 (run at 6f96d8a, exit 0), whole output:
+
+Security audit (G6), diff base 4e1efc905102efb10bc91567d4ddf648a6fef9ff
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 3
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 9
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 3
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 1
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 6 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+Judgement per category:
+- Input Validation: no new input; one message no longer carries input. Fine.
+- ReDoS: the 3 lines are the anchored lint selectors, run on our own source; no product pattern but UNPRINTABLE, a single character class.
+- Error Leakage: less than before (INVALID_TYPE). The other value errors still name the value (Q28 b, decided).
+- Injection: nothing added.
+- Path Traversal: nothing added.
+- XSS: the 9 lines are the lint rule and documents; the change narrows what can reach a page.
+- Sensitive Data: no secret in the files, the diff or the history.
+- Rate Limiting: unchanged; the open ordering defect is S10, stage 15.
+- CORS: unchanged; the 3 lines are documents.
+- Dependencies: no new package (the 6 lines are version numbers); npm audit findings are the known dev-only ones, --omit=dev 0, pip-audit clean.
+- Authentication: unchanged (a test sends X-User-Id); still unauthenticated until stage 15.
+- Logging: control characters can no longer start a line in the API's dev log; the website's dev log still prints line breaks (Note).
+
+STILL OPEN, not the implementer's: the review, and the manual check M13.
+
+
+====================================================================================================
+SESSION - 2026-12-30 - SPEC 47 REVIEW: sent back (2 findings; first review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 47 per ralph/REVIEW.md." Later: "yes, send it back and postpone the rest".
+<base> = 4e1efc9, reviewed up to 8370ec6. The product code holds. The ReDoS test misses a really slow pattern, and the lint has gaps.
+How finding 1 was found: not by this reviewer's first pass, which had called the spec clean. The user asked about Q30, the implementer planted a slow pattern
+that keeps the 63-character limit, and the user brought the result here. Reproduced independently, see §3.
+
+---------- §0 PREFLIGHT (read with the Read tool, this session) ----------
+AGENT.md (audit from the merge base before a push) · FIREWALL_RULES.md (the Security Audit is its own step) · preflight.mdc (counts are measured) ·
+CLAUDE.local.md (GET /rules must keep the agent working) and tutor.mdc (tutor mode, suspended by ruling 20, H2) · PROMPT.md (only the two ReDoS tests may be
+replaced) · REVIEW.md (§7 is a stop) · the stage plan (ruling 25) · spec 47 (Domain.ts does not change) · frontend/AGENTS.md (no Next.js API was touched).
+
+---------- §1 ORIENT ----------
+Full git diff 4e1efc9..HEAD read: 23 files; product code: RulesController.ts (one message) and main/Logger.ts. The AI log is one added hunk at the end.
+
+---------- §2 RUN AGAIN ----------
+Full gates, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · npm test: 43 suites, 652 passed · coverage: 100 | 94.88 | 99.43 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline.
+ 1 ok   400, application/json, the fixed message; log since then: script 0, INVALID_TYPE found.
+ 2 ok   old message back: 3 failed, 7 passed.
+ 3 ok   with <base> in its own container on 127.0.0.1:3100: the four answers are the same.
+ 4 ok   4 failed, 28 passed; the row without a dot stays green.
+ 5 ok   the listed forms are red, the plain text and process.stdout.write are not; lint 0 afterwards. See finding 2 for other forms.
+ 6 ok   (a) 2 failed, 3 passed, 16 s, ended by itself; (b) killed after 60 s; (c) 5 failed, ratios 3.91 to 4.32. But see finding 1.
+ 7 ok   10 of 10 green, highest ratio 2.26. The 12 busy loops ended by themselves after 580 s, so the last run may have been partly without load.
+ 8 ok   as logged: one green, one red for the label length and not for time.
+ 9 ok   one line with the whole value, for a domain and for an IP.
+10 ok   no escaping: 6 failed, 20 passed. Production output of <base> and HEAD: cmp identical.
+11 ok   S5-S8 and S20 ticked, each in the commit of its part; open: S3.
+12 ok   clean clone, node:24, 4 CPUs: node-service 652 passed, frontend 497 passed and built, both exit 0. No s47 container left.
+13 ok   G1-G10 are in the entry.
+
+---------- §3 HUNT ----------
+Weakened tests: only the permitted replacement in Domain.ReDoS.test.ts. The old test also noticed a missing 63-character limit; valueObjectContract.test.ts
+  ("64-char label") still does: 1 failed, 651 passed without the limit.
+Tests that cannot fail, mutations of my own:
+  - metadata not escaped: 1 failed · U+2028/U+2029 dropped from the class: 2 failed · trim() replaced by replace(/\s+$/, ''): red through the 2 s limit.
+  - LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/ (in a separate clone). For letters and a "!": 24 letters 193 ms, 26 730 ms, 28 2715 ms, about double per letter.
+    New test: 5 passed, highest ratio 2.13. Old tests: 2 passed. Whole suite: 8 failed, all for the hyphen rules, none for time.
+    With one more case, 'a' x 62 + '!.com', run through interruptible(): red ("Script execution timed out after 2000ms"); with today's LABEL 6 passed. FINDING 1.
+    Today's LABEL needs 0.06 ms for that label: the product is not affected.
+Changed behaviour: 16 requests to <base> and HEAD. Only the INVALID_TYPE text differs. <base> does print the forged line on a line of its own.
+Hostile input: type empty, repeated, __proto__, constructor, IP, %00, CR LF, 6000 characters; \r, ESC, U+009B, U+2028 and U+0000 in a domain; %0a in a path. No
+  extra log line, no input in an INVALID_TYPE answer.
+Lint, more forms: el[`innerHTML`] = v, Object.assign(el, { innerHTML: v }), window['document'].write(v), el.ownerDocument.write(v): all allowed. FINDING 2.
+Dead code: the five new names are each used in their own file, none exported. Duplicated code: `growth` repeats Python's `_growth` in another language, as asked.
+Two versions of one rule: Domain.ts unchanged, the contract tests are green in all three projects.
+Browser leaks: API address, X-User-Id and setting names in .next/static: 0 files (control "Firewall": 1). Server/browser split, accessibility: no component changed.
+Untrue pages: none changed. The comment of Domain.ReDoS.test.ts and TESTING.md say a catastrophic pattern turns the test red: not true for every one, finding 1.
+Errors: the wrong-value errors keep the value (Q28 b). Secrets: none. Scope: no new package. Stale docs: 652, 1818 and the 13 subtotals measured and right.
+Prose: F1-F4 done. Spec defect: the shapes of part D ("at least these") have no refused label within 63 characters. Finding 1 adds it.
+Carried, Low: the production log leaves U+2028 as it is inside the JSON. Not new, and the spec keeps that format.
+
+---------- §4 SECURITY AUDIT ----------
+bash scripts/audit-g6.sh 4e1efc9: exit 0. bash scripts/audit-g6.sh "$(git merge-base HEAD origin/main)": exit 0, 17 commits, 0 real values, .env.prod POSTGRES_PASSWORD
+is the placeholder. The implementer's entry has the whole output and 12 judgements.
+ 1 Input Validation  no new input; the type check is unchanged. OK
+ 2 ReDoS             product OK: LABEL is linear, UNPRINTABLE is one character class. The guard is weaker than it says: finding 1 (Medium)
+ 3 Error Leakage     better: INVALID_TYPE no longer repeats the input. OK
+ 4 Injection         nothing added. OK
+ 5 Path Traversal    nothing added. OK
+ 6 XSS               answers are JSON; HTML is refused as a domain; the lint has gaps, none used in src/: finding 2 (Low)
+ 7 Sensitive Data    0 real values in files, diff and history. OK
+ 8 Rate Limiting     unchanged; S10 stays open for stage 15 (Medium, known)
+ 9 CORS              unchanged. OK
+10 Dependencies      --omit=dev 0 in both, pip-audit clean; the full audits (19 and 22) are dev tools, as before
+11 Authentication    X-User-Id without proof (T14, High) known, stage 15; no port or address added, so no worse
+12 Logging           the API's dev log cannot be forged with control characters any more; the website's dev log still can (Low, Note)
+Server actions unchanged. No Critical, no new High.
+
+---------- §5 RULES COMPLIANCE ----------
+Layers: a controller, main/Logger.ts and lint config; domain untouched; import table kept · types: no any, explicit return types, the list comes from RuleType ·
+errors: none swallowed · naming and duplication fine · no new package · ambiguity: Q30 · docs with the code · seven Conventional Commits on
+feature/security-checks, nothing on main, pushed only by the user · AI log one hunk · G1-G10 present.
+
+---------- §6 AGAINST THE BRIEF ----------
+No R number; the rows of security-improvements.md:
+S5 ok · S6 ok · S7 "each of the five, added by hand, turns npm run lint red": ok, gaps beside it (finding 2) · S8 "a slow pattern, put in by hand, turns the test
+red": PARTLY, not for the pattern of §3 (finding 1) · S20 ok.
+
+---------- §7 MANUAL CHECK M13 ----------
+(1) Screenshot by the user: JSON with the fixed message, none of the sent text, no pop-up. OK
+(2) "pushed, all checks are green, full run". Read with gh at 8370ec6: six jobs and CodeQL SUCCESS, 0 open CodeQL alerts, 588 commits scanned, no leaks, the user's
+    e-mail address not in the log.
+(3) Full stage run: part 1 "all tests passed" · part 2, output pasted: migrate and seed Exited (0), db and backend healthy, frontend and python-rule-service up.
+    Parts 3 to 8: postponed by the user until the findings are fixed: "yes, send it back and postpone the rest". Part 1 is repeated then, because the tests change.
+(4) Merge: open. The pull request stays a draft.
+Q30: discussed, not answered. (b) and (d) are replaced by findings 1 and 2; (a), (c) and (e) still need the user's answer.
+
+---------- §8 VERDICT ----------
+SENT BACK, 2 findings (1 Medium, 1 Low), in ralph/fix_plan.md. "Implemented" unticked.
+
+====================================================================================================
+SPEC 47, pass 2: the two review findings (implementer, 2026-12-30)
+====================================================================================================
+
+<base> = 4e1efc905102efb10bc91567d4ddf648a6fef9ff (4e1efc9). This pass starts at decaa83. Branch feature/security-checks.
+USER, during the pass: "you can run this:" with the clone command that a safety check had refused (it began with rm -rf of an old clone folder). Not run: the
+same jobs had already run from a fresh clone without any removal.
+
+PREFLIGHT (read with the Read tool in this pass)
+- AGENT.md: counts in the documents are measured.
+- .cursor/rules/FIREWALL_RULES.md: the Security Audit is its own step (G6).
+- .cursor/rules/preflight.mdc: verify by executing.
+- CLAUDE.local.md: tutor mode, suspended by ruling 20 (fix_plan.md, H2).
+- ralph/PROMPT.md: every new guard gets a mutation run.
+- frontend/AGENTS.md: Next.js differs from memory; only the ESLint configuration changed, no Next.js API was used.
+
+WHAT AND WHY
+Finding 1: Domain.ReDoS.test.ts has a sixth case, 'a' x 62 + '!.com', refused inside the 2 s limit (no ratio). The comment and docs/TESTING.md say which inputs
+the test covers and that a pattern slow on another shape passes. Domain.ts did not change. Commit 813b811.
+Finding 2: the lint reads a name written as a.x, a['x'] or a[`x`]; refuses innerHTML / outerHTML / insertAdjacentHTML as an object key (what Object.assign copies);
+refuses write / writeln on any ...document or ...ownerDocument. No new package. Commit fe09d66.
+Best practice: yes, as a guard rail. Limits of a syntax rule, not closed: a name built at run time, `const d = document; d.write(v)`, `frame.contentDocument.write(v)`.
+
+REVIEW FINDINGS
+
+1. [x] LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/ ; J="node node_modules/jest/bin/jest.js --runInBand --coverage=false Domain.ReDoS --verbose" ; timeout -s KILL 90 $J
+   * a long label within the 63 characters: refused before the hard end
+     Script execution timed out after 2000ms
+   Tests:       1 failed, 5 passed, 6 total        15 s wall, Jest ended by itself
+   restored: highest ratio 2.23; Tests: 6 passed, 6 total
+   Counts, measured with npx jest --json: 653 tests, 43 suites, Domain.ReDoS 6.
+
+2. [x] src/config/zz_probe.tsx with the four forms, `npm run lint`:
+     2:3   el[`innerHTML`] = v;                      error no-restricted-syntax
+     3:23  Object.assign(el, { innerHTML: v });      error no-restricted-syntax
+     4:3   window['document'].write(v);              error no-restricted-syntax
+     5:3   el.ownerDocument.write(v);                error no-restricted-syntax
+   4 problems (4 errors, 0 warnings), exit 1. Probe removed: `npm run lint` exit 0.
+   'innerHTML' as plain text and process.stdout.write(v): exit 0, 0 matches (criterion 5 below).
+   Mutations of eslint.config.mjs, each restored, lines still red of 2:3 3:23 4:3 5:3:
+     without 'quasis.0.value.cooked' in NAME_PATHS     3:23 4:3 5:3      (the backtick form passes)
+     without the HTML_SINKS key selector               2:3 4:3 5:3       (Object.assign passes)
+     NAME_PATHS without 'value'                        2:3 3:23 5:3      (window['document'] passes)
+     without ownerDocument                             2:3 3:23 4:3      (ownerDocument.write passes)
+
+CRITERIA, all run again
+
+1. [x] curl -s -i -H 'X-User-Id: 1' 'http://localhost:3000/api/firewall/rules?type=%3Cscript%3Ealert(1)%3C%2Fscript%3E'
+   HTTP/1.1 400 Bad Request ; Content-Type: application/json; charset=utf-8
+   {"status":"error","code":"INVALID_TYPE","message":"Invalid type parameter. Must be one of: ip, domain, port"}
+   docker compose --env-file .env.dev -f docker-compose.dev.yml logs --since <start> backend: grep -c script -> 0, grep -c INVALID_TYPE -> 1
+2. [x] sed -i 's/Invalid type parameter\. Must/Invalid type parameter: ${typeParam}. Must/' <RulesController.ts>; npx jest getRulesAndCors --coverage=false
+   Tests: 3 failed, 7 passed, 10 total ; restored: 10 passed
+3. [x] git show 4e1efc9:firewall/<RulesController.ts> into the running dev API, four GETs ("", ?type=ip, ?type=domain, ?type=port) saved, restored, saved again:
+   all 200, cmp: 1 identical, 2 identical, 3 identical, 4 identical
+4. [x] <>()/"= allowed in Domain.LABEL (same two sed commands as pass 1); npx jest inputRules --coverage=false
+   Tests: 4 failed, 28 passed, 32 total ; restored: 32 passed. <script>alert(1)</script> stays green: one label, and a domain needs two.
+5. [x] each form alone in src/config/zz_probe.tsx, npx eslint: exit 1 and 1 match for dangerouslySetInnerHTML (attribute and spread object), innerHTML, outerHTML,
+   insertAdjacentHTML, document.write, document.writeln, el['innerHTML'], window.document.write and the four of finding 2; exit 0 and 0 matches for
+   return ['innerHTML', el, v] and process.stdout.write(v).
+6. [x] (a) /^(?:[a-zA-Z0-9]+-?)+$/: 3 failed, 3 passed, 6 total, Time 16.7 s (18 s wall), ended by itself
+   (b) the same without { timeout: HANG_LIMIT_MS }: timeout -s KILL 60 -> exit 137 after 60 s
+   (c) the double loop of pass 1 (step 25) before `const labels`: 5 failed, 1 passed, ratios 3.92 4.04 4.09 4.18 4.33, Time 39.0 s. The one that passes is the
+       short label of finding 1, which has no ratio.
+7. [x] 12 busy loops on 12 cores (node -e "const e=Date.now()+900000; while(Date.now()<e){}"), the test file 10 times:
+   highest ratio 2.44 2.18 2.07 2.22 2.24 2.14 2.19 2.17 2.18 2.20 ; each 6 passed, 39-64 s. The loops were stopped by their process ids.
+8. [x] the tests of 4e1efc9 with mutation (a): 1 failed, 1 passed, 2 total (Expected false, Received true): as in pass 1, neither green nor a hang (Q30 a)
+9. [x] a domain with a line break and an invented line, POST /api/firewall/domains -> 400; the log since then:
+   backend-1  | 2026-12-30 14:11:53 [info] : POST /api/firewall/domains {"method":"POST","path":"/api/firewall/domains","ip":"::ffff:172.18.0.1"}
+   backend-1  | 2026-12-30 14:11:53 [warn] : Invalid domain: s13-a.example.test\n2026-12-30 12:00:00 [info] : FORGED. Must not include protocol, path, or port. {"code":"INVALID_DOMAIN"}
+   lines with FORGED: 1; lines starting with the forged date: 0
+10. [x] sed -i 's/\${printable(text)}`/${text}`/' src/main/Logger.ts: Tests 6 failed, 20 passed, 26 total ; restored: 26 passed.
+    Production output of the Logger of 4e1efc9 and of HEAD for the same two entries, times replaced: cmp identical, 2 lines each.
+11. [x] Ticked: S1, S2, S4, S5, S6, S7, S8, S20. Open: S3 (Dependabot's last check of all four entries).
+12. [x] clean clone of fe09d66, node:24 containers --cpuset-cpus 0-3, one after the other (commands of pass 1):
+    node-service exit 0: 10 lint warnings, highest ratio 2.55, 43 suites, 653 passed, All files 100 | 94.88 | 99.43 | 100
+    frontend exit 0: 19 suites, 497 passed, 100 | 100 | 100 | 100, Compiled successfully. No s47 container left.
+13. [x] G1-G10 below.
+
+FULL GATES (the three services at the same time, all exit 0)
+  npx tsc --noEmit; npx tsc -p tsconfig.scripts.json     exit 0
+  npm run lint (node)                                    0 errors, 10 warnings (baseline)
+  npm test                                               Tests: 653 passed, 653 total; 43 suites
+  npx jest --coverage                                    All files | 100 | 94.88 | 99.43 | 100
+  venv/Scripts/python -m mypy src                        Success: no issues found in 45 source files
+  venv/Scripts/python -m pytest tests/unit -q -rw        629 passed
+  venv/Scripts/python -m pytest -q -rw                   669 passed
+  npm run typecheck; lint; format:check (frontend)       exit 0
+  npm run test:coverage                                  497 passed; All files | 100 | 100 | 100 | 100
+  npm run build                                          exit 0
+
+GATES
+G1  Preflight above.
+G2  Both findings and all 13 criteria run in this pass.
+G3  Full gates green.
+G4  Nothing stubbed or mocked past a failure; nothing Blocked.
+G5  git diff 4e1efc9..HEAD -- '*test*': this pass only adds lines to Domain.ReDoS.test.ts; the only removed lines of an existing test are the two old
+    ReDoS tests of pass 1 (PROMPT.md, spec 47 part D). test-all.sh/.ps1: the count comment.
+G6  Below.
+G7  Layers: a test and lint config; no product code changed. Types: no any. No error swallowed. No enum case. Naming and duplication: the selectors are built
+    from NAME_PATHS once. Dead code: NAME_PATHS, HTML_SINKS, WRITES, REFUSED_LABEL_WITHIN_LIMIT are each used in their own file; none exported.
+G8  git ls-files '*.md' 'scripts/*' without ralph/, plans and this log, grep -w 652|1818: only the dated record in TESTING.md, which now names 653 and 1819
+    after it. Sums: 151+44+264+15+30+41+6+47+26+3+6+11+9 = 653; 653 + 497 + 669 = 1819.
+G9  Q30 (f) and (g) in fix_plan.md.
+G10 Conventional Commits on feature/security-checks; git status --short empty after the commit of this entry.
+
+G6. SECURITY AUDIT: bash scripts/audit-g6.sh 4e1efc9 (run at fe09d66, exit 0), whole output:
+
+Security audit (G6), diff base 4e1efc905102efb10bc91567d4ddf648a6fef9ff
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 1
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 8
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 3
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 1
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 10 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+Judgement per category:
+- Input Validation: no new input. Fine.
+- ReDoS: the line is a lint selector over our own source. No product pattern changed; the guard now also covers a slow label within 63 characters.
+- Error Leakage: unchanged in this pass.
+- Injection: nothing added.
+- Path Traversal: nothing added.
+- XSS: the lines are the lint rule and documents; four more forms are refused.
+- Sensitive Data: no secret in the files, the diff or the history.
+- Rate Limiting: unchanged; S10 stays open for stage 15.
+- CORS: unchanged; the lines are documents.
+- Dependencies: no new package; the full audits are the known dev-only ones, --omit=dev 0, pip-audit clean.
+- Authentication: unchanged; unauthenticated until stage 15.
+- Logging: unchanged in this pass; the website's dev log still prints line breaks (Note).
+
+STILL OPEN, not the implementer's: the re-review; M13 (part 1 again, parts 3-8); Q30 (a), (c), (e)-(g).
+
+
+====================================================================================================
+SESSION - 2026-12-30 - SPEC 47 RE-REVIEW: sent back (1 finding; second review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 47 per ralph/REVIEW.md." On Q30: "yes to a,c,e", then "yes to both, add the Trusted Types note for stage 15". At the end: "send it back and postpone the rest of M13".
+<base> = 4e1efc9, reviewed up to 6b7f6cd. Findings 1 and 2 are closed in code and tests; one test count in the README was missed. Documents only.
+
+---------- §0 PREFLIGHT (read with the Read tool, this session) ----------
+AGENT.md (audit from the merge base before a push) · FIREWALL_RULES.md (the Security Audit is its own step) · preflight.mdc (counts are measured) · CLAUDE.local.md
+(GET /rules must keep the agent working) and tutor.mdc (tutor mode, suspended by ruling 20, H2) · PROMPT.md (every new guard gets a mutation run) · REVIEW.md (§7 is a
+stop) · the stage plan (ruling 25) · spec 47 (Domain.ts does not change) · frontend/AGENTS.md (no Next.js API was touched).
+
+---------- §1 ORIENT ----------
+Full git diff 4e1efc9..HEAD read, 23 files; pass 2 is 813b811, fe09d66 and 6b7f6cd: one test, the lint config and documents. The log is one added hunk at the end.
+Earlier findings read: 1 (ReDoS test) and 2 (lint).
+
+---------- §2 RUN AGAIN ----------
+Mutations ran in a separate clone, not in the working tree. Full gates, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · npm test: 43 suites, 653 passed · coverage: 100 | 94.88 | 99.43 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline.
+ 1 ok   400, application/json, the fixed message; log since then: script 0, INVALID_TYPE 1.
+ 2 ok   old message back: 3 failed, 7 passed.
+ 3 ok   <base> in its own container on 127.0.0.1:3100: the four answers are identical, all 200.
+ 4 ok   4 failed, 28 passed; the row without a dot stays green.
+ 5 ok   the nine forms and the four of finding 2: each exit 1, 1 match. ['innerHTML', el, v] and process.stdout.write(v): exit 0. Probe removed: lint 0.
+ 6 ok   (a) 3 failed, 3 passed, 18 s, ended by itself; (b) killed after 60 s; (c) 5 failed, 1 passed, ratios 3.97 to 4.46, 54 s.
+ 7 ok   10 of 10 green, highest ratio 2.35; all 12 busy loops alive after every run, then stopped by their process ids.
+ 8 ok   as logged: 1 failed (Expected false, Received true), 1 passed (Q30 a).
+ 9 ok   one line with the whole value; lines starting with the forged date: 0. <base> does print the forged line on a line of its own.
+10 ok   no escaping: 6 failed, 20 passed. Production output of <base> and HEAD, times replaced: cmp identical, 2 lines each.
+11 ok   S1, S2, S4-S8 and S20 ticked; open: S3.
+12 ok   clean clone of 6b7f6cd, node:24, 4 CPUs: node-service 653 passed, highest ratio 2.08; frontend 497 passed and built; both exit 0. No s47 container left.
+13 PARTLY   G1-G10 are in the entry, but G8 is wrong: finding 3.
+Finding 1 closed: LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/ : 1 failed ("Script execution timed out after 2000ms"), 5 passed, 18 s, ended by itself; restored 6 passed.
+  Its last point, every document with a test count, is not met: finding 3.
+Finding 2 closed: the four forms under npm run lint: 4 errors. The config mutations (no quasis, no key selector, no ownerDocument) each let exactly one form through.
+
+---------- §3 HUNT ----------
+Weakened tests: only the permitted replacement in Domain.ReDoS.test.ts; the other removed lines are the count comments of test-all.*.
+Tests that cannot fail, mutations of my own:
+  - LABEL = /^(?=.{1,63}$)[a-zA-Z0-9](?:(?:[a-zA-Z0-9]|-)*)*[a-zA-Z0-9]?$/ : 1 failed, the new case, through the 2 s limit.
+  - LABEL = /^(?=.{1,63}$)[a-zA-Z0-9]+(?:-?[a-z0-9]?-?)*[a-zA-Z0-9]$|^[a-zA-Z0-9]$/ : 6 passed, although "a", 20 hyphens and "!" take 0.7 s and 24 hyphens 24 s.
+    Today's LABEL: 0.1 ms or less. The test's comment and TESTING.md say that a pattern slow on another shape passes, so this is a Note and not a finding.
+Changed behaviour: 15 more requests to <base> and HEAD. Only the INVALID_TYPE text differs.
+Hostile input: type empty, repeated, __proto__, constructor, IP, [a]=ip, %00, CR LF, 5000 characters; CR LF, ESC, U+009B, U+2028 and U+0000 in a domain; a line break in an
+  IP; %0a in a path. Every line of the log starts with a timestamp. No server action was changed.
+Lint, more forms: a computed key (string and backtick), window?.document?.write, ownerDocument?.writeln, document['write'], globalThis.document.write, el!.innerHTML +=: red.
+  document!.write(v), (document as Document).write(v), const { write } = document: allowed; added to Q30 g, accepted by the user.
+Dead code: every new name is used in its own file, none exported. Duplicated code: `growth` repeats Python's `_growth` in another language, as asked.
+Two versions of one rule: Domain.ts unchanged, the contract tests are green in all three projects.
+Browser leaks: API address, X-User-Id and setting names in .next/static: 0 files (control "Firewall": 1). Server/browser split, accessibility, pages: no component changed.
+Errors: the wrong-value errors keep the value (Q28 b). Secrets: none. Scope: no new package. Spec defects: none new.
+Stale docs: README.md:884 says 150 for the domain layer; jest --json gives 20 + 21 + 6 + 11 + 93 = 151. The README's rows add up to 652 under a heading of 653. FINDING 3.
+  The plan's table still has "47 | 1 | not yet". Part of finding 3.
+Prose: F1-F4 done, but for the two lines above.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and 12 judgements. Run again: bash scripts/audit-g6.sh 4e1efc9: exit 0, 11 commits.
+bash scripts/audit-g6.sh "$(git merge-base HEAD origin/main)": exit 0, 21 commits, 0 real values; .env.prod POSTGRES_PASSWORD is the placeholder.
+ 1 Input Validation  no new input; the type check is unchanged. OK
+ 2 ReDoS             LABEL is linear, UNPRINTABLE is one character class. OK; the test's gap for hyphens is Low, a Note
+ 3 Error Leakage     better: INVALID_TYPE no longer repeats the input. OK
+ 4 Injection         nothing added. OK
+ 5 Path Traversal    nothing added. OK
+ 6 XSS               answers are JSON, HTML is refused as a domain, the lint is stricter; detours stay possible (Low, Q30 g, Trusted Types note for stage 15)
+ 7 Sensitive Data    0 real values in files, diff and history. OK
+ 8 Rate Limiting     unchanged; S10 stays open for stage 15 (Medium, known)
+ 9 CORS              unchanged. OK
+10 Dependencies      --omit=dev 0 in both, pip-audit clean; the full audits (19 and 22) are dev tools, as before
+11 Authentication    X-User-Id without proof (T14, High) known, stage 15; no port or address added, so no worse
+12 Logging           the API's dev log cannot be forged with control characters; the website's dev log still can (Low, Note)
+Server actions unchanged. No Critical, no new High.
+
+---------- §5 RULES COMPLIANCE ----------
+Layers: a controller, main/Logger.ts and lint config; domain untouched; import table kept · types: no any, explicit return types, the list comes from RuleType · errors: none
+swallowed · naming and duplication fine · no new package · ambiguity: Q30, answered · docs with the code, but for finding 3 · Conventional Commits on
+feature/security-checks, nothing on main, pass 2 not pushed · the implementer's log entry is one hunk · G1-G10 present.
+
+---------- §6 AGAINST THE BRIEF ----------
+No R number; the rows of security-improvements.md: S5 ok · S6 ok · S7 ok · S8 "a slow pattern, put in by hand, turns the test red": ok for the patterns of the spec and of
+finding 1, with the limit the documents name · S20 ok.
+
+---------- §7 MANUAL CHECK M13 ----------
+Steps 1 and 2 and parts 1 and 2 of the full stage run: observed in the first review. gh pr checks 5 today: all green, but for 8370ec6; pass 2 is not pushed.
+Part 1 again, parts 3 to 8 and the merge: postponed by the user: "send it back and postpone the rest of M13".
+
+---------- §8 VERDICT ----------
+SENT BACK, 1 finding (Low, documents only), number 3 in ralph/fix_plan.md. "Implemented" unticked.
+
+====================================================================================================
+SPEC 47, pass 3: review finding 3 (implementer, 2026-12-30)
+====================================================================================================
+
+<base> = 4e1efc905102efb10bc91567d4ddf648a6fef9ff (4e1efc9). This pass starts at e3ba055. Branch feature/security-checks.
+USER: "/ralph-loop:ralph-loop "Read ralph/PROMPT.md and follow it exactly." --completion-promise "SECURITY-CHECKS-COMPLETE" --max-iterations 10"
+
+PREFLIGHT (read with the Read tool in this pass)
+- AGENT.md: counts in the documents are measured.
+- .cursor/rules/FIREWALL_RULES.md: the Security Audit is its own step (G6).
+- .cursor/rules/preflight.mdc: verify by executing.
+- CLAUDE.local.md: tutor mode, suspended by ruling 20 (fix_plan.md, H2).
+- ralph/PROMPT.md: never tick "Reviewed".
+- frontend/AGENTS.md: Next.js differs from memory; no Next.js API was used.
+
+WHAT AND WHY
+Finding 3: README.md gives the domain layer 151 tests (was 150), so its rows add up to the heading, 653. The table "How the loop actually went" in
+stages13-20-ralph-plan.md has spec 47's passes, reviews and findings. Documents only, commit 943f0ed. Best practice: yes. No code or test changed.
+Not for the CHANGELOG.
+
+REVIEW FINDINGS
+
+3. [x] Per file, measured: npx jest --json --outputFile=<file> (in node-service): 653 tests, 43 suites. Domain files: IPv4Address 20, Domain 21,
+   Domain.ReDoS 6, Port 11, valueObjectContract 93 = 151. The files of every other README row add up to that row.
+   The command that adds the rows up, in firewall/:
+     awk '/^## Testing/{f=1} f && /^- \*\*.*\*\*: [0-9]+ tests/{match($0,/: [0-9]+ tests/); n=substr($0,RSTART+2,RLENGTH-8); s+=n; printf "%s%d", (c++?" + ":""), n} /^```bash/ && f{print " = " s; exit}' README.md
+     151 + 44 + 264 + 15 + 30 + 41 + 6 + 47 + 26 + 3 + 6 + 11 + 9 = 653
+     grep -o '\*\*[0-9]* Node tests\*\*' README.md      -> **653 Node tests**
+   Plan: | 47 XSS and ReDoS checks | 3 | 2 (both sent back) | 3 |
+1. [x] (closed, run again; J="node node_modules/jest/bin/jest.js --runInBand --coverage=false Domain.ReDoS --verbose", D=src/domain/value-objects/Domain.ts)
+   sed -i 's@LABEL = .*@LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/;@' $D ; timeout -s KILL 90 $J
+     Script execution timed out after 2000ms ; 1 failed, 5 passed, 6 total ; 24 s wall, ended by itself. Restored: 6 passed, highest ratio 2.22.
+2. [x] (closed, run again) src/config/zz_probe.tsx with el[`innerHTML`] = v; Object.assign(el, { innerHTML: v }); window['document'].write(v);
+   el.ownerDocument.write(v); npm run lint: 4 errors (2:3, 3:23, 4:3, 5:3), exit 1. Probe removed: exit 0.
+
+CRITERIA, all run again. Every file changed for a mutation or a comparison was copied aside first and copied back; git status --short empty after each block.
+
+ 1. [x] dc="docker compose --env-file .env.dev -f docker-compose.dev.yml"; $dc restart backend; since=$(date -u +%Y-%m-%dT%H:%M:%SZ); sleep 8
+    curl -s -i -H 'X-User-Id: 1' 'http://localhost:3000/api/firewall/rules?type=%3Cscript%3Ealert(1)%3C%2Fscript%3E'
+    HTTP/1.1 400 Bad Request ; Content-Type: application/json; charset=utf-8
+    {"status":"error","code":"INVALID_TYPE","message":"Invalid type parameter. Must be one of: ip, domain, port"}
+    $dc logs --since $since backend 2>&1 | grep -c script -> 0 ; grep -c INVALID_TYPE -> 1
+ 2. [x] sed -i 's/Invalid type parameter\. Must/Invalid type parameter: ${typeParam}. Must/' src/adapters/in/http/controllers/RulesController.ts
+    npx jest getRulesAndCors --coverage=false: 3 failed, 7 passed ; restored: 10 passed
+ 3. [x] git show 4e1efc9:firewall/<RulesController.ts> > <it>; $dc restart backend; ?type=marker answers "...parameter: marker...." (old code runs);
+    for q in "" "?type=ip" "?type=domain" "?type=port": curl -s -o base_rules_<n>.json -H 'X-User-Id: 1' "http://localhost:3000/api/firewall/rules$q";
+    copied back, restarted (marker: the fixed message), the same four into head_rules_<n>.json. All 8 answers 200; cmp: 4 of 4 identical.
+ 4. [x] sed -i 's|LABEL = .*|LABEL = /^[a-zA-Z0-9<>()/"=](?:[a-zA-Z0-9<>()/"=-]{0,61}[a-zA-Z0-9<>()/"=])?$/;|' $D ; sed -i 's|<>()/"=|<>()\\/"=|g' $D
+    npx jest inputRules --coverage=false: 4 failed, 28 passed (the three rows with a dot and the list) ; restored: 32 passed.
+    <script>alert(1)</script> stays green: it is one label, and a domain needs two.
+ 5. [x] each form alone in src/config/zz_probe.tsx, npx eslint src/config/zz_probe.tsx: exit 1 and 1 match of no-restricted-syntax for
+    dangerouslySetInnerHTML (attribute and spread object), innerHTML, outerHTML, insertAdjacentHTML, document.write, document.writeln, el['innerHTML'],
+    window.document.write and the four of finding 2; exit 0, 0 matches for return ['innerHTML', el, v] and process.stdout.write(v).
+    Probe removed: npm run lint exit 0.
+ 6. [x] J as in finding 1, without --coverage=false
+    (a) sed -i 's|LABEL = .*|LABEL = /^(?:[a-zA-Z0-9]+-?)+$/;|' $D ; timeout -s KILL 90 $J: 3 failed, 3 passed, 21 s (22 s wall), ended by itself
+    (b) then sed -i 's|{ timeout: HANG_LIMIT_MS }|{}|' <test> ; timeout -s KILL 60 $J: killed, exit 137 after 60 s, no result
+    (c) before `const labels` in isValid:
+          let dots = 0;
+          for (let i = 0; i < trimmed.length; i += 25)
+            for (let j = i; j < trimmed.length; j += 25) dots += trimmed.charCodeAt(j) === 46 ? 1 : 0;
+          if (dots < 0) return false;
+        5 failed, 1 passed (the short label, which has no ratio), ratios 3.61 3.85 4.08 4.41 5.33, 76 s. Restored: 6 passed, highest ratio 2.92.
+ 7. [x] for i in $(seq $(nproc)); do node -e "const e=Date.now()+900000; while(Date.now()<e){}" & done   (12 cores)
+    the test file 10 times: 10 x 6 passed, 26-43 s; highest ratio 2.13 2.11 2.31 2.11 2.10 2.11 2.23 2.11 2.14 2.20. All 12 loops alive after the
+    last run, then stopped by their process ids.
+ 8. [x] git show 4e1efc9:firewall/node-service/<test> > <test>, mutation (a), $J: 1 failed (Expected false, Received true), 1 passed, 17 s (Q30 a)
+ 9. [x] printf '%s' '{"values":["s13-a.example.test\n2026-12-30 12:00:00 [info] : FORGED"],"mode":"blacklist"}' > lb.json
+    curl -s -w " %{http_code}\n" -H 'X-User-Id: 1' -H 'Content-Type: application/json' --data-binary @lb.json localhost:3000/api/firewall/domains -> 400
+    backend-1  | 2026-12-30 16:17:13 [info] : POST /api/firewall/domains {"method":"POST","path":"/api/firewall/domains","ip":"::ffff:172.18.0.1"}
+    backend-1  | 2026-12-30 16:17:13 [warn] : Invalid domain: s13-a.example.test\n2026-12-30 12:00:00 [info] : FORGED. Must not include protocol, path, or port. {"code":"INVALID_DOMAIN"}
+    (colour codes left out) lines with FORGED: 1; lines starting with the forged date: 0
+10. [x] sed -i 's/\${printable(text)}`/${text}`/' src/main/Logger.ts ; npx jest tests/unit/main/Logger --coverage=false: 6 failed, 20 passed ;
+    restored: 26 passed. Production, in node-service: git show 4e1efc9:firewall/node-service/src/main/Logger.ts > src/main/zzBaseLogger.ts; zz_prod.js:
+      const { Logger } = require(process.argv[2]);
+      const log = Logger.getInstance();
+      log.warn('Validation error', { code: 'INVALID_DOMAIN', message: 'a\nb\tc\u001b[31md\u2028e\u0085f ü <b>' });
+      console.log('x\nFORGED');
+    ENV=production DB_HOST=localhost DB_PORT=5433 POSTGRES_USER=u POSTGRES_PASSWORD=p POSTGRES_DB_PROD=x_prod POSTGRES_DB_DEV=x_dev \
+      node -r ts-node/register zz_prod.js <./src/main/zzBaseLogger or ./src/main/Logger> | sed -E 's/"timestamp":"[^"]*"/"timestamp":"T"/'
+    cmp: identical, 2 lines each. Both probe files removed.
+11. [x] Ticked in security-improvements.md: S1, S2, S4, S5, S6, S7, S8, S20. Open: S3 only (Dependabot's last check of all four entries).
+12. [x] git clone -q -c core.autocrlf=false of this repo at 943f0ed; MSYS_NO_PATHCONV=1; one after the other:
+    docker run --rm --cpuset-cpus 0-3 --name s47-<job> -v "<clone>:/src:ro" node:24 bash -c "mkdir /work && cp -a /src/. /work && cd /work/firewall/<job> && <cmds>"
+    node-service: npm ci && npx tsc --noEmit && npx tsc -p tsconfig.scripts.json && npm run lint && npx jest --coverage
+      exit 0; 0 errors, 10 warnings; highest ratio 2.82; 43 suites, 653 passed; All files 100 | 94.88 | 99.43 | 100
+    frontend: npm ci && npm run typecheck && npm run lint && npm run format:check && npm run test:coverage && npm run build
+      exit 0; 19 suites, 497 passed; 100 | 100 | 100 | 100; Compiled successfully. No s47 container left.
+13. [x] G1-G10 below.
+
+FULL GATES (the three services at the same time, all exit 0, at 943f0ed)
+  npx tsc --noEmit; npx tsc -p tsconfig.scripts.json     exit 0
+  npm run lint (node)                                    0 errors, 10 warnings (baseline)
+  npm test                                               Test Suites: 43 passed; Tests: 653 passed, 653 total
+  npx jest --coverage                                    All files | 100 | 94.88 | 99.43 | 100
+  venv/Scripts/python -m mypy src                        Success: no issues found in 45 source files
+  venv/Scripts/python -m pytest tests/unit -q -rw        629 passed
+  venv/Scripts/python -m pytest -q -rw                   669 passed
+  npm run typecheck; lint; format:check (frontend)       exit 0
+  npm run test:coverage                                  497 passed; All files | 100 | 100 | 100 | 100
+  npm run build                                          Compiled successfully
+
+GATES
+G1  Preflight above.
+G2  Finding 3, the closed findings 1 and 2 and all 13 criteria run in this pass.
+G3  Full gates green.
+G4  Nothing stubbed or mocked past a failure; nothing Blocked.
+G5  git diff 4e1efc9..HEAD -- '*test*' read. This pass changes no test. Removed lines: the describe block and the two tests of
+    Domain.ReDoS.test.ts (PROMPT.md, spec 47 part D) and the Node count comment of test-all.sh and test-all.ps1.
+G6  Below.
+G7  Documents only: no layer, type, error handling, name or export touched. No duplication. No dead code added.
+G8  git ls-files '*.md' 'scripts/*' | grep -v -e '^ralph/' -e '^docs/plans/' -e 'AI convestion' | xargs grep -n -w -E '150|652|1818'
+    Two hits in TESTING.md's dated record of spec 47 (which then names 653 and 1819) and one of an older dated record. Sums: the README rows above
+    = 653; 653 + 497 + 669 = 1819.
+G9  Q31 in fix_plan.md.
+G10 Conventional Commits on feature/security-checks; git status --short empty after the commit of this entry.
+
+G6. SECURITY AUDIT: bash scripts/audit-g6.sh 4e1efc9 (run at 943f0ed, exit 0), whole output:
+
+Security audit (G6), diff base 4e1efc905102efb10bc91567d4ddf648a6fef9ff
+
+== Dependency audits ==
+node-service: npm audit -> 19 moderate severity vulnerabilities (exit 1)
+node-service: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+frontend: npm audit -> 22 vulnerabilities (18 moderate, 4 high) (exit 1)
+frontend: npm audit --omit=dev -> found 0 vulnerabilities (exit 0)
+python-rule-service: pip-audit -> No known vulnerabilities found (exit 0)
+
+== Security checklist: added lines in git diff <base> ==
+
+[Input Validation]
+  pattern: req\.(body|params|query|headers)|safeParse\(|\.parse\(|model_validate|formData\.get(All)?\(|searchParams
+  added lines: 0
+  control: 10 in node-service/src python-rule-service/src
+  samples: 7 as expected
+
+[ReDoS]
+  pattern: new RegExp\(|re\.(compile|match|fullmatch|search|sub)\(|\.regex\(|= */\^|\([^()]*[+*]\)[+*{]
+  added lines: 1
+  control: 7 in node-service/src python-rule-service/src
+  samples: 6 as expected
+
+[Error Leakage]
+  pattern: \.stack([^a-z_]|$)|stack_info|exc_info|traceback|(err|error)\.message|str(ing)?\((e|err|error|exc)\)
+  added lines: 0
+  control: 26 in node-service/src python-rule-service/src
+  samples: 10 as expected
+
+[Injection]
+  pattern: eval\(|new Function\(|child_process|execSync|subprocess|os\.system|sql\.raw|sql`|(^|[^a-z_.])text\(|(^|[^a-z0-9_.])exec\(|(^|[^a-z0-9_])(execFile|spawn)(Sync)?\(|db\.execute\(
+  added lines: 0
+  control: 4 in node-service/scripts python-rule-service/src
+  samples: 17 as expected
+
+[Path Traversal]
+  pattern: readFile|writeFile|createReadStream|sendFile|express\.static|path\.(join|resolve)|(^|[^a-z_])open\(|os\.path|Path\(
+  added lines: 0
+  control: 17 in node-service/tests python-rule-service/scripts
+  samples: 10 as expected
+
+[XSS]
+  pattern: innerHTML|document\.write|res[^;]*\.(json|send|write|end|sendFile)\(|text/html
+  added lines: 8
+  control: 11 in node-service/src
+  samples: 6 as expected
+
+[Sensitive Data]
+  pattern: (password|passwd|secret|token|api_?key)[a-z_]*["']? *[:=]|(amqps?|postgres(ql)?(\+psycopg)?)://[^ /]*:[^ /]*@|BEGIN [A-Z ]*PRIVATE KEY|NEXT_PUBLIC_
+  added lines: 0
+  control: 2 in .env.example
+  samples: 5 as expected
+
+[Rate Limiting]
+  pattern: rateLimit|RATE_LIMIT|(router|app)\.(get|post|put|patch|delete|use)\(
+  added lines: 0
+  control: 29 in node-service/src
+  samples: 4 as expected
+
+[CORS]
+  pattern: cors|Access-Control-|allowedOrigins|origin:
+  added lines: 3
+  control: 21 in node-service/src
+  samples: 5 as expected
+
+[Dependencies]
+  pattern: ^ *"(@[a-z0-9._-]+/)?[a-z0-9._-]+": *"([\^~]?[0-9]+\.|latest"|\*")|^[a-z0-9_.-]+(\[[a-z0-9,_-]+\])?(==|>=|~=)[0-9]
+  added lines: 6
+  control: 37 in node-service/package.json python-rule-service/requirements.txt
+  samples: 6 as expected
+
+[Authentication]
+  pattern: x-user-id|authorization|bearer|jwt|cookie|session|authenticat
+  added lines: 1
+  control: 74 in node-service/src python-rule-service/src
+  samples: 8 as expected
+
+[Logging]
+  pattern: console\.(log|error|warn|info|debug)|(logger|_log|log)\.(debug|info|warn|warning|error|exception|critical)\(|(^|[^a-z_])print\(
+  added lines: 0
+  control: 107 in node-service/src python-rule-service/src python-rule-service/scripts
+  samples: 4 as expected
+
+== Secrets (lines containing the real value; the value is never printed) ==
+history: 13 commits in <base>..HEAD, messages included
+.env.dev CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.dev CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.dev POSTGRES_PASSWORD: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL: tracked files 0, diff 0, history 0
+.env.prod CLOUDAMQP_URL (password only): tracked files 0, diff 0, history 0
+.env.prod POSTGRES_PASSWORD: placeholder (same as .env.example) - not counted
+
+RESULT: OK (every audit ran, every control and sample matched, none of the 5 values searched for was found; NOT CHECKED: .env.prod POSTGRES_PASSWORD (placeholder))
+
+Judgement per category:
+- Input Validation: no new input; this pass changes documents only. Fine.
+- ReDoS: the one line is a lint selector over our own source. No product pattern changed.
+- Error Leakage: unchanged.
+- Injection: nothing added.
+- Path Traversal: nothing added.
+- XSS: the lines are the lint rule and documents; unchanged in this pass.
+- Sensitive Data: no secret in the files, the diff or the history.
+- Rate Limiting: unchanged; S10 stays open for stage 15.
+- CORS: unchanged; the lines are documents.
+- Dependencies: no new package; the full audits are the known dev-only ones, --omit=dev 0, pip-audit clean.
+- Authentication: unchanged; unauthenticated until stage 15.
+- Logging: unchanged in this pass; the website's dev log still prints line breaks (Note).
+
+STILL OPEN, not the implementer's: the re-review; M13 (part 1 again, parts 3-8).
+
+====================================================================================================
+SESSION - 2026-12-30 - SPEC 47 REVIEW: pass (third review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 47 per ralph/REVIEW.md." Later: "what doesn't have 100% coverage?", "yes add them" (two Notes), "explain Q31 to me", "yes to Q31", and the steps of M13 (§7).
+<base> = 4e1efc9, reviewed up to 70275c6. Finding 3 is closed. No new finding.
+
+---------- §0 PREFLIGHT (read with the Read tool, this session) ----------
+AGENT.md (audit from the merge base before a push) · FIREWALL_RULES.md (the Security Audit is its own step) · preflight.mdc (counts are measured) · CLAUDE.local.md
+(GET /rules must keep the agent working) and tutor.mdc (tutor mode, suspended by ruling 20, H2) · PROMPT.md (every new guard gets a mutation run) · REVIEW.md (§7 is a
+stop) · the stage plan (ruling 25) · spec 47 (Domain.ts does not change) · frontend/AGENTS.md (no Next.js API was touched).
+
+---------- §1 ORIENT ----------
+git diff 4e1efc9..HEAD read, 23 files; pass 3 is 943f0ed and 70275c6: README.md, the plan's table, fix_plan.md and the log. No code or test. The log is one added hunk.
+Read: the entry of pass 3, the second review, the three findings, Q28 to Q31.
+
+---------- §2 RUN AGAIN ----------
+Mutations ran in a separate clone, not in the working tree. Full gates, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · npm test: 43 suites, 653 passed · coverage: 100 | 94.88 | 99.43 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline.
+ 1 ok   400, application/json, the fixed message; log since then: script 0, INVALID_TYPE 1, the request 1.
+ 2 ok   old message back: 3 failed, 7 passed.
+ 3 ok   <base> in its own container on 127.0.0.1:3100 (its old message shows that the old code ran): the four answers are identical, all 200.
+ 4 ok   4 failed, 28 passed; the row without a dot stays green: it is one label, and a domain needs two.
+ 5 ok   the nine forms and the four of finding 2: each exit 1, 1 match. ['innerHTML', el, v] and process.stdout.write(v): exit 0. Probe removed: lint 0.
+ 6 ok   (a) 3 failed, 3 passed, 18 s, ended by itself; (b) killed after 60 s, exit 137; (c) red in 4 of 4 runs: once 4 failed, 2 passed (3.79 to 4.21), beside other work on the
+        machine; three times 5 failed, 1 passed (3.76 to 4.46). The log has 5 failed. See §3.
+ 7 ok   10 of 10 green, highest ratio 2.32; all 12 busy loops alive after every run, then stopped by their process ids.
+ 8 ok   as logged: 1 failed, 1 passed (Q30 a).
+ 9 ok   one line with the whole value; lines without a timestamp at the start: 0. <base> prints the forged line on a line of its own.
+10 ok   no escaping: 6 failed, 20 passed. Production output of <base> and HEAD, times replaced: cmp identical, 2 lines each.
+11 ok   S1, S2, S4-S8 and S20 ticked; open: S3.
+12 ok   clean clone of 70275c6, node:24, 4 CPUs: node-service 653 passed, highest ratio 2.37; frontend 497 passed and built; both exit 0. No s47 container left.
+13 ok   G1-G10 are in the entry.
+Finding 1 closed: its pattern again: 1 failed ("Script execution timed out after 2000ms"), 5 passed, 13 s; restored green.
+Finding 2 closed: see 5.
+Finding 3 closed: the awk command on README.md: 151 + 44 + 264 + 15 + 30 + 41 + 6 + 47 + 26 + 3 + 6 + 11 + 9 = 653, the heading says 653. Domain layer by jest --json:
+  20 + 21 + 6 + 11 + 93 = 151. The plan's row: 3 passes, 2 reviews, 3 findings (Q31).
+
+---------- §3 HUNT ----------
+Weakened tests: only the permitted replacement in Domain.ReDoS.test.ts; the other removed lines are the count comments of test-all.*.
+Tests that cannot fail, mutations of my own, each red, restored 74 passed:
+  - Logger.ts escapes the message but not the metadata: 1 failed, 25 passed.
+  - UNPRINTABLE without U+007F to U+009F: 2 failed, 24 passed.
+  - RulesController checks `type` only when it is a string, so a repeated one is let through: 1 failed, 9 passed.
+  - 6c: one shape of five stayed under 3 in one run of four. `growth` stops at the first ratio within the limit, so a lucky pair of runs lets a shape pass; its comment
+    "quadratic work stays near 4 however often it is timed" is a little too strong. The test was red every time. Low, a Note.
+Changed behaviour: ten more requests to <base> and HEAD. Only the INVALID_TYPE text differs.
+Hostile input: type empty, repeated, __proto__, constructor, IP, [a]=ip, %00, CR LF, 5000 characters; a line break, ESC, U+009B, U+2028 and U+0000 in a domain; CR LF in an IP.
+  No server action was changed.
+Dead code: every new name is used in its own file, none exported. Duplicated code: `growth` repeats Python's `_growth` in another language, as asked.
+Two versions of one rule: Domain.ts unchanged, the contract tests are green in all three projects.
+Browser leaks: API address, X-User-Id and setting names in .next/static: 0 files (control "Firewall" found). Nothing in frontend/src changed, so split, pages and
+  accessibility are as before.
+Errors: the wrong-value errors keep the value (Q28 b). Secrets: none. Scope: no new package. Spec defects: none.
+Stale docs: 150, 652, 1818, 633, 1799 are left only in dated records of TESTING.md; its 22 rows with a count match jest --json.
+Prose: F1-F4 done.
+Coverage, asked by the user: branches 94.88 and functions 99.43 in node-service; Python is not measured. Two Notes added on the user's word.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and 12 judgements. Run again: bash scripts/audit-g6.sh 4e1efc9: exit 0, 14 commits.
+bash scripts/audit-g6.sh "$(git merge-base HEAD origin/main)", before the push: exit 0, 24 commits, 0 real values; .env.prod POSTGRES_PASSWORD is the placeholder.
+ 1 Input Validation  no new input; the type check is unchanged. OK
+ 2 ReDoS             LABEL is unchanged and linear, UNPRINTABLE is one character class. OK; the test's known gap for hyphens is Low, a Note
+ 3 Error Leakage     better: INVALID_TYPE no longer repeats the input. OK
+ 4 Injection         nothing added. OK
+ 5 Path Traversal    nothing added. OK
+ 6 XSS               answers are JSON, HTML is refused as a domain, the lint is stricter; detours stay possible (Low, Q30 g, Trusted Types note for stage 15)
+ 7 Sensitive Data    0 real values in files, diff, history and 60 minutes of container logs. OK
+ 8 Rate Limiting     unchanged; S10 stays open for stage 15 (Medium, known)
+ 9 CORS              unchanged. OK
+10 Dependencies      --omit=dev 0 in both, pip-audit clean; the full audits (19 and 22) are dev tools, as before
+11 Authentication    X-User-Id without proof (T14, High) known, stage 15; no port or address added, so no worse
+12 Logging           the API's dev log cannot be forged with control characters; the website's dev log still can (Low, Note)
+Server actions unchanged: a visitor without login can do what they could before. No Critical, no new High.
+
+---------- §5 RULES COMPLIANCE ----------
+Layers: a controller, main/Logger.ts and lint config; domain untouched; import table kept · types: no any, explicit return types, the list comes from RuleType · errors: none
+swallowed · naming and duplication fine · no new package · ambiguity: Q30 and Q31, answered · docs with the code · Conventional Commits on feature/security-checks, nothing
+on main · pushed by the user only, in M13 · the implementer's log entry is one hunk · G1-G10 present.
+
+---------- §6 AGAINST THE BRIEF ----------
+No R number; the rows of security-improvements.md: S5 ok · S6 ok · S7 ok · S8 ok, for the patterns of the spec and of finding 1, with the limit the documents name · S20 ok.
+
+---------- §7 MANUAL CHECK M13, 2026-12-30, one step at a time ----------
+(1) Observed in the first review: JSON without the sent text, no pop-up. That code has not changed since.
+(2) USER: "pushed, all checks are green". Read with gh at 70275c6: six jobs and CodeQL pass, 0 open CodeQL alerts, 595 commits scanned, no leaks; node-service 653 with
+    highest ratio 2.04, frontend 497, python 669; the author's e-mail address is not in the log.
+(3) Full stage run:
+  1 Tests       .\scripts\test-all.ps1, output pasted: 653, 497, 669 passed, highest ratio 2.40, "All suites passed."
+  2 Start       observed in the first review; the restart in part 6 shows it again.
+  3 API         Postman, screenshot: 27 passed, 0 failed, 0 errors. 27 and not 21 as in stage 13: each extra try of "wait for create" adds two tests (19 + 4 x 2; the backend
+                log shows the four extra tries). No rule left behind.
+  4 Browser     USER: "all went as plan" (pages and tabs, three adds, six switches, three wrong values). The log has the adds and switches, and none of the wrong values:
+                the form stopped them.
+  5 Kernel      output pasted: module loaded, agent running. 8.8.4.4 answers; blacklisted: 100% loss and three "dropped 10.0.2.15 -> 8.8.4.4 (ip rule: any)"; 1.1.1.1 still
+                answers; switched off: 8.8.4.4 answers again.
+  6 Restart     output pasted: migrate and seed Exited (0), the rest up. The five rules have the same ids and states (GET /rules before and after). The agent: "sync recovered
+                after 3 failed poll(s)", after its restart "sync ok: sent=3 skipped_inactive=1 skipped_domain=1"; 8.8.8.8 100% loss, 8.8.4.4 answers.
+  7 Logs        read by the reviewer, 60 minutes, 738 lines: no unexpected error, no password. The database errors are the tests' unknown user 999999001 and test-all's
+                pg_isready. "SIGINT received again" came with the user's `stop`; code this branch does not touch.
+  8 Clean up    USER: "yes, only 8.8.8.8 is left"; confirmed with GET /rules.
+(4) The merge: by the user, after this commit is pushed.
+
+---------- §8 VERDICT: PASS ----------
+"Reviewed" and "Manual M13 observed" ticked. Carried, all Low and in Notes: the ReDoS test's gaps (hyphens; stops at the first good ratio), the Python timing test without a
+hard end, U+2028 in the production log, line breaks in the website's dev log, the untested reconnect case, no Python coverage.

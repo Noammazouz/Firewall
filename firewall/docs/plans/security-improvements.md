@@ -18,7 +18,7 @@ The other rows and their timing are proposals until the user approves the spec t
 | When | What | Rows |
 |---|---|---|
 | Spec 46, right after spec 45 | GitHub Actions | S1–S4 |
-| Spec 47, before stage 14 | Small checks that need no login | S5–S8 |
+| Spec 47, before stage 14 | Small checks that need no login | S5–S8, S20 |
 | Stage 15 | Login and everything that depends on it | S9–S18 |
 | Close-out | Fuzzing | S19 |
 
@@ -30,10 +30,10 @@ Specs 46 and 47 come before login so that the login code is checked automaticall
 
 | Done | # | Change | Done when |
 |---|---|---|---|
-| ☐ | S1 | A workflow that runs the checks on every pull request | All chosen jobs are green on a real pull request, and a test broken on purpose turns its job red |
+| ☑ | S1 | A workflow that runs the checks on every pull request | All chosen jobs are green on a real pull request, and a test broken on purpose turns its job red |
 | ☑ | S2 | CodeQL: follows user input through the code to dangerous calls, and finds slow regular expressions | The first scan has finished and each alert is fixed or has a written reason |
 | ☐ | S3 | Dependabot for npm (two folders), pip and the actions themselves | GitHub shows the last check of each one |
-| ☐ | S4 | `main` accepts a pull request only when the required jobs are green (a repo setting; the user does it) | A pull request with a red job cannot be merged |
+| ☑ | S4 | `main` accepts a pull request only when the required jobs are green (a repo setting; the user does it) | A pull request with a red job cannot be merged |
 
 ### What goes into the workflow
 
@@ -69,8 +69,8 @@ CodeQL (S2) needs no job here: it has been on since 2026-12-29 through the repo'
 
 - A full `npm audit` is red today: 19 findings in `node-service` and 22 in `frontend` (2026-12-28), all in development tools. That is why job 4 uses `--omit=dev`.
 - The Python integration tests expect user 1. An empty database has no user, so the job has to add one.
-- The suites have mostly run on Windows. The first run on Linux may find real differences: fix the cause, do not skip the test.
-- `gitleaks` may report the invented passwords in tests. Allow each one by name, never a whole folder.
+- The suites have mostly run on Windows. Tried in Linux containers on 2026-12-29 while writing spec 46: all of them pass.
+- `gitleaks` reports one thing in the whole history (2026-12-29), a random connection key in the AI log, not a password. Spec 46 allows that one by name, never a whole folder.
 
 ---
 
@@ -78,16 +78,17 @@ CodeQL (S2) needs no job here: it has been on since 2026-12-29 through the repo'
 
 | Done | # | Change | Where | Done when |
 |---|---|---|---|---|
-| ☐ | S5 | **Reflected XSS:** the `?type=` error no longer repeats what was sent | `RulesController.ts` | `?type=<script>alert(1)</script>` answers 400 as JSON with `INVALID_TYPE`, and neither the answer nor the log contains the input |
-| ☐ | S6 | **Stored XSS:** a test that HTML is refused as a domain | `node-service/tests/` | `POST /domains` with `<script>alert(1)</script>` answers 400 and publishes nothing |
-| ☐ | S7 | **DOM-based XSS:** lint refuses `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` in `src/` | `frontend/eslint.config.mjs` | Each of the five, added by hand, turns `npm run lint` red |
-| ☐ | S8 | **ReDoS test:** its "malicious" domain is in fact a valid one, so it proves little. Use inputs that are refused at the very end, and compare the time for one length with the time for twice that length | `Domain.ReDoS.test.ts` | A slow pattern, put in by hand, turns the test red |
+| ☑ | S5 | **Reflected XSS:** the `?type=` error no longer repeats what was sent | `RulesController.ts` | `?type=<script>alert(1)</script>` answers 400 as JSON with `INVALID_TYPE`, and neither the answer nor the log contains the input |
+| ☑ | S6 | **Stored XSS:** a test that HTML is refused as a domain | `node-service/tests/` | `POST /domains` with `<script>alert(1)</script>` answers 400 and publishes nothing; the same with `.example.test` behind it, because the first one is refused only for its missing dot |
+| ☑ | S7 | **DOM-based XSS:** lint refuses `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` in `src/` | `frontend/eslint.config.mjs` | Each of the five, added by hand, turns `npm run lint` red |
+| ☑ | S8 | **ReDoS test:** its "malicious" domain is in fact a valid one, so it proves little. Use inputs that are refused at the very end, and compare the time for one length with the time for twice that length | `Domain.ReDoS.test.ts` | A slow pattern, put in by hand, turns the test red |
+| ☑ | S20 | **Log forging:** a line break in a sent value starts a new line in the dev log. Show control characters as text and keep the value (user, 2026-12-29) | `node-service/src/main/Logger.ts` | A domain with a line break gives one log line that still shows the whole value |
 
 Already there, nothing to do: the rules list shows a value that looks like HTML as text (`rules.test.tsx`).
 
 S8 changes an existing test, so its replacement has to be listed in `ralph/PROMPT.md`.
 
-**To decide:** the errors for a wrong IP, domain or port also repeat the value. Proposal: keep them. They tell the caller which of
+**Decided by the user (2026-12-29, Q28 b):** the errors for a wrong IP, domain or port also repeat the value. They keep it, in the answer and in the log: they tell the caller which of
 many values is wrong, they are sent as JSON, and the website shows its own texts.
 
 ---

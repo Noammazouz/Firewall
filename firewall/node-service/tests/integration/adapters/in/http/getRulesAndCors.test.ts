@@ -5,6 +5,7 @@ import { buildTestApp } from '../../../../fixtures/buildTestApp';
 import { SeedableRuleRepository } from '../../../../fixtures/SeedableRuleRepository';
 import { CONSTANTS } from '../../../../../src/main/env';
 import { CORS_ORIGIN_DENIED_CODE } from '../../../../../src/adapters/in/http/middleware/corsErrors';
+import { Logger } from '../../../../../src/main/Logger';
 
 /**
  * Spec 34: two HTTP paths no earlier suite reached, through the real app (`buildTestApp`).
@@ -30,6 +31,40 @@ describe('GET /api/firewall/rules - rejected requests', () => {
     expect(response.status).toBe(400);
     expect(response.body.status).toBe('error');
     expect(response.body.code).toBe('INVALID_TYPE');
+  });
+
+  // Spec 47 A (row S5): the message is fixed. It goes to the client and into the log, so nothing of the
+  // input may be in it. `marker` is a part of the input that would survive any escaping.
+  it.each([
+    ['HTML', `type=${encodeURIComponent('<script>alert(1)</script>')}`, 'script'],
+    [
+      'a value with a line break',
+      `type=${encodeURIComponent('ip\nFORGED-LOG-LINE')}`,
+      'FORGED-LOG-LINE',
+    ],
+    ['type sent twice', 'type=s13-first&type=s13-second', 's13-'],
+  ])('answers %s with the fixed message and repeats none of it', async (_name, query, marker) => {
+    const logger = Logger.getInstance();
+    const spies = (['info', 'warn', 'error', 'debug'] as const).map(level =>
+      jest.spyOn(logger, level)
+    );
+
+    const response = await request(app).get(`/api/firewall/rules?${query}`).set('X-User-Id', '1');
+
+    expect(response.status).toBe(400);
+    expect(response.headers['content-type']).toMatch(/application\/json/);
+    expect(response.body).toStrictEqual({
+      status: 'error',
+      code: 'INVALID_TYPE',
+      message: 'Invalid type parameter. Must be one of: ip, domain, port',
+    });
+    expect(response.text).not.toContain(marker);
+
+    // The request line is logged with the path alone; the error is logged with code and message.
+    const logged = JSON.stringify(spies.flatMap(spy => spy.mock.calls));
+    expect(logged).toContain('INVALID_TYPE');
+    expect(logged).not.toContain(marker);
+    jest.restoreAllMocks();
   });
 
   it('answers 400 VALIDATION_ERROR when X-User-Id is absent', async () => {

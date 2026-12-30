@@ -17,7 +17,7 @@ without rediscovering the toolchain. Three independent projects; each has its ow
 
 ## Run every test in the repo
 
-One command for all 1799 (633 Node + 497 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
+One command for all 1819 (653 Node + 497 front end + 669 Python), plus the front end's type check. Starts the dev database if it is not already
 up — 40 of the Python tests need it — waits for `pg_isready`, and exits non-zero if any suite
 fails. Needs `npm ci` done in `node-service/` and `frontend/`.
 
@@ -43,7 +43,7 @@ cd node-service
 npm ci                  # dev tools too - the suites cannot run on a production-only install
 npx tsc --noEmit       # typecheck — must be clean
 npx tsc -p tsconfig.scripts.json   # typecheck src/ + scripts/ (seed, test-connection) — must be clean
-npm test               # jest — expect 633/633 across 43 suites  (incl. tests/unit/docs/postmanCollection.test.ts, spec 36: docs/postman/ structure)
+npm test               # jest — expect 653/653 across 43 suites  (incl. tests/unit/docs/postmanCollection.test.ts, spec 36: docs/postman/ structure)
 npm run test:system    # live-stack happy flow (spec 35): needs `up -d --build` first, uses the real broker; not part of `npm test` or test-all
 npx jest --coverage    # must read `All files | 100 |` in % Stmts - jest.config.js `coverageThreshold` fails below it (spec 34)
 npm run lint           # 0 errors; 10 `no-console` warnings in scripts/ (stage 13 baseline)
@@ -70,7 +70,7 @@ Note: `tsconfig.json` declares `include: ["src/**/*"]`, so `tsc --noEmit` does *
 cd frontend
 npm ci
 npm run typecheck      # tsc --noEmit over src/, tests/ and scripts/, .mjs files included (checkJs) - must be clean, also before the first build
-npm run lint           # 0 problems; `no-console` and explicit return types are errors in src/
+npm run lint           # 0 problems; `no-console`, raw HTML (`innerHTML` and the like) and missing return types are errors in src/
 npm run format:check   # Prettier, same settings as node-service
 npm test               # jest - expect 497/497 across 19 suites; needs no API, database or env file
 npm run test:system    # writes real rules: needs the dev stack and the broker; not part of `npm test`
@@ -152,7 +152,7 @@ set -a; source ../.env.dev; source .env.dev; set +a
 
 | Suite | Docker |
 |---|---|
-| Node, all 633 | not needed (nor a broker) |
+| Node, all 653 | not needed (nor a broker) |
 | Front end, all 497 | not needed (nor the API, nor any env var) |
 | Python unit, 629 | not needed (nor a broker, nor any env var) |
 | Python integration, 40 | **required** — real Postgres by design |
@@ -246,6 +246,37 @@ A secret found in a commit has to be replaced at its source; removing it in a ne
 
 `git diff` does not see untracked files, so `git add` new files before running it. On Windows use
 `C:\Program Files\Git\bin\bash.exe`.
+
+## GitHub Actions
+
+`../.github/workflows/checks.yml` runs on every pull request and on every push to `main`. It uses no secret: the database
+and the broker address are invented values in the file. On GitHub each job starts from a clean checkout on Ubuntu 24.04.
+
+| Job | The same on your computer |
+|---|---|
+| `node-service` | in `node-service/`: `npm ci`, `npx tsc --noEmit`, `npx tsc -p tsconfig.scripts.json`, `npm run lint`, `npx jest --coverage` |
+| `frontend` | in `frontend/`: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run test:coverage`, `npm run build` |
+| `python-rule-service` | in `python-rule-service/`, with the dev database up and its settings sourced (see "Python service"): `python -m mypy src`, `python -m alembic upgrade head`, `python -m pytest -q -rw`. The job adds user 1 to its empty database; on your computer the `seed` service did that |
+| `dependencies` | `npm audit --omit=dev` in `node-service/` and in `frontend/`; in `python-rule-service/`: `pip-audit -r requirements.txt` (the job uses `pip-audit` 2.10.1) |
+| `secrets` | the `gitleaks` command below |
+| `kernel-agent` | in the VM, or in an `ubuntu:24.04` container with the packages the workflow installs: `make -C ../kernel/firewall-agent test` |
+
+**Weekly:** on Mondays only `dependencies` runs, because a new advisory can appear while the code stays the same. GitHub runs a
+schedule from the default branch only, and switches it off after 60 days without activity in a public repo; switch it on
+again on the repo's Actions page.
+
+**`gitleaks`.** The job says only **how many** leaks it found, because `-v` would print the author's e-mail address into a
+public log. To see them, run this in Git Bash from the root of the combined repo (in PowerShell, leave out the first part
+and write `${PWD}` for `$(pwd -W)`):
+
+```bash
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/repo" -w /repo zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --redact -v .
+```
+
+It scans every commit that adds text; a merge commit has no text of its own in what it reads. If a finding is a real
+secret, replace it at its source: the repo is public, and removing it in a new commit is not enough. If it is not one, add
+exactly its `Fingerprint:` line to `../.gitleaksignore`, with the reason in a comment above it. Never allow a whole file,
+folder or rule.
 
 ## Database
 

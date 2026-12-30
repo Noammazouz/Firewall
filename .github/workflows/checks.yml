@@ -1,0 +1,184 @@
+# The automatic checks of the combined repo. How to run each job on your own computer: firewall/AGENT.md, "GitHub Actions".
+# No path filter: a required check that never starts blocks its pull request for good.
+# A job's name is what the branch rule of main requires, so renaming one needs that setting changed too.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Mondays 05:17 UTC, off the full hour. Only the dependencies job runs then: new advisories appear while the code stays the same.
+    - cron: '17 5 * * 1'
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older run. Every other run has its own group and is left alone.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  node-service:
+    name: node-service
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: firewall/node-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx tsc -p tsconfig.scripts.json
+      - run: npm run lint
+      - run: npx jest --coverage
+
+  frontend:
+    name: frontend
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: firewall/frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run test:coverage
+      - run: npm run build
+
+  python-rule-service:
+    name: python-rule-service
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: invented-for-ci
+          POSTGRES_DB: firewall_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d firewall_dev"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Invented values for a database that lives as long as the job. The broker address is dead on purpose.
+    env:
+      ENV: dev
+      LOG_LEVEL: DEBUG
+      DB_HOST: localhost
+      DB_PORT: '5432'
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: invented-for-ci
+      POSTGRES_DB_DEV: firewall_dev
+      POSTGRES_DB_PROD: firewall_prod
+      CLOUDAMQP_URL: amqps://nobody:placeholder@127.0.0.1:1/none
+      RABBITMQ_EXCHANGE: firewall.commands
+      RABBITMQ_QUEUE: noammazouz.rules
+      RABBITMQ_ROUTING_PREFIX: noammazouz
+    defaults:
+      run:
+        working-directory: firewall/python-rule-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m mypy src
+      - run: python -m alembic upgrade head
+      # The integration tests store rules for user 1, and an empty database has no user. No login exists.
+      - name: Add user 1
+        run: |
+          python - <<'EOF'
+          import os
+
+          import psycopg
+
+          with psycopg.connect(
+              host=os.environ["DB_HOST"],
+              port=os.environ["DB_PORT"],
+              user=os.environ["POSTGRES_USER"],
+              password=os.environ["POSTGRES_PASSWORD"],
+              dbname=os.environ["POSTGRES_DB_DEV"],
+          ) as connection:
+              connection.execute("INSERT INTO users (id, name, password) VALUES (1, 'ci', 'invented')")
+          EOF
+      - run: python -m pytest -q -rw
+
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: python -m pip install pip-audit==2.10.1
+      # Only what is shipped. All three always run, and the job fails if one of them did.
+      - name: Audit
+        run: |
+          status=0
+          (cd firewall/node-service && npm audit --omit=dev) || status=1
+          (cd firewall/frontend && npm audit --omit=dev) || status=1
+          (cd firewall/python-rule-service && pip-audit -r requirements.txt) || status=1
+          exit $status
+
+  secrets:
+    name: secrets
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # gitleaks 8.30.1, pinned by digest. Never add -v: it prints the author's e-mail address into this public log.
+      # -w makes it read .gitleaksignore from the root of the repo.
+      - name: gitleaks
+        run: >-
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -w /repo
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact .
+
+  kernel-agent:
+    name: kernel-agent
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y build-essential pkg-config libcurl4-openssl-dev libcjson-dev libnl-3-dev libnl-genl-3-dev
+      - run: make -C kernel/firewall-agent test
