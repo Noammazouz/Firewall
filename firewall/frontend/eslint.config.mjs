@@ -7,17 +7,25 @@ import prettier from 'eslint-config-prettier';
 const RAW_HTML_MESSAGE =
   'Raw HTML can run injected script. Show the value as text in JSX, for example <p>{value}</p>.';
 
-/** Each as `a.name`, and as `a['name']`. */
+/** Where the name sits in `a.name` or `{ name: v }`, in `a['name']`, and in ``a[`name`]``. */
+const NAME_PATHS = ['name', 'value', 'quasis.0.value.cooked'];
+const HTML_SINKS = '/^(innerHTML|outerHTML|insertAdjacentHTML)$/';
+const WRITES = '/^(write|writeln)$/';
+
 const RAW_HTML_SELECTORS = [
   "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-  // The same prop as a key of an object that is spread into an element.
-  "Property[key.name='dangerouslySetInnerHTML']",
-  "Property[key.value='dangerouslySetInnerHTML']",
-  ...['name', 'value'].flatMap(key => [
-    `MemberExpression[property.${key}=/^(innerHTML|outerHTML|insertAdjacentHTML)$/]`,
-    // `document.write`, and `window.document.write`.
-    `MemberExpression[object.name='document'][property.${key}=/^(write|writeln)$/]`,
-    `MemberExpression[object.property.name='document'][property.${key}=/^(write|writeln)$/]`,
+  ...NAME_PATHS.flatMap(path => [
+    // The same prop as a key of an object that is spread into an element.
+    `Property[key.${path}='dangerouslySetInnerHTML']`,
+    // A key of an object that `Object.assign` can copy onto an element.
+    `Property[key.${path}=${HTML_SINKS}]`,
+    `MemberExpression[property.${path}=${HTML_SINKS}]`,
+    `MemberExpression[object.name='document'][property.${path}=${WRITES}]`,
+    // `window.document.write`, `window['document'].write` and `el.ownerDocument.write`.
+    ...NAME_PATHS.map(
+      owner =>
+        `MemberExpression[object.property.${owner}=/^(document|ownerDocument)$/][property.${path}=${WRITES}]`
+    ),
   ]),
 ];
 
