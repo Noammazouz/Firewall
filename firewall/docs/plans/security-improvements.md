@@ -82,7 +82,7 @@ CodeQL (S2) needs no job here: it has been on since 2026-12-29 through the repo'
 | ☑ | S6 | **Stored XSS:** a test that HTML is refused as a domain | `node-service/tests/` | `POST /domains` with `<script>alert(1)</script>` answers 400 and publishes nothing; the same with `.example.test` behind it, because the first one is refused only for its missing dot |
 | ☑ | S7 | **DOM-based XSS:** lint refuses `dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` in `src/` | `frontend/eslint.config.mjs` | Each of the five, added by hand, turns `npm run lint` red |
 | ☑ | S8 | **ReDoS test:** its "malicious" domain is in fact a valid one, so it proves little. Use inputs that are refused at the very end, and compare the time for one length with the time for twice that length | `Domain.ReDoS.test.ts` | A slow pattern, put in by hand, turns the test red |
-| ☐ | S20 | **Log forging:** a line break in a sent value starts a new line in the dev log. Show control characters as text and keep the value (user, 2026-12-29) | `node-service/src/main/Logger.ts` | A domain with a line break gives one log line that still shows the whole value |
+| ☑ | S20 | **Log forging:** a line break in a sent value starts a new line in the dev log. Show control characters as text and keep the value (user, 2026-12-29) | `node-service/src/main/Logger.ts` | A domain with a line break gives one log line that still shows the whole value |
 
 Already there, nothing to do: the rules list shows a value that looks like HTML as text (`rules.test.tsx`).
 

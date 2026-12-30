@@ -1,6 +1,22 @@
 import winston from 'winston';
 import { config } from './env';
 
+/** Control characters (U+0000-U+001F, U+007F-U+009F) and the two Unicode line separators. */
+const UNPRINTABLE = /[\p{Cc}\u2028\u2029]/gu;
+
+const SHORT_ESCAPES: Readonly<Record<string, string>> = { '\n': '\\n', '\r': '\\r', '\t': '\\t' };
+
+/**
+ * Shows control characters as visible escapes. A sent value can hold a line break, and what follows it
+ * would read as a log line of its own (log forging). The value stays readable: nothing is removed.
+ */
+function printable(text: string): string {
+  return text.replace(
+    UNPRINTABLE,
+    char => SHORT_ESCAPES[char] ?? `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
+}
+
 /**
  * Logger Singleton
  *
@@ -73,11 +89,12 @@ export class Logger {
       winston.format.colorize(),
       winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
       winston.format.printf(({ timestamp, level, message, ...metadata }) => {
-        let msg = `${timestamp} [${level}] : ${message}`;
+        let text = String(message);
         if (Object.keys(metadata).length > 0 && metadata.timestamp === undefined) {
-          msg += ` ${JSON.stringify(metadata)}`;
+          text += ` ${JSON.stringify(metadata)}`;
         }
-        return msg;
+        // Not the whole line: the colour of `level` is made of control characters too.
+        return `${timestamp} [${level}] : ${printable(text)}`;
       })
     );
 

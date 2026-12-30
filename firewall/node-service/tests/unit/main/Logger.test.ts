@@ -158,6 +158,42 @@ describe('Logger', () => {
 
       expect(line).toMatch(/ : hello \{"paramCount":2\}$/);
     });
+
+    // Spec 47 E (row S20): a sent value must not be able to look like a log line of its own.
+    describe('control characters', () => {
+      /** Everything after the prefix: the prefix holds winston's colour codes for the level. */
+      const textOf = (line: string): string => line.slice(line.indexOf(' : ') + 3);
+
+      it.each([
+        [
+          'a line break and an invented log line',
+          'x\n2026-01-01 00:00:00 [info] : forged',
+          'x\\n2026-01-01 00:00:00 [info] : forged',
+        ],
+        ['a carriage return and a tab', 'a\r\tb', 'a\\r\\tb'],
+        ['a colour code', '\u001b[31mred', '\\u001b[31mred'],
+        ['the Unicode line separators', 'a\u2028b\u2029c', 'a\\u2028b\\u2029c'],
+        ['DEL and a C1 control', 'a\u007fb\u0085c', 'a\\u007fb\\u0085c'],
+      ])('shows %s as text, on one line', (_name, message, expected) => {
+        const line = devFormat({ level: 'info', message });
+
+        expect(textOf(line)).toBe(expected);
+        expect(line.split(/[\n\r\u2028\u2029]/)).toHaveLength(1);
+      });
+
+      it('does the same for a value in the metadata', () => {
+        const line = devFormat({ level: 'info', message: 'm', value: 'a\nb\u2028c\u0085d' });
+
+        expect(textOf(line)).toBe('m {"value":"a\\nb\\u2028c\\u0085d"}');
+      });
+
+      it('leaves ordinary text as it is, and the colour of the level', () => {
+        const line = devFormat({ level: 'info', message: 'Müller <b> "x" \\ y' });
+
+        expect(textOf(line)).toBe('Müller <b> "x" \\ y');
+        expect(line).toContain('[\u001b[32minfo\u001b[39m]');
+      });
+    });
   });
 
   describe('console takeover', () => {
