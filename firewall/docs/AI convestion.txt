@@ -41646,3 +41646,94 @@ Judgement per category:
 - Logging: unchanged in this pass; the website's dev log still prints line breaks (Note).
 
 STILL OPEN, not the implementer's: the re-review; M13 (part 1 again, parts 3-8); Q30 (a), (c), (e)-(g).
+
+
+====================================================================================================
+SESSION - 2026-12-30 - SPEC 47 RE-REVIEW: sent back (1 finding; second review, Opus 5.6, fresh chat)
+====================================================================================================
+USER: "Review spec 47 per ralph/REVIEW.md." On Q30: "yes to a,c,e", then "yes to both, add the Trusted Types note for stage 15". At the end: "send it back and postpone the rest of M13".
+<base> = 4e1efc9, reviewed up to 6b7f6cd. Findings 1 and 2 are closed in code and tests; one test count in the README was missed. Documents only.
+
+---------- §0 PREFLIGHT (read with the Read tool, this session) ----------
+AGENT.md (audit from the merge base before a push) · FIREWALL_RULES.md (the Security Audit is its own step) · preflight.mdc (counts are measured) · CLAUDE.local.md
+(GET /rules must keep the agent working) and tutor.mdc (tutor mode, suspended by ruling 20, H2) · PROMPT.md (every new guard gets a mutation run) · REVIEW.md (§7 is a
+stop) · the stage plan (ruling 25) · spec 47 (Domain.ts does not change) · frontend/AGENTS.md (no Next.js API was touched).
+
+---------- §1 ORIENT ----------
+Full git diff 4e1efc9..HEAD read, 23 files; pass 2 is 813b811, fe09d66 and 6b7f6cd: one test, the lint config and documents. The log is one added hunk at the end.
+Earlier findings read: 1 (ReDoS test) and 2 (lint).
+
+---------- §2 RUN AGAIN ----------
+Mutations ran in a separate clone, not in the working tree. Full gates, three services at the same time, every command exit 0:
+  node       tsc, tsc scripts: 0 · lint: 0 errors, 10 warnings · npm test: 43 suites, 653 passed · coverage: 100 | 94.88 | 99.43 | 100
+  python     mypy: no issues in 45 files · unit: 629 passed · full: 669 passed
+  frontend   typecheck, lint, format:check: 0 · 19 suites, 497 passed, 100 | 100 | 100 | 100 · build: compiled
+  No new warning against the Baseline.
+ 1 ok   400, application/json, the fixed message; log since then: script 0, INVALID_TYPE 1.
+ 2 ok   old message back: 3 failed, 7 passed.
+ 3 ok   <base> in its own container on 127.0.0.1:3100: the four answers are identical, all 200.
+ 4 ok   4 failed, 28 passed; the row without a dot stays green.
+ 5 ok   the nine forms and the four of finding 2: each exit 1, 1 match. ['innerHTML', el, v] and process.stdout.write(v): exit 0. Probe removed: lint 0.
+ 6 ok   (a) 3 failed, 3 passed, 18 s, ended by itself; (b) killed after 60 s; (c) 5 failed, 1 passed, ratios 3.97 to 4.46, 54 s.
+ 7 ok   10 of 10 green, highest ratio 2.35; all 12 busy loops alive after every run, then stopped by their process ids.
+ 8 ok   as logged: 1 failed (Expected false, Received true), 1 passed (Q30 a).
+ 9 ok   one line with the whole value; lines starting with the forged date: 0. <base> does print the forged line on a line of its own.
+10 ok   no escaping: 6 failed, 20 passed. Production output of <base> and HEAD, times replaced: cmp identical, 2 lines each.
+11 ok   S1, S2, S4-S8 and S20 ticked; open: S3.
+12 ok   clean clone of 6b7f6cd, node:24, 4 CPUs: node-service 653 passed, highest ratio 2.08; frontend 497 passed and built; both exit 0. No s47 container left.
+13 PARTLY   G1-G10 are in the entry, but G8 is wrong: finding 3.
+Finding 1 closed: LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/ : 1 failed ("Script execution timed out after 2000ms"), 5 passed, 18 s, ended by itself; restored 6 passed.
+  Its last point, every document with a test count, is not met: finding 3.
+Finding 2 closed: the four forms under npm run lint: 4 errors. The config mutations (no quasis, no key selector, no ownerDocument) each let exactly one form through.
+
+---------- §3 HUNT ----------
+Weakened tests: only the permitted replacement in Domain.ReDoS.test.ts; the other removed lines are the count comments of test-all.*.
+Tests that cannot fail, mutations of my own:
+  - LABEL = /^(?=.{1,63}$)[a-zA-Z0-9](?:(?:[a-zA-Z0-9]|-)*)*[a-zA-Z0-9]?$/ : 1 failed, the new case, through the 2 s limit.
+  - LABEL = /^(?=.{1,63}$)[a-zA-Z0-9]+(?:-?[a-z0-9]?-?)*[a-zA-Z0-9]$|^[a-zA-Z0-9]$/ : 6 passed, although "a", 20 hyphens and "!" take 0.7 s and 24 hyphens 24 s.
+    Today's LABEL: 0.1 ms or less. The test's comment and TESTING.md say that a pattern slow on another shape passes, so this is a Note and not a finding.
+Changed behaviour: 15 more requests to <base> and HEAD. Only the INVALID_TYPE text differs.
+Hostile input: type empty, repeated, __proto__, constructor, IP, [a]=ip, %00, CR LF, 5000 characters; CR LF, ESC, U+009B, U+2028 and U+0000 in a domain; a line break in an
+  IP; %0a in a path. Every line of the log starts with a timestamp. No server action was changed.
+Lint, more forms: a computed key (string and backtick), window?.document?.write, ownerDocument?.writeln, document['write'], globalThis.document.write, el!.innerHTML +=: red.
+  document!.write(v), (document as Document).write(v), const { write } = document: allowed; added to Q30 g, accepted by the user.
+Dead code: every new name is used in its own file, none exported. Duplicated code: `growth` repeats Python's `_growth` in another language, as asked.
+Two versions of one rule: Domain.ts unchanged, the contract tests are green in all three projects.
+Browser leaks: API address, X-User-Id and setting names in .next/static: 0 files (control "Firewall": 1). Server/browser split, accessibility, pages: no component changed.
+Errors: the wrong-value errors keep the value (Q28 b). Secrets: none. Scope: no new package. Spec defects: none new.
+Stale docs: README.md:884 says 150 for the domain layer; jest --json gives 20 + 21 + 6 + 11 + 93 = 151. The README's rows add up to 652 under a heading of 653. FINDING 3.
+  The plan's table still has "47 | 1 | not yet". Part of finding 3.
+Prose: F1-F4 done, but for the two lines above.
+
+---------- §4 SECURITY AUDIT ----------
+The implementer's entry has the whole output and 12 judgements. Run again: bash scripts/audit-g6.sh 4e1efc9: exit 0, 11 commits.
+bash scripts/audit-g6.sh "$(git merge-base HEAD origin/main)": exit 0, 21 commits, 0 real values; .env.prod POSTGRES_PASSWORD is the placeholder.
+ 1 Input Validation  no new input; the type check is unchanged. OK
+ 2 ReDoS             LABEL is linear, UNPRINTABLE is one character class. OK; the test's gap for hyphens is Low, a Note
+ 3 Error Leakage     better: INVALID_TYPE no longer repeats the input. OK
+ 4 Injection         nothing added. OK
+ 5 Path Traversal    nothing added. OK
+ 6 XSS               answers are JSON, HTML is refused as a domain, the lint is stricter; detours stay possible (Low, Q30 g, Trusted Types note for stage 15)
+ 7 Sensitive Data    0 real values in files, diff and history. OK
+ 8 Rate Limiting     unchanged; S10 stays open for stage 15 (Medium, known)
+ 9 CORS              unchanged. OK
+10 Dependencies      --omit=dev 0 in both, pip-audit clean; the full audits (19 and 22) are dev tools, as before
+11 Authentication    X-User-Id without proof (T14, High) known, stage 15; no port or address added, so no worse
+12 Logging           the API's dev log cannot be forged with control characters; the website's dev log still can (Low, Note)
+Server actions unchanged. No Critical, no new High.
+
+---------- §5 RULES COMPLIANCE ----------
+Layers: a controller, main/Logger.ts and lint config; domain untouched; import table kept · types: no any, explicit return types, the list comes from RuleType · errors: none
+swallowed · naming and duplication fine · no new package · ambiguity: Q30, answered · docs with the code, but for finding 3 · Conventional Commits on
+feature/security-checks, nothing on main, pass 2 not pushed · the implementer's log entry is one hunk · G1-G10 present.
+
+---------- §6 AGAINST THE BRIEF ----------
+No R number; the rows of security-improvements.md: S5 ok · S6 ok · S7 ok · S8 "a slow pattern, put in by hand, turns the test red": ok for the patterns of the spec and of
+finding 1, with the limit the documents name · S20 ok.
+
+---------- §7 MANUAL CHECK M13 ----------
+Steps 1 and 2 and parts 1 and 2 of the full stage run: observed in the first review. gh pr checks 5 today: all green, but for 8370ec6; pass 2 is not pushed.
+Part 1 again, parts 3 to 8 and the merge: postponed by the user: "send it back and postpone the rest of M13".
+
+---------- §8 VERDICT ----------
+SENT BACK, 1 finding (Low, documents only), number 3 in ralph/fix_plan.md. "Implemented" unticked.

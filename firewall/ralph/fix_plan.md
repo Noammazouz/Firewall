@@ -209,18 +209,22 @@ Promise: `<promise>GITHUB-ACTIONS-COMPLETE</promise>` · max iterations 10
 - **47** — Checks for XSS and slow regular expressions (rows S5–S8, S20) → `ralph/specs/47-xss-and-redos-checks.md`
 Promise: `<promise>SECURITY-CHECKS-COMPLETE</promise>` · max iterations 10
   - [x] Approved (user, 2026-12-29)
-  - [x] Implemented (pass 1, 2026-12-30; pass 2, 2026-12-30: findings 1 and 2)
+  - [ ] Implemented (pass 1, 2026-12-30; pass 2, 2026-12-30: findings 1 and 2; sent back with finding 3)
   - [ ] Reviewed
-  - [ ] Manual M13 observed (steps 1 and 2 and parts 1 and 2 of the full stage run on 2026-12-30; the rest postponed by the user until the findings are fixed, part 1 is repeated then)
-  - **Review findings** (evidence in the log, "SPEC 47 REVIEW: sent back"). All 13 criteria reproduced; these are gaps beside them.
-    1. **The ReDoS test misses a catastrophic pattern that keeps the 63-character limit** (Medium; part D, row S8). With `LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/` all five cases pass (highest ratio 2.13), although
+  - [ ] Manual M13 observed (steps 1 and 2 and parts 1 and 2 of the full stage run on 2026-12-30; the rest postponed by the user, again on 2026-12-30, until finding 3 is fixed; part 1 is repeated then)
+  - **Review findings** (evidence in the log, "SPEC 47 REVIEW: sent back" and "SPEC 47 RE-REVIEW: sent back"). Open: 3.
+    1. *Closed, the rest is finding 3.* **The ReDoS test misses a catastrophic pattern that keeps the 63-character limit** (Medium; part D, row S8). With `LABEL = /^(?=.{1,63}$)(?:[a-zA-Z0-9]+-?)+$/` all five cases pass (highest ratio 2.13), although
        28 letters and a `!` take 2.7 s and each further letter about doubles that. The whole suite fails 8 tests, all for the hyphen rules, none for time. No input has a long label that is refused and still
        fits into 63 characters. The comment of the test and `docs/TESTING.md` promise more than that. The product is not affected: today's pattern needs 0.06 ms.
        *Done when:* a case checks that `'a' × 62 + '!.com'` is refused, through the 2 s limit (no ratio: such a label cannot be doubled); this mutation turns that case red and Jest ends by itself
        (output pasted), restored it is green; the comment and `docs/TESTING.md` say what the test covers; every document with a test count is measured and updated. `Domain.ts` does not change.
-    2. **The lint lets four forms of raw HTML through** (Low; part C, row S7): ``el[`innerHTML`] = v``, `Object.assign(el, { innerHTML: v })`, `window['document'].write(v)` and `el.ownerDocument.write(v)`. None is in `src/` today.
+    2. *Closed.* **The lint lets four forms of raw HTML through** (Low; part C, row S7): ``el[`innerHTML`] = v``, `Object.assign(el, { innerHTML: v })`, `window['document'].write(v)` and `el.ownerDocument.write(v)`. None is in `src/` today.
        The user wants the first two closed. *Done when:* each of the four, added by hand to a file in `src/`, makes `npm run lint` red (output pasted); the forms of criterion 5 still do; the plain text `'innerHTML'` and
        `process.stdout.write` do not; probe removed: lint 0. No new package. Reading `innerHTML` may stay refused.
+    3. **One test count in the README was missed, and the plan's table is behind** (Low; G8, the last point of finding 1). `README.md:884` says "Domain layer: 150 tests"; measured with `jest --json`: 151. The rows of that list add up to 652,
+       the heading above them says 653, although the log gives 653 as the sum. In `docs/plans/stages13-20-ralph-plan.md`, "How the loop actually went", spec 47 still has 1 pass, "not yet" reviewed and no findings.
+       *Done when:* the row has the measured number and the README's own rows add up to the heading (the command that adds them up and its output pasted); the plan's row has the passes, reviews and findings so far.
+       No code or test changes.
 
 Stages 14–20 have no specs yet. Opus writes them at the end of the stage before (outline in the plan), and reads
 `docs/plans/security-improvements.md` first (ruling 26).
@@ -384,14 +388,15 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   are one step that remembers a failure. (e) User 1 is added with a few lines of Python, not `psql`, so the step also runs in a plain container. (f) The old
   example workflow in `docs/TESTING.md` is replaced by a pointer to the real one.
 
-- **Q30 (spec 47) — open: (a), (c), (e), (f) and (g) wait for the user; (b) and (d) are replaced by review findings 1 and 2.** My interpretations, do they stand? (a) Criterion 8 expects the old tests to stay green or to hang with mutation (a). They did neither: the first stayed green, the second turned red,
+- **Q30 (spec 47) — answered by the user 2026-12-30: yes** ("yes to a,c,e", then "yes to both" for (f) and (g)), all five stand; (b) and (d) are replaced by review findings 1 and 2. My interpretations, do they stand? (a) Criterion 8 expects the old tests to stay green or to hang with mutation (a). They did neither: the first stayed green, the second turned red,
   but because the mutated pattern lost the limit of 63 characters per label, not because of speed. The old tests still say nothing about backtracking. (b) Criterion 6c: my first quadratic check
   (`indexOf` from every 10th position) stayed **green**, highest ratio 2.75, because it is too cheap beside the linear work. A plain double loop turns all five shapes red (3.97 to 4.29). So the test
   notices quadratic work only when it is a real part of the time at 50,000 to 200,000 characters. (c) Criterion 6a says "red within 30 s": the test file took 27 s, with Jest's start 30 s. (d) The lint
   also refuses **reading** `innerHTML`, not only writing it. It does not see `el[`innerHTML`]` with backticks or `Object.assign(el, { innerHTML })`; neither is asked for. (e) The HTML tests of part B are in `inputRules.test.ts`.
   Added in pass 2: (f) finding 2: the lint refuses the keys `innerHTML`, `outerHTML` and `insertAdjacentHTML` in **any** object in `src/`, not only inside
   `Object.assign`, because a syntax rule cannot tell where an object goes. (g) Still allowed, because no finding asks for them: a name built at run time,
-  `const d = document; d.write(v)` and `frame.contentDocument.write(v)`.
+  `const d = document; d.write(v)` and `frame.contentDocument.write(v)`. Seen in the second review, the same kind: `document!.write(v)`, `(document as Document).write(v)` and
+  `const { write } = document`. Accepted with a second layer in stage 15: Trusted Types, see Notes.
 
 ## Notes for the next iteration
 
@@ -403,6 +408,8 @@ Sorted in spec 45 (2026-12-28).
 - Spec 47 (Low): `test_the_domain_pattern_is_fast_on_hostile_input` (Python) has no hard end either: a catastrophic pattern would hang the `python-rule-service` job instead of turning it red. The job's own time limit is the
   only stop. A limit per call needs a way to interrupt Python's `re`, for example a child process.
 - Review of spec 47 (Low): `_HOSTILE` in `test_value_objects.py` has no long refused label within 63 characters either, so the Python test probably misses the pattern of finding 1 too (not run). Add the case together with the hard end above.
+- Second review of spec 47 (Low): the ReDoS test of `node-service` misses a pattern that is slow only on many hyphens within 63 characters, for example `/^(?=.{1,63}$)[a-zA-Z0-9]+(?:-?[a-z0-9]?-?)*[a-zA-Z0-9]$|^[a-zA-Z0-9]$/`
+  (24 hyphens: 24 s). Its comment says that other shapes pass, and today's pattern is fast there. One more case, `'a' + '-' × 61 + '!.com'`, would close it; add it together with the Python case above.
 - Review of spec 47 (Low): the production log of `node-service` leaves U+2028 and U+2029 as they are inside its JSON. A viewer that breaks lines there could show one entry as two.
 - Writing spec 47 (Low): the website's dev log also prints a line break in a message as it is. It prints error stacks over several lines on purpose, so the fix of spec 47 does not fit there as it is.
 
@@ -419,6 +426,8 @@ Sorted in spec 45 (2026-12-28).
 - **For the specs of stage 15 (user, 2026-12-29):** rows S9–S18 of `docs/plans/security-improvements.md`, with the rate limiter fix (S10).
 - **For the specs of stage 15 (review of spec 44, C3, Low now):** `next dev` prints the arguments of every server action (`deleteRule({"id":3287})`). A login form would put passwords in the dev log. Switch it off before the login is built:
   look for the setting in the `logging` page of `frontend/node_modules/next/dist/docs/`, and check the log with a real login. The production log does not have it.
+- **For the specs of stage 15 (user, 2026-12-30, Q30 g):** with the Content-Security-Policy (S16), try Trusted Types (`require-trusted-types-for 'script'`), first in report-only mode. The browser then refuses plain text in
+  `innerHTML` or `document.write` however the code is written, which the lint of spec 47 cannot do. Check first that Next.js, in dev and in production, works with it, and which browsers enforce it.
 - Spec 41: the kernel agent and all clients on the host share one read limit, because the API sees the Docker gateway's address for both. Not new.
 - Spec 39: T9 is done; the `X-User-Id: 1.5` half of R13 stays open until stage 15.
 - Spec 40, for spec 43: `onRequestError` logs the error's message, so messages must not contain user input. In dev, Next.js prints each request line with its query string.
