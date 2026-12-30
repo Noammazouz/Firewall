@@ -2,12 +2,12 @@
 
 ## Test Coverage
 
-**1799 tests across three projects.** They are separate toolchains with different rules about
+**1818 tests across three projects.** They are separate toolchains with different rules about
 what they need to run — the split matters more than the total.
 
 | Service | Tests | Runner | Needs a database? |
 |---|---|---|---|
-| `node-service/` | **633** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
+| `node-service/` | **652** across 43 suites | Jest | ❌ no — everything runs against `InMemoryRuleRepository` and `FakeCommandPublisher`; no broker either |
 | `frontend/` | **497** across 19 suites | Jest (`next/jest`) | ❌ no — nor the API, nor an env file |
 | `python-rule-service/` | **629** unit | pytest | ❌ no — nor a broker, nor any environment variable |
 | `python-rule-service/` | **40** integration | pytest | ✅ **yes** — real Postgres, by design (still no broker) |
@@ -32,7 +32,7 @@ Every pull request and every push to `main` runs the three test suites, and the 
 GitHub Actions (`.github/workflows/checks.yml`, in the root of the combined repo). The system tests are not part of it: they
 need the real message broker. See "GitHub Actions" in [`AGENT.md`](../AGENT.md).
 
-## Node service — 633 tests, 43 suites
+## Node service — 652 tests, 43 suites
 
 ### Test Structure
 
@@ -48,7 +48,7 @@ node-service/tests/
 │   ├── domain/value-objects/        # Domain layer - pure validation logic
 │   │   ├── IPv4Address.test.ts
 │   │   ├── Domain.test.ts
-│   │   ├── Domain.ReDoS.test.ts     # Catastrophic-backtracking guard
+│   │   ├── Domain.ReDoS.test.ts     # ReDoS: refused inputs, twice as long takes at most 3 times as long
 │   │   ├── ../valueObjectContract.test.ts # Shared IPv4/Domain/Port cases (contracts/value-object-cases.json)
 │   │   └── Port.test.ts
 │   ├── application/use-cases/       # Business logic, against in-memory doubles
@@ -64,7 +64,7 @@ node-service/tests/
 │   │   ├── env.test.ts              # ENV-keyed database selection, broker names per ENV, credential handling
 │   │   ├── rateLimitConstants.test.ts # RATE_LIMIT.WRITE 100 / READ 1000, read > 5x agent polls
 │   │   ├── envLoading.test.ts       # Spec 34: .env files loaded outside test mode; invalid variable -> exit(1), no value echoed; non-validation errors rethrown
-│   │   ├── Logger.test.ts           # Spec 34: dev/prod level + format, console.* takeover, restoreConsole, circular objects
+│   │   ├── Logger.test.ts           # Spec 34: dev/prod level + format, console.* takeover, restoreConsole, circular objects; spec 47: control characters as text
 │   │   ├── brokerStartup.test.ts    # Degraded start when the broker is down; missing settings still fail fast
 │   │   └── routingKeysContract.test.ts # ROUTING_SUFFIXES == contracts/routing-keys.json (shared with Python)
 │   └── adapters/
@@ -85,12 +85,12 @@ node-service/tests/
 └── integration/adapters/in/http/
     ├── api.test.ts                  # Full request/response cycle via supertest
     ├── malformedBody.test.ts        # Spec 26: malformed JSON -> 400 INVALID_JSON, >100 KB -> 413, no echo, warn-only log, 500 still generic
-    ├── getRulesAndCors.test.ts      # Spec 34: GET /rules 400s (bad ?type=, no identity); CORS: allowed Origin echoed, foreign -> 403 (spec 35a)
+    ├── getRulesAndCors.test.ts      # Spec 34: GET /rules 400s (bad ?type=, not repeated (spec 47); no identity); CORS: allowed Origin echoed, foreign -> 403 (spec 35a)
     ├── corsOriginDenied.test.ts     # Spec 35a: foreign Origin -> 403 CORS_ORIGIN_DENIED (OPTIONS, POST), nothing published, one warn, no echo
     ├── unknownRoute.test.ts         # Spec 27: any unmatched path or method -> JSON 404 ROUTE_NOT_FOUND, path never echoed
     ├── rateLimits.test.ts           # Spec 30: separate read (1000) and write (100) counters, 429 body, each write method counts as a write
     ├── ipPublishing.test.ts         # POST /ips publishing contract: 202 / 400 / 503, recorded commands
-    ├── inputRules.test.ts           # Spec 39: refused ports, domains and `direction`, with the accepted limits
+    ├── inputRules.test.ts           # Spec 39: refused ports, domains and `direction`, with the accepted limits; spec 47: HTML as a domain
     ├── successCases.test.ts         # Spec 39 (R28): varied successful input for domains, ports, delete, status and GET
     ├── writeRoutes.test.ts          # All five write routes: 202 / 400 + nothing published / 503, the 100-item bound
     ├── writeRoutesRouting.test.ts   # Real adapter: one routing key per command family; unroutable return -> 503
@@ -256,6 +256,9 @@ brief's *"development must never accidentally connect to production resources"*.
 
 ## Test Categories
 
+**Spec 47, 2026-12-30 (measured with `jest --json`):** Node has 652 (+19: `getRulesAndCors` 7 -> 10, `inputRules` 26 -> 32, `Domain.ReDoS` 2 -> 5,
+`Logger` 19 -> 26); the front end and Python are unchanged. Repo total 652 + 497 + 669 = 1818. The note below is the measurement before it.
+
 **Stage 13 spec 45, 2026-12-28 (measured with `jest --json`):** the front end has 497 (+1: `pages` 19 -> 20); Node and Python are unchanged.
 Repo total 633 + 497 + 669 = 1799. The note below is the measurement before it.
 
@@ -316,13 +319,13 @@ Spec 22, 2026-12-02 (measured with `jest --json` and `pytest --collect-only`): N
 (+2 `test_routing_key_contract.py`), plus 30 integration = 604; the repo total is 1048.)
 Spec 22 re-run, 2026-12-02 (review finding 1): +5 tests in `writeRoutes.test.ts` (one per write route: the `X-User-Id` header value reaches `payload.user_id`): Node 136 + 43 + 114 + 156 = 449 (HTTP/E2E 151 -> 156, measured with `jest --json`; `writeRoutes.test.ts` 82 -> 87); Python unchanged at 574 unit + 30 integration = 604; the repo total is 449 + 604 = 1053.
 
-### 1. Domain layer - 147 tests (pure logic, no mocks)
+### 1. Domain layer - 150 tests (pure logic, no mocks)
 
 | File | Tests | What it covers |
 |---|---|---|
 | `IPv4Address.test.ts` | 20 | Valid addresses, every octet bound, leading-zero rejection (octal injection), equality, `isValid` |
 | `Domain.test.ts` | 21 | Valid domains, case handling, protocol / path / port rejection, hyphen rules |
-| `Domain.ReDoS.test.ts` | 2 | The domain regex does not backtrack catastrophically on hostile input |
+| `Domain.ReDoS.test.ts` | 5 | Five shapes of input that are refused only at the very end (one long label, many short or full labels, hyphens, spaces for `trim()`): an input twice as long may take at most 3 times as long. Each call runs under a 2 s limit in `node:vm`, so a catastrophic pattern turns the test red instead of hanging it |
 | `Port.test.ts` | 11 | 1-65535, 0 / negative / > 65535 / non-integer rejection |
 | `valueObjectContract.test.ts` | 93 | **Cross-language contract (Project 9, spec 20):** `IPv4Address` / `Domain` / `Port` against every case in `contracts/value-object-cases.json` (20 + 56 + 16, plus one "at least 15 per type" check) - the same file `test_value_object_contract.py` asserts for Python |
 

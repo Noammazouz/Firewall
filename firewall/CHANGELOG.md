@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.0.1] - 2026-12-30
+
+**Security checks before stage 14** (`ralph/specs/46`-`47`, rulings 24-26). Nothing that worked before is refused now. One error
+text changes, and the dev log looks different for a message with control characters. `GET /api/firewall/rules` is unchanged.
+
+### Changed
+- **The `INVALID_TYPE` message** no longer repeats the `?type=` value: `Invalid type parameter. Must be one of: ip, domain, port`.
+  Status and code are the same (spec 47).
+- **The dev log** shows control characters as text (`\n`, `\u001b`, ...), so that a sent line break cannot start a log line of
+  its own. The value stays readable. The production log (JSON) is unchanged (spec 47).
+
+### Added
+- **GitHub Actions** (spec 46): tests, lint, type checks, `npm audit` / `pip-audit` and a secret scan on every pull request.
+- **CodeQL** (GitHub's default setup) and **Dependabot** for npm, pip and the actions (spec 46).
+- **Checks** (spec 47): HTML is refused as a domain; the website's lint refuses raw HTML (`dangerouslySetInnerHTML`,
+  `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`); a ReDoS test that can fail replaces two that could not.
+
 ## [6.0.0] - 2026-12-28
 
 **Stage 13: a front end** (`ralph/specs/38`-`45`, plan `docs/plans/stages13-20-ralph-plan.md`). A website on

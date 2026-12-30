@@ -174,6 +174,13 @@ connected and shows the command that prints the drops in the VM.
 
 ## How the loop actually went
 
+### Security, before stage 14 (2026-12-29 to 2026-12-30)
+
+| Spec | Implementation passes | Reviews | Findings |
+|---|---|---|---|
+| 46 GitHub Actions and Dependabot | 1 | 1 | 0 (one Low point carried) |
+| 47 XSS and ReDoS checks | 1 | not yet | |
+
 ### Stage 13 (2026-12-22 to 2026-12-28)
 
 | Spec | Implementation passes | Reviews | Findings |

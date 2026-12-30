@@ -375,6 +375,12 @@ Measured in spec 38 on 2026-12-23, on the product code of `46e8f12` (Windows hos
   are one step that remembers a failure. (e) User 1 is added with a few lines of Python, not `psql`, so the step also runs in a plain container. (f) The old
   example workflow in `docs/TESTING.md` is replaced by a pointer to the real one.
 
+- **Q30 (spec 47).** My interpretations, do they stand? (a) Criterion 8 expects the old tests to stay green or to hang with mutation (a). They did neither: the first stayed green, the second turned red,
+  but because the mutated pattern lost the limit of 63 characters per label, not because of speed. The old tests still say nothing about backtracking. (b) Criterion 6c: my first quadratic check
+  (`indexOf` from every 10th position) stayed **green**, highest ratio 2.75, because it is too cheap beside the linear work. A plain double loop turns all five shapes red (3.97 to 4.29). So the test
+  notices quadratic work only when it is a real part of the time at 50,000 to 200,000 characters. (c) Criterion 6a says "red within 30 s": the test file took 27 s, with Jest's start 30 s. (d) The lint
+  also refuses **reading** `innerHTML`, not only writing it. It does not see `el[`innerHTML`]` with backticks or `Object.assign(el, { innerHTML })`; neither is asked for. (e) The HTML tests of part B are in `inputRules.test.ts`.
+
 ## Notes for the next iteration
 
 Sorted in spec 45 (2026-12-28).
@@ -382,6 +388,8 @@ Sorted in spec 45 (2026-12-28).
 ### Stage 14
 
 - With its planning commit: tick S3 of `security-improvements.md` once Dependabot shows a last check for all four entries (M12).
+- Spec 47 (Low): `test_the_domain_pattern_is_fast_on_hostile_input` (Python) has no hard end either: a catastrophic pattern would hang the `python-rule-service` job instead of turning it red. The job's own time limit is the
+  only stop. A limit per call needs a way to interrupt Python's `re`, for example a child process.
 - Writing spec 47 (Low): the website's dev log also prints a line break in a message as it is. It prints error stacks over several lines on purpose, so the fix of spec 47 does not fit there as it is.
 
 - **For the specs of stage 14 (user, 2026-12-28, Q24 b):** after Cancel in the delete question the focus must return to that rule's trash button, also after a double click with the mouse. Proposal: the confirmation dialog of shadcn/ui
