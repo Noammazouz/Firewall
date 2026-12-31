@@ -1,10 +1,10 @@
-sqlalchemy==2.0.52
-psycopg[binary]==3.3.4
-pydantic==2.13.4
-pydantic-settings==2.15.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.11
+pydantic==2.14.4
+pydantic-settings==2.16.4
 structlog==26.1.0
-aio-pika==10.1.1
-pytest==9.1.1
+aio-pika==10.2.8
+pytest==9.2.0
 alembic==1.20.1
 option==2.1.0
 # yarl: imported directly by adapters/inbound/rabbitmq/consumer.py (from yarl import URL); also required by aio-pika
